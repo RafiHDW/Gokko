@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -202,8 +204,9 @@ class _DesktopRightSidebarState extends ConsumerState<DesktopRightSidebar>
     final drawer = ChatDrawerPanel(
       key: ValueKey('magic-$charId'),
       charId: charId,
-      // The app's title bar draws the edge above the sidebar.
-      showTopBorder: !usesCustomAppTitleBar,
+      // Drawn by the drawer slot below so it spans the full slot width while
+      // the rail itself stays laid out at a fixed width during panel slides.
+      showTopBorder: false,
       listLayout: true,
       rail: collapsed || showPanel,
       // The Ledger diagnostics' "jump to source message" needs the chat
@@ -215,7 +218,15 @@ class _DesktopRightSidebarState extends ConsumerState<DesktopRightSidebar>
       },
     );
     // Built once, outside the animation: each frame hands the same instances
-    // back, so only the layout moves and neither subtree is rebuilt.
+    // back, so only the clip moves and neither subtree is rebuilt or relaid out.
+    final drawerBg = context.surfaces.elevatedSurface;
+    final drawerTopBorder = !usesCustomAppTitleBar
+        ? BoxDecoration(
+            border: Border(
+              top: BorderSide(color: context.surfaces.hairlineBorder),
+            ),
+          )
+        : null;
     final backButton = showPanel
         ? FadeTransition(
             opacity: _panelT,
@@ -233,25 +244,45 @@ class _DesktopRightSidebarState extends ConsumerState<DesktopRightSidebar>
             final drawerWidth = showPanel
                 ? full - (full - _stripWidth) * _panelT.value
                 : full;
+            final drawerLayoutWidth = showPanel
+                ? math.min(_stripWidth, full)
+                : full;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // The same widgets at the head of the row in every state, so
-                // the drawer is updated in place rather than built anew.
+                // the drawer is updated in place rather than built anew. Its
+                // layout width stays fixed while sliding so TopEdgeBlur and the
+                // list do not relayout or re-rasterize on every frame.
                 SizedBox(
                   width: drawerWidth,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: drawer),
-                      // In the room the drawer's tabs leave above the strip.
-                      if (backButton != null)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          width: _stripWidth,
-                          child: backButton,
+                  // Paint the top border in the foreground so the opaque
+                  // drawer underneath does not cover it.
+                  child: Container(
+                    color: drawerBg,
+                    foregroundDecoration: drawerTopBorder,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ClipRect(
+                            child: OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: drawerLayoutWidth,
+                              maxWidth: drawerLayoutWidth,
+                              child: RepaintBoundary(child: drawer),
+                            ),
+                          ),
                         ),
-                    ],
+                        // In the room the drawer's tabs leave above the strip.
+                        if (backButton != null)
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            width: _stripWidth,
+                            child: backButton,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 // Laid out at its open width throughout and clipped, so the
@@ -278,23 +309,25 @@ class _DesktopRightSidebarState extends ConsumerState<DesktopRightSidebar>
 
   /// An open panel and the rule between it and the strip on its left.
   Widget _buildPanel(BuildContext context, SidebarPanel panel) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        VerticalDivider(width: 1, color: context.surfaces.hairlineBorder),
-        Expanded(
-          child: DetachedShellHost(
-            child: Material(
-              color: Colors.transparent,
-              child: SidebarPanelScope(
-                onClose: () => closeRightSidebarPanel(ref),
-                back: panel.back,
-                child: Builder(builder: panel.builder),
+    return RepaintBoundary(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          VerticalDivider(width: 1, color: context.surfaces.hairlineBorder),
+          Expanded(
+            child: DetachedShellHost(
+              child: Material(
+                color: Colors.transparent,
+                child: SidebarPanelScope(
+                  onClose: () => closeRightSidebarPanel(ref),
+                  back: panel.back,
+                  child: Builder(builder: panel.builder),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
