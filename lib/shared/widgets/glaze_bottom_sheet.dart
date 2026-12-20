@@ -457,8 +457,10 @@ class _GlazeBottomSheetContentState
   final _headerKey = GlobalKey();
   final _scrollTargetKey = GlobalKey();
   final _bodyKey = GlobalKey();
-  double _headerH = 52; // Estimate initial height
+  double _headerH = 64; // Estimate initial mobile header height
   bool _headerEstimated = false;
+  bool _headerMeasureScheduled = false;
+  bool _scrolled = false;
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -472,21 +474,42 @@ class _GlazeBottomSheetContentState
   /// keeps its place) instead of collapsing under the shrinking result list.
   double? _stableBodyH;
 
+  double _estimateHeaderHeight({required bool inWindow}) {
+    final top = inWindow ? 20.0 : 24.0;
+    final hasSearch = widget.searchable;
+    if (!_hasHeader) return top + (hasSearch ? 56.0 : 0.0);
+    final sourceExtra = widget.source != null && widget.title != null
+        ? 20.0
+        : 0.0;
+    final headerRow = (widget.headerAction != null ? 48.0 : 24.0) + 16.0;
+    return top + headerRow + sourceExtra + (hasSearch ? 56.0 : 0.0);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final scrolled = _scrollController.offset > 0.5;
+    if (scrolled != _scrolled && mounted) {
+      setState(() => _scrolled = scrolled);
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_headerEstimated) return;
     _headerEstimated = true;
-    // Match the initial estimate to the window spacer + header height so the
-    // first post-frame measure does not trigger a relayout mid-open animation.
-    if (GlazeSheetWindowScope.of(context) && _hasHeader) {
-      _headerH = widget.headerAction != null ? 84 : 62;
-    }
+    // Match the initial estimate to the real chrome height (window spacer or
+    // mobile handle bar, header row, optional plugin source and search bar) so
+    // the first post-frame measure does not trigger a relayout mid-open.
+    _headerH = _estimateHeaderHeight(
+      inWindow: GlazeSheetWindowScope.of(context),
+    );
   }
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _inputController = TextEditingController(text: widget.input?.value ?? '');
     if (widget.input != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -509,12 +532,15 @@ class _GlazeBottomSheetContentState
   }
 
   void _measureHeader() {
+    if (_headerMeasureScheduled) return;
+    _headerMeasureScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _headerMeasureScheduled = false;
       if (!mounted) return;
       final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return;
       final h = box.size.height;
-      if (h != _headerH) {
+      if ((h - _headerH).abs() > 0.5) {
         setState(() => _headerH = h);
       }
     });
@@ -547,6 +573,7 @@ class _GlazeBottomSheetContentState
     _inputFocus.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
@@ -667,7 +694,11 @@ class _GlazeBottomSheetContentState
           child: Stack(
             children: [
               TopEdgeBlur(
-                enabled: !batterySaver && !solid,
+                // Skip the synchronous top-strip capture while the list sits at
+                // the top with nothing scrolled behind the header. The tint
+                // scrim stays on, and the blur flips on as soon as scrolling
+                // begins.
+                enabled: !batterySaver && !solid && _scrolled,
                 height: _headerH + 8,
                 sigma: 24,
                 tintColor: context.cs.surface.withValues(alpha: 0.88),

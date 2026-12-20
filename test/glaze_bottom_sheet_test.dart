@@ -1,10 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
+import 'package:glaze_flutter/shared/theme/theme_preset.dart';
+import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
+import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_bottom_sheet.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_sheet.dart';
+import 'package:glaze_flutter/shared/widgets/top_edge_blur.dart';
+
+class _GlassTheme extends ThemeNotifier {
+  _GlassTheme()
+    : super(storageFactory: () => Completer<ThemePresetStore>().future) {
+    state = state.copyWith(
+      activePreset: const ThemePreset(id: 'glass', name: 'Glass'),
+    );
+  }
+}
 
 void main() {
   setUp(() {
@@ -431,5 +447,94 @@ void main() {
     } finally {
       handle.dispose();
     }
+  });
+
+  testWidgets('mobile top edge blur stays off until the sheet scrolls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [themeProvider.overrideWith((_) => _GlassTheme())],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => GlazeBottomSheet.show<void>(
+                  context,
+                  title: 'API',
+                  items: [
+                    for (var i = 0; i < 30; i++)
+                      BottomSheetItem(label: 'Config $i', onTap: () {}),
+                  ],
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TopEdgeBlur>(find.byType(TopEdgeBlur)).enabled,
+      isFalse,
+    );
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -120));
+    await tester.pump();
+
+    expect(
+      tester.widget<TopEdgeBlur>(find.byType(TopEdgeBlur)).enabled,
+      isTrue,
+    );
+  });
+
+  testWidgets('mobile showGlazeSheet isolates its child in a RepaintBoundary', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const marker = ValueKey('sheet-child');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showGlazeSheet<void>(
+                  context: context,
+                  builder: (_) => const SizedBox(
+                    key: marker,
+                    height: 200,
+                    child: Text('Body'),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final boundary = tester.widget<RepaintBoundary>(
+      find.ancestor(
+        of: find.byKey(marker),
+        matching: find.byType(RepaintBoundary),
+      ).first,
+    );
+    expect(boundary.child, isA<SizedBox>());
   });
 }

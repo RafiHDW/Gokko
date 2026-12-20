@@ -15,9 +15,21 @@ import 'package:flutter/widgets.dart';
 /// flutter run --profile --dart-define=PERF_LOG_CHAT_WEBVIEW=true
 /// ```
 abstract final class PerfDebug {
-  /// Print every frame that misses the 60fps budget, split by thread
-  /// (build = UI thread / widget rebuilds, raster = GPU thread / blur & co).
+  /// Print every frame that misses the active display's frame budget (e.g.
+  /// 8.3 ms at 120 Hz, 16.7 ms at 60 Hz), split by thread (build = UI thread /
+  /// widget rebuilds, raster = GPU thread / blur & compositing).
   static const bool logSlowFrames = bool.fromEnvironment('PERF_LOG_FRAMES');
+
+  /// Target frame budget in milliseconds for [refreshRateHz], falling back to
+  /// 60 Hz when the display does not report a positive rate.
+  static double frameBudgetMsForRefreshRate(double? refreshRateHz) {
+    if (refreshRateHz == null ||
+        !refreshRateHz.isFinite ||
+        refreshRateHz <= 0) {
+      return 1000.0 / 60.0;
+    }
+    return (1000.0 / refreshRateHz).clamp(4.0, 17.0);
+  }
 
   /// Disable the BackdropFilter blur of every GlassSurface.
   static const bool noGlassBlur = bool.fromEnvironment('NO_GLASS_BLUR');
@@ -160,13 +172,18 @@ abstract final class PerfDebug {
       if (gap >= 80) debugPrint('[stall] the isolate stood still for $gap ms');
     });
     WidgetsBinding.instance.addTimingsCallback((timings) {
+      final refreshRate =
+          WidgetsBinding.instance.platformDispatcher.implicitView?.display
+              .refreshRate;
+      final budgetMs = frameBudgetMsForRefreshRate(refreshRate);
       for (final t in timings) {
         final buildMs = t.buildDuration.inMicroseconds / 1000.0;
         final rasterMs = t.rasterDuration.inMicroseconds / 1000.0;
-        if (buildMs > 17 || rasterMs > 17) {
+        if (buildMs > budgetMs || rasterMs > budgetMs) {
           debugPrint(
             '[frame] build=${buildMs.toStringAsFixed(1)}ms '
             'raster=${rasterMs.toStringAsFixed(1)}ms '
+            'budget=${budgetMs.toStringAsFixed(1)}ms '
             'total=${(t.totalSpan.inMicroseconds / 1000.0).toStringAsFixed(1)}ms',
           );
         }

@@ -132,7 +132,10 @@ Future<T?> showGlazeSheet<T>({
   }
   return showModalBottomSheet<T>(
     context: context,
-    builder: builder,
+    // Isolate the sheet in its own layer so sliding over the live Android
+    // hybrid-composited WebView translates a cached layer instead of
+    // re-recording the sheet on every frame.
+    builder: (context) => RepaintBoundary(child: builder(context)),
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
     isDismissible: isDismissible,
