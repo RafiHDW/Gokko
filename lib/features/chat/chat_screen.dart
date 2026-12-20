@@ -564,7 +564,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
 
     final body = chatStateAsync.when(
-      loading: () => withoutMessages(const Center(child: GlazeSpinner())),
+      loading: () =>
+          withoutMessages(const Center(child: DelayedGlazeSpinner())),
       error: (e, _) => withoutMessages(
         ChatLoadError(
           error: e,
@@ -594,7 +595,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         // until restart. Keep the body mounted and show the spinner over it
         // so the WebView's own `_applySessionSwitch` handles the transition.
         if (awaitingTargetSession && !_everBuiltBody) {
-          return withoutMessages(const Center(child: GlazeSpinner()));
+          return withoutMessages(const Center(child: DelayedGlazeSpinner()));
         }
         _everBuiltBody = true;
         // The spinner over a session switch is drawn by the page

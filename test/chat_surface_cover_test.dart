@@ -26,7 +26,7 @@ void main() {
     await tester.pump();
     // Still there, fading: the page underneath is what the reader sees next.
     expect(find.byKey(const Key('cover')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 140));
+    await tester.pump(ChatSurfaceCover.fade ~/ 2);
     final midway = tester
         .widget<FadeTransition>(find.byType(FadeTransition))
         .opacity

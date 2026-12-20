@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -148,6 +150,84 @@ Future<T?> showGlazeSheet<T>({
   );
 }
 
+/// An opaque page route for screens opened over the live chat.
+///
+/// Android's stock Material 3 transition cross-fades a translucent incoming
+/// page, which lets the stationary hybrid-composited chat WebView bleed through
+/// and snap away at the end. Sliding an opaque, layer-isolated surface avoids
+/// overlapping text while keeping the WebView untouched underneath.
+PageRoute<T> glazePageRoute<T>({required WidgetBuilder builder}) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    return CupertinoPageRoute<T>(
+      builder: (context) => ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: builder(context),
+      ),
+    );
+  }
+  return PageRouteBuilder<T>(
+    opaque: true,
+    transitionDuration: const Duration(milliseconds: 220),
+    reverseTransitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (context, _, _) => RepaintBoundary(
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: builder(context),
+      ),
+    ),
+    transitionsBuilder: (context, animation, _, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      return _OpaqueSlideTransition(animation: animation, child: child);
+    },
+  );
+}
+
+class _OpaqueSlideTransition extends StatefulWidget {
+  const _OpaqueSlideTransition({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_OpaqueSlideTransition> createState() => _OpaqueSlideTransitionState();
+}
+
+class _OpaqueSlideTransitionState extends State<_OpaqueSlideTransition> {
+  late CurvedAnimation _curved = _createCurved(widget.animation);
+  late Animation<Offset> _position = _createPosition(_curved);
+
+  static CurvedAnimation _createCurved(Animation<double> parent) =>
+      CurvedAnimation(
+        parent: parent,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+  static Animation<Offset> _createPosition(Animation<double> parent) =>
+      Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(parent);
+
+  @override
+  void didUpdateWidget(_OpaqueSlideTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animation != oldWidget.animation) {
+      _curved.dispose();
+      _curved = _createCurved(widget.animation);
+      _position = _createPosition(_curved);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SlideTransition(position: _position, child: widget.child);
+  }
+}
+
 /// Opens a screen-like sheet as an ordinary page on a phone, and as
 /// [showGlazeSheet]'s window on desktop.
 ///
@@ -167,14 +247,10 @@ Future<T?> showGlazePage<T>({
       builder: builder,
     );
   }
-  return Navigator.of(context, rootNavigator: true).push<T>(
-    MaterialPageRoute<T>(
-      builder: (context) => ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
-        child: builder(context),
-      ),
-    ),
-  );
+  return Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push<T>(glazePageRoute<T>(builder: builder));
 }
 
 class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {

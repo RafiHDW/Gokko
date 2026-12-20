@@ -880,18 +880,41 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         sessionId: widget.sessionId,
       )),
     );
+    final charName = character?.name ?? widget.charName;
+    final charColor = character?.color ?? widget.charColor;
+    final personaName = effectivePersona?.name ?? widget.personaName;
+    final layout = widget.chatLayout;
+    final charAvatarPath = character?.avatarPath ?? widget.charAvatarPath;
+    final personaAvatarPath =
+        effectivePersona?.avatarPath ?? widget.personaAvatarPath;
+    final greetingTotal = character == null
+        ? widget.greetingTotal
+        : ((character.firstMes?.isNotEmpty == true ? 1 : 0) +
+              character.alternateGreetings.where((g) => g.isNotEmpty).length);
+    final charAvatarUrl = (charAvatarPath == null || charAvatarPath.isEmpty)
+        ? null
+        : bridge.resolveLocalFileUrl(charAvatarPath);
+    final personaAvatarUrl =
+        (personaAvatarPath == null || personaAvatarPath.isEmpty)
+        ? null
+        : bridge.resolveLocalFileUrl(personaAvatarPath);
+    if (bridge.currentCharName == charName &&
+        bridge.currentCharColor == charColor &&
+        bridge.currentPersonaName == personaName &&
+        bridge.currentChatLayout == layout &&
+        bridge.charAvatarUrl == charAvatarUrl &&
+        bridge.personaAvatarUrl == personaAvatarUrl &&
+        bridge.currentGreetingTotal == greetingTotal) {
+      return Future.value();
+    }
     return bridge.setIdentity(
-      charName: character?.name ?? widget.charName,
-      charColor: character?.color ?? widget.charColor,
-      personaName: effectivePersona?.name ?? widget.personaName,
-      layout: widget.chatLayout,
-      charAvatarPath: character?.avatarPath ?? widget.charAvatarPath,
-      personaAvatarPath:
-          effectivePersona?.avatarPath ?? widget.personaAvatarPath,
-      greetingTotal: character == null
-          ? widget.greetingTotal
-          : ((character.firstMes?.isNotEmpty == true ? 1 : 0) +
-                character.alternateGreetings.where((g) => g.isNotEmpty).length),
+      charName: charName,
+      charColor: charColor,
+      personaName: personaName,
+      layout: layout,
+      charAvatarPath: charAvatarPath,
+      personaAvatarPath: personaAvatarPath,
+      greetingTotal: greetingTotal,
     );
   }
 
@@ -1504,10 +1527,14 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     };
   }
 
-  Future<void> _applyThemeToBridge() async {
-    await _bridge?.applyTheme(_buildThemeMap());
-    // After the colors, so a theme's stylesheet has their variables to read.
-    await _bridge?.setThemeLayout(widget.themeLayout);
+  Future<void> _applyThemeToBridge() {
+    final bridge = _bridge;
+    if (bridge == null) return Future.value();
+    // Queue colors before the layout stylesheet in FIFO order without pausing
+    // for a round-trip between them.
+    final themeFuture = bridge.applyTheme(_buildThemeMap());
+    final layoutFuture = bridge.setThemeLayout(widget.themeLayout);
+    return Future.wait([themeFuture, layoutFuture]);
   }
 
   /// True once the WebView's JS bridge has fully initialized and the chat is

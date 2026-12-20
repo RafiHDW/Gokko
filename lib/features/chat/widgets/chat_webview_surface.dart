@@ -260,6 +260,9 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
   Future<void> _onLoadStop(InAppWebViewController controller, Uri? url) async {
     final epoch = widget.lifecycleEpoch;
     if (!_callbackIsActive(epoch)) return;
+    // A real page load/reload wiped the WebView DOM, so re-send theme, font
+    // and background payloads on the next init.
+    clearChatWebViewThemeCache();
     debugPrint('[perf] chat view: page loaded');
     PerfDebug.chatWebViewLoadStopped();
     await ref
@@ -328,6 +331,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
                             kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
                             kind ==
                                 ProcessFailedKind.RENDER_PROCESS_UNRESPONSIVE) {
+                          clearChatWebViewThemeCache();
                           widget.onPageProcessGone();
                         }
                       },
@@ -338,6 +342,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
                           '[ChatWebView] render process gone '
                           '(didCrash: ${detail.didCrash})',
                         );
+                        clearChatWebViewThemeCache();
                         if (_callbackIsActive(widget.lifecycleEpoch)) {
                           widget.onPageProcessGone();
                         }
@@ -346,6 +351,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
                         debugPrint(
                           '[ChatWebView] web content process terminated',
                         );
+                        clearChatWebViewThemeCache();
                         if (_callbackIsActive(widget.lifecycleEpoch)) {
                           widget.onPageProcessGone();
                         }
@@ -367,7 +373,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
             child: Stack(
               children: [
                 Positioned.fill(child: _background(context)),
-                const Center(child: GlazeSpinner()),
+                if (covered) const Center(child: DelayedGlazeSpinner()),
               ],
             ),
           ),
@@ -412,7 +418,7 @@ class ChatSurfaceCover extends StatefulWidget {
   final bool visible;
   final Widget child;
 
-  static const fade = Duration(milliseconds: 280);
+  static const fade = Duration(milliseconds: 120);
 
   @override
   State<ChatSurfaceCover> createState() => _ChatSurfaceCoverState();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -55,6 +56,70 @@ class GlazeSpinner extends StatefulWidget {
 
   @override
   State<GlazeSpinner> createState() => _GlazeSpinnerState();
+}
+
+/// Renders [GlazeSpinner] only after [delay] elapses so quick loads never
+/// flash a spinner on screen.
+class DelayedGlazeSpinner extends StatefulWidget {
+  const DelayedGlazeSpinner({
+    super.key,
+    this.delay = defaultDelay,
+    this.size,
+    this.strokeWidth,
+    this.color,
+    this.trackColor,
+    this.glow = true,
+    this.semanticsLabel,
+  });
+
+  static const Duration defaultDelay = Duration(milliseconds: 150);
+
+  final Duration delay;
+  final double? size;
+  final double? strokeWidth;
+  final Color? color;
+  final Color? trackColor;
+  final bool glow;
+  final String? semanticsLabel;
+
+  @override
+  State<DelayedGlazeSpinner> createState() => _DelayedGlazeSpinnerState();
+}
+
+class _DelayedGlazeSpinnerState extends State<DelayedGlazeSpinner> {
+  Timer? _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.delay == Duration.zero) {
+      _visible = true;
+    } else {
+      _timer = Timer(widget.delay, () {
+        if (mounted) setState(() => _visible = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    return GlazeSpinner(
+      size: widget.size,
+      strokeWidth: widget.strokeWidth,
+      color: widget.color,
+      trackColor: widget.trackColor,
+      glow: widget.glow,
+      semanticsLabel: widget.semanticsLabel,
+    );
+  }
 }
 
 class _GlazeSpinnerState extends State<GlazeSpinner>

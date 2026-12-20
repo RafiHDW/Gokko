@@ -9,15 +9,18 @@ void main() {
     ).readAsStringSync();
     final runStart = source.indexOf('Future<void> run() async');
     final memorySeed = source.indexOf(
-      'await bridge.updateMemoryBookData(',
+      'final memoryFuture = bridge.updateMemoryBookData(',
       runStart,
     );
-    final messageSet = source.indexOf('await bridge.setMessages(', runStart);
+    final memoryAwait = source.indexOf('await memoryFuture;', runStart);
+    final messageSet = source.indexOf('bridge.setMessages(', runStart);
 
     expect(runStart, isNonNegative);
     expect(memorySeed, isNonNegative);
+    expect(memoryAwait, isNonNegative);
     expect(messageSet, isNonNegative);
-    expect(memorySeed, lessThan(messageSet));
+    expect(memorySeed, lessThan(memoryAwait));
+    expect(memoryAwait, lessThan(messageSet));
     expect(
       source.substring(memorySeed, messageSet),
       contains('patchMessages: false'),

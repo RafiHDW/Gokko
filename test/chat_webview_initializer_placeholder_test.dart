@@ -25,7 +25,7 @@ void main() {
     // into the reopened chat it is a reply on its way that landed minutes ago,
     // and nothing later in the same session takes it back down.
     final retire = after('bridge.retireTypingPlaceholder()');
-    final paint = after('await bridge.setMessages(');
+    final paint = after('bridge.setMessages(');
     expect(retire, lessThan(paint));
   });
 
@@ -33,7 +33,7 @@ void main() {
     // Reopening a chat whose run is *still* going must carry the bubble: it is
     // the node the reply is streaming into. The page cannot tell that bubble
     // from a leftover, so the guard is the whole of what keeps them apart.
-    final guard = after('if (!input.isGenerating && !input.isSendPending) {');
+    final guard = after('if (!input.isGenerating && !input.isSendPending)');
     final retire = after('bridge.retireTypingPlaceholder()');
     expect(guard, lessThan(retire));
     expect(retire - guard, lessThan(120), reason: 'guard is not the retire\'s');
@@ -46,7 +46,7 @@ void main() {
     // the Dart-side mirror was set here, never the page's own flag.
     final generating = after('window.bridge.setGenerating(');
     final sendPending = after('window.bridge.setSendPending(');
-    final paint = after('await bridge.setMessages(');
+    final paint = after('bridge.setMessages(');
     expect(generating, lessThan(paint));
     expect(sendPending, lessThan(paint));
     // The dispatcher level-reconciles against this field rather than

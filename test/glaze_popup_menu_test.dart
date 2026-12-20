@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_popup_menu.dart';
 
 void main() {
-  testWidgets('a picked row resolves only after the menu finishes closing', (
+  testWidgets('a picked row resolves immediately while the menu dismisses', (
     tester,
   ) async {
     String? picked;
@@ -45,12 +45,11 @@ void main() {
 
     await tester.tap(find.text('Pick me'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(finished, isFalse, reason: 'menu is still fading out');
-
-    await tester.pump(const Duration(milliseconds: 80));
-    await tester.pump();
     expect(finished, isTrue);
     expect(picked, 'picked');
+
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(find.text('Pick me'), findsNothing);
   });
 }

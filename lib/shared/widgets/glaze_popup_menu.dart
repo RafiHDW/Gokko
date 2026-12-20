@@ -13,7 +13,7 @@ Future<T?> showGlazePopupMenu<T>({
   required BuildContext context,
   required Rect anchor,
   required List<PopupMenuEntry<T>> items,
-}) async {
+}) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = _GlazePopupMenuRoute<T>(
     anchor: anchor,
@@ -22,12 +22,9 @@ Future<T?> showGlazePopupMenu<T>({
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     animate: !MediaQuery.disableAnimationsOf(context),
   );
-  // Navigator.push resolves as soon as the row is picked, while the menu is
-  // still fading/scaling out. Wait for that reverse transition to finish so the
-  // destination does not start its own animation on top of it.
-  final result = await navigator.push(route);
-  await route.completed;
-  return result;
+  // Resolve as soon as a row is picked so the destination starts animating
+  // immediately instead of pausing for the menu's reverse fade.
+  return navigator.push(route);
 }
 
 class _GlazePopupMenuRoute<T> extends PopupRoute<T> {

@@ -15,6 +15,7 @@ import '../../shared/theme/messenger_palette.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
 import 'chat_text_screen.dart';
@@ -26,7 +27,7 @@ import 'widgets/theme_color_picker.dart';
 Future<void> openChatCustomize(BuildContext context) async {
   if (floatOnDesktop(context, 'chat-customize', push: true)) return;
   await Navigator.of(context, rootNavigator: true).push<void>(
-    MaterialPageRoute<void>(builder: (_) => const ChatCustomizeScreen()),
+    glazePageRoute<void>(builder: (_) => const ChatCustomizeScreen()),
   );
 }
 
