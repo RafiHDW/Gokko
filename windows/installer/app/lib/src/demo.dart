@@ -50,7 +50,7 @@ class DemoEngine extends SetupEngine {
 
   @override
   String get defaultInstallDir =>
-      r'C:\Users\you\AppData\Local\Programs\com.glazer\'
+      r'C:\Users\you\AppData\Local\Programs\'
       '${channel.appName}';
 
   @override
@@ -106,7 +106,7 @@ class DemoEngine extends SetupEngine {
       if (fail && i == ticks ~/ 2) {
         throw const FileSystemException(
           'Access is denied',
-          r'C:\Users\you\AppData\Local\Programs\com.glazer\Gokko\flutter_windows.dll',
+          r'C:\Users\you\AppData\Local\Programs\Gokko\flutter_windows.dll',
           OSError('Access is denied', 5),
         );
       }

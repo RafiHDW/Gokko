@@ -9,7 +9,7 @@ import 'package:glaze_setup/src/system.dart';
 void main() {
   final system = WindowsSystem();
   final key =
-      'Software\\GlazeSetupTest\\${DateTime.now().microsecondsSinceEpoch}';
+      'Software\\GokkoSetupTest\\${DateTime.now().microsecondsSinceEpoch}';
 
   tearDown(() => system.deleteKey(key));
 

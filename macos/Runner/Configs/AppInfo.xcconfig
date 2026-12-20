@@ -8,7 +8,7 @@
 PRODUCT_NAME = Gokko
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.glazer.glazeFlutter
+PRODUCT_BUNDLE_IDENTIFIER = app.gokko
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Gokko contributors. Based on Glaze by hydall.

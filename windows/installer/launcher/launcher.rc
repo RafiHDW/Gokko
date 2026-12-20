@@ -20,12 +20,12 @@ BEGIN
   BEGIN
     BLOCK "040904e4"
     BEGIN
-      VALUE "CompanyName", "com.glazer"
+      VALUE "CompanyName", "Gokko"
       VALUE "FileDescription", "Gokko Setup"
       VALUE "FileVersion", GLAZE_VERSION_STRING
       VALUE "ProductName", "Gokko"
       VALUE "ProductVersion", GLAZE_VERSION_STRING
-      VALUE "OriginalFilename", "GlazeSetup.exe"
+      VALUE "OriginalFilename", "GokkoSetup.exe"
     END
   END
   BLOCK "VarFileInfo"

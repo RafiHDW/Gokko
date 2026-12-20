@@ -74,7 +74,7 @@ class InstallerUpdater {
   /// folder instead and leave this one as it is, so such copies get the
   /// setup's own window to install from.
   bool get isInstalledBySetup =>
-      File(p.join(p.dirname(_executablePath), 'uninstall', 'GlazeSetup.exe'))
+      File(p.join(p.dirname(_executablePath), 'uninstall', 'GokkoSetup.exe'))
           .existsSync();
 
   /// Fetches [asset] into a temporary folder and verifies it. Returns the

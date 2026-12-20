@@ -56,7 +56,7 @@ class InstallPaths {
   String get exe => p.join(installDir, _appExe);
   String get legacyExe => p.join(installDir, _legacyExe);
   String get uninstallDir => p.join(installDir, 'uninstall');
-  String get uninstaller => p.join(uninstallDir, 'GlazeSetup.exe');
+  String get uninstaller => p.join(uninstallDir, 'GokkoSetup.exe');
 
   /// The WebView2 profile — catalog logins and cookies — which WebView2 keeps
   /// next to the executable. User data, though it sits in the install folder.
@@ -103,7 +103,6 @@ class SetupEngine {
     'Programs',
     // Not Programs\Glaze: the legacy Electron app sits there, and its
     // uninstaller deletes that whole folder.
-    'com.glazer',
     channel.appName,
   );
 
@@ -262,7 +261,7 @@ class SetupEngine {
       );
     }
     if (package != null) {
-      listener.onDetail('uninstall/GlazeSetup.exe');
+      listener.onDetail('uninstall/GokkoSetup.exe');
       await writeUninstaller(package, File(paths.uninstaller));
     }
 
@@ -397,14 +396,19 @@ class SetupEngine {
     // The uninstaller runs from uninstall\, so that and the folders around it
     // go once this window has closed. The install folder goes only when it is
     // empty by then: a kept WebView2 profile stays where Glaze will find it.
-    // com.glazer above it goes too, but never the folder around one the
-    // reader picked: that one was theirs before Glaze came.
+    // Older installs lived under Programs\com.glazer; remove that folder if
+    // empty, but never remove Programs itself or a folder the reader picked.
+    final legacyDefaultParent = p.join(
+      system.localAppData,
+      'Programs',
+      'com.glazer',
+    );
     final parent = p.dirname(paths.installDir);
     await system.deleteAfterExit(
       [paths.uninstallDir],
       thenIfEmpty: [
         paths.installDir,
-        if (p.equals(parent, p.dirname(defaultInstallDir))) parent,
+        if (p.equals(parent, legacyDefaultParent)) parent,
       ],
     );
     listener.onProgress(1);

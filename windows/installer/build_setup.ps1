@@ -1,7 +1,7 @@
-<#
+﻿<#
 .SYNOPSIS
   Packs a finished `flutter build windows --release` of Glaze into one
-  GlazeSetup.exe, plus a sha256sum-style checksum file next to it.
+  GokkoSetup.exe, plus a sha256sum-style checksum file next to it.
 
 .DESCRIPTION
   Run after the Glaze build, from anywhere; used locally and by both build
@@ -112,7 +112,7 @@ try {
   Pop-Location
 }
 $window = Join-Path $app 'build\windows\x64\runner\Release'
-if (-not (Test-Path (Join-Path $window 'GlazeSetup.exe'))) { throw "GlazeSetup.exe not built in $window" }
+if (-not (Test-Path (Join-Path $window 'GokkoSetup.exe'))) { throw "GokkoSetup.exe not built in $window" }
 
 # ── 3. launcher and packer ───────────────────────────────────────────────────
 $cmakeBuild = Join-Path $work 'launcher'
@@ -120,7 +120,7 @@ Invoke-Checked 'cmake configure (launcher)' {
   cmake -S $launcher -B $cmakeBuild -A x64 "-DGLAZE_VERSION=$Version"
 }
 Invoke-Checked 'cmake build (launcher)' { cmake --build $cmakeBuild --config Release }
-$launcherExe = Join-Path $cmakeBuild 'Release\GlazeSetup.exe'
+$launcherExe = Join-Path $cmakeBuild 'Release\GokkoSetup.exe'
 $packExe = Join-Path $cmakeBuild 'Release\setup_pack.exe'
 
 # ── 4. one file ──────────────────────────────────────────────────────────────
@@ -130,7 +130,7 @@ Invoke-Checked 'setup_pack' { & $packExe $launcherExe $window $zipPath $setup }
 # The launcher is a window program, so Start-Process -Wait for its exit code.
 $check = Join-Path $work 'selftest'
 $p = Start-Process -FilePath $setup -ArgumentList @('--selftest', "`"$check`"") -Wait -PassThru
-if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $check 'GlazeSetup.exe'))) {
+if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $check 'GokkoSetup.exe'))) {
   throw "The packed setup does not unpack (exit code $($p.ExitCode))"
 }
 

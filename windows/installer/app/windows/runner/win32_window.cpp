@@ -16,6 +16,18 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+
+#ifndef DWMWCP_ROUND
+#define DWMWCP_ROUND 2
+#endif
+
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 /// Registry key for app theme preference.
@@ -53,6 +65,18 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   FreeLibrary(user32_module);
 }
 
+// Native rounded corners and hairline border on Windows 11+ (safely ignored on
+// Windows 10 without triggering GDI's white non-client frame).
+void ApplyRoundedCorners(HWND window) {
+  const DWORD corner_preference = DWMWCP_ROUND;
+  if (SUCCEEDED(DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
+                                      &corner_preference,
+                                      sizeof(corner_preference)))) {
+    const COLORREF border_color = RGB(0x22, 0x26, 0x2C);
+    DwmSetWindowAttribute(window, DWMWA_BORDER_COLOR, &border_color,
+                          sizeof(border_color));
+  }
+}
 }  // namespace
 
 // Manages the Win32Window's window class registration.
@@ -285,4 +309,6 @@ void Win32Window::UpdateTheme(HWND const window) {
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE,
                           &enable_dark_mode, sizeof(enable_dark_mode));
   }
+
+  ApplyRoundedCorners(window);
 }

@@ -89,12 +89,12 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.glazer" "\0"
+            VALUE "CompanyName", "Gokko" "\0"
             VALUE "FileDescription", "Gokko Setup" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Gokko Setup" "\0"
-            VALUE "LegalCopyright", "Glaze" "\0"
-            VALUE "OriginalFilename", "GlazeSetup.exe" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Gokko contributors. Based on Glaze." "\0"
+            VALUE "OriginalFilename", "GokkoSetup.exe" "\0"
             VALUE "ProductName", "Gokko Setup" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
