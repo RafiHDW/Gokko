@@ -458,6 +458,7 @@ class _GlazeBottomSheetContentState
   final _scrollTargetKey = GlobalKey();
   final _bodyKey = GlobalKey();
   double _headerH = 52; // Estimate initial height
+  bool _headerEstimated = false;
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -470,6 +471,18 @@ class _GlazeBottomSheetContentState
   /// a floor while filtering so the sheet keeps its size (and the search field
   /// keeps its place) instead of collapsing under the shrinking result list.
   double? _stableBodyH;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_headerEstimated) return;
+    _headerEstimated = true;
+    // Match the initial estimate to the window spacer + header height so the
+    // first post-frame measure does not trigger a relayout mid-open animation.
+    if (GlazeSheetWindowScope.of(context) && _hasHeader) {
+      _headerH = widget.headerAction != null ? 84 : 62;
+    }
+  }
 
   @override
   void initState() {

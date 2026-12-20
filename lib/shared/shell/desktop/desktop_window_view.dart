@@ -282,18 +282,20 @@ class _WindowPresenceState extends State<_WindowPresence>
       offstage: hidden,
       child: TickerMode(
         enabled: !hidden,
-        child: AnimatedBuilder(
-          animation: _t,
-          child: FocusScope(
-            node: _scope,
-            skipTraversal: true,
-            descendantsAreFocusable: widget.visible,
-            descendantsAreTraversable: widget.active,
-            child: widget.child,
-          ),
-          builder: (context, child) => Opacity(
-            opacity: _t.value,
-            child: Transform.translate(
+        child: FadeTransition(
+          opacity: _t,
+          child: AnimatedBuilder(
+            animation: _t,
+            child: RepaintBoundary(
+              child: FocusScope(
+                node: _scope,
+                skipTraversal: true,
+                descendantsAreFocusable: widget.visible,
+                descendantsAreTraversable: widget.active,
+                child: widget.child,
+              ),
+            ),
+            builder: (context, child) => Transform.translate(
               offset: Offset(0, (1 - _t.value) * 16),
               child: child,
             ),

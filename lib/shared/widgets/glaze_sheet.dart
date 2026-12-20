@@ -214,6 +214,9 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
   Duration get transitionDuration => const Duration(milliseconds: 180);
 
   @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 110);
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
@@ -237,15 +240,46 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-    );
+    return _GlazeSheetTransition(animation: animation, child: child);
+  }
+}
+
+/// Caches the sheet window (and its 40px shadow) in one compositing layer so
+/// opening and closing fade/scale without re-rasterizing every frame.
+class _GlazeSheetTransition extends StatefulWidget {
+  final Animation<double> animation;
+  final Widget child;
+
+  const _GlazeSheetTransition({required this.animation, required this.child});
+
+  @override
+  State<_GlazeSheetTransition> createState() => _GlazeSheetTransitionState();
+}
+
+class _GlazeSheetTransitionState extends State<_GlazeSheetTransition> {
+  late final CurvedAnimation _motion = CurvedAnimation(
+    parent: widget.animation,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final Animation<double> _scale = Tween<double>(
+    begin: 0.97,
+    end: 1,
+  ).animate(_motion);
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return FadeTransition(
-      opacity: curved,
+      opacity: _motion,
       child: ScaleTransition(
-        scale: Tween<double>(begin: 0.97, end: 1).animate(curved),
-        child: child,
+        scale: _scale,
+        child: RepaintBoundary(child: widget.child),
       ),
     );
   }
