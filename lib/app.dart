@@ -349,11 +349,28 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     int? sessionIndex;
     if (sessionId != null && sessionId.isNotEmpty) {
       try {
-        final session = await ref.read(chatRepoProvider).getById(sessionId);
-        sessionIndex = session?.sessionIndex;
+        sessionIndex = await ref
+            .read(chatRepoProvider)
+            .sessionIndexById(sessionId);
       } catch (error, stackTrace) {
         debugPrint(
           'NOTIF: could not resolve session $sessionId — $error\n$stackTrace',
+        );
+      }
+      if (!mounted) return;
+    }
+
+    if (sessionIndex != null) {
+      // The chat provider reads this index on its first build. Recording the
+      // target first lets it load the requested session directly instead of
+      // loading the character's previous session and switching afterwards.
+      try {
+        await ref
+            .read(characterRepoProvider)
+            .setCurrentSessionIndex(data.charId, sessionIndex);
+      } catch (error, stackTrace) {
+        debugPrint(
+          'NOTIF: could not preselect session $sessionIndex — $error\n$stackTrace',
         );
       }
       if (!mounted) return;
@@ -367,7 +384,10 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       path: '/chat/${data.charId}',
       queryParameters: query.isEmpty ? null : query,
     );
-    unawaited(ref.read(routerProvider).push(uri.toString()));
+    // Go, not push: leaving the previous chat mounted underneath would keep a
+    // second chat WebView alive and make returning to it stack chats on top of
+    // each other. This matches opening a chat from the history list.
+    ref.read(routerProvider).go(uri.toString());
   }
 
   @override

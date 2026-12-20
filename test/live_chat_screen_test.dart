@@ -12,6 +12,7 @@ import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/features/chat/chat_screen.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_composer_surface.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_menu_button.dart';
@@ -140,6 +141,44 @@ void main() {
     expectNoReset(f);
     await f.library.finish();
   });
+
+  testWidgets(
+    'another chat notification switches session and reaches an older message',
+    (t) async {
+      final f = await LiveChatFixture.create(t, messages: 60);
+      await t.runAsync(
+        () => f.library.session(
+          'c0',
+          1,
+          at: DateTime(2025, 12, 13).millisecondsSinceEpoch,
+          messages: 3,
+        ),
+      );
+      await f.open();
+      final router = f.library.container.read(routerProvider);
+      final chatState = t.state(find.byType(ChatScreen));
+      router.go('/chat/c0?session=1');
+      await f.library.settle();
+      expect(f.state.session?.sessionIndex, 1);
+      expect(t.state(find.byType(ChatScreen)), same(chatState));
+
+      router.go('/chat/c0?session=0&msg=m30');
+      await f.library.settle();
+      await t.pump(const Duration(milliseconds: 500));
+      await f.library.settle();
+
+      expect(f.state.session?.sessionIndex, 0);
+      expect(t.state(find.byType(ChatScreen)), same(chatState));
+      expect(f.state.visibleStartIndex, lessThanOrEqualTo(30));
+      expect(
+        f.page.sources.where(
+          (s) => s.contains('scrollToMessage(') && s.contains('m30'),
+        ),
+        isNotEmpty,
+      );
+      await f.library.finish();
+    },
+  );
 
   testWidgets('edit, swipe, message menu and branch', (t) async {
     final f = await LiveChatFixture.create(t, messages: 5);

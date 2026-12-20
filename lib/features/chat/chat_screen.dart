@@ -839,6 +839,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   bool _showScrollToTop = false;
   bool _contextCardExpanded = false;
   final GlobalKey<ChatWebViewWidgetState> _webViewStateKey = GlobalKey();
+  int _targetScrollRun = 0;
 
   /// Keyboard-inset settle tracking for the WebView-bound bottom inset.
   /// While the keyboard animates, the WebView receives the predicted end
@@ -868,6 +869,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         setState(() => _keyboardSettled = true);
       });
     }
+    if (oldWidget.charId != widget.charId ||
+        oldWidget.targetMessageId != widget.targetMessageId) {
+      _scheduleTargetScroll();
+    }
   }
 
   @override
@@ -887,12 +892,17 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       'scrollUp': (_) => unawaited(_scrollToTop()),
     });
     _publishOpenChat();
+    _scheduleTargetScroll();
+  }
+
+  void _scheduleTargetScroll() {
     final targetId = widget.targetMessageId;
-    if (targetId != null && targetId.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => unawaited(_scrollToTargetMessage(targetId)),
-      );
-    }
+    final run = ++_targetScrollRun;
+    if (targetId == null || targetId.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || run != _targetScrollRun) return;
+      unawaited(_scrollToTargetMessage(targetId, run));
+    });
   }
 
   void _onChromeLayout() {
@@ -926,10 +936,23 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   /// the target message has to be in the session currently loaded, or the
   /// scroll would run against the chat that was open before the switch and
   /// quietly do nothing.
-  Future<void> _scrollToTargetMessage(String messageId) async {
+  Future<void> _scrollToTargetMessage(String messageId, int run) async {
     const tick = Duration(milliseconds: 100);
     for (var i = 0; i < 100; i++) {
-      if (!mounted) return;
+      if (!mounted || run != _targetScrollRun) return;
+      // A notification can point at an older message, outside the newest page
+      // the WebView renders. Widen the scrollback window once the target's
+      // session is loaded: the page can only scroll to a row it actually holds.
+      final current = ref.read(chatProvider(widget.charId)).value;
+      final targetIndex =
+          current?.messages.indexWhere((m) => m.id == messageId) ?? -1;
+      if (current != null &&
+          targetIndex >= 0 &&
+          targetIndex < current.visibleStartIndex) {
+        ref
+            .read(chatProvider(widget.charId).notifier)
+            .revealMessageIndex(targetIndex);
+      }
       final st = _webViewStateKey.currentState;
       if (st == null || !st.isReady) {
         await Future<void>.delayed(tick);
@@ -939,7 +962,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
           ref
               .read(chatProvider(widget.charId))
               .value
-              ?.messages
+              ?.visibleMessages
               .any((m) => m.id == messageId) ??
           false;
       if (!loaded) {
@@ -949,7 +972,15 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       // Let the initializer's opening scroll-to-bottom settle before
       // retargeting, otherwise the two scrolls fight each other.
       await Future<void>.delayed(const Duration(milliseconds: 400));
-      if (!mounted) return;
+      if (!mounted || run != _targetScrollRun) return;
+      final stillLoaded =
+          ref
+              .read(chatProvider(widget.charId))
+              .value
+              ?.visibleMessages
+              .any((m) => m.id == messageId) ??
+          false;
+      if (!stillLoaded) continue;
       await st.scrollToMessage(messageId, highlight: true);
       return;
     }

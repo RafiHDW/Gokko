@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
+import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/core/services/generation_notification_service.dart';
@@ -51,6 +52,14 @@ void main() {
     tester,
   ) async {
     await container
+        .read(characterRepoProvider)
+        .put(
+          const Character(
+            id: 'notification-character',
+            name: 'Notification character',
+          ),
+        );
+    await container
         .read(chatRepoProvider)
         .put(
           const ChatSession(
@@ -76,6 +85,14 @@ void main() {
     expect(location!.path, '/chat/notification-character');
     expect(location.queryParameters['session'], '7');
     expect(location.queryParameters['msg'], 'notification-message');
+    expect(
+      (await container
+              .read(characterRepoProvider)
+              .getById('notification-character'))
+          ?.currentSessionIndex,
+      7,
+      reason: 'the target session is selected before the route builds',
+    );
     expect(tester.takeException(), isNull);
   });
 }
