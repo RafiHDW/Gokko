@@ -236,14 +236,14 @@ void main() {
           payloadOffset: head.length + ui.length,
           payloadSize: payload.length,
         );
-        final setup = File(p.join(tmp.path, 'GlazeSetup.exe'))
+        final setup = File(p.join(tmp.path, 'GokkoSetup.exe'))
           ..writeAsBytesSync([...head, ...ui, ...payload, ...footer.toBytes()]);
 
         final read = (await PackageFooter.read(setup))!;
         expect(read.payloadSize, payload.length);
         expect(read.uiRawSize, 900);
 
-        final uninstaller = File(p.join(tmp.path, 'u', 'GlazeSetup.exe'));
+        final uninstaller = File(p.join(tmp.path, 'u', 'GokkoSetup.exe'));
         await writeUninstaller(setup, uninstaller);
         final bytes = await uninstaller.readAsBytes();
         expect(bytes.length, head.length + ui.length + PackageFooter.size);
@@ -281,7 +281,7 @@ void main() {
             ),
           }),
         );
-      package = File(p.join(tmp.path, 'GlazeSetup.exe'))
+      package = File(p.join(tmp.path, 'GokkoSetup.exe'))
         ..writeAsBytesSync([
           ...List.filled(64, 9),
           ...PackageFooter(
@@ -311,13 +311,7 @@ void main() {
         final paths = await install();
         expect(
           paths.installDir,
-          p.join(
-            tmp.path,
-            'Local',
-            'Programs',
-            'com.glazer',
-            'Gokko Dev',
-          ),
+          p.join(tmp.path, 'Local', 'Programs', 'Gokko Dev'),
         );
         expect(File(paths.exe).readAsStringSync(), 'exe v2');
         expect(File(paths.uninstaller).existsSync(), isTrue);
@@ -389,9 +383,9 @@ void main() {
         expect(prefs.existsSync(), isTrue);
         expect(await engine.existingInstall(), isNull);
         expect(File(paths.startMenuLink).existsSync(), isFalse);
-        // The running uninstaller's own folder goes after exit.
+        // The running uninstaller's own folder goes after exit; Programs stays.
         expect(system.deferred, [paths.uninstallDir]);
-        expect(system.thenIfEmpty, contains(paths.installDir));
+        expect(system.thenIfEmpty, [paths.installDir]);
 
         // Simulate the deferred cleanup after the uninstaller exits.
         Directory(paths.uninstallDir).deleteSync(recursive: true);
@@ -540,7 +534,7 @@ void main() {
       }
       await system.writeKey(
         r'Software\Microsoft\Windows\CurrentVersion\Uninstall\'
-        'com.glazer.Glaze-R-nightly',
+        'app.gokko.dev',
         {
           'InstallLocation': dir,
           'GlazeStartMenuLink': oldLinks[0],
@@ -676,7 +670,7 @@ void main() {
       );
 
       expect(paths.dataDir, p.join(system.appData, 'Gokko'));
-      expect(system.keys.keys.single, endsWith('com.glazer.Glaze-R'));
+      expect(system.keys.keys.single, endsWith('app.gokko'));
       final prefs = file(
         p.join(
           system.appData,
@@ -746,12 +740,12 @@ void main() {
     final update = SetupArgs.parse([
       '--update',
       '--package',
-      r'C:\a b\GlazeSetup.exe',
+      r'C:\a b\GokkoSetup.exe',
       '--payload',
       r'C:\t\glaze.zip',
     ]);
     expect(update.mode, SetupMode.update);
-    expect(update.package, r'C:\a b\GlazeSetup.exe');
+    expect(update.package, r'C:\a b\GokkoSetup.exe');
     expect(update.payload, r'C:\t\glaze.zip');
     expect(
       SetupArgs.parse(['--import-from', r'D:\Glaze']).importFrom,
@@ -768,12 +762,8 @@ void main() {
     expect(const Channel('stable').appName, 'Gokko');
     expect(const Channel('nightly').dataFolder, 'Gokko-dev');
     expect(const Channel('nightly').appName, 'Gokko Dev');
-    // Unchanged by the rename, so an update finds the earlier install.
-    expect(const Channel('stable').uninstallKey, 'com.glazer.Glaze-R');
-    expect(
-      const Channel('nightly').uninstallKey,
-      'com.glazer.Glaze-R-nightly',
-    );
+    expect(const Channel('stable').uninstallKey, 'app.gokko');
+    expect(const Channel('nightly').uninstallKey, 'app.gokko.dev');
     expect(
       const Channel('stable').uninstallKey,
       isNot(const Channel('nightly').uninstallKey),

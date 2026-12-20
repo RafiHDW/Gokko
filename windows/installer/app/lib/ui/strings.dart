@@ -19,10 +19,16 @@ class S {
 
   String get windowTitle => _('Gokko Setup', 'Установка Gokko');
   String get tagline => _(
-    'AI roleplay chat client.\nLocal, novice-friendly, open-source.',
-    'Клиент для ИИ ролевых чатов.\nЛокальный, дружественный новичкам, с открытым исходным кодом.',
+    'A powerful roleplay app\nthat\'s easy to pick up.',
+    'Мощное приложение для ролевых чатов,\nв котором легко разобраться.',
   );
-  String get installTo => _('Install to', 'Папка установки');
+
+  String installHeading(String app) => _('Install $app', 'Установить $app');
+  String updateHeading(String app) => _('Update $app', 'Обновить $app');
+  String reinstallHeading(String app) =>
+      _('Reinstall $app', 'Переустановить $app');
+
+  String get installTo => _('Install folder', 'Папка установки');
   String get changeFolder => _('Change…', 'Изменить…');
   String get folderFixed => _(
     'To install it somewhere else, remove it first.',
@@ -38,7 +44,7 @@ class S {
   );
   String get desktopShortcut => _('Desktop shortcut', 'Ярлык на рабочем столе');
   String get desktopShortcutHint => _(
-    'The Start menu gets one either way.',
+    'Start menu shortcut is always added.',
     'В меню «Пуск» ярлык будет в любом случае.',
   );
   String installedVersion(String v) => _(
@@ -46,7 +52,7 @@ class S {
     'Установлена версия $v. Она будет заменена; чаты, персонажи и настройки сохранятся.',
   );
   String get dataStays => _(
-    'Your chats, characters and settings are kept outside this folder.',
+    'Chats, characters, and settings stay outside this folder.',
     'Чаты, персонажи и настройки хранятся отдельно от этой папки.',
   );
   String get install => _('Install', 'Установить');
@@ -56,10 +62,17 @@ class S {
   String get close => _('Close', 'Закрыть');
   String get openGlaze => _('Open Gokko', 'Открыть Gokko');
   String get tryAgain => _('Try again', 'Попробовать снова');
+  String get copyDetails => _('Copy details', 'Скопировать');
+  String get copied => _('Copied', 'Скопировано');
+  String get closeWindowTooltip => _('Close', 'Закрыть');
 
   String installing(String app) => _('Installing $app', 'Устанавливаю $app');
   String updating(String app) => _('Updating $app', 'Обновляю $app');
   String removing(String app) => _('Removing $app', 'Удаляю $app');
+  String get noAdminNeeded => _(
+    'Installs for your user only. No admin prompt.',
+    'Установка только для вашего пользователя. Без прав администратора.',
+  );
 
   String get stepClose => _('Preparing', 'Подготовка');
   String get stepFiles => _('Copying files', 'Копирование файлов');
@@ -71,7 +84,7 @@ class S {
 
   String get appStillOpen => _('Gokko is still open', 'Gokko ещё открыт');
   String get appStillOpenHint => _(
-    'Close it to go on, or let setup close it.',
+    'Close it to continue, or let setup close it.',
     'Закройте его, чтобы продолжить, или дайте установщику закрыть его.',
   );
   String get closeGlaze => _('Close Gokko', 'Закрыть Gokko');
@@ -88,19 +101,21 @@ class S {
     'Your data was kept: installing Gokko again picks it up where you left off.',
     'Данные сохранены: после повторной установки всё будет на месте.',
   );
-  String get removedData =>
-      _('Channel data was deleted. Shared preferences were kept.', 'Данные канала удалены. Общие настройки сохранены.');
+  String get removedData => _(
+    'Channel data was deleted. Shared preferences were kept.',
+    'Данные канала удалены. Общие настройки сохранены.',
+  );
 
   String uninstallTitle(String app) => _('Remove $app?', 'Удалить $app?');
   String get uninstallHint => _(
-    'This removes the program, its shortcuts and its entry in Apps.',
+    'Removes the app, its shortcuts, and its entry in Apps.',
     'Будут удалены программа, её ярлыки и запись в «Приложениях».',
   );
   String get remove => _('Remove', 'Удалить');
   String get deleteData => _('Also delete my data', 'Удалить и мои данные');
   String deleteDataHint(String path) => _(
-    'Characters, chats and presets in $path. Shared preferences stay.',
-    'Персонажи, чаты и пресеты в $path. Общие настройки сохранятся.',
+    'Deletes characters, chats, and presets in:\n$path\nShared preferences stay.',
+    'Удалит персонажей, чаты и пресеты в:\n$path\nОбщие настройки сохранятся.',
   );
   String linkedData(String path) => _(
     'The data folder at $path is a link. Its contents will be kept.',
@@ -109,8 +124,8 @@ class S {
 
   String get failed => _('Something went wrong', 'Что-то пошло не так');
   String get failedHint => _(
-    'Your data was not touched. The details below help us find the cause.',
-    'Ваши данные не затронуты. Подробности ниже помогут найти причину.',
+    'Your data was not touched. Copy the details below to report the issue.',
+    'Ваши данные не затронуты. Скопируйте подробности ниже, чтобы сообщить о проблеме.',
   );
   String get noPayload => _(
     'This setup carries no Gokko build. Download the setup file again.',
@@ -119,7 +134,7 @@ class S {
 
   String channelLabel(String id) => switch (id) {
     'stable' => _('Stable', 'Стабильная'),
-    'nightly' => 'Nightly',
+    'nightly' => 'Dev',
     _ => id,
   };
 }

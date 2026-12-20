@@ -336,7 +336,7 @@ void main() {
         expect(u.isInstalledBySetup, isFalse);
         await File(
           '${tmp.path}${Platform.pathSeparator}uninstall'
-          '${Platform.pathSeparator}GlazeSetup.exe',
+          '${Platform.pathSeparator}GokkoSetup.exe',
         ).create(recursive: true);
         expect(u.isInstalledBySetup, isTrue);
       },

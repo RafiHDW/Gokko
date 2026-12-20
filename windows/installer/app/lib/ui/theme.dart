@@ -1,81 +1,146 @@
-import 'dart:math' as math;
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// The app's dark theme, reduced to what the setup draws: the same background,
-/// surfaces, accent and font (lib/shared/theme/app_theme.dart).
+/// Gokko's default dark palette (from `lib/shared/theme/messenger_palette.dart`
+/// and `lib/shared/theme/ui_scale.dart`), trimmed to what setup draws.
 abstract final class SetupColors {
-  static const background = Color(0xFF19191A);
-  static const surface = Color(0xFF1E1E1E);
-  static const surfaceHigh = Color(0xFF242426);
-  static const accent = Color(0xFFC42A4A);
-  static const text = Color(0xFFE1E3E6);
-  static const muted = Color(0xFF828282);
-  static const error = Color(0xFFCF6679);
-  static const success = Color(0xFF4CAF7A);
+  static const canvas = Color(0xFF040607);
+  static const elevated = Color(0xFF0B0E11);
+  static const card = Color(0xFF111519);
+  static const inset = Color(0xFF0F1214);
+  static const controlHover = Color(0xFF1B2127);
+
+  static const iconTile = Color(0xFF141218);
+  static const accent = Color(0xFFF2B544);
+  static const accentHover = Color(0xFFF6C463);
+  static const onAccent = Color(0xFF1A1300);
+
+  static const text = Color(0xFFF4F4F5);
+  static const muted = Color(0xFF98A2B3);
+  static const hairline = Color(0x1AFFFFFF); // 10% white
+  static const hairlineQuiet = Color(0x12FFFFFF); // 7% white
+  static const hairlineActive = Color(0x33FFFFFF); // 20% white
+
+  static const error = Color(0xFFFFB4AB);
+  static const errorBg = Color(0x24FFB4AB);
+  static const errorBorder = Color(0x47FFB4AB);
+  static const destructiveFill = Color(0xFFD64545);
+  static const destructiveHover = Color(0xFFC23A3A);
+  static const success = Color(0xFF4ADE80);
+  static const closeHover = Color(0xFFDC2626);
+}
+
+abstract final class SetupRadii {
+  static const double control = 10;
+  static const double card = 16;
+  static const double pill = 999;
+}
+
+abstract final class SetupMotion {
+  static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
+  static const Curve easeInOut = Cubic(0.77, 0, 0.175, 1);
+  static const Duration fast = Duration(milliseconds: 120);
+  static const Duration control = Duration(milliseconds: 160);
+  static const Duration page = Duration(milliseconds: 280);
+}
+
+/// Applies the Inter variable font weight cleanly on Windows.
+TextStyle setupText({
+  required double size,
+  FontWeight weight = FontWeight.w400,
+  Color color = SetupColors.text,
+  double? height,
+  double? letterSpacing,
+  List<FontFeature>? fontFeatures,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  final family = fontFamily ?? 'Inter';
+  return TextStyle(
+    fontFamily: family,
+    fontFamilyFallback: fontFamilyFallback,
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+    fontFeatures: fontFeatures,
+    fontVariations: family == 'Inter'
+        ? [FontVariation('wght', weight.value.toDouble())]
+        : null,
+  );
 }
 
 ThemeData setupTheme() {
-  final scheme = const ColorScheme.dark(
+  const scheme = ColorScheme.dark(
     primary: SetupColors.accent,
-    onPrimary: Colors.white,
-    surface: SetupColors.background,
+    onPrimary: SetupColors.onAccent,
+    secondary: SetupColors.muted,
+    onSecondary: SetupColors.text,
+    surface: SetupColors.canvas,
+    surfaceContainerLowest: SetupColors.canvas,
+    surfaceContainerLow: SetupColors.elevated,
+    surfaceContainer: SetupColors.card,
+    surfaceContainerHigh: SetupColors.elevated,
+    surfaceContainerHighest: SetupColors.inset,
     onSurface: SetupColors.text,
     onSurfaceVariant: SetupColors.muted,
+    outlineVariant: SetupColors.hairline,
     error: SetupColors.error,
+    onError: Color(0xFF520806),
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: 'Inter',
-    scaffoldBackgroundColor: SetupColors.background,
-    splashFactory: InkSparkle.splashFactory,
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? SetupColors.accent
-            : const Color(0xFFE0E0E0),
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? SetupColors.accent.withValues(alpha: 0.35)
-            : const Color(0xFF3A3A3C),
-      ),
-      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    scaffoldBackgroundColor: SetupColors.canvas,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: SetupColors.accent,
+      selectionColor: SetupColors.accent.withValues(alpha: 0.30),
+      selectionHandleColor: SetupColors.accent,
     ),
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? SetupColors.accent
-            : Colors.transparent,
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 420),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      textStyle: setupText(size: 11.5, color: SetupColors.text),
+      decoration: BoxDecoration(
+        color: SetupColors.elevated,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SetupColors.hairlineActive),
       ),
-      side: const BorderSide(color: SetupColors.muted, width: 1.5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    ),
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.16)),
+      radius: const Radius.circular(SetupRadii.pill),
+      thickness: const WidgetStatePropertyAll(5),
     ),
   );
 }
 
-/// A rounded, faintly bordered panel — the app's grouped-menu surface.
-class SetupPanel extends StatelessWidget {
+/// Solid hairline-bordered surface matching Gokko's cards.
+class SetupCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color? tint;
+  final Color color;
+  final Color borderColor;
+  final double radius;
 
-  const SetupPanel({
+  const SetupCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.tint,
+    this.color = SetupColors.card,
+    this.borderColor = SetupColors.hairline,
+    this.radius = SetupRadii.card,
   });
 
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: tint ?? SetupColors.surface.withValues(alpha: 0.82),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      color: color,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: borderColor),
     ),
     child: child,
   );
@@ -83,14 +148,14 @@ class SetupPanel extends StatelessWidget {
 
 enum SetupButtonTone { primary, neutral, destructive }
 
-/// The app's action button (GlazeActionButton): a tinted glass pill with an
-/// icon, lit on hover.
+/// Keyboard- and pointer-accessible action button with crisp press feedback.
 class SetupButton extends StatefulWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final SetupButtonTone tone;
-  final bool large;
+  final bool compact;
+  final bool expand;
 
   const SetupButton({
     super.key,
@@ -98,7 +163,8 @@ class SetupButton extends StatefulWidget {
     this.icon,
     this.onTap,
     this.tone = SetupButtonTone.neutral,
-    this.large = false,
+    this.compact = false,
+    this.expand = false,
   });
 
   @override
@@ -108,81 +174,205 @@ class SetupButton extends StatefulWidget {
 class _SetupButtonState extends State<SetupButton> {
   bool _hover = false;
   bool _down = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    final accent = switch (widget.tone) {
-      SetupButtonTone.primary => SetupColors.accent,
-      SetupButtonTone.neutral => SetupColors.text,
-      SetupButtonTone.destructive => SetupColors.error,
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final active = _hover && enabled;
+    final (bg, fg, border) = switch (widget.tone) {
+      SetupButtonTone.primary => (
+        active ? SetupColors.accentHover : SetupColors.accent,
+        SetupColors.onAccent,
+        Colors.transparent,
+      ),
+      SetupButtonTone.destructive => (
+        active ? SetupColors.destructiveHover : SetupColors.destructiveFill,
+        Colors.white,
+        Colors.transparent,
+      ),
+      SetupButtonTone.neutral => (
+        active ? SetupColors.controlHover : SetupColors.card,
+        SetupColors.text,
+        active ? SetupColors.hairlineActive : SetupColors.hairline,
+      ),
     };
-    final filled = widget.tone == SetupButtonTone.primary;
-    final fill = filled
-        ? Color.lerp(
-            SetupColors.accent,
-            Colors.white,
-            _hover && enabled ? 0.08 : 0,
-          )!
-        : accent.withValues(alpha: _hover && enabled ? 0.12 : 0.06);
-    final foreground = filled ? Colors.white : accent;
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = _down = false),
-      child: GestureDetector(
-        onTapDown: enabled ? (_) => setState(() => _down = true) : null,
-        onTapCancel: () => setState(() => _down = false),
-        onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _down ? 0.97 : 1,
-          duration: const Duration(milliseconds: 120),
-          child: AnimatedOpacity(
-            opacity: enabled ? 1 : 0.4,
-            duration: const Duration(milliseconds: 200),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.large ? 26 : 18,
-                vertical: widget.large ? 13 : 10,
-              ),
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: filled
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : accent.withValues(alpha: 0.22),
-                ),
-                boxShadow: filled && enabled
-                    ? [
-                        BoxShadow(
-                          color: SetupColors.accent.withValues(
-                            alpha: _hover ? 0.45 : 0.28,
-                          ),
-                          blurRadius: _hover ? 24 : 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.icon != null) ...[
-                    Icon(widget.icon, size: 17, color: foreground),
-                    const SizedBox(width: 8),
-                  ],
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: widget.large ? 14.5 : 13,
-                      fontWeight: FontWeight.w600,
-                      color: foreground,
+
+    final content = AnimatedScale(
+      scale: _down && enabled && !reduced ? 0.97 : 1.0,
+      duration: reduced ? Duration.zero : SetupMotion.fast,
+      curve: SetupMotion.easeOut,
+      child: AnimatedOpacity(
+        opacity: enabled ? 1.0 : 0.45,
+        duration: reduced ? Duration.zero : SetupMotion.control,
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : SetupMotion.control,
+          curve: SetupMotion.easeOut,
+          height: widget.compact ? 34 : 40,
+          padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 18),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(SetupRadii.control),
+            border: Border.all(
+              color: _focused ? SetupColors.accent : border,
+              width: _focused ? 1.5 : 1.0,
+            ),
+            boxShadow: _focused
+                ? [
+                    BoxShadow(
+                      color: SetupColors.accent.withValues(alpha: 0.25),
+                      blurRadius: 0,
+                      spreadRadius: 2,
                     ),
-                  ),
-                ],
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: widget.compact ? 15 : 16, color: fg),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                widget.label,
+                style: setupText(
+                  size: widget.compact ? 12.5 : 13.5,
+                  weight: widget.tone == SetupButtonTone.neutral
+                      ? FontWeight.w500
+                      : FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowHoverHighlight: (v) => setState(() {
+          _hover = v;
+          if (!v) _down = false;
+        }),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+          onTapCancel: () => setState(() => _down = false),
+          onTapUp: enabled ? (_) => setState(() => _down = false) : null,
+          onTap: widget.onTap,
+          child: content,
+        ),
+      ),
+    );
+  }
+}
+
+/// Crisp Yamabuki pill switch with full keyboard and focus support.
+class SetupSwitch extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String semanticLabel;
+
+  const SetupSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.semanticLabel,
+  });
+
+  @override
+  State<SetupSwitch> createState() => _SetupSwitchState();
+}
+
+class _SetupSwitchState extends State<SetupSwitch> {
+  bool _focused = false;
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final on = widget.value;
+    final track = on
+        ? (_hover ? SetupColors.accentHover : SetupColors.accent)
+        : (_hover ? const Color(0xFF333B44) : const Color(0xFF282F37));
+    final thumb = on ? SetupColors.onAccent : SetupColors.text;
+    return Semantics(
+      toggled: on,
+      label: widget.semanticLabel,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onChanged(!on);
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onChanged(!on),
+          child: AnimatedContainer(
+            duration: reduced ? Duration.zero : SetupMotion.control,
+            curve: SetupMotion.easeOut,
+            width: 42,
+            height: 24,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: track,
+              borderRadius: BorderRadius.circular(SetupRadii.pill),
+              border: Border.all(
+                color: _focused
+                    ? SetupColors.accent
+                    : on
+                    ? Colors.transparent
+                    : SetupColors.hairline,
+                width: _focused ? 1.5 : 1.0,
+              ),
+              boxShadow: _focused
+                  ? [
+                      BoxShadow(
+                        color: SetupColors.accent.withValues(alpha: 0.25),
+                        spreadRadius: 2,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: AnimatedAlign(
+              duration: reduced ? Duration.zero : SetupMotion.control,
+              curve: SetupMotion.easeOut,
+              alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(color: thumb, shape: BoxShape.circle),
               ),
             ),
           ),
@@ -192,120 +382,115 @@ class _SetupButtonState extends State<SetupButton> {
   }
 }
 
-/// The slow, soft glow behind every page: two blurred accent blobs drifting.
-class AmbientGlow extends StatefulWidget {
-  /// 0 to 1: how lit the room is. Rises while working, peaks when done.
-  final double intensity;
-  final Color color;
+/// Crisp custom checkbox with keyboard focus and high-contrast checkmark.
+class SetupCheckbox extends StatefulWidget {
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String semanticLabel;
 
-  const AmbientGlow({
+  const SetupCheckbox({
     super.key,
-    this.intensity = 0.5,
-    this.color = SetupColors.accent,
+    required this.value,
+    required this.onChanged,
+    required this.semanticLabel,
   });
 
   @override
-  State<AmbientGlow> createState() => _AmbientGlowState();
+  State<SetupCheckbox> createState() => _SetupCheckboxState();
 }
 
-class _AmbientGlowState extends State<AmbientGlow>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 14),
-  )..repeat();
+class _SetupCheckboxState extends State<SetupCheckbox> {
+  bool _focused = false;
 
   @override
-  void dispose() {
-    _drift.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: widget.intensity),
-    duration: const Duration(milliseconds: 900),
-    curve: Curves.easeOutCubic,
-    builder: (context, intensity, _) => TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: widget.color),
-      duration: const Duration(milliseconds: 700),
-      builder: (context, color, _) => AnimatedBuilder(
-        animation: _drift,
-        builder: (context, _) => CustomPaint(
-          painter: _GlowPainter(
-            t: _drift.value,
-            intensity: intensity,
-            color: color ?? widget.color,
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final checked = widget.value;
+    return Semantics(
+      checked: checked,
+      label: widget.semanticLabel,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onChanged(!checked);
+              return null;
+            },
           ),
-          size: Size.infinite,
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onChanged(!checked),
+          child: AnimatedContainer(
+            duration: reduced ? Duration.zero : SetupMotion.fast,
+            curve: SetupMotion.easeOut,
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: checked ? SetupColors.destructiveFill : Colors.transparent,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: _focused
+                    ? SetupColors.accent
+                    : checked
+                    ? SetupColors.destructiveFill
+                    : SetupColors.muted,
+                width: 1.5,
+              ),
+            ),
+            child: checked
+                ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
+                : null,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-class _GlowPainter extends CustomPainter {
-  final double t;
-  final double intensity;
-  final Color color;
+/// Shows the tail of a Windows path so the app folder (`Gokko` / `Gokko Dev`)
+/// stays visible instead of clipping to `…\com.gla...`. Full path sits in a
+/// tooltip.
+class SetupPathText extends StatelessWidget {
+  final String path;
+  final TextStyle? style;
 
-  _GlowPainter({required this.t, required this.intensity, required this.color});
+  const SetupPathText({super.key, required this.path, this.style});
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final a = t * 2 * math.pi;
-    void blob(double x, double y, double r, double alpha) {
-      final center = Offset(size.width * x, size.height * y);
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: alpha * intensity),
-              color.withValues(alpha: 0),
-            ],
-          ).createShader(Rect.fromCircle(center: center, radius: r))
-          ..blendMode = BlendMode.plus,
-      );
+  static String compactPath(String full, {int maxChars = 34}) {
+    if (full.length <= maxChars) return full;
+    final parts = full.split(RegExp(r'[\\/]'));
+    if (parts.length < 3) return full;
+    final tail = <String>[];
+    var len = 2; // "…\"
+    for (var i = parts.length - 1; i >= 1; i--) {
+      final segment = parts[i];
+      if (tail.isNotEmpty && len + segment.length + 1 > maxChars) break;
+      tail.insert(0, segment);
+      len += segment.length + 1;
     }
-
-    blob(
-      0.18 + 0.06 * math.sin(a),
-      0.15 + 0.05 * math.cos(a * 2),
-      size.shortestSide * 0.9,
-      0.22,
-    );
-    blob(
-      0.92 + 0.05 * math.cos(a),
-      0.95 + 0.06 * math.sin(a),
-      size.shortestSide * 0.75,
-      0.14,
-    );
+    return '…\\${tail.join('\\')}';
   }
 
   @override
-  bool shouldRepaint(_GlowPainter old) =>
-      old.t != t || old.intensity != intensity || old.color != color;
-}
-
-/// Blurs what is behind it — the glass of the app's panels.
-class Frost extends StatelessWidget {
-  final Widget child;
-  final BorderRadius radius;
-
-  const Frost({
-    super.key,
-    required this.child,
-    this.radius = const BorderRadius.all(Radius.circular(18)),
-  });
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: radius,
-    child: BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final compact = compactPath(path);
+    return Tooltip(
+      message: path,
+      child: Text(
+        compact,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style:
+            style ??
+            setupText(size: 12.5, weight: FontWeight.w500, color: SetupColors.text),
+      ),
+    );
+  }
 }

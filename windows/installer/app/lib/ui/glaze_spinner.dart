@@ -78,16 +78,26 @@ class _GlazeSpinnerState extends State<GlazeSpinner>
     // Created unconditionally: a lazy controller would have to spin up a ticker
     // from dispose(), which the ticker provider rejects once unmounted.
     _controller = AnimationController(vsync: this, duration: _cycle);
-    if (widget.value == null) _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
   }
 
   @override
   void didUpdateWidget(covariant GlazeSpinner oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final spinning = widget.value == null;
-    if (spinning && !_controller.isAnimating) {
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final shouldSpin = widget.value == null && !reduced;
+    if (shouldSpin && !_controller.isAnimating) {
       _controller.repeat();
-    } else if (!spinning && _controller.isAnimating) {
+    } else if (!shouldSpin && _controller.isAnimating) {
       _controller.stop();
     }
   }
@@ -128,6 +138,19 @@ class _GlazeSpinnerState extends State<GlazeSpinner>
   }
 
   Widget _buildSpinning(Color color, Color track, double? stroke) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return CustomPaint(
+        painter: _GlazeSpinnerPainter(
+          startAngle: -math.pi / 2,
+          sweep: 0.38 * 2 * math.pi,
+          color: color,
+          trackColor: track,
+          stroke: stroke,
+          glow: widget.glow,
+          tapered: false,
+        ),
+      );
+    }
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -163,6 +186,20 @@ class _GlazeSpinnerState extends State<GlazeSpinner>
     Color track,
     double? stroke,
   ) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      return CustomPaint(
+        painter: _GlazeSpinnerPainter(
+          startAngle: -math.pi / 2,
+          sweep: math.max(value, 0.004) * 2 * math.pi,
+          color: color,
+          trackColor: track,
+          stroke: stroke,
+          glow: widget.glow,
+          tapered: false,
+        ),
+      );
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: value),
       duration: const Duration(milliseconds: 260),

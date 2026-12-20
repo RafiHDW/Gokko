@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-/// The footer the launcher writes at the end of GlazeSetup.exe — see
+/// The footer the launcher writes at the end of GokkoSetup.exe — see
 /// `Footer` in windows/installer/launcher/launcher.cpp, whose layout this
 /// follows byte for byte.
 class PackageFooter {

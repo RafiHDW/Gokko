@@ -44,9 +44,12 @@ class Channel {
   String get legacyDataFolder => isStable ? 'Glaze-R' : 'Glaze-R-$id';
 
   /// Key under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall`.
-  /// Still built from the pre-Gokko folder name: an update finds the earlier
-  /// install through this key, so it must not change.
-  String get uninstallKey => 'com.glazer.$legacyDataFolder';
+  /// Matches the Android/iOS app IDs (`app.gokko`, `app.gokko.dev`).
+  String get uninstallKey => switch (id) {
+    'stable' => 'app.gokko',
+    'nightly' => 'app.gokko.dev',
+    _ => 'app.gokko.$id',
+  };
 
   /// "0.9.1", or "0.9.1 · a1b2c3d" for a build that is not a release.
   String get versionLabel {

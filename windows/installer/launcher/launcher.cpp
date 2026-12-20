@@ -3,7 +3,7 @@
 //
 //   [launcher] [setup window, packed] [Glaze build, zip] [footer]
 //
-// Run as GlazeSetup.exe, it unpacks the setup window (a small Flutter app,
+// Run as GokkoSetup.exe, it unpacks the setup window (a small Flutter app,
 // windows/installer/app) into a folder of its own under %TEMP%, copies the
 // Glaze zip next to it, runs the window with its own arguments passed on and
 // waits for it, then deletes the folder. Everything the user sees is drawn by
@@ -357,7 +357,7 @@ int Run(int argc, wchar_t** argv) {
     Fail(L"Gokko Setup could not unpack itself. Check that there is free "
          L"space on the system drive and try again.");
   } else {
-    std::wstring command = Quote((window_dir / L"GlazeSetup.exe").wstring());
+    std::wstring command = Quote((window_dir / L"GokkoSetup.exe").wstring());
     for (int i = 1; i < argc; ++i) command += L" " + Quote(argv[i]);
     command += L" --package " + Quote(self.wstring());
     if (footer.payload_size > 0) command += L" --payload " + Quote(zip.wstring());
