@@ -89,6 +89,26 @@ void main() {
     },
   );
 
+  test(
+    'sessionIndexById returns just the index, and null when absent',
+    () async {
+      await repo.put(
+        const ChatSession(
+          id: 'session-to-resolve',
+          characterId: 'character',
+          sessionIndex: 7,
+          updatedAt: 42,
+          messages: [
+            ChatMessage(id: 'u', role: 'user', content: 'Hi', timestamp: 1000),
+          ],
+        ),
+      );
+
+      expect(await repo.sessionIndexById('session-to-resolve'), 7);
+      expect(await repo.sessionIndexById('missing-session'), isNull);
+    },
+  );
+
   // The chat-list row truncates from the front, so a message a Continue run
   // extended would keep previewing the opening the user already read
   // (INV-CM7). Both projections have to slice at the boundary — the

@@ -197,6 +197,19 @@ FROM chat_session_previews''';
     return row?.read(_db.chatSessions.characterId);
   }
 
+  /// The index [sessionId] belongs to, without reading its messages.
+  ///
+  /// Notification taps only need the index to route to the session; decoding
+  /// the whole message blob for that (via [getById]) is what made a tap on a
+  /// long chat wait before navigation could even start.
+  Future<int?> sessionIndexById(String sessionId) async {
+    final query = _db.selectOnly(_db.chatSessions)
+      ..addColumns([_db.chatSessions.sessionIndex])
+      ..where(_db.chatSessions.sessionId.equals(sessionId));
+    final row = await query.getSingleOrNull();
+    return row?.read(_db.chatSessions.sessionIndex);
+  }
+
   @override
   Future<ChatSession?> getById(String sessionId) async {
     final row = await (_db.select(

@@ -334,7 +334,8 @@ void main() {
             // The search field also owns a horizontal Scrollable.
             matching: find.byWidgetPredicate(
               (widget) =>
-                  widget is Scrollable && widget.axisDirection == AxisDirection.down,
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
             ),
           )
           .first;
@@ -729,6 +730,42 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'Android keeps the covered chat page still while another page opens above it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpGlazeApp(tester, container: container);
+      router().go('/chat/fixture');
+      await pumpNavigation(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final chat = find.byType(ChatScreen, skipOffstage: false);
+      final before = tester.getRect(chat);
+
+      unawaited(
+        Navigator.of(tester.element(find.byType(ChatScreen))).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Center(child: Text('Next'))),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Next'), findsOneWidget);
+      expect(
+        tester.getRect(chat),
+        before,
+        reason:
+            'the chat WebView must not be zoomed/faded by the page above it',
+      );
+
+      await tester.pump(const Duration(milliseconds: 500));
+      await pumpNavigation(tester);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('Back clears preset selection after visiting API', (
     tester,

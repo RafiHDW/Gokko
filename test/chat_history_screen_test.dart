@@ -193,6 +193,7 @@ void main() {
           chatProvider('m').overrideWith(_Chat.new),
         ],
       );
+      await t.runAsync(() => f.character('m'));
       await f.open(location: '/', prefs: _flat);
       expect(find.byType(HistoryRow).evaluate().length, lessThan(30));
       await _search(f, 'absent');
@@ -216,6 +217,10 @@ void main() {
         router.routeInformationProvider.value.uri.toString(),
         '/chat/m?session=$index',
       );
+      final character = await t.runAsync(
+        () => f.container.read(characterRepoProvider).getById('m'),
+      );
+      expect(character?.currentSessionIndex, index);
       await f.back();
       expect(t.getTopLeft(_row(index)).dy, closeTo(y, .1));
       await f.tap(find.text('Characters').last);

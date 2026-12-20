@@ -129,6 +129,40 @@ Page<void> _adaptivePage({
   return MaterialPage<void>(key: state.pageKey, child: child);
 }
 
+/// The live chat's page on Android.
+///
+/// The stock Android page transition animates the outgoing page too. A chat
+/// page carries a hybrid-composited WebView platform view, so every frame of
+/// that exit transition has to slide/composite the WebView — the page opened
+/// from the chat menu then drops frames and makes coming back stutter as well.
+/// The chat route itself stays put while a page is pushed above it; only the
+/// incoming page animates.
+///
+/// The entering Chat page keeps its usual transition (its own animation is
+/// still passed to the theme builder). Only the secondary animation, which
+/// drives the outgoing/covered state of this route, is held dismissed.
+Page<void> _chatPage({required GoRouterState state, required Widget child}) {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    return _adaptivePage(state: state, child: child);
+  }
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final route = ModalRoute.of(context);
+      if (route is! PageRoute<void>) return child;
+      return Theme.of(context).pageTransitionsTheme.buildTransitions<void>(
+        route,
+        context,
+        animation,
+        kAlwaysDismissedAnimation,
+        child,
+      );
+    },
+  );
+}
+
 const _legacyLocations = {
   '/menu': '/settings',
   '/menu/settings': '/settings/app',
@@ -225,7 +259,7 @@ GoRouter _buildRouter(
                         );
                         final isNew = state.uri.queryParameters['new'] == '1';
                         final targetMsgId = state.uri.queryParameters['msg'];
-                        return _adaptivePage(
+                        return _chatPage(
                           state: state,
                           child: CharacterColors(
                             charId: charId,
