@@ -55,7 +55,7 @@ void main() {
       final capture = source.indexOf(
         'paintedDisplayRegexes = bridge.displayRegexes;',
       );
-      final paint = source.indexOf('await bridge.setMessages(');
+      final paint = source.indexOf('bridge.setMessages(');
       expect(capture, isNonNegative);
       expect(paint, isNonNegative);
       expect(capture, lessThan(paint));

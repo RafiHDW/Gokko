@@ -115,18 +115,13 @@ class ChatWebViewInitInput {
   final bool isPostGenRunning;
 }
 
-/// One-time bridge initialisation sequence: regex context → identity →
-/// theme → background noise → chat font → message settings → second
-/// identity pass → messages → memory book → insets → overlays → search
-/// → selection mode → scroll to bottom → initial `isGenerating` flag
-/// → ext-block panel sync.
+/// One-time bridge initialisation sequence: queues identity, theme,
+/// background, font, message settings, and stale-state resets onto the WebView
+/// while display regexes load, then maps and sends messages, applies insets,
+/// scrolls to bottom (or active search match), and marks the bridge ready.
 ///
-/// Extracted from `chat_webview_widget._initWebView` so the widget
-/// only calls [run] and a small `onReady` callback. The sequence is
-/// the same as before (a `setIdentity` is called twice on purpose —
-/// once before and once after the theme and assets load — to
-/// account for persona/character resolution that may have raced
-/// with the first identity call).
+/// Extracted from `chat_webview_widget._initWebView` so the widget only calls
+/// [run] and a small `onReady` callback.
 class ChatWebViewInitializer {
   ChatWebViewInitializer({
     required this.ref,
@@ -159,41 +154,9 @@ class ChatWebViewInitializer {
         sessionId: input.sessionId,
       )),
     );
-    bridge.setRegexContext(
-      await _displayRegexes(),
-      character,
-      effectivePersona,
-      sessionVars:
-          ref.read(chatProvider(input.charId)).value?.session?.sessionVars ??
-          const {},
-      globalVars: ref.read(globalVarsProvider),
-    );
-
-    await _setIdentity();
-    await applyTheme();
-    await bridge.setBackgroundImage(input.bgImagePath, input.bgBlur.toInt());
-    await bridge.setBackgroundNoise(
-      input.bgNoiseOpacity,
-      input.bgNoiseIntensity,
-    );
-    await bridge.setChatFont(
-      fontName: input.chatFontName,
-      fontDataUrl: input.chatFontDataUrl,
-      fontSize: input.chatFontSize,
-      letterSpacing: input.chatLetterSpacing,
-    );
-    await bridge.setMessageSettings(
-      batterySaver: input.batterySaver,
-      hideMessageId: input.hideMessageId,
-      hideGenerationTime: input.hideGenerationTime,
-      hideTokenCount: input.hideTokenCount,
-      hideTps: input.hideTps,
-      disableSwipeRegeneration: input.disableSwipeRegeneration,
-      studioEnabled: input.studioEnabled,
-      disableStreamAutoScroll: input.disableStreamAutoScroll,
-    );
-    // Persona/char identity can resolve while theme and assets load above.
-    await _setIdentity();
+    // Start reading display scripts immediately while visual setup commands
+    // are queued onto the WebView without waiting serially between each call.
+    final regexesFuture = _displayRegexes();
     // Set bridge state before mapping messages below. The mapper carries the
     // stream and post-gen flags independently to every message control.
     bridge.isGenerating = input.isGenerating;
@@ -204,25 +167,12 @@ class ChatWebViewInitializer {
     bridge.chatOrigin = ChatBridgeController.originMarkerFor(
       ref.read(chatProvider(input.charId)).value?.session,
     );
-    // The WebView is kept alive across chats, so the renderer still holds the
-    // previous chat's search query and would re-highlight every message it
-    // renders below. Push this chat's search state (usually empty) *before*
-    // the first paint; the second push after setMessages re-runs the scroll to
-    // the active match once the sections exist.
-    await bridge.setSearch(
-      query: input.searchQuery ?? '',
-      activeIndex: (input.searchQuery?.isNotEmpty ?? false)
-          ? input.searchCurrentIndex
-          : -1,
-      // Numbering only: there is nothing to scroll to yet, and the highlights
-      // still in the page belong to the chat being replaced — revealing one of
-      // those would jump to a match in a message this chat does not have.
-      scroll: false,
-    );
+    bridge.isSendPendingInPage = input.isSendPending;
+    final contextBoundary = ref.read(contextWindowStartProvider(input.charId));
+
     // Memory membership is mapper input, not a post-render decoration. Seed it
-    // before mapping so the first layout already includes MEM/PENDING/DRAFT
-    // badges (whose height can otherwise invalidate the opening bottom jump).
-    await bridge.updateMemoryBookData(
+    // synchronously (patchMessages: false performs no JS call) before mapping.
+    final memoryFuture = bridge.updateMemoryBookData(
       entries: input.memoryEntries
           .map((e) => {'status': e.status, 'messageIds': e.messageIds})
           .toList(),
@@ -231,81 +181,102 @@ class ChatWebViewInitializer {
           .toList(),
       patchMessages: false,
     );
-    // The WebView is kept alive across chats, so the renderer still holds the
-    // previous chat's context boundary and would draw its rule on whichever
-    // message happens to share that id. Push this chat's boundary — usually
-    // null — before the first paint, the same reason the search state above is
-    // pushed early.
-    final contextBoundary = ref.read(contextWindowStartProvider(input.charId));
-    await bridge.setContextWindowStart(
-      contextBoundary?.messageId,
-      after: contextBoundary?.afterMessage ?? false,
+
+    // Queue all pre-paint bridge calls in FIFO order without stalling on each
+    // IPC round-trip. setIdentity also populates Dart mapper fields before its
+    // first await, so it only needs to run once here.
+    final setupFutures = <Future<void>>[
+      _setIdentity(),
+      applyTheme(),
+      bridge.setBackgroundImage(input.bgImagePath, input.bgBlur.toInt()),
+      bridge.setBackgroundNoise(
+        input.bgNoiseOpacity,
+        input.bgNoiseIntensity,
+      ),
+      bridge.setChatFont(
+        fontName: input.chatFontName,
+        fontDataUrl: input.chatFontDataUrl,
+        fontSize: input.chatFontSize,
+        letterSpacing: input.chatLetterSpacing,
+      ),
+      bridge.setMessageSettings(
+        batterySaver: input.batterySaver,
+        hideMessageId: input.hideMessageId,
+        hideGenerationTime: input.hideGenerationTime,
+        hideTokenCount: input.hideTokenCount,
+        hideTps: input.hideTps,
+        disableSwipeRegeneration: input.disableSwipeRegeneration,
+        studioEnabled: input.studioEnabled,
+        disableStreamAutoScroll: input.disableStreamAutoScroll,
+      ),
+      // The WebView is kept alive across chats, so clear stale search/context
+      // state from the previous chat before the first paint.
+      bridge.setSearch(
+        query: input.searchQuery ?? '',
+        activeIndex: (input.searchQuery?.isNotEmpty ?? false)
+            ? input.searchCurrentIndex
+            : -1,
+        scroll: false,
+      ),
+      bridge.setContextWindowStart(
+        contextBoundary?.messageId,
+        after: contextBoundary?.afterMessage ?? false,
+      ),
+      bridge.setGenerationPhase(
+        generationPhaseLabel(ref.read(generationPhaseProvider(input.charId))),
+      ),
+      bridge.evalJs(
+        'if (window.bridge) { '
+        'window.bridge.setGenerating(${input.isGenerating}); '
+        'if (window.bridge.setSendPending) '
+        'window.bridge.setSendPending(${input.isSendPending}); '
+        '}',
+      ),
+      if (!input.isGenerating && !input.isSendPending)
+        bridge.retireTypingPlaceholder(),
+    ];
+
+    final regexes = await regexesFuture;
+    await memoryFuture;
+    bridge.setRegexContext(
+      regexes,
+      character,
+      effectivePersona,
+      sessionVars:
+          ref.read(chatProvider(input.charId)).value?.session?.sessionVars ??
+          const {},
+      globalVars: ref.read(globalVarsProvider),
     );
-    // Seed the phase before rendering an active typing node. The renderer uses
-    // this value while constructing the node, not only on later transitions.
-    await bridge.setGenerationPhase(
-      generationPhaseLabel(ref.read(generationPhaseProvider(input.charId))),
-    );
-    // Before the first paint, and before the retire below can read them: the
-    // page starts the elapsed clock off these two, and a chat reopened mid-run
-    // should find it already running rather than a bubble with no clock until
-    // the next dispatch. `setSendPending` also has to be mirrored into
-    // `isSendPendingInPage`, which is what the dispatcher level-reconciles
-    // against — left at its default it would push the same value again.
-    bridge.isSendPendingInPage = input.isSendPending;
-    await bridge.evalJs(
-      'if (window.bridge) { '
-      'window.bridge.setGenerating(${input.isGenerating}); '
-      // Guarded and last: a page from before this flag existed (a cached
-      // asset, the legacy bridge snapshot) would throw here.
-      'if (window.bridge.setSendPending) '
-      'window.bridge.setSendPending(${input.isSendPending}); '
-      '}',
-    );
-    // The page is kept alive across chats, so it may still hold the typing
-    // bubble of a run that finished while this chat was closed — nothing
-    // dispatched that run's falling edge, because the widget that would have
-    // was disposed. `setMessages` carries a bubble across on purpose, so left
-    // here it reopens the chat with a reply on its way that landed minutes
-    // ago, and no later re-render of the same session takes it back down.
-    // Retire it unless a run really is in flight; the page ignores the call
-    // when it has already stopped believing in the bubble itself.
-    if (!input.isGenerating && !input.isSendPending) {
-      await bridge.retireTypingPlaceholder();
-    }
     // Captured before the maps are built so it is exactly the list the batch
     // was rewritten with; the widget compares it against the provider once the
     // bridge is ready.
     paintedDisplayRegexes = bridge.displayRegexes;
-    await bridge.setMessages(
+    final messagesFuture = bridge.setMessages(
       input.messages,
       visibleStartIndex: input.visibleStartIndex,
     );
-    if (input.bottomInset > 0) {
-      await bridge.setBottomPadding(
-        input.bottomInset,
-        viewportHeight: input.viewportHeight,
-        nonScrollingInset: input.nonScrollingInset,
-      );
-    }
-    if (input.topInset > 0) {
-      await bridge.setTopPadding(input.topInset);
-    }
-    if (input.blurRegions.isNotEmpty) {
-      await bridge.setOverlayBlurRegions(input.blurRegions);
-    }
-    await bridge.setSelectionMode(input.isSelectionMode);
-    await bridge.scrollToBottom();
-    // After the opening jump to the bottom, not before it: revealing the active
-    // match is a scroll of its own, and the two land in the order they are
-    // issued. Opening a chat whose search is still open should leave the reader
-    // on the match, not at the end of the chat.
-    if (input.searchQuery != null && input.searchQuery!.isNotEmpty) {
-      await bridge.setSearch(
-        query: input.searchQuery!,
-        activeIndex: input.searchCurrentIndex,
-      );
-    }
+    await Future.wait([...setupFutures, messagesFuture]);
+
+    final postPaintFutures = <Future<void>>[
+      if (input.bottomInset > 0)
+        bridge.setBottomPadding(
+          input.bottomInset,
+          viewportHeight: input.viewportHeight,
+          nonScrollingInset: input.nonScrollingInset,
+        ),
+      if (input.topInset > 0) bridge.setTopPadding(input.topInset),
+      if (input.blurRegions.isNotEmpty)
+        bridge.setOverlayBlurRegions(input.blurRegions),
+      bridge.setSelectionMode(input.isSelectionMode),
+      bridge.scrollToBottom(),
+      // After the opening jump to the bottom so revealing the active match wins.
+      if (input.searchQuery != null && input.searchQuery!.isNotEmpty)
+        bridge.setSearch(
+          query: input.searchQuery!,
+          activeIndex: input.searchCurrentIndex,
+        ),
+    ];
+    await Future.wait(postPaintFutures);
     // The two flags that decorate already-painted nodes, so they run after the
     // paint. The run flags are pushed before `setMessages` above instead.
     unawaited(
