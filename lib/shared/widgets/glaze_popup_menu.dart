@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 /// Takes the same items as [showMenu]. That one fades every row in a layer of
 /// its own and lays the menu out again on each frame while it grows, for
 /// 300 ms: too much for a fast screen, more so over a web page. Here the menu
-/// is laid out once and moves as one picture.
+/// is laid out once and scales in solid as one picture. Picking a row removes
+/// it immediately so it never overlaps the destination route; cancelling plays
+/// a short fade-out.
 Future<T?> showGlazePopupMenu<T>({
   required BuildContext context,
   required Rect anchor,
@@ -22,8 +24,6 @@ Future<T?> showGlazePopupMenu<T>({
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     animate: !MediaQuery.disableAnimationsOf(context),
   );
-  // Resolve as soon as a row is picked so the destination starts animating
-  // immediately instead of pausing for the menu's reverse fade.
   return navigator.push(route);
 }
 
@@ -40,6 +40,7 @@ class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
   final List<PopupMenuEntry<T>> items;
   final CapturedThemes themes;
   final bool animate;
+  bool _picked = false;
 
   @override
   final String barrierLabel;
@@ -52,11 +53,23 @@ class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
 
   @override
   Duration get transitionDuration =>
-      animate ? const Duration(milliseconds: 160) : Duration.zero;
+      animate ? const Duration(milliseconds: 120) : Duration.zero;
 
   @override
   Duration get reverseTransitionDuration =>
-      animate ? const Duration(milliseconds: 110) : Duration.zero;
+      animate && !_picked ? const Duration(milliseconds: 110) : Duration.zero;
+
+  @override
+  bool didPop(T? result) {
+    if (result != null) {
+      // Drop the menu immediately when an action is picked so it cannot
+      // linger or clip under the incoming page or sheet.
+      _picked = true;
+      controller?.reverseDuration = Duration.zero;
+      controller?.value = 0;
+    }
+    return super.didPop(result);
+  }
 
   @override
   Widget buildPage(
@@ -85,12 +98,27 @@ class _MenuState<T> extends State<_Menu<T>> {
   late final _motion = CurvedAnimation(
     parent: widget.animation,
     curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
+    reverseCurve: Curves.easeOutCubic,
   );
   late final _scale = Tween<double>(begin: 0.94, end: 1).animate(_motion);
+  late bool _isClosing = widget.animation.status == AnimationStatus.reverse;
+
+  void _onStatusChanged(AnimationStatus status) {
+    final closing = status == AnimationStatus.reverse;
+    if (closing != _isClosing && mounted) {
+      setState(() => _isClosing = closing);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addStatusListener(_onStatusChanged);
+  }
 
   @override
   void dispose() {
+    widget.animation.removeStatusListener(_onStatusChanged);
     _motion.dispose();
     super.dispose();
   }
@@ -98,8 +126,10 @@ class _MenuState<T> extends State<_Menu<T>> {
   @override
   Widget build(BuildContext context) {
     final theme = PopupMenuTheme.of(context);
+    // Keep FadeTransition mounted so cancelling does not rebuild the menu
+    // subtree; opacity stays 1.0 while opening (no saveLayer over chat text).
     return FadeTransition(
-      opacity: _motion,
+      opacity: _isClosing ? _motion : kAlwaysCompleteAnimation,
       child: ScaleTransition(
         scale: _scale,
         alignment: Alignment.topRight,
