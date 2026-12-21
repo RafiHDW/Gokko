@@ -11,7 +11,6 @@ import '../app_settings_provider.dart';
 import 'build_watermark_toggle.dart';
 import 'settings_group_base.dart';
 import 'settings_highlight.dart';
-import 'settings_pickers.dart';
 
 /// The behaviour half of the settings screen: what the app does, as opposed to
 /// how it looks. Assembled by `appSettingsGroups` in `app_settings_groups.dart`.
@@ -141,26 +140,14 @@ class PerformanceGroup extends SettingsGroup {
       header: 'settings_group_performance'.tr(),
       headerIcon: Icons.speed_rounded,
       items: [
-        highlightIf(
-          'battery_saver_ui',
-          highlightId,
-          MenuItem(
-            icon: Icons.battery_saver_outlined,
-            label: 'menu_battery_saver_ui'.tr(),
-            subtitle: 'desc_battery_saver_ui'.tr(),
-            // The mode is what was chosen; under `system` the reader still
-            // wants to know what it currently works out to.
-            value: settings.batterySaverMode == BatterySaverMode.system
-                ? 'battery_saver_system_value'.tr(
-                    namedArgs: {
-                      'state': settings.batterySaver
-                          ? 'battery_saver_on'.tr()
-                          : 'battery_saver_off'.tr(),
-                    },
-                  )
-                : batterySaverModeLabel(settings.batterySaverMode),
-            onTap: () => showBatterySaverModePicker(context, ref, settings),
-          ),
+        toggle(
+          id: 'battery_saver_ui',
+          label: 'menu_battery_saver_ui'.tr(),
+          description: 'desc_battery_saver_ui'.tr(),
+          value: settings.batterySaver,
+          onChanged: (v) => notifierOf(
+            ref,
+          ).setBatterySaverMode(v ? BatterySaverMode.on : BatterySaverMode.off),
         ),
       ],
     );

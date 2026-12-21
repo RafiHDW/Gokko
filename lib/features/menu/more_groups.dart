@@ -23,6 +23,7 @@ typedef MoreGroup = ({String? title, IconData icon, List<ToolTile> rows});
 List<MoreGroup> moreGroups(
   BuildContext context, {
   required List<ToolTile> roleplay,
+  required ToolTile appearance,
   required ToolTile backups,
   required List<ToolTile> data,
   required ToolTile glossary,
@@ -49,6 +50,7 @@ List<MoreGroup> moreGroups(
       title: 'more_app'.tr(),
       icon: Icons.apps_rounded,
       rows: [
+        appearance,
         backups,
         ToolTile(
           icon: Icons.extension_outlined,

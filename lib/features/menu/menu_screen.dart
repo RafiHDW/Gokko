@@ -14,10 +14,13 @@ import '../../core/diagnostics/crash_detector.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../core/services/generation_notification_service.dart';
 import '../../core/state/dev_mode_provider.dart';
+import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
+import '../../shared/theme/theme_preset.dart';
+import '../../shared/theme/theme_provider.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../catalog/widgets/janitor_extract_sheet.dart';
 import '../lorebooks/lorebook_connections_sheet.dart';
@@ -31,6 +34,7 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../settings/app_settings_provider.dart';
 import '../settings/widgets/settings_content.dart';
 import '../tools/tools_screen.dart';
+import '../tools/tools_workspace.dart';
 import '../../shared/widgets/glaze_text_field.dart';
 import 'search/menu_search_entry.dart';
 import 'search/menu_search_index.dart';
@@ -97,6 +101,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
     });
 
     final developer = ref.watch(devModeProvider);
+    final themeName = ref.watch(
+      themeProvider.select(
+        (s) => s.activePreset.id == kGlazeDefault.id
+            ? 'Gokko'
+            : s.activePreset.name,
+      ),
+    );
     final searching = _search.text.trim().isNotEmpty;
     return PopScope(
       canPop: !searching,
@@ -110,6 +121,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
             final groups = moreGroups(
               context,
               roleplay: roleplay,
+              appearance: ToolTile(
+                icon: Icons.palette_outlined,
+                label: 'section_appearance'.tr(),
+                subtitle: themeName,
+                showSummary: true,
+                onTap: () => goOrFloat(context, 'theme-settings', push: true),
+              ),
               backups: backups,
               data: data,
               glossary: glossary,
@@ -180,23 +198,34 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                           ),
                         ),
                         if (searching)
-                          MenuSearchResults(
-                            padding: padding,
-                            results: filterMenuSearchEntries([
-                              for (final group in groups)
-                                for (final row in group.rows)
-                                  MenuSearchEntry(
-                                    title: row.label,
-                                    description: row.subtitle,
-                                    breadcrumb: [group.title ?? 'tab_more'.tr()],
-                                    icon: row.icon,
-                                    open: (_) => row.onTap(),
-                                  ),
-                              ...buildSettingsSearchIndex(),
-                            ], _search.text),
-                            onTap: (entry) {
-                              FocusScope.of(context).unfocus();
-                              entry.open(context);
+                          Builder(
+                            builder: (_) {
+                              final settingsIndex = buildSettingsSearchIndex();
+                              final indexedTitles = {
+                                for (final entry in settingsIndex) entry.title,
+                              };
+                              return MenuSearchResults(
+                                padding: padding,
+                                results: filterMenuSearchEntries([
+                                  for (final group in groups)
+                                    for (final row in group.rows)
+                                      if (!indexedTitles.contains(row.label))
+                                        MenuSearchEntry(
+                                          title: row.label,
+                                          description: row.subtitle,
+                                          breadcrumb: [
+                                            group.title ?? 'tab_more'.tr(),
+                                          ],
+                                          icon: row.icon,
+                                          open: (_) => row.onTap(),
+                                        ),
+                                  ...settingsIndex,
+                                ], _search.text),
+                                onTap: (entry) {
+                                  FocusScope.of(context).unfocus();
+                                  entry.open(context);
+                                },
+                              );
                             },
                           ),
                       ],

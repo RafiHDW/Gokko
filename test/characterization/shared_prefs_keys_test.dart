@@ -55,9 +55,7 @@ void main() {
           case bool:
             // gz_force_mobile_layout defaults to FALSE: wide windows get the
             // desktop three-column layout unless the user opts back out.
-            // `batterySaver` used to default to true; it is the *resolved*
-            // value of `batterySaverMode` now, and under the System default it
-            // starts off until the platform says otherwise.
+            // `batterySaver` and `batterySaverMode` default to off.
             // `dialogGrouping` groups dialogs by character out of the box.
             // `enterToSend` starts off: some soft keyboards send Enter as a
             // key event, and it is a physical-keyboard opt-in anyway.
@@ -90,7 +88,7 @@ void main() {
               // DataCat by default: it needs no Janitor.AI account.
               expect(defaults.janitorSource, ExtractionSource.datacat);
             } else if (entry.key == 'batterySaverMode') {
-              expect(defaults.batterySaverMode, BatterySaverMode.system);
+              expect(defaults.batterySaverMode, BatterySaverMode.off);
             }
           // ignore: type_literal_in_constant_pattern
           case int:

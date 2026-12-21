@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
-import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
+import 'package:glaze_flutter/features/menu/menu_screen.dart';
 import 'package:glaze_flutter/features/settings/theme_preset_screen.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
@@ -110,17 +110,23 @@ void main() {
     },
   );
 
-  testWidgets('back from Appearance returns to Gokko Settings', (tester) async {
+  testWidgets('back from Appearance returns to More', (tester) async {
     final container = await pumpAppearance(tester, const Size(360, 740));
-    container.read(routerProvider).go('/settings/app');
+    container.read(routerProvider).go('/settings');
     await pumpNavigation(tester);
-    await tester.tap(find.text('Appearance').last);
+    final row = find.descendant(
+      of: find.byType(MenuScreen),
+      matching: find.text('Appearance'),
+    );
+    await tester.ensureVisible(row);
+    await tester.pump();
+    await tester.tap(row);
     await pumpNavigation(tester);
     expect(find.byType(ThemePresetScreen), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await pumpNavigation(tester);
     expect(find.byType(ThemePresetScreen), findsNothing);
-    expect(find.byType(AppSettingsScreen), findsOneWidget);
+    expect(find.byType(MenuScreen), findsOneWidget);
   });
 
   testWidgets('Appearance at rest', (tester) async {

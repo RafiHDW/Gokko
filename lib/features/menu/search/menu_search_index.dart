@@ -15,6 +15,7 @@ import 'menu_search_entry.dart';
 /// an entry pointing at a row that no longer exists is worse than no entry at all.
 List<MenuSearchEntry> buildSettingsSearchIndex() {
   final settings = ['section_settings'.tr()];
+  final application = ['tab_more'.tr(), 'more_app'.tr()];
 
   /// A row that lives on the settings screen. [id] is its highlight id: the
   /// settings screen flashes it in place, the More tab deep-links to it.
@@ -52,7 +53,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
   }) => MenuSearchEntry(
     title: labelKey.tr(),
     description: descKey?.tr(),
-    breadcrumb: [...settings, 'settings_group_appearance'.tr()],
+    breadcrumb: [...application, 'section_appearance'.tr()],
     icon: icon,
     keywords: keywords,
     open: (context) => goOrFloat(context, 'theme-settings', push: true),
@@ -62,7 +63,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
     // ── Appearance ──────────────────────────────────────────────────────────
     MenuSearchEntry(
       title: 'section_appearance'.tr(),
-      breadcrumb: settings,
+      breadcrumb: application,
       icon: Icons.palette_outlined,
       keywords: const ['look', 'theme', 'вид', 'тема', 'оформление'],
       open: (context) => goOrFloat(context, 'theme-settings', push: true),
@@ -79,7 +80,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
     ]),
     MenuSearchEntry(
       title: 'theme_tab_my'.tr(),
-      breadcrumb: [...settings, 'settings_group_appearance'.tr()],
+      breadcrumb: [...application, 'section_appearance'.tr()],
       icon: Icons.folder_open_outlined,
       keywords: const ['import theme', 'themes', 'темы', 'импорт'],
       open: openThemeLibrary,
@@ -97,7 +98,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
     MenuSearchEntry(
       title: 'chat_text_title'.tr(),
       description: 'chat_text_desc'.tr(),
-      breadcrumb: [...settings, 'settings_group_appearance'.tr()],
+      breadcrumb: [...application, 'section_appearance'.tr()],
       icon: Icons.text_fields_rounded,
       keywords: const [
         'font',
