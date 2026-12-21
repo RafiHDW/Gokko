@@ -22,6 +22,7 @@ import '../../../core/models/memory_book.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/lorebook.dart';
+import '../../../core/models/lorebook_codec.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/models/studio_agent_codec.dart';
@@ -267,6 +268,12 @@ class SyncEngine {
       // the deletions in that file, so its theme rows must not reach builds
       // that read only the mirror.
       if (_themeCloud?.blocked == true && entry.type == 'folders') continue;
+      if (entry.type == 'lorebooks' &&
+          (await _lorebookRepo.getAll()).any(LorebookCodec.isDamaged)) {
+        debugPrint('[sync] lorebooks not uploaded: one is damaged here');
+        keepBase(entry.key);
+        continue;
+      }
       final cloudEntry = cloudManifest?.entries[entry.key];
       final base = previousManifest.entries[entry.key];
 
@@ -764,14 +771,23 @@ class SyncEngine {
     }
 
     if (pullEntries.isNotEmpty) {
-      await _applyPullEntries(
-        pullEntries,
-        localManifest,
-        cloudManifest,
-        onProgress,
-        acceptedCloudEntries: acceptedCloudEntries,
-        keptBases: keptBases,
-      );
+      try {
+        await _applyPullEntries(
+          pullEntries,
+          localManifest,
+          previousManifest,
+          cloudManifest,
+          onProgress,
+          acceptedCloudEntries: acceptedCloudEntries,
+          keptBases: keptBases,
+        );
+      } on SyncPullIncompleteException {
+        // The conflicts are shown all the same, so resolving them must work.
+        if (conflicts.isNotEmpty) {
+          await _saveCloudManifestForPendingPull(cloudManifest);
+        }
+        rethrow;
+      }
     } else if (conflicts.isEmpty) {
       onProgress(
         const SyncProgress(current: 0, total: 0, message: 'Nothing to pull'),
@@ -895,6 +911,7 @@ class SyncEngine {
       await _applyPullEntries(
         pullEntries,
         localManifest,
+        previousManifest,
         cloudManifest,
         onProgress,
         acceptedCloudEntries: acceptedCloudEntries,
@@ -922,15 +939,22 @@ class SyncEngine {
     await _clearPendingPullManifest();
   }
 
+  /// Applies [pullEntries] and records the ones that arrived as synced. An
+  /// entry that could not be downloaded or applied keeps the base it had, so
+  /// the next pull tries again and no push replaces or unlists the cloud
+  /// version this device never received. Throws [SyncPullIncompleteException]
+  /// at the end when there were such entries.
   Future<void> _applyPullEntries(
     List<SyncManifestEntry> pullEntries,
     SyncManifest localManifest,
+    SyncManifest previousManifest,
     SyncManifest cloudManifest,
     void Function(SyncProgress) onProgress, {
     List<SyncManifestEntry> acceptedCloudEntries = const [],
     Map<String, SyncManifestEntry?> keptBases = const {},
   }) async {
     final appliedEntries = <SyncManifestEntry>[];
+    final errors = <SyncManifestEntry, Object>{};
     var processed = 0;
     final primaryEntries = pullEntries
         .where(
@@ -946,7 +970,7 @@ class SyncEngine {
         .where((entry) => entry.type == 'reconciliation_state')
         .toList(growable: false);
 
-    Future<List<Object>> applyEntries(List<SyncManifestEntry> entries) async {
+    Future<void> applyEntries(List<SyncManifestEntry> entries) async {
       final tasks = <Future<void> Function()>[];
       for (final entry in entries) {
         tasks.add(() async {
@@ -958,20 +982,23 @@ class SyncEngine {
               message: 'Pulling ${entry.type}:${entry.id}',
             ),
           );
-          await _pullEntry(
-            entry,
-            requiredRead: localManifest.entries[entry.key]?.deleted == true,
-          );
+          try {
+            await _pullEntry(entry);
+          } catch (e) {
+            errors[entry] = e;
+            rethrow;
+          }
+          // The queue may have needed more than one try.
+          errors.remove(entry);
           appliedEntries.add(entry);
         });
       }
-      if (tasks.isEmpty) return const [];
-      final result = await _queue.enqueueAll(
+      if (tasks.isEmpty) return;
+      await _queue.enqueueAll(
         tasks,
         concurrency: 3,
         delayMs: _operationDelayMs,
       );
-      return result.errors;
     }
 
     onProgress(
@@ -985,11 +1012,8 @@ class SyncEngine {
     // Both dependent aggregates validate against chats/base lorebooks. Apply
     // primary entities first, current lore projections second, and immutable
     // reconciliation provenance last.
-    final primaryErrors = await applyEntries(primaryEntries);
-    if (primaryErrors.isNotEmpty) {
-      throw SyncQueueAggregateError(primaryErrors);
-    }
-    final touchedSessionIds = primaryEntries
+    await applyEntries(primaryEntries);
+    final touchedSessionIds = appliedEntries
         .where(
           (entry) =>
               entry.type == 'chat' ||
@@ -1002,21 +1026,29 @@ class SyncEngine {
       await _reconcilePulledSessions?.call(touchedSessionIds);
     }
 
-    final taskErrors = <Object>[
-      ...await applyEntries(overlayEntries),
-      ...await applyEntries(reconciliationEntries),
-    ];
+    // One applied over a session that did not fully arrive could be cut down
+    // to fit the old one, so it waits for the next pull.
+    final incomplete = {for (final entry in errors.keys) entry.id};
+    final lorebooksMissing = errors.keys.any((e) => e.type == 'lorebooks');
+    bool waits(SyncManifestEntry entry) =>
+        incomplete.contains(entry.id) ||
+        (lorebooksMissing && entry.type == 'session_lorebook_overlays');
+    await applyEntries(overlayEntries.where((e) => !waits(e)).toList());
+    await applyEntries(reconciliationEntries.where((e) => !waits(e)).toList());
 
+    final appliedKeys = {for (final entry in appliedEntries) entry.key};
     await _finalizePull(
       localManifest,
       cloudManifest,
       acceptedCloudEntries: [...acceptedCloudEntries, ...appliedEntries],
-      keptBases: keptBases,
+      keptBases: {
+        ...keptBases,
+        for (final entry in pullEntries)
+          if (!appliedKeys.contains(entry.key))
+            entry.key: previousManifest.entries[entry.key],
+      },
     );
-
-    if (taskErrors.isNotEmpty) {
-      throw SyncQueueAggregateError(taskErrors);
-    }
+    if (errors.isNotEmpty) throw SyncPullIncompleteException(errors);
   }
 
   Future<void> _finalizePull(
@@ -1141,10 +1173,7 @@ class SyncEngine {
               (conflict.type == 'character' || conflict.type == 'chat'))) {
         return;
       }
-      await _pullEntry(
-        conflict.cloudEntry,
-        requiredRead: conflict.localEntry.deleted,
-      );
+      await _pullEntry(conflict.cloudEntry);
     }
 
     // Only this entry's base changes; every other entry keeps the base it
@@ -1310,20 +1339,18 @@ class SyncEngine {
     }
   }
 
-  Future<void> _pullEntry(
-    SyncManifestEntry entry, {
-    required bool requiredRead,
-  }) async {
+  /// Downloads and applies [entry]. Throws when either fails, so the caller
+  /// never records a version this device does not hold.
+  Future<void> _pullEntry(SyncManifestEntry entry) async {
     if (entry.deleted) {
       await _deleteLocalEntity(entry.type, entry.id);
       return;
     }
 
-    final cloudData = requiredRead
-        ? await SyncSerialization.readRequiredCloudEntity(_adapter, entry)
-        : await SyncSerialization.readCloudEntity(_adapter, entry);
-    if (cloudData == null) return;
-
+    final cloudData = await SyncSerialization.readRequiredCloudEntity(
+      _adapter,
+      entry,
+    );
     await _applyCloudEntity(entry.type, entry.id, cloudData);
 
     if (entry.type == 'character') {
@@ -1444,7 +1471,7 @@ class SyncEngine {
             ..sort((a, b) => a.id.compareTo(b.id));
           return {
             '__singleton': true,
-            'items': all.map((l) => l.toJson()).toList(),
+            'items': all.map(LorebookCodec.encodeBook).toList(),
           };
         case 'api_presets':
           final all = await _apiRepo.getAll();
@@ -1525,119 +1552,107 @@ class SyncEngine {
     String id,
     Map<String, dynamic> data,
   ) async {
-    try {
-      switch (type) {
-        case 'character':
-          await _applyCloudCharacter(id, data);
-          break;
-        case 'persona':
-          await _applyCloudPersona(id, data);
-          break;
-        case 'chat':
-          await _chatRepo.put(ChatSession.fromJson(data));
-          break;
-        case 'memory_book':
-          await _memoryBookRepo.put(MemoryBook.fromJson(data));
-          break;
-        case 'lorebooks':
-          await _applyLorebooksWithEmbeddingCleanup(data);
-          break;
-        case 'api_presets':
-          await _applyApiConfigs(data);
-          break;
-        case 'theme_presets':
-          await _applySingleton<Preset>(
+    switch (type) {
+      case 'character':
+        await _applyCloudCharacter(id, data);
+        break;
+      case 'persona':
+        await _applyCloudPersona(id, data);
+        break;
+      case 'chat':
+        await _chatRepo.put(ChatSession.fromJson(data));
+        break;
+      case 'memory_book':
+        await _memoryBookRepo.put(MemoryBook.fromJson(data));
+        break;
+      case 'lorebooks':
+        await _applyLorebooksWithEmbeddingCleanup(data);
+        break;
+      case 'api_presets':
+        await _applyApiConfigs(data);
+        break;
+      case 'theme_presets':
+        await _applySingleton<Preset>(
+          data,
+          Preset.fromJson,
+          _presetRepo,
+          idOf: (p) => p.id,
+        );
+        break;
+      case 'ui_themes':
+        await _applyUiThemes(data);
+        break;
+      case 'local_storage':
+        await _applyLocalStorage(data);
+        break;
+      case usageStatsType:
+        await UsageStatsLedger.merge(
+          await SharedPreferences.getInstance(),
+          data,
+        );
+        break;
+      case 'plugins':
+        if (_pluginStore != null) {
+          await _pluginStore.apply(
             data,
-            Preset.fromJson,
-            _presetRepo,
-            idOf: (p) => p.id,
+            (id) => _adapter.downloadBinary(pluginFilesCloudPath(id)),
           );
-          break;
-        case 'ui_themes':
-          await _applyUiThemes(data);
-          break;
-        case 'local_storage':
-          await _applyLocalStorage(data);
-          break;
-        case usageStatsType:
-          await UsageStatsLedger.merge(
-            await SharedPreferences.getInstance(),
-            data,
+        }
+        break;
+      case 'tracker_snapshot':
+        await _applyCloudTrackerSnapshots(id, data);
+        break;
+      case 'tracker_value':
+        await _applyCloudTrackerValues(id, data);
+        break;
+      case 'studio_config':
+        await _studioConfigStore.put(StudioAgentCodec.decodeConfig(data));
+        break;
+      case 'studio_preset':
+        if (_studioPresetStore != null) {
+          await _studioPresetStore.put(
+            StudioPresetCodec.decodePreset(data).preset,
           );
-          break;
-        case 'plugins':
-          if (_pluginStore != null) {
-            await _pluginStore.apply(
-              data,
-              (id) => _adapter.downloadBinary(pluginFilesCloudPath(id)),
-            );
-          }
-          break;
-        case 'tracker_snapshot':
-          await _applyCloudTrackerSnapshots(id, data);
-          break;
-        case 'tracker_value':
-          await _applyCloudTrackerValues(id, data);
-          break;
-        case 'studio_config':
-          await _studioConfigStore.put(StudioAgentCodec.decodeConfig(data));
-          break;
-        case 'studio_preset':
-          if (_studioPresetStore != null) {
-            await _studioPresetStore.put(
-              StudioPresetCodec.decodePreset(data).preset,
-            );
-          }
-          break;
-        case 'chat_summary':
-          if (_chatSummaryStore != null) {
-            await _chatSummaryStore.putRaw(data);
-          }
-          break;
-        case 'character_folders':
-          if (_characterFolderStore != null) {
-            await _characterFolderStore.applyAll(data);
-          }
-          break;
-        case 'folders':
-          if (_folderStore != null) {
-            await _folderStore.applyAll(data);
-          }
-          break;
-        case themeFoldersType:
-          await _themeFolderStore?.merge(cloud: data);
-          break;
-        case 'memory_graph':
-          if (_memoryGraphStore != null) {
-            await _memoryGraphStore.applyBySessionId(id, data);
-          }
-          break;
-        case 'character_knowledge':
-          if (_characterKnowledgeStore != null) {
-            await _characterKnowledgeStore.applyBySessionId(id, data);
-          }
-          break;
-        case 'session_lorebook_overlays':
-          if (_sessionLorebookOverlayStore != null) {
-            await _sessionLorebookOverlayStore.applyBySessionId(id, data);
-          }
-          break;
-        case 'reconciliation_state':
-          if (_reconciliationStateStore != null) {
-            await _reconciliationStateStore.mergeBySessionId(id, data);
-          }
-          break;
-      }
-    } catch (_) {
-      if (type == 'chat' ||
-          type == 'lorebooks' ||
-          type == 'plugins' ||
-          type == 'tracker_snapshot' ||
-          type == 'tracker_value' ||
-          type == 'reconciliation_state' ||
-          type == 'session_lorebook_overlays') {
-        rethrow;
-      }
+        }
+        break;
+      case 'chat_summary':
+        if (_chatSummaryStore != null) {
+          await _chatSummaryStore.putRaw(data);
+        }
+        break;
+      case 'character_folders':
+        if (_characterFolderStore != null) {
+          await _characterFolderStore.applyAll(data);
+        }
+        break;
+      case 'folders':
+        if (_folderStore != null) {
+          await _folderStore.applyAll(data);
+        }
+        break;
+      case themeFoldersType:
+        await _themeFolderStore?.merge(cloud: data);
+        break;
+      case 'memory_graph':
+        if (_memoryGraphStore != null) {
+          await _memoryGraphStore.applyBySessionId(id, data);
+        }
+        break;
+      case 'character_knowledge':
+        if (_characterKnowledgeStore != null) {
+          await _characterKnowledgeStore.applyBySessionId(id, data);
+        }
+        break;
+      case 'session_lorebook_overlays':
+        if (_sessionLorebookOverlayStore != null) {
+          await _sessionLorebookOverlayStore.applyBySessionId(id, data);
+        }
+        break;
+      case 'reconciliation_state':
+        if (_reconciliationStateStore != null) {
+          await _reconciliationStateStore.mergeBySessionId(id, data);
+        }
+        break;
     }
   }
 
@@ -1771,7 +1786,7 @@ class SyncEngine {
       items = [data];
     }
 
-    final parsed = items.map(Lorebook.fromJson).toList();
+    final parsed = items.map(LorebookCodec.decodeBook).toList();
     final cloudIds = {for (final lb in parsed) lb.id};
 
     // Delete lorebooks no longer in the cloud, including their embedding vectors.
@@ -1783,7 +1798,7 @@ class SyncEngine {
       }
     }
 
-    await _lorebookRepo.putAll(parsed);
+    await _lorebookRepo.putAll(parsed, keepUnreadable: false);
 
     await _rebuildLorebookActivationsPrefs(parsed);
   }
@@ -1825,8 +1840,8 @@ class SyncEngine {
     final localById = {for (final a in existing) a.id: a};
 
     final cloudIds = <String>{};
-    for (final item in items) {
-      final cloudConfig = ApiConfig.fromJson(item);
+    // All parsed before the first write, so a bad one changes nothing.
+    for (final cloudConfig in items.map(ApiConfig.fromJson).toList()) {
       cloudIds.add(cloudConfig.id);
 
       final local = localById[cloudConfig.id];

@@ -225,7 +225,10 @@ class FakeLorebookStore implements SyncLorebookStore {
   }
 
   @override
-  Future<void> putAll(List<Lorebook> lorebooks) async {
+  Future<void> putAll(
+    List<Lorebook> lorebooks, {
+    bool keepUnreadable = true,
+  }) async {
     for (final lorebook in lorebooks) {
       data[lorebook.id] = lorebook;
     }
@@ -1879,10 +1882,6 @@ void main() {
         onConflict: (c) => conflicts.add(c),
       );
 
-      // BUG: _applyCloudEntity('lorebooks', 'lorebooks', data) does:
-      //   Lorebook.fromJson(data)
-      // But data is a List, not a Map. fromJson throws, catch(_){} swallows.
-      // The lorebooks are never saved locally.
       expect(
         world.lorebooks.data.length,
         greaterThan(0),

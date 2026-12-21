@@ -1,0 +1,98 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../db/app_db.dart';
+import 'backup_sync_history.dart';
+
+/// Thrown when nothing in a backup could be read, so the library was kept.
+class NothingToImportException implements Exception {
+  /// Why each item was left out, when the file held any.
+  final List<String> skipped;
+
+  const NothingToImportException([this.skipped = const []]);
+
+  @override
+  String toString() => [
+    'Nothing in this file could be imported.',
+    ...skipped,
+  ].join('\n');
+}
+
+/// Runs [import], which clears and refills the library, in one transaction.
+///
+/// Every importer goes through here. If [import] throws (a damaged file, a
+/// cancel, [NothingToImportException]), the old library stays as it was. If it
+/// succeeds, the sync history is dropped with it: that history describes the
+/// old library, and kept, it would make the next push remove the old library
+/// from the cloud. It is dropped before the commit, so a crash in between
+/// leaves the old library without a history, never the reverse.
+Future<T> replaceLibrary<T>(
+  AppDatabase db,
+  Future<T> Function() import, {
+  void Function()? onReplaced,
+}) async {
+  // foreign_keys cannot change inside a transaction, so it is set outside.
+  await db.customStatement('PRAGMA foreign_keys = OFF');
+  final T result;
+  try {
+    result = await db.transaction(() async {
+      final imported = await import();
+      await BackupSyncHistory.reset();
+      return imported;
+    });
+  } finally {
+    await db.customStatement('PRAGMA foreign_keys = ON');
+  }
+  onReplaced?.call();
+  return result;
+}
+
+/// Empties the tables a backup from another app replaces.
+Future<void> clearLibraryTables(AppDatabase db) async {
+  const tables = [
+    'characters',
+    'chat_sessions',
+    'presets',
+    'api_configs',
+    'personas',
+    'lorebooks',
+    'embeddings',
+    'chat_summaries',
+    'memory_book_rows',
+    'extension_presets',
+    'info_blocks',
+  ];
+  for (final table in tables) {
+    try {
+      await db.customStatement('DELETE FROM $table');
+    } catch (_) {}
+  }
+}
+
+/// Runs [body] and, if it throws, puts every preference back as it was.
+Future<T> restoringPreferencesOnError<T>(Future<T> Function() body) async {
+  final prefs = await SharedPreferences.getInstance();
+  final before = {for (final key in prefs.getKeys()) key: prefs.get(key)};
+  try {
+    return await body();
+  } catch (_) {
+    for (final key in prefs.getKeys()) {
+      if (!before.containsKey(key)) await prefs.remove(key);
+    }
+    for (final MapEntry(:key, :value) in before.entries) {
+      if (prefs.get(key) == value) continue;
+      switch (value) {
+        case bool():
+          await prefs.setBool(key, value);
+        case int():
+          await prefs.setInt(key, value);
+        case double():
+          await prefs.setDouble(key, value);
+        case String():
+          await prefs.setString(key, value);
+        case List():
+          await prefs.setStringList(key, value.cast<String>());
+      }
+    }
+    rethrow;
+  }
+}

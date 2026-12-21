@@ -443,6 +443,21 @@ and a cancelled restore is re-run from scratch.
 
 ---
 
+## Replacing the whole library
+
+Every backup importer clears and refills the tables inside `replaceLibrary`
+(`lib/core/services/backup/library_replacement.dart`). It gives one transaction,
+so a damaged file or a cancel leaves the old library, and it drops the sync
+history with the library it describes. Preferences and image files cannot be
+rolled back: write them after it returns, or restore them on failure.
+
+## Lorebook entries this build cannot read
+
+`LorebookRepo` parses entries one by one and keeps the unreadable ones as raw
+JSON in `Lorebook.unreadableEntries`. Never turn "could not parse" into an empty
+list, and use `LorebookCodec` rather than `Lorebook.toJson` for a copy that
+leaves the device: `toJson` omits those entries.
+
 ## MemoryBook compatibility cleanup (v66)
 
 `MemoryBookRows.entriesJson` and `pendingDraftsJson` are JSON TEXT blobs, so

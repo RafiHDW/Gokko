@@ -14,6 +14,9 @@ class JsPresetImporter extends BackupHelpers {
   @override
   final ImageStorageService imageStorage;
 
+  /// What could not be brought over, for the end of the restore.
+  final List<String> skipped = [];
+
   JsPresetImporter(this.db, this.imageStorage);
 
   Future<void> importPresets(
@@ -70,7 +73,9 @@ class JsPresetImporter extends BackupHelpers {
                 dataJson: jsonEncode(preset.toJson()),
               ),
             );
-      } catch (_) {}
+      } catch (e) {
+        skipped.add('Preset ${presetJson['name']}: $e');
+      }
     }
   }
 
@@ -119,8 +124,8 @@ class JsPresetImporter extends BackupHelpers {
       try {
         final preset = compat.decode(p);
         imported.add(preset);
-      } catch (_) {
-        continue;
+      } catch (e) {
+        skipped.add('Theme ${p['name']}: $e');
       }
     }
 

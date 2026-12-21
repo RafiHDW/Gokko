@@ -15,6 +15,9 @@ class JsChatImporter extends BackupHelpers {
   @override
   final ImageStorageService imageStorage;
 
+  /// What could not be brought over, for the end of the restore.
+  final List<String> skipped = [];
+
   JsChatImporter(this.db, this.imageStorage);
 
   Future<void> importChats(Map<String, dynamic> kv) async {
@@ -28,10 +31,16 @@ class JsChatImporter extends BackupHelpers {
         final charId = entry.key;
         final chatData = entry.value as Map<String, dynamic>?;
         if (chatData == null) continue;
-        if (!validCharIds.contains(charId)) continue;
+        if (!_hasCharacter(charId, validCharIds)) continue;
         await importChatData(charId, chatData);
       }
     }
+  }
+
+  bool _hasCharacter(String charId, Set<String> validCharIds) {
+    if (validCharIds.contains(charId)) return true;
+    skipped.add('Chat $charId: its character is not in the backup');
+    return false;
   }
 
   Future<Set<String>> _loadCharacterIds() async {
@@ -47,7 +56,7 @@ class JsChatImporter extends BackupHelpers {
       final charId = key.substring(prefix.length);
       final chatData = kv[key] as Map<String, dynamic>?;
       if (chatData == null) continue;
-      if (!validCharIds.contains(charId)) continue;
+      if (!_hasCharacter(charId, validCharIds)) continue;
       await importChatData(charId, chatData);
     }
   }

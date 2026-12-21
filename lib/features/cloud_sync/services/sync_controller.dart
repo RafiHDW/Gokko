@@ -30,6 +30,7 @@ import '../../plugins/providers/plugin_library_provider.dart'
 import '../sync_provider.dart';
 import '../sync_models.dart';
 import 'sync_engine.dart';
+import 'sync_queue.dart';
 import 'sync_serialization.dart';
 import 'sync_service.dart';
 import 'sync_conflict.dart';
@@ -256,7 +257,8 @@ class SyncController {
           return 'sync_full_done'.tr();
       }
     } catch (e) {
-      lastErrorNotifier.state = e.toString();
+      await _refreshAfterIncompletePull(e);
+      lastErrorNotifier.state = _errorText(e);
       statusNotifier.state = serviceReady ? service.status : SyncStatus.error;
       conflictsNotifier.state = serviceReady ? service.conflicts : const [];
       return 'Sync failed: $e';
@@ -328,7 +330,8 @@ class SyncController {
       if (isMounted()) await refreshDataProvidersAfterPull();
       return 'Sync complete';
     } catch (e) {
-      errorNotifier.state = e.toString();
+      await _refreshAfterIncompletePull(e);
+      errorNotifier.state = _errorText(e);
       conflictsNotifier.state = List.from(service.conflicts);
       statusNotifier.state = service.status;
       return 'Could not resolve conflicts: $e';
@@ -357,13 +360,25 @@ class SyncController {
       if (isMounted()) await refreshDataProvidersAfterPull();
       return 'Sync complete';
     } catch (e) {
-      setError(e.toString());
+      await _refreshAfterIncompletePull(e);
+      setError(_errorText(e));
       return 'Sync failed: $e';
     } finally {
       setStatus(service.status);
       setProgress(null);
     }
   }
+
+  /// A pull that failed for some items still changed the rest on this device.
+  Future<void> _refreshAfterIncompletePull(Object error) async {
+    if (error is SyncPullIncompleteException && isMounted()) {
+      await refreshDataProvidersAfterPull();
+    }
+  }
+
+  static String _errorText(Object error) => error is SyncPullIncompleteException
+      ? '${'sync_error_pull_incomplete'.plural(error.errors.length)}\n$error'
+      : error.toString();
 
   Future<void> refreshDataProvidersAfterPull() async {
     final prefs = await _ref.read(sharedPreferencesProvider.future);

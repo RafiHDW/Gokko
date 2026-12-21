@@ -234,7 +234,16 @@ class BackupProgressView extends StatelessWidget {
 class BackupDoneView extends StatelessWidget {
   final VoidCallback onReload;
 
-  const BackupDoneView({super.key, required this.onReload});
+  /// Items of the backup that could not be brought over.
+  final int skippedCount;
+  final VoidCallback onShowSkipped;
+
+  const BackupDoneView({
+    super.key,
+    required this.onReload,
+    required this.skippedCount,
+    required this.onShowSkipped,
+  });
 
   @override
   Widget build(BuildContext context) => _StatusPage(
@@ -246,6 +255,13 @@ class BackupDoneView extends StatelessWidget {
     title: 'backup_success_title'.tr(),
     body: 'backup_success_desc'.tr(),
     live: true,
+    extra: [
+      if (skippedCount > 0)
+        Text(
+          'backup_success_skipped'.plural(skippedCount),
+          style: _noteStyle(context),
+        ),
+    ],
     actions: [
       GlazeActionButton(
         icon: Icons.refresh_rounded,
@@ -253,6 +269,12 @@ class BackupDoneView extends StatelessWidget {
         tone: GlazeActionTone.primary,
         onTap: onReload,
       ),
+      if (skippedCount > 0)
+        GlazeActionButton(
+          icon: Icons.notes_rounded,
+          label: 'backup_show_skipped'.tr(),
+          onTap: onShowSkipped,
+        ),
     ],
   );
 }
@@ -263,6 +285,9 @@ class BackupStoppedView extends StatelessWidget {
 
   /// Whether the old data was already being replaced when it stopped.
   final bool dataTouched;
+
+  /// Whether it stopped because nothing in the file could be read.
+  final bool nothingToImport;
 
   final VoidCallback onChooseFile;
   final VoidCallback? onDetails;
@@ -275,6 +300,7 @@ class BackupStoppedView extends StatelessWidget {
     super.key,
     required this.cancelled,
     required this.dataTouched,
+    this.nothingToImport = false,
     required this.onChooseFile,
     required this.onLeave,
     this.onDetails,
@@ -292,6 +318,8 @@ class BackupStoppedView extends StatelessWidget {
         : 'backup_failed_title'.tr(),
     body: dataTouched
         ? 'backup_stopped_partial'.tr()
+        : nothingToImport
+        ? 'backup_stopped_nothing'.tr()
         : 'backup_stopped_untouched'.tr(),
     live: true,
     actions: [

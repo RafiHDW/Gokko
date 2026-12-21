@@ -168,7 +168,10 @@ class LorebookStore extends _MapStore<Lorebook> implements SyncLorebookStore {
   @override
   Future<void> put(Lorebook l) async => data[l.id] = l;
   @override
-  Future<void> putAll(List<Lorebook> lorebooks) async {
+  Future<void> putAll(
+    List<Lorebook> lorebooks, {
+    bool keepUnreadable = true,
+  }) async {
     for (final l in lorebooks) {
       data[l.id] = l;
     }

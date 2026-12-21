@@ -6,13 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../db/app_db.dart';
 import '../../state/global_regex_provider.dart';
 import '../image_storage_service.dart';
+import 'backup_cancel.dart';
 import 'backup_helpers.dart';
-import 'backup_sync_history.dart';
 import 'js_api_config_importer.dart';
 import 'js_character_importer.dart';
 import 'js_chat_importer.dart';
 import 'js_lorebook_importer.dart';
 import 'js_preset_importer.dart';
+import 'library_replacement.dart';
 
 class JsBackupImporter extends BackupHelpers {
   @override
@@ -20,15 +21,20 @@ class JsBackupImporter extends BackupHelpers {
   @override
   final ImageStorageService imageStorage;
 
-  JsBackupImporter(this.db, this.imageStorage);
+  final ImportCancellationToken _cancel;
 
-  Future<void> import(
+  JsBackupImporter(this.db, this.imageStorage, [this._cancel = noCancel]);
+
+  /// Replaces the library with the old Glaze backup [data] and returns what
+  /// was left out. Throws [NothingToImportException], with the library
+  /// untouched, when it holds nothing to import.
+  ///
+  /// [onReplaced] is called once the old library is gone for good.
+  Future<List<String>> import(
     Map<String, dynamic> data, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
-    await BackupSyncHistory.reset();
-    await _clearAllTables();
-
     final kv = Map<String, dynamic>.from(data['keyvalue'] as Map<dynamic, dynamic>? ?? {});
     final ls = Map<String, dynamic>.from(data['localStorage'] as Map<dynamic, dynamic>? ?? {});
 
@@ -39,6 +45,7 @@ class JsBackupImporter extends BackupHelpers {
     final presetImporter = JsPresetImporter(db, imageStorage);
 
     Future<void> step(String name, String label, Future<void> Function() fn) async {
+      _cancel.check();
       onProgress?.call(label);
       try {
         await fn();
@@ -47,43 +54,54 @@ class JsBackupImporter extends BackupHelpers {
       }
     }
 
-    await step('importCharacters', 'Importing characters...', () => characterImporter.importCharacters(data['characters']));
-    await step('importPersonas', 'Importing personas...', () => characterImporter.importPersonas(data['personas']));
-    await step('importLorebooks', 'Importing lorebooks...', () => lorebookImporter.importLorebooks(kv));
-    await step('importCharacterBooks', 'Importing character books...', () => lorebookImporter.importCharacterBooks(data['characters']));
-    await step('importApiConfigs', 'Importing API configs...', () => apiConfigImporter.importApiConfigs(kv, ls, data));
-    await step('importLorebookSettings', 'Importing lorebook settings...', () => lorebookImporter.importLorebookSettings(kv, ls));
-    await step('importChats', 'Importing chats...', () => chatImporter.importChats(kv));
-    await step('importPresets', 'Importing presets...', () => presetImporter.importPresets(kv, ls));
-    await step('importJsActiveSelections', 'Importing settings...', () => _importJsActiveSelections(kv, ls));
-    await step('importGalleryFromCharacters', 'Importing gallery...', () => characterImporter.importGalleryFromCharacters(data['characters']));
-    await step('importTheme', 'Importing theme...', () => presetImporter.importTheme(ls, kv));
+    // Several steps write preferences next to their rows, so those are put
+    // back when the rows are.
+    await restoringPreferencesOnError(
+      () => replaceLibrary(db, () async {
+        await clearLibraryTables(db);
+        await step('importCharacters', 'Importing characters...', () => characterImporter.importCharacters(data['characters']));
+        await step('importPersonas', 'Importing personas...', () => characterImporter.importPersonas(data['personas']));
+        await step('importLorebooks', 'Importing lorebooks...', () => lorebookImporter.importLorebooks(kv));
+        await step('importCharacterBooks', 'Importing character books...', () => lorebookImporter.importCharacterBooks(data['characters']));
+        await step('importApiConfigs', 'Importing API configs...', () => apiConfigImporter.importApiConfigs(kv, ls, data));
+        await step('importLorebookSettings', 'Importing lorebook settings...', () => lorebookImporter.importLorebookSettings(kv, ls));
+        await step('importChats', 'Importing chats...', () => chatImporter.importChats(kv));
+        await step('importPresets', 'Importing presets...', () => presetImporter.importPresets(kv, ls));
+        await step('importJsActiveSelections', 'Importing settings...', () => _importJsActiveSelections(kv, ls));
+        await step('importTheme', 'Importing theme...', () => presetImporter.importTheme(ls, kv));
+        _cancel.check();
+        if (await _libraryIsEmpty()) {
+          throw NothingToImportException(presetImporter.skipped);
+        }
+      }, onReplaced: onReplaced),
+    );
+
+    // Image files keep the ids of the backup, so writing one can replace a
+    // picture of the old library. That waits until the old library is gone.
+    onProgress?.call('Importing gallery...');
+    await characterImporter.saveAvatars();
+    await characterImporter.importGalleryFromCharacters(data['characters']);
     onProgress?.call('Finalizing...');
+    return [
+      ...characterImporter.skipped,
+      ...chatImporter.skipped,
+      ...presetImporter.skipped,
+    ];
   }
 
-  Future<void> _clearAllTables() async {
-    await db.customStatement('PRAGMA foreign_keys = OFF');
-    await db.transaction(() async {
-      const tables = [
-        'characters',
-        'chat_sessions',
-        'presets',
-        'api_configs',
-        'personas',
-        'lorebooks',
-        'embeddings',
-        'chat_summaries',
-        'memory_book_rows',
-        'extension_presets',
-        'info_blocks',
-      ];
-      for (final table in tables) {
-        try {
-          await db.customStatement('DELETE FROM $table');
-        } catch (_) {}
-      }
-    });
-    await db.customStatement('PRAGMA foreign_keys = ON');
+  Future<bool> _libraryIsEmpty() async {
+    for (final table in <TableInfo<Table, Object?>>[
+      db.characters,
+      db.personas,
+      db.lorebooks,
+      db.apiConfigs,
+      db.chatSessions,
+      db.presets,
+    ]) {
+      final row = await (db.select(table)..limit(1)).getSingleOrNull();
+      if (row != null) return false;
+    }
+    return true;
   }
 
   Future<void> _importJsActiveSelections(
