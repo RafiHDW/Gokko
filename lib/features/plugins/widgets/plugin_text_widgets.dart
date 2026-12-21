@@ -1,9 +1,9 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/utils/external_link.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../screens/plugin_hub_sheet.dart';
@@ -31,7 +31,7 @@ class PluginMarkdown extends StatelessWidget {
       onLinkTap: (url, _) {
         final uri = Uri.tryParse(url);
         if (uri == null || openPluginHubLinkInApp(uri)) return;
-        launchUrl(uri, mode: LaunchMode.externalApplication);
+        openExternalLink(url);
       },
       imageBuilder: (_, _, _, _) => const SizedBox.shrink(),
     );

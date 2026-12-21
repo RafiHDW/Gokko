@@ -55,61 +55,99 @@ export function appBody() {
 }
 
 /**
- * A stylesheet a message imported, hoisted into the document.
+ * The fonts of a stylesheet a message imported, registered with the document.
  *
- * `@import` inside a shadow root is ignored by the browser, so a card that
- * pulls a web font this way used to fall back to `cursive` with nothing on
- * screen to say why. The rule is lifted to a `<link>` in the document head,
- * which is the only place a `@font-face` can be registered from.
+ * The browser applies the sheet itself inside the message's shadow root, where
+ * its rules reach that message only. What does not work there is `@font-face`:
+ * a font can only be registered from the document, so a card that pulls a web
+ * font this way used to fall back to `cursive` with nothing on screen to say
+ * why. The sheet is fetched and its `@font-face` rules, and nothing else, go
+ * into a `<style>` in the document head.
  *
- * The cost is real and deliberate: the sheet is fetched from a third party
- * (which learns the reader's IP), and its rules apply to the whole document,
- * app chrome included. Only `https:` is loaded, each URL once, and no more
- * than MAX_HOISTED per session — a message cannot turn the app into a
- * request generator. See INV-MR5.
+ * Reading a sheet needs the server's permission (CORS), which font services
+ * and package CDNs give; without it the message keeps the sheet's rules and
+ * loses its fonts. Only `https:` is loaded, each URL once, and no more than
+ * MAX_HOISTED at a time — a message cannot turn the app into a request
+ * generator. See INV-MR5.
  */
 const MAX_HOISTED = 32;
-const hoisted = new Set();
+/** Sheets read for one `@import`, the ones it imports in turn included. */
+const MAX_NESTED_SHEETS = 8;
+/** Imported sheet URL → the `<style>` its fonts are in, empty until loaded. */
+const hoisted = new Map();
+
+/** What was hoisted, or asked for again, since the last chat replace. */
+const inUse = new Set();
 
 // `@import url(x)`, `@import url("x")`, `@import "x"` — the three spellings.
 const IMPORT_RULE =
   /@import\s+(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*))\s*\)|"([^"]*)"|'([^']*)')/gi;
 
+/** The URLs [css] imports, as written. */
+function importedUrls(css) {
+  return Array.from(css.matchAll(IMPORT_RULE), (match) =>
+    (match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim()).filter(Boolean);
+}
+
+/** The allowed `@font-face` rules of the sheet at [url] and of its imports. */
+async function importedFontFaces(url, seen = new Set()) {
+  if (seen.has(url) || seen.size >= MAX_NESTED_SHEETS) return [];
+  seen.add(url);
+  const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!response.ok) return [];
+  const css = await response.text();
+  if (css.length > MAX_FONT_FACE_CHARS) return [];
+  const base = response.url || url;
+  const faces = [];
+  for (const nested of importedUrls(css)) {
+    const nestedUrl = new URL(nested, base).href;
+    if (/^https:/i.test(nestedUrl)) {
+      faces.push(...await importedFontFaces(nestedUrl, seen).catch(() => []));
+    }
+  }
+  for (const rule of fontFaceRules(css)) {
+    // The rule moves to another document: its relative URLs go with it.
+    rule.style.setProperty('src', rule.style.getPropertyValue('src').replace(
+      /url\("([^"\\]*)"\)/g,
+      (_, source) => `url("${new URL(source, base).href}")`,
+    ));
+    if (isAllowedFontSource(rule.style.getPropertyValue('src'))) faces.push(rule.cssText);
+  }
+  return faces;
+}
+
 /**
- * Hoists every `@import` in [styleSources] and returns the URLs it refused.
+ * Hoists the fonts of every `@import` in [styleSources] and returns the URLs
+ * it refused.
  *
- * [styleSources] are the `<style>` bodies as the message wrote them: the CSS
- * policy strips the rule before insertion, so by the time the message is in
- * the DOM there is nothing left to read. With [allowExternalMedia] off an
- * external sheet is skipped without a report: the reader chose that.
+ * [styleSources] are the `<style>` bodies as the message wrote them. With
+ * [allowExternalMedia] off an external sheet is skipped without a report: the
+ * reader chose that.
  */
 export function hoistStyleImports(styleSources, { allowExternalMedia = true } = {}) {
   const refused = [];
-  for (const css of styleSources) {
-    IMPORT_RULE.lastIndex = 0;
-    let match;
-    while ((match = IMPORT_RULE.exec(css)) !== null) {
-      const url = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim();
-      if (!url) continue;
-      if (!allowExternalMedia && isExternalUrl(url)) continue;
-      // https only: `http:` is a downgrade, and `data:`/`javascript:` in a
-      // stylesheet href is a rule-injection vector rather than a font.
-      if (!/^https:\/\//i.test(url)) {
-        refused.push(url);
-        continue;
-      }
-      if (hoisted.has(url)) continue;
-      if (hoisted.size >= MAX_HOISTED) {
-        refused.push(url);
-        continue;
-      }
-      hoisted.add(url);
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = url;
-      link.dataset.glazeImport = '';
-      REAL_HEAD.appendChild(link);
+  for (const url of styleSources.flatMap(importedUrls)) {
+    if (!allowExternalMedia && isExternalUrl(url)) continue;
+    // https only: `http:` is a downgrade, and `data:`/`javascript:` in a
+    // stylesheet href is a rule-injection vector rather than a font.
+    if (!/^https:\/\//i.test(url)) {
+      refused.push(url);
+      continue;
     }
+    if (!hoisted.has(url) && hoisted.size >= MAX_HOISTED) {
+      refused.push(url);
+      continue;
+    }
+    inUse.add(url);
+    if (hoisted.has(url)) continue;
+    const style = document.createElement('style');
+    style.dataset.glazeImport = url;
+    hoisted.set(url, style);
+    REAL_HEAD.appendChild(style);
+    importedFontFaces(url).then((faces) => {
+      // Taken back while it loaded.
+      if (hoisted.get(url) === style) style.textContent = faces.join('\n');
+    }).catch((error) => console.warn('Imported fonts not loaded:', url, error));
   }
   return refused;
 }
@@ -167,12 +205,16 @@ export function hoistStyleFontFaces(styleSources, { allowExternalMedia = true } 
         continue;
       }
       const text = rule.cssText;
-      if (hoistedFontFaces.has(text)) continue;
+      if (hoistedFontFaces.has(text)) {
+        inUse.add(text);
+        continue;
+      }
       if (hoistedFontFaces.size >= MAX_FONT_FACES ||
           hoistedFontFaceChars + text.length > MAX_FONT_FACE_CHARS) {
         refused.push(`@font-face ${family} ignored: too many fonts loaded`);
         continue;
       }
+      inUse.add(text);
       hoistedFontFaces.add(text);
       hoistedFontFaceChars += text.length;
       const style = document.createElement('style');
@@ -184,25 +226,40 @@ export function hoistStyleFontFaces(styleSources, { allowExternalMedia = true } 
   return refused;
 }
 
-/**
- * Takes back every hoisted sheet and font that loads from a third party, for
- * when "Allow external media" is switched off. The messages re-render right
- * after and hoist again only what the setting still allows.
- */
-export function dropExternalHoists() {
-  for (const link of REAL_HEAD.querySelectorAll('link[data-glaze-import]')) {
-    const url = link.getAttribute('href');
-    if (!isExternalUrl(url)) continue;
+/** Takes back the hoisted fonts whose key (sheet URL or rule text) [drop]s. */
+function dropHoists(drop) {
+  for (const [url, style] of hoisted) {
+    if (!drop(url)) continue;
     hoisted.delete(url);
-    link.remove();
+    style.remove();
   }
   for (const style of REAL_HEAD.querySelectorAll('style[data-glaze-font-face]')) {
     const text = style.textContent;
-    if (!hasExternalCssUrl(text)) continue;
+    if (!drop(text)) continue;
     hoistedFontFaces.delete(text);
     hoistedFontFaceChars -= text.length;
     style.remove();
   }
+}
+
+/**
+ * Takes back every hoisted font that loads from a third party, for when
+ * "Allow external media" is switched off. The messages re-render right after
+ * and hoist again only what the setting still allows.
+ */
+export function dropExternalHoists() {
+  dropHoists((key) => isExternalUrl(key) || hasExternalCssUrl(key));
+}
+
+/**
+ * Runs [render], which replaces every message on the page, and then takes back
+ * the fonts none of the new messages asked for: one chat's fonts never stay
+ * for the next.
+ */
+export function replacingHoists(render) {
+  inUse.clear();
+  render();
+  dropHoists((key) => !inUse.has(key));
 }
 
 function escapeSelector(value) {

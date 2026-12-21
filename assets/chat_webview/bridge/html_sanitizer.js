@@ -6,7 +6,7 @@
 // reach the message shadow root exactly as the author wrote them, so a card
 // renders the same with execution on and off. Only the things that run code
 // are dropped: `<script>`, the frame elements that host a document of their
-// own, `on…=` handlers and script-bearing URLs.
+// own, `on…=` handlers, script-bearing URLs and animations of either.
 //
 // **ExtBlock HTML** (`sanitizeExtBlockHtml`) keeps the stricter element /
 // attribute / CSS policy below. It is inserted into the light DOM next to the
@@ -17,7 +17,7 @@
 // from a third-party host is dropped first (see external_media.js).
 
 import { sanitizeCssText, sanitizeStyleDeclaration } from './css_sanitizer.js';
-import { stripExternalMedia } from './external_media.js';
+import { animatedAttribute, stripExternalMedia } from './external_media.js';
 
 const BLOCKED_ELEMENTS = new Set([
   'script', 'iframe', 'object', 'embed', 'form', 'math', 'meta',
@@ -132,12 +132,20 @@ function isMessageCodeUrl(compact) {
     (compact.startsWith('data:') && !compact.startsWith('data:image/'));
 }
 
+// An SVG animation can change an attribute after it was checked. One that
+// targets a link address or a handler goes; every other animation stays.
+function animatesCode(element) {
+  const name = animatedAttribute(element);
+  return URL_ATTRIBUTES.has(name) || name.startsWith('on');
+}
+
 // Strips the code out of message HTML and touches nothing else: no element is
 // dropped for how it looks, and `<style>` / `style="…"` are left byte-identical
 // so the message renders exactly as written.
 function stripMessageCode(container) {
   for (const element of Array.from(container.querySelectorAll('*'))) {
-    if (MESSAGE_CODE_ELEMENTS.has(element.localName.toLowerCase())) {
+    if (MESSAGE_CODE_ELEMENTS.has(element.localName.toLowerCase()) ||
+        animatesCode(element)) {
       element.remove();
       continue;
     }

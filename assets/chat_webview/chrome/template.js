@@ -25,6 +25,7 @@
 // chrome's closed shadow root.
 
 import * as S from './safe.js';
+import { cssReferences } from '../bridge/css_tokens.js';
 import { ICON } from './icons.js';
 import { drawIcon } from './ui.js';
 
@@ -97,6 +98,7 @@ function isAppUrl(value) {
 // A style may load data: URLs and nothing else. Escapes are refused outright:
 // `u\72l(` is a url( too.
 const CSS_LOADERS = /(image-set|cross-fade|element|src|image)\s*\(|@/i;
+const CSS_LOADER_FUNCTION = /^(-webkit-|-moz-)?(image-set|cross-fade|element|src|image)$/;
 function styleOk(value, bound) {
   if (value.indexOf('\\') >= 0) return false;
   if (CSS_LOADERS.test(value)) return false;
@@ -116,15 +118,23 @@ const CSS_FORBIDDEN_AT = /@(import|charset|namespace)\b/i;
 const CSS_FORBIDDEN = /(expression\s*\(|-moz-binding|behavior\s*:|javascript\s*:)/i;
 
 /**
- * Cleans a theme stylesheet: `url()` only for data: images, no `@import`, no
- * escapes (a `u\72l(` is a url() too), nothing that runs code. Rules with any
- * of that are dropped; the rest is returned as it was.
+ * Cleans a theme stylesheet: `url()` only for data: images, no other function
+ * that loads something, no `@import`, no escapes, nothing that runs code.
+ * Rules with any of that are dropped; the rest is returned as it was. The
+ * browser's own parser has the last word on the result.
  */
 export function sanitizeCss(css) {
   if (typeof css !== 'string' || !css) return '';
   const src = css.length > MAX_CSS ? css.slice(0, MAX_CSS) : css;
-  if (src.indexOf('\\') < 0 && src.indexOf('url') < 0 && src.indexOf('@') < 0 &&
-      !CSS_FORBIDDEN.test(src)) return src;
+  const out = badCss(src) ? keepGoodRules(src) : src;
+  if (badCss(out)) return '';
+  const rules = S.parsedCssRules(out);
+  for (let i = 0; i < rules.length; i++) if (loadsMore(rules[i])) return '';
+  return out;
+}
+
+/** [src] without the top-level rules and statements that are not allowed. */
+function keepGoodRules(src) {
   let out = '';
   let i = 0;
   const n = src.length;
@@ -187,19 +197,7 @@ export function sanitizeCss(css) {
       k++;
     }
     const rule = src.slice(start, k);
-    const head = src.slice(start, j);
-    if (head.trim()[0] === '@') {
-      // A group rule (@media, @supports…) holds rules: clean inside; others
-      // (@font-face, @keyframes…) are kept only if they load nothing.
-      if (!badCss(rule) && /@(media|supports|layer|container|scope)\b/i.test(head)) {
-        const inner = sanitizeCss(src.slice(j + 1, k - 1));
-        out += head + '{' + inner + '}';
-      } else if (!badCss(rule)) {
-        out += rule;
-      }
-    } else if (!badCss(rule)) {
-      out += rule;
-    }
+    if (!badCss(rule)) out += rule;
     i = k;
   }
   return out;
@@ -209,12 +207,13 @@ function badCss(text) {
   if (text.indexOf('\\') >= 0) return true;
   if (CSS_FORBIDDEN_AT.test(text)) return true;
   if (CSS_FORBIDDEN.test(text)) return true;
-  const re = /url\s*\(\s*(['"]?)/gi;
-  let m;
-  while ((m = re.exec(text))) {
-    if (!isDataImage(text.slice(m.index + m[0].length))) return true;
-  }
-  return false;
+  return loadsMore(text);
+}
+
+/** Whether [text] loads anything but data: images. */
+function loadsMore(text) {
+  const { urls, functions } = cssReferences(text);
+  return !urls.every(isDataImage) || functions.some((name) => CSS_LOADER_FUNCTION.test(name));
 }
 
 /* ---------- Tokenizer ---------- */

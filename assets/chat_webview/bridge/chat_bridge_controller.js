@@ -14,7 +14,7 @@ import { PanelHost } from './panel_host.js';
 import { formatMessageBody } from '../renderer/macros_in_message.js';
 import { sanitizeExtBlockHtml } from './html_sanitizer.js';
 import { stripExternalMedia } from './external_media.js';
-import { dropExternalHoists } from '../renderer/message_document.js';
+import { dropExternalHoists, replacingHoists } from '../renderer/message_document.js';
 import { parseImageResultElement, parseImagePendingPayload, parseImageResultPayload } from '../formatter/formatter.js';
 
 /* Breathing room the caret keeps from the chrome it is being revealed past.
@@ -976,15 +976,17 @@ export class Bridge {
 
     const ids = [];
     const elements = [];
-    for (const msg of messages) {
-      const rendered = this.renderer.renderMessage(msg);
-      for (const el of rendered) {
-        this._reapplyTranslation(el);
-        const id = el.dataset.messageId || `__date_${el.dataset.dateSeparator || Date.now()}`;
-        ids.push(id);
-        elements.push(el);
+    replacingHoists(() => {
+      for (const msg of messages) {
+        const rendered = this.renderer.renderMessage(msg);
+        for (const el of rendered) {
+          this._reapplyTranslation(el);
+          const id = el.dataset.messageId || `__date_${el.dataset.dateSeparator || Date.now()}`;
+          ids.push(id);
+          elements.push(el);
+        }
       }
-    }
+    });
 
     this.virtualList.setMessagesBatch(ids, elements);
     this._reattachStreamingPlaceholder(carriedPlaceholder);

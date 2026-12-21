@@ -1,11 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/glossary/glossary_models.dart';
 import '../../core/glossary/glossary_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/utils/external_link.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../../shared/widgets/glass_surface.dart';
@@ -727,12 +727,6 @@ class _RichDescription extends StatelessWidget {
     return null;
   }
 
-  Future<void> _openLink(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   @override
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
@@ -780,7 +774,7 @@ class _RichDescription extends StatelessWidget {
               border: isDark
                   ? const Color(0x4D48BB78)
                   : const Color(0x401E7E45),
-              onTap: () => _openLink(url),
+              onTap: () => openExternalLink(url),
             ),
           ),
         );

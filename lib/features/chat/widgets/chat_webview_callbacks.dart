@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../../../shared/utils/external_link.dart';
 import '../../plugins/screens/plugin_hub_sheet.dart';
 import '../chat_provider.dart';
 import 'webview_callbacks.dart';
@@ -13,7 +13,7 @@ import 'webview_callbacks.dart';
 /// Extracted from `chat_webview_widget.dart` so `onWebViewCreated`
 /// stays focused on bridge setup. The `onLinkClick`, `onLoadMore`,
 /// and the message-id → index resolution in [onMessageContext] are
-/// inlined here because they need access to Riverpod / launchUrl.
+/// inlined here because they need access to Riverpod / the link opener.
 ///
 /// The class is a thin adapter: it captures the widget's `charId`,
 /// a [WidgetRef] for the chat provider, the parent callbacks bag,
@@ -184,7 +184,7 @@ class ChatWebViewCallbacks {
   void onLinkClick(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || openPluginHubLinkInApp(uri)) return;
-    launchUrl(uri, mode: LaunchMode.externalApplication);
+    openExternalLink(url);
   }
 
   void onLoadMore() {

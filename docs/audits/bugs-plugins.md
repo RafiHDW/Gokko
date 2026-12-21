@@ -10,8 +10,8 @@ allows it and nobody has seen it happen. Nothing here was run in the real app
 or on a phone.
 
 **Private items.** This repository is public. Findings marked **P** are
-security weaknesses that are not fixed yet, so only a one-line placeholder is
-given. The details were handed to the maintainer privately.
+security weaknesses, so only a one-line placeholder is given.
+The details were handed to the maintainer privately.
 
 Paths under `assets/chat_webview/` are shortened to `webview/`.
 
@@ -19,11 +19,11 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 
 | # | Finding | Size | Status |
 |---|---------|------|--------|
-| P1 | Private security item (chat view) | S | Confirmed |
-| P2 | Private security item (chat view) | S | Confirmed |
-| P3 | Private security item (themes) | S/M | Confirmed |
-| P4 | Private security item (chat view) | M | Confirmed |
-| P5 | Private security item (chat view) | S | Confirmed |
+| P1 | Private security item (chat view) | S | Fixed |
+| P2 | Private security item (chat view) | S | Fixed |
+| P3 | Private security item (themes) | S/M | Fixed |
+| P4 | Private security item (chat view) | M | Fixed |
+| P5 | Private security item (chat view) | S | Fixed |
 | P6 | Private security item (plugins) | S | Confirmed |
 | P7 | Private security item (chat view) | M | Confirmed |
 | 1 | Reading old messages during a reply mounts the whole chat | S | Confirmed by test |
@@ -52,11 +52,11 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 
 ### P1–P7. Private security items
 
-- **P1.** Private security item in the chat view area. Details held back until it is fixed.
-- **P2.** Private security item in the chat view area. Details held back until it is fixed.
-- **P3.** Private security item in the themes area. Details held back until it is fixed.
-- **P4.** Private security item in the chat view area. Details held back until it is fixed.
-- **P5.** Private security item in the chat view area. Details held back until it is fixed.
+- **P1.** Private security item in the chat view area. Fixed.
+- **P2.** Private security item in the chat view area. Fixed.
+- **P3.** Private security item in the themes area. Fixed.
+- **P4.** Private security item in the chat view area. Fixed.
+- **P5.** Private security item in the chat view area. Fixed.
 - **P6.** Private security item in the plugins area. Details held back until it is fixed.
 - **P7.** Private security item in the chat view area. Details held back until it is fixed.
 
@@ -365,7 +365,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 
 ## Fix batches
 
-1. **Security, first:** P1, P2, P3, P4, P5.
+1. **Security, first:** P1, P2, P3, P4, P5. (Done.)
 2. **Security, second:** P6, P7, 5, 19.
 3. **Chat view:** 1, 2, 3, 9. Add a render-suite or Dart test for each.
 4. **Plugin correctness:** 6, 8, 13, 14, 15.

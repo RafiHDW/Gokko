@@ -1,21 +1,15 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/character.dart';
 import '../../core/services/persona_character_converter.dart';
+import '../../shared/utils/external_link.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../catalog/catalog_models.dart';
 import 'character_actions.dart';
 import 'character_update_from_file_helper.dart';
-
-Future<void> openExternalUrl(String url) async {
-  final uri = Uri.tryParse(url);
-  if (uri == null) return;
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
 
 /// The overflow menu of a character in the library: what the profile's action
 /// row has no room for.
@@ -53,7 +47,7 @@ void showCharacterDetailMenu(
           context,
           icon: Icons.travel_explore_outlined,
           label: 'action_open_in_catalog'.tr(),
-          run: () => openExternalUrl(catalogUrl),
+          run: () => openExternalLink(catalogUrl),
         ),
       menuAction(
         context,
@@ -95,7 +89,7 @@ void showPreviewDetailMenu(
           context,
           icon: Icons.open_in_new_rounded,
           label: 'catalog_open_source'.tr(),
-          run: () => openExternalUrl(sourceUrl),
+          run: () => openExternalLink(sourceUrl),
         ),
       if (canBlur)
         menuAction(

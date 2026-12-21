@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/utils/html_to_markdown.dart';
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/utils/external_link.dart';
 import '../../../shared/widgets/colored_markdown.dart';
 import '../../../shared/widgets/nsfw_blur.dart';
 
@@ -43,12 +43,7 @@ class BioMarkdown extends StatelessWidget {
         height: 1.5,
         color: context.cs.onSurfaceVariant,
       ),
-      onLinkTap: (url, title) async {
-        final uri = Uri.tryParse(url);
-        if (uri != null) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      },
+      onLinkTap: (url, title) => openExternalLink(url),
       imageBuilder: (context, url, width, height) =>
           _bioImageBuilder(context, url, width, height, blur: blurImages),
       // A custom inlineComponents list replaces gpt_markdown's built-in inline
