@@ -5,6 +5,7 @@ import '../models/preset.dart';
 import 'db_provider.dart';
 import 'active_selection_provider.dart';
 import 'global_regex_provider.dart';
+import 'shared_prefs_provider.dart';
 import 'studio_feature_provider.dart';
 
 /// Counts writes to the presets table, so a list read out of it is read again
@@ -15,7 +16,12 @@ final presetWritesProvider = StreamProvider<int>((ref) {
   return ref.watch(presetRepoProvider).watchWrites().map((_) => ++writes);
 });
 
-final activeRegexesProvider = FutureProvider<List<PresetRegex>>((ref) async {
+/// The scripts in effect in one chat: those of the preset the chat uses (see
+/// [getEffectivePreset]) and the global ones.
+final activeRegexesProvider = FutureProvider.family<List<PresetRegex>, EffectivePresetChatKey>((
+  ref,
+  chat,
+) async {
   // Every dependency is subscribed here, before the first await. A `ref`
   // touched after one belongs to a build that a changed dependency may already
   // have replaced — and the Studio switch changes precisely then, as it comes
@@ -38,12 +44,17 @@ final activeRegexesProvider = FutureProvider<List<PresetRegex>>((ref) async {
   // SharedPreferences answers, and the first paint asks exactly once.
   final studioSettled = ref.watch(studioFeatureSettledProvider.future);
   final activeId = ref.watch(activePresetIdProvider);
+  final connections = ref.watch(presetConnectionsProvider);
+  final prefs = ref.watch(sharedPreferencesProvider.future);
 
   final studioEnabled = await studioSettled;
-  final presets = await repo.getAll();
-  final preset = activeId != null
-      ? presets.where((p) => p.id == activeId).firstOrNull
-      : (presets.isNotEmpty ? presets.first : null);
+  final preset = getEffectivePreset(
+    applyStoredPresetOrder(await repo.getAll(), await prefs),
+    chat.charId,
+    chat.sessionId,
+    activeId,
+    connections,
+  );
   final presetRegexes = studioEnabled
       ? <PresetRegex>[]
       : (preset?.regexes.where((r) => !r.disabled).toList() ?? <PresetRegex>[]);
@@ -53,9 +64,13 @@ final activeRegexesProvider = FutureProvider<List<PresetRegex>>((ref) async {
   return [...presetRegexes, ...globalRegexes];
 });
 
-final displayRegexesProvider = FutureProvider<List<PresetRegex>>((ref) async {
-  final all = await ref.watch(activeRegexesProvider.future);
-  // The same answer the engine gives (see [RegexPasses]): the flags of an
-  // imported script, else Glaze's own list.
-  return all.where((r) => r.altersDisplay).toList();
-});
+final displayRegexesProvider =
+    FutureProvider.family<List<PresetRegex>, EffectivePresetChatKey>((
+      ref,
+      chat,
+    ) async {
+      final all = await ref.watch(activeRegexesProvider(chat).future);
+      // The same answer the engine gives (see [RegexPasses]): the flags of an
+      // imported script, else Glaze's own list.
+      return all.where((r) => r.altersDisplay).toList();
+    });

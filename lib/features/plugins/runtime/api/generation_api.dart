@@ -146,7 +146,8 @@ Future<Object?> _generate(PluginCall c) async {
         const <ChatMessage>[];
     final visible = history
         .where(
-          (m) => !m.isHidden && (m.role == 'user' || m.role == 'assistant'),
+          (m) =>
+              m.belongsInPrompt && (m.role == 'user' || m.role == 'assistant'),
         )
         .toList();
     for (final m in visible.skip(

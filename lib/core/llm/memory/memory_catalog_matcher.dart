@@ -114,7 +114,7 @@ class MemoryCatalogMatcher {
     var chars = parts.fold<int>(0, (sum, part) => sum + part.length);
     for (int i = history.length - 1; i >= 0; i--) {
       final msg = history[i];
-      if (msg.isHidden || msg.isTyping || msg.role != 'user') continue;
+      if (!msg.belongsInPrompt || msg.role != 'user') continue;
       final text = msg.content.trim();
       if (text.isEmpty || text == currentText.trim()) continue;
       if (chars + text.length > 1500) break;

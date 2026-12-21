@@ -10,8 +10,7 @@ class MemoryDraftTranscriptBuilder {
     final stamps = messages
         .where(
           (message) =>
-              !message.isHidden &&
-              !message.isTyping &&
+              message.belongsInPrompt &&
               message.content.trim().isNotEmpty &&
               (message.role == 'user' || message.role == 'assistant'),
         )
@@ -35,8 +34,7 @@ class MemoryDraftTranscriptBuilder {
     final eligible = messages
         .where(
           (message) =>
-              !message.isHidden &&
-              !message.isTyping &&
+              message.belongsInPrompt &&
               message.content.trim().isNotEmpty &&
               (message.role == 'user' || message.role == 'assistant'),
         )

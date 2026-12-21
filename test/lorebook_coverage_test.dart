@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/llm/lorebook_coverage.dart';
+import 'package:glaze_flutter/core/llm/lorebook_scanner.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 
@@ -48,6 +49,51 @@ void main() {
     expect(dragon.activated, isTrue, reason: 'reached through recursion');
     expect(dragon.recursionPass, 2);
     expect(dragon.viaRecursion, isTrue);
+  });
+
+  test('an error bubble triggers no entry, in the scan or its preview', () {
+    const books = [
+      Lorebook(
+        id: 'b',
+        name: 'Book',
+        entries: [
+          LorebookEntry(id: 'socket', keys: ['socket'], content: 'A bone.'),
+          LorebookEntry(id: 'castle', keys: ['castle'], content: 'A keep.'),
+        ],
+      ),
+    ];
+    const history = [
+      ChatMessage(id: 'u1', role: 'user', content: 'the castle'),
+      ChatMessage(
+        id: 'e',
+        role: 'assistant',
+        content: 'socket closed',
+        isError: true,
+      ),
+      ChatMessage(id: 'u2', role: 'user', content: 'and now?'),
+    ];
+    final scanned = scanLorebooks(
+      history: history,
+      char: null,
+      textToScan: 'and now?',
+      chatId: null,
+      lorebooks: books,
+      globalSettings: const LorebookGlobalSettings(),
+      activations: const LorebookActivations(),
+    );
+    final preview = computeLorebookCoverage(
+      history: history,
+      char: null,
+      textToScan: 'and now?',
+      chatId: null,
+      lorebooks: books,
+      globalSettings: const LorebookGlobalSettings(),
+      activations: const LorebookActivations(),
+    );
+
+    expect(scanned.map((e) => e.id), ['castle']);
+    expect(entryNamed(preview, 'castle').activated, isTrue);
+    expect(entryNamed(preview, 'socket').activated, isFalse);
   });
 
   test('preventRecursion stops the chain at that entry', () {

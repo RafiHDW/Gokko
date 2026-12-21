@@ -112,7 +112,10 @@ class PromptPayloadBuilder {
       shouldAbort: shouldAbort,
       cancelToken: cancelToken,
     );
-    final preset = await _resolveOrdinaryPreset(shouldAbort: shouldAbort);
+    final preset = await _resolveOrdinaryPreset(
+      inputs,
+      shouldAbort: shouldAbort,
+    );
     return PromptPayload.fromGenerationContext(
       inputs,
       preset: preset,
@@ -124,7 +127,10 @@ class PromptPayloadBuilder {
     GenerationContextInputs inputs, {
     bool Function()? shouldAbort,
   }) async {
-    final preset = await _resolveOrdinaryPreset(shouldAbort: shouldAbort);
+    final preset = await _resolveOrdinaryPreset(
+      inputs,
+      shouldAbort: shouldAbort,
+    );
     return PromptPayload.fromGenerationContext(
       inputs,
       preset: preset,
@@ -551,15 +557,21 @@ class PromptPayloadBuilder {
     );
   }
 
-  Future<Preset?> _resolveOrdinaryPreset({bool Function()? shouldAbort}) async {
-    final activePresetId = _ref.read(activePresetIdProvider);
-    final presets = await _ref.read(presetRepoProvider).getAll();
+  /// The preset the chat shows as active: its own link, its character's, else
+  /// the global one.
+  Future<Preset?> _resolveOrdinaryPreset(
+    GenerationContextInputs inputs, {
+    bool Function()? shouldAbort,
+  }) async {
+    final preset = await loadEffectivePreset(
+      _ref,
+      charId: inputs.character.id,
+      sessionId: inputs.sessionId,
+    );
     if (shouldAbort?.call() == true) {
       throw const _GenerationAbortedException();
     }
-    return activePresetId != null
-        ? presets.where((p) => p.id == activePresetId).firstOrNull
-        : presets.firstOrNull;
+    return preset;
   }
 
   Future<PromptPayload> buildFromPreFetched({

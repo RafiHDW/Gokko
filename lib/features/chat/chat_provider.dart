@@ -15,6 +15,7 @@ import '../../core/utils/time_helpers.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/persona_resolution.dart';
 import '../chat_history/chat_history_provider.dart';
+import '../memory/state/memory_book_revision_provider.dart';
 import 'abort_handler.dart';
 import 'chat_session_service.dart';
 import 'chat_state.dart';
@@ -152,12 +153,28 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
           : 0;
       final result = ChatState(session: existing, visibleStartIndex: start);
       _buildComplete = true;
+      unawaited(_restoreMemories(existing));
       return result;
     }
     final session = await _sessionSvc.createInitialSession(arg);
     if (!ref.mounted) return const ChatState();
     _buildComplete = true;
     return ChatState(session: session);
+  }
+
+  /// Switches this chat's memories back on where an older build switched them
+  /// off by mistake (see [MemoryBookRepo.restoreMistakenlyInvalidated]).
+  Future<void> _restoreMemories(ChatSession? session) async {
+    if (session == null) return;
+    try {
+      final restored = await ref
+          .read(memoryBookRepoProvider)
+          .restoreMistakenlyInvalidated(session);
+      if (restored == 0 || !ref.mounted) return;
+      ref.read(memoryBookRevisionProvider.notifier).state++;
+    } catch (e) {
+      debugPrint('[ChatNotifier] memory restore failed: $e');
+    }
   }
 
   void loadOlderMessages() {
@@ -384,7 +401,11 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     // was written for; another session's first message must not inherit its
     // instruction.
     _pendingImpersonationGuidance = null;
-    return _runSessionChange(() => _sessionCtrl.switchSession(sessionIndex));
+    return _runSessionChange(() async {
+      await _sessionCtrl.switchSession(sessionIndex);
+      if (!ref.mounted) return;
+      unawaited(_restoreMemories(state.value?.session));
+    });
   }
 
   Future<void> createNewSession() {
@@ -727,23 +748,6 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         // `isGenerating` stuck true.
         await _commitAcceptedVariation(current.session!.id, acceptedAssistant);
         if (!ref.mounted) return;
-
-        final charRepo = ref.read(characterRepoProvider);
-        final character = await charRepo.getById(arg);
-        if (!ref.mounted) return;
-        if (character != null) {
-          final talkativeness = character.extensions['talkativeness'];
-          if (talkativeness is num && talkativeness < 1.0) {
-            final roll = DateTime.now().microsecond % 100 / 100.0;
-            if (roll > talkativeness) {
-              _abortHandler.clearStreaming();
-              state = AsyncData(
-                current.copyWith(session: updatedSession, isGenerating: false),
-              );
-              return;
-            }
-          }
-        }
 
         // Stopped while the variation was being committed.
         final beforeRun = state.value;
@@ -1119,6 +1123,12 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       // (post-gen stages included), so reuse it instead of continuing an
       // assistant message that is no longer at the end of the chat.
       if (lastMsg.role == 'user') await regenerateLastAssistant();
+      return;
+    }
+    // An error bubble is not in the prompt, so there is no text to extend:
+    // ask for the reply again instead of continuing the one before it.
+    if (lastMsg.isError) {
+      await regenerateLastAssistant();
       return;
     }
 

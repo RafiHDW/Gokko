@@ -105,7 +105,7 @@ void main() {
       overrides: [
         appDbProvider.overrideWithValue(db),
         chatRepoProvider.overrideWithValue(controllableRepo),
-        activeRegexesProvider.overrideWith((ref) async => regexes),
+        activeRegexesProvider.overrideWith((ref, _) async => regexes),
       ],
     );
     await container.read(chatRepoProvider).put(session);

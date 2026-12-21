@@ -39,6 +39,8 @@ const _presetDisplay = PresetRegex(
   ephemerality: [1],
 );
 
+const _chat = (charId: 'c1', sessionId: 's1');
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -103,7 +105,7 @@ void main() {
 
   test('Studio drops the chat preset scripts and keeps the global ones',
       () async {
-    final active = await container.read(activeRegexesProvider.future);
+    final active = await container.read(activeRegexesProvider(_chat).future);
 
     expect(
       active.map((r) => r.id),
@@ -120,7 +122,7 @@ void main() {
     // SharedPreferences answers. Asking straight away — which is what the
     // chat's first paint does — must not catch that window and hand back the
     // chat preset's scripts for a Studio session.
-    final display = await container.read(displayRegexesProvider.future);
+    final display = await container.read(displayRegexesProvider(_chat).future);
 
     expect(display.map((r) => r.id), ['global-display']);
   });

@@ -19,18 +19,18 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 | # | What the user sees | Size | Status |
 |---|---|---|---|
 | 1 | Switching chats during a reply throws you back, or loses the reply | M | Confirmed (test) |
-| 2 | A preset linked to a chat or character is shown but not used | S | Confirmed (test) |
+| 2 | A preset linked to a chat or character is shown but not used | S | Fixed |
 | 3 | A network drop deletes the text already received | M | Confirmed (test) |
-| 4 | Some characters randomly do not answer | S | Confirmed (test) |
-| 5 | Deleting one old message switches off every later memory | M | Confirmed (test) |
+| 4 | Some characters randomly do not answer | S | Fixed |
+| 5 | Deleting one old message switches off every later memory | M | Fixed |
 | 6 | Rebuilding the chat mid-reply (author's note, rename, sync) loses the reply | M | Confirmed (test) |
-| 7 | Garbled letters in Claude, Gemini and Responses replies | S | Confirmed (test), Responses by code |
+| 7 | Garbled letters in Claude, Gemini and Responses replies | S | Fixed |
 | 8 | Provider errors become empty or cut-off replies | M | Confirmed (test) |
 | 9 | Deleting a message during a reply leaves the chat stuck | S | Confirmed (test), UI route not run |
-| 10 | Error bubbles are sent to the model as the character's words | S | Confirmed (test) |
+| 10 | Error bubbles are sent to the model as the character's words | S | Fixed |
 | 11 | Memory settings do not reach other chats | M | Confirmed (test) |
 | 12 | Scrolled-up history collapses when the reply ends | S | Confirmed (test) |
-| 13 | The word "think" disappears from replies | S | Confirmed (test) |
+| 13 | The word "think" disappears from replies | S | Fixed |
 | 14 | A failed "write for me" says nothing | S | Confirmed (test) |
 | 15 | Auto-summary can bill again every turn without telling anyone | M | Confirmed (code) |
 | 16 | An open Memory panel can bring back removed memories | M | Suspected |
@@ -57,7 +57,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `PromptPayloadBuilder._resolveOrdinaryPreset` (`lib/core/llm/prompt_payload_builder.dart:554`) reads only the global active preset. The UI and `lib/core/llm/prompt_inputs_collector.dart` use `getEffectivePreset` (`lib/core/state/preset_resolution.dart:14`), which honours links. The quick switcher writes a chat link when one exists (`lib/features/chat/widgets/chat_quick_switchers.dart:89`). The preset's regexes have the same flaw (`lib/core/state/active_regex_provider.dart:41`), and `lib/features/chat/widgets/prompt_preview_screen.dart:133` previews through the wrong path too.
 - **Fix:** Resolve through `getEffectivePreset` with the character and session ids in the builder, and make the active-regex provider take the chat into account. When the active preset was deleted, fall back instead of sending without one.
 - **Size:** S (the regex provider needs a per-chat key, which is most of the work)
-- **Status:** Confirmed (test) for the request. The UI resolved the linked preset while the request carried the global one's text. The regex and deleted-preset parts are Confirmed (code).
+- **Status:** Fixed on 2026-12-22, including the regexes, the prompt preview and the deleted-preset fallback. Was: Confirmed (test) for the request. The UI resolved the linked preset while the request carried the global one's text. The regex and deleted-preset parts are Confirmed (code).
 
 ### 3. A network drop deletes the text already received
 
@@ -75,7 +75,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `lib/features/chat/chat_provider.dart:735-745` rolls against `talkativeness` in ordinary one-to-one chats. SillyTavern uses that value for group chats only. A text value (`"0.5"`) is ignored here, so not every imported card is affected. The same branch also writes back an older copy of the chat state.
 - **Fix:** Remove the roll. Keep the field on the card so exports stay compatible.
 - **Size:** S
-- **Status:** Confirmed (test). At 0.0 no request was sent and no message or error appeared.
+- **Status:** Fixed on 2026-12-22. The field stays on the card. Was: Confirmed (test). At 0.0 no request was sent and no message or error appeared.
 
 ### 5. Deleting one old message switches off every later memory
 
@@ -84,7 +84,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `planDeleteMessages` (`lib/features/chat/chat_message_service.dart:163-168`) builds a set of all messages from the deleted one onward, and `commitDeleteMessages` passes that set to `memoryBookRepo.deleteForMessages` instead of the messages actually deleted. The repository (`lib/core/db/repositories/memory_book_repo.dart:485`) marks matching entries invalid, and removes older-format entries completely. The planner still counts invalid entries as covering their messages (`lib/core/llm/memory_draft_planner.dart:49-54`), so they are never summarized again. The wider set came with `b6ed14a8`, meant for the Ledger feature that has since been removed.
 - **Fix:** Pass only the deleted ids to the memory book. Make the planner skip invalid entries when it works out coverage. Add a one-time repair, or a "restore" action, for entries already invalidated whose source messages still exist unchanged.
 - **Size:** M with the repair, S without
-- **Status:** Confirmed (test). In a 40-message chat, deleting message 3 took usable memories from 3 to 0.
+- **Status:** Fixed on 2026-12-22. Memories already switched off come back when their chat is opened, if every source message is still there with the same text. Older-format entries were deleted outright and cannot be restored, and a pending draft that was marked for regeneration still has to be regenerated by hand. Was: Confirmed (test). In a 40-message chat, deleting message 3 took usable memories from 3 to 0.
 
 ### 6. Rebuilding the chat mid-reply loses the reply
 
@@ -103,7 +103,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** Each chunk is decoded alone with `utf8.decode(chunk, allowMalformed: true)`: `lib/core/llm/transport/anthropic_chat_transport.dart:387`, `gemini_chat_transport.dart:305`, `openai_responses_transport.dart:195`. The ordinary OpenAI transport uses a streaming decoder and is fine.
 - **Fix:** Use the streaming `utf8.decoder` in all three.
 - **Size:** S
-- **Status:** Confirmed (test) for Claude and Gemini. Responses is Confirmed (code): it is the same line.
+- **Status:** Fixed on 2026-12-22 for all three. Was: Confirmed (test) for Claude and Gemini. Responses is Confirmed (code): it is the same line.
 
 ### 8. Provider errors become empty or cut-off replies
 
@@ -135,7 +135,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `lib/core/llm/history_assembler.dart:19` skips hidden and typing messages but not errors. The same goes for the lorebook scanner (`lib/core/llm/lorebook_scanner.dart:103`) and the memory planner (`lib/core/llm/memory_draft_planner.dart:31-35`). A memory draft that covers an error message then gets stuck on "needs regeneration". Summaries already leave errors out.
 - **Fix:** Skip error messages in all three places through one shared "belongs in the prompt" check.
 - **Size:** S
-- **Status:** Confirmed (test) for the request: it contained the exception text as an assistant turn. The other two are Confirmed (code).
+- **Status:** Fixed on 2026-12-22 with one shared check, `belongsInPrompt`. Continue on an error bubble now asks for the reply again. Was: Confirmed (test) for the request: it contained the exception text as an assistant turn. The other two are Confirmed (code).
 
 ### 11. Memory settings do not reach other chats
 
@@ -162,7 +162,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** The cleanup of leftover reasoning tags (`lib/features/chat/services/saved_message_writer.dart:395-420`) also removes the bare strings `think\n` and `think>`. It runs on every finished reply.
 - **Fix:** Remove only complete tags. If broken tags must be handled, do it only at the very start of the reply.
 - **Size:** S
-- **Status:** Confirmed (test). `rethink` + newline + `this` became `rethis`.
+- **Status:** Fixed on 2026-12-22. Only complete think tags and the configured reasoning tags are removed. Was: Confirmed (test). `rethink` + newline + `this` became `rethis`.
 
 ### 14. A failed "write for me" says nothing
 
@@ -226,7 +226,7 @@ All from code reading, none tested. Confirm each one before fixing it.
 
 Each batch can ship as one PR. The order puts quick, high-impact fixes first.
 
-### Batch 1: quick wins (all S)
+### Batch 1: quick wins (all S) — done
 
 1. Finding 2: use the linked preset.
 2. Finding 4: remove the talkativeness roll.
@@ -254,13 +254,11 @@ These share the generation pipeline, so do them together and add tests for "leav
 
 ### Batch 4: memory and summaries
 
-1. Finding 5: later memories, with the repair.
+1. Finding 5: later memories, with the repair. Done with batch 1.
 2. Finding 11: settings.
 3. Finding 15: auto-summary back-off.
 4. Finding 16: stale panel.
 5. Finding 17: waiting drafts.
-
-If batch 4 has to wait, move the one-line part of finding 5 into batch 1, since it keeps doing damage until fixed.
 
 ### Batch 5: less waste
 

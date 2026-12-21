@@ -50,6 +50,9 @@ class MemoryDraftPlanner {
       if (entry.source == 'studio_ledger') {
         continue;
       }
+      // An invalidated entry never reaches the prompt, so its messages are not
+      // summarized any more and have to be offered again.
+      if (entry.sourceManifest?.invalidated == true) continue;
       coveredIds.addAll(entry.messageIds);
     }
     for (final draft in book.pendingDrafts) {
@@ -57,10 +60,14 @@ class MemoryDraftPlanner {
     }
 
     final uncovered = eligibleMessages
-        .where((m) => m.id.isNotEmpty && !coveredIds.contains(m.id))
+        .where(
+          (m) => m.id.isNotEmpty && m.isStoryText && !coveredIds.contains(m.id),
+        )
         .toList();
 
-    // Build fixed contiguous blocks of [segmentSize] messages.
+    // Build fixed contiguous blocks of [segmentSize] messages. An error bubble
+    // keeps its place in the block, so the ranges do not move, but no draft
+    // takes it as a source.
     // The range/title reflects the real chat positions (1-15, 16-30, …)
     // even when some messages inside the block are already covered —
     // covered messages are excluded from the draft's [messageIds] but

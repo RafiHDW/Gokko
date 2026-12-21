@@ -193,10 +193,10 @@ CoverageResult computeLorebookCoverage({
     }
   }
 
-  // Same visibility rule as the scanner: a hidden or still-streaming message is
-  // not part of the prompt, so it must not trigger an entry here either.
+  // Same visibility rule as the scanner: a message left out of the prompt must
+  // not trigger an entry here either.
   final nonHidden = history
-      .where((m) => !m.isHidden && !m.isTyping)
+      .where((m) => m.belongsInPrompt)
       .toList(growable: false);
 
   // Recursion feeds activated entry content back into the scan text, exactly as

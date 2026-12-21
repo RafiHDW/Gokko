@@ -51,7 +51,7 @@ final class LorebookContextResolver {
     List<ScannedEntry>? preScannedEntries,
   }) {
     final visibleHistory = history
-        .where((message) => !message.isHidden && !message.isTyping)
+        .where((message) => message.belongsInPrompt)
         .toList();
     final textToScan =
         visibleHistory

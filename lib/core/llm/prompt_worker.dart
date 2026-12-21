@@ -435,7 +435,7 @@ PromptResult _buildFromInputs(PromptInputs inputs) {
         )
         .toList();
     final visibleHistory = inputs.history
-        .where((m) => !m.isHidden && !m.isTyping)
+        .where((m) => m.belongsInPrompt)
         .toList();
     final scanText = visibleHistory
         .map((m) => m.content)

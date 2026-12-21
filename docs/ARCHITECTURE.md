@@ -266,7 +266,7 @@ lib/
 │       ├── db_provider.dart          # AppDatabase + all repo providers
 │       ├── shared_prefs_provider.dart # SharedPreferences FutureProvider
 │       ├── active_selection_provider.dart # Active preset/persona/globalVars/regexes
-│       ├── active_regex_provider.dart     # Active regex scripts for prompt build
+│       ├── active_regex_provider.dart     # Regex scripts in effect in a chat
 │       ├── character_provider.dart   # CharactersNotifier (watchAll reactive stream)
 │       ├── lorebook_embedding_provider.dart # Vector search/embedding composition
 │       ├── lorebook_provider.dart    # LorebooksNotifier + settings/activations
@@ -501,8 +501,8 @@ message write, and runs the ordinary post-gen tail against it. A failed
 continuation writes nothing to the message and surfaces as the `Continue Failed`
 toast. See `docs/INVARIANTS.md` INV-CM1–INV-CM6.
 
-**Talkativeness:** `sendMessage()` may skip generation when
-`character.extensions['talkativeness']` rolls above the configured threshold.
+**Talkativeness:** `character.extensions['talkativeness']` is kept for export
+only. SillyTavern uses it in group chats; a one-to-one send always gets a reply.
 
 ### Prompt composition boundary
 

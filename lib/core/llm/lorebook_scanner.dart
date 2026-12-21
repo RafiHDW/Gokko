@@ -100,7 +100,7 @@ List<ScannedEntry> scanLorebooks({
   final relevantEntryKeys = <String>{};
   final candidateEntries = <_CandidateEntry>[];
   final visibleHistory = history
-      .where((message) => !message.isHidden && !message.isTyping)
+      .where((message) => message.belongsInPrompt)
       .toList(growable: false);
   final historyByDepth = <int, String>{};
   final lowerHistoryByDepth = <int, String>{};

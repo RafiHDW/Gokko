@@ -124,8 +124,7 @@ PromptResult _buildPrompt(PromptPayload payload) {
       .where(
         (message) =>
             visibleIds.contains(message.id) &&
-            !message.isHidden &&
-            !message.isTyping &&
+            message.belongsInPrompt &&
             (message.role == 'user' || message.role == 'assistant'),
       )
       .toList(growable: false);
@@ -167,8 +166,7 @@ PromptResult _buildPrompt(PromptPayload payload) {
 
 String _latestLedgerText(List<ChatMessage> history, String role) => history
     .lastWhere(
-      (message) =>
-          message.role == role && !message.isHidden && !message.isTyping,
+      (message) => message.role == role && message.belongsInPrompt,
       orElse: () => const ChatMessage(id: '', role: '', content: ''),
     )
     .content;

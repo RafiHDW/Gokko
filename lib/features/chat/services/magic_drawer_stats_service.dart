@@ -73,7 +73,9 @@ class MagicDrawerStatsService {
       'apiList',
     );
     final regexesFuture = _guarded(
-      _ref.read(activeRegexesProvider.future),
+      _ref.read(
+        activeRegexesProvider((charId: charId, sessionId: sessionId)).future,
+      ),
       'activeRegexesProvider',
     );
     final summaryFuture = sessionId == null

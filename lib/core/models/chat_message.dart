@@ -238,6 +238,17 @@ abstract class ChatMessage with _$ChatMessage {
       _$ChatMessageFromJson(json);
 }
 
+/// Whether a message takes part in the story and in the prompt. Everything
+/// that picks messages for a model asks here, so an error bubble cannot be left
+/// out of one place and sent from another.
+extension ChatMessagePromptVisibility on ChatMessage {
+  /// Text someone wrote: not a typing placeholder, not an error bubble.
+  bool get isStoryText => !isTyping && !isError;
+
+  /// What the model gets to read: story text the reader has not hidden.
+  bool get belongsInPrompt => !isHidden && isStoryText;
+}
+
 /// The attachments of a message as one list, whichever field they were stored
 /// in. Everything that renders or sends attachments reads this — the split
 /// between [ChatMessage.imagePath] and [ChatMessage.extraImagePaths] exists

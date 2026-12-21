@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../../models/chat_message.dart' show ChatMessage, TriggeredEntry;
+import '../../models/chat_message.dart'
+    show ChatMessage, ChatMessagePromptVisibility, TriggeredEntry;
 import '../../models/studio_config.dart';
 import '../../utils/cast_helpers.dart';
 import '../../models/ledger_prompt_injection_mode.dart';
@@ -43,8 +44,7 @@ final class StudioContextPreparer {
     final visibleLedgerMessages = inputs.history
         .where(
           (message) =>
-              !message.isHidden &&
-              !message.isTyping &&
+              message.belongsInPrompt &&
               (message.role == 'user' || message.role == 'assistant') &&
               visibleMessageIds.contains(message.id),
         )
@@ -201,9 +201,7 @@ final class StudioContextPreparer {
     final visibleHistory = inputs.history
         .where(
           (message) =>
-              !message.isHidden &&
-              !message.isTyping &&
-              visibleMessageIds.contains(message.id),
+              message.belongsInPrompt && visibleMessageIds.contains(message.id),
         )
         .toList(growable: false);
     final history = HistoryAssembler(macroContext).assemble(visibleHistory);

@@ -21,6 +21,7 @@ import '../bridge/chat_overlay_blur_region.dart';
 import '../chrome/chat_chrome_channel.dart';
 import '../bridge/chat_webview_theme_builder.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/preset.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../character_list/character_colors.dart';
 import '../bridge/chat_bridge_registry.dart';
@@ -609,7 +610,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       // messages rewritten by an older list and needs the re-render.
       final regexContextStale = displayRegexResyncNeeded(
         _syncState.paintedDisplayRegexes,
-        ref.read(displayRegexesProvider).value ?? const [],
+        ref.read(_displayRegexesProvider).value ?? const [],
       );
       if (regexContextStale ||
           initVisibleStartIndex != widget.visibleStartIndex ||
@@ -731,6 +732,41 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     }
   }
 
+  FutureProvider<List<PresetRegex>> get _displayRegexesProvider =>
+      displayRegexesProvider((
+        charId: widget.charId,
+        sessionId: widget.sessionId,
+      ));
+
+  /// Hands the page the display scripts of the chat on screen. A chat can have
+  /// a preset of its own, so the first switch to it still has to load them:
+  /// painting before that shows the text without its scripts.
+  Future<void> _loadDisplayRegexes(ChatBridgeController bridge) async {
+    try {
+      final regexes = await ref
+          .read(_displayRegexesProvider.future)
+          .timeout(_kBridgeOpTimeout);
+      if (!mounted || !identical(_bridge, bridge)) return;
+      bridge.setRegexContext(
+        regexes,
+        ref.read(characterByIdProvider(widget.charId)),
+        ref.read(
+          effectivePersonaForChatProvider((
+            charId: widget.charId,
+            sessionId: widget.sessionId,
+          )),
+        ),
+        sessionVars:
+            ref.read(chatProvider(widget.charId)).value?.session?.sessionVars ??
+            const {},
+        globalVars: ref.read(globalVarsProvider),
+      );
+    } catch (e) {
+      // A script list that cannot load must not stop the chat from opening.
+      debugPrint('[ChatWebView] display regexes failed to load: $e');
+    }
+  }
+
   Future<void> _syncCurrentSessionToBridge() async {
     final bridge = _bridge;
     if (bridge == null || !_ready) return;
@@ -739,6 +775,8 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       // Same reasoning as on open: the replace below jumps the list, which the
       // scroll tracker would otherwise read as the user scrolling down.
       await _resetScrollTracking(bridge);
+      await _loadDisplayRegexes(bridge);
+      if (!mounted) return;
       await _bridgeOp(bridge.clearAll(), label: 'clearAll');
       _resetAfterDomRework();
       await _bridgeOp(
@@ -997,6 +1035,8 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         if (!ownsSwitch()) return;
       }
 
+      await _loadDisplayRegexes(bridge);
+      if (!ownsSwitch()) return;
       // The chat itself is being replaced, so the page must drop the typing
       // bubble instead of parking it for the setMessages below: it belongs to
       // the session being left, and carried over it shows a reply on its way
@@ -1402,7 +1442,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       if (_bridge == null || !_ready) return;
       unawaited(_bridgeOp(_applyResolvedIdentity(), label: 'setIdentity'));
     });
-    final displayRegexes = ref.watch(displayRegexesProvider).value ?? [];
+    final displayRegexes = ref.watch(_displayRegexesProvider).value ?? [];
 
     if (_bridge != null) {
       _bindBridgeCallbacks();
