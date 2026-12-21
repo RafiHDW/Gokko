@@ -12,7 +12,7 @@ on:
         type: string
         default: ''
       tag_name:
-        description: 'Release tag (e.g. v26.11.1). Leave empty for auto — the next YY.M.N of this month'
+        description: 'Release tag (e.g. v26.12.1). Leave empty for auto — the next YY.M.N of this month'
         required: false
         type: string
         default: ''
@@ -35,7 +35,7 @@ on:
         default: true
         type: boolean
       # The setup .exe (and its .sha256) becomes a release asset, which stable
-      # builds of Glaze install as an in-app update. Only with Windows above.
+      # builds of Gokko install as an in-app update. Only with Windows above.
       build_windows_installer:
         description: 'Windows installer (EXE, enables in-app updates; needs Windows)'
         required: false
@@ -54,7 +54,7 @@ on:
       post_to_telegram:
         description: 'Post build to Telegram'
         required: false
-        default: true
+        default: false
         type: boolean
       notify_people:
         description: 'Mention people in Telegram (only if posting is enabled)'
@@ -62,7 +62,7 @@ on:
         default: false
         type: boolean
       dm_developers:
-        description: 'Отправить в ЛС разработчикам (@frostake, @All_Systems_Go)'
+        description: 'DM build to developers'
         required: false
         default: false
         type: boolean
@@ -139,7 +139,7 @@ jobs:
               | sed 's/^/• /')
             if [ "$COUNT" -gt 10 ]; then
               EXTRA=$((COUNT - 10))
-              COMMITS_TEXT=$(printf '%s\n+%d коммитов' "$FORMATTED" "$EXTRA")
+              COMMITS_TEXT=$(printf '%s\n+%d commits' "$FORMATTED" "$EXTRA")
             else
               COMMITS_TEXT="$FORMATTED"
             fi
@@ -239,7 +239,7 @@ jobs:
             echo "If the keystore itself was lost, generate a new one (this changes the APK signature, so existing"
             echo "installs have to be reinstalled) and update all four ANDROID_* secrets to match:"
             echo '  keytool -genkeypair -v -keystore upload-key.keystore -storetype PKCS12 -alias <ANDROID_KEY_ALIAS> \'
-            echo '    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Glaze"'
+            echo '    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Gokko"'
             exit 1
           fi
           for required in KEYSTORE_PASSWORD KEY_ALIAS; do
@@ -319,23 +319,23 @@ jobs:
 
       # Three separate artifacts, one per build, so each can be downloaded on
       # its own instead of getting a zip with all of them in it. The release and
-      # notify jobs still collect them together with the Glaze-R-release-* glob.
+      # notify jobs still collect them together with the Gokko-release-* glob.
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-APK-universal
+          name: Gokko-release-APK-universal
           path: "build/app/outputs/flutter-apk/${{ needs.metadata.outputs.tag_name }}.apk"
 
       - name: Upload arm64-v8a APK
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-APK-arm64-v8a
+          name: Gokko-release-APK-arm64-v8a
           path: "build/app/outputs/flutter-apk/${{ needs.metadata.outputs.tag_name }}-arm64-v8a.apk"
 
       - name: Upload armeabi-v7a APK
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-APK-armeabi-v7a
+          name: Gokko-release-APK-armeabi-v7a
           path: "build/app/outputs/flutter-apk/${{ needs.metadata.outputs.tag_name }}-armeabi-v7a.apk"
 
   # ── windows ────────────────────────────────────────────────────────────────
@@ -419,10 +419,10 @@ jobs:
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-Windows
+          name: Gokko-release-Windows
           path: "${{ needs.metadata.outputs.tag_name }}-windows.zip"
 
-      # Same Release folder, packed into one GlazeSetup.exe by
+      # Same Release folder, packed into one GokkoSetup.exe by
       # windows/installer/build_setup.ps1. The asset name ends in
       # -windows-setup.exe, which is what the in-app updater looks for
       # (lib/core/services/installer_update/installer_asset.dart).
@@ -446,7 +446,7 @@ jobs:
         if: ${{ github.event.inputs.build_windows_installer == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-Windows-installer
+          name: Gokko-release-Windows-installer
           path: |
             installer-out/${{ needs.metadata.outputs.tag_name }}-windows-setup.exe
             installer-out/${{ needs.metadata.outputs.tag_name }}-windows-setup.exe.sha256
@@ -560,7 +560,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-iOS
+          name: Gokko-release-iOS
           path: "${{ needs.metadata.outputs.tag_name }}.ipa"
 
   # ── linux ──────────────────────────────────────────────────────────────────
@@ -686,13 +686,13 @@ jobs:
       - name: Upload Pacman artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-Pacman
+          name: Gokko-release-Pacman
           path: "build/linux/arch/${{ needs.metadata.outputs.tag_name }}-linux.pkg.tar.zst"
 
       - name: Upload tar.zst artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Glaze-R-release-TarZst
+          name: Gokko-release-TarZst
           path: "build/linux/tarzst/${{ needs.metadata.outputs.tag_name }}-linux.tar.zst"
 
   # ── github release ─────────────────────────────────────────────────────────
@@ -721,7 +721,7 @@ jobs:
         # platform toggles alone decide which assets the release carries.
         uses: actions/download-artifact@v4
         with:
-          pattern: Glaze-R-release-*
+          pattern: Gokko-release-*
           merge-multiple: true
           path: release-assets/
 
@@ -788,7 +788,7 @@ jobs:
       - name: Download built artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: Glaze-R-release-*
+          pattern: Gokko-release-*
           merge-multiple: true
           path: artifacts/
 
@@ -796,7 +796,7 @@ jobs:
         id: text
         env:
           TG_MENTIONS:  ${{ secrets.TG_MENTIONS }}
-          NOTIFY_PEOPLE: ${{ github.event.inputs.notify_people || 'true' }}
+          NOTIFY_PEOPLE: ${{ github.event.inputs.notify_people || 'false' }}
           VERSION:      ${{ needs.metadata.outputs.version }}
           TAG_NAME:     ${{ needs.metadata.outputs.tag_name }}
           BUILD_DATE:   ${{ needs.metadata.outputs.build_date }}
@@ -817,12 +817,12 @@ jobs:
           # its only reader is already the person being notified.
           {
             echo "group<<DELIM"
-            printf 'Новый релиз: %s\n\n%s\n%s\n%s%s%s\n' \
+            printf 'New release: %s\n\n%s\n%s\n%s%s%s\n' \
               "$TAG_NAME" "$VERSION" "$BUILD_DATE" "$BUILD_BRANCH" \
               "$COMMITS_SECTION" "$MENTIONS_SECTION"
             echo "DELIM"
             echo "dm<<DELIM"
-            printf 'Новый релиз (в ЛС): %s\n\n%s\n%s\n%s%s\n' \
+            printf 'New release (DM): %s\n\n%s\n%s\n%s%s\n' \
               "$TAG_NAME" "$VERSION" "$BUILD_DATE" "$BUILD_BRANCH" "$COMMITS_SECTION"
             echo "DELIM"
           } >> $GITHUB_OUTPUT
