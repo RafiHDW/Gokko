@@ -75,10 +75,11 @@ class ChatWebViewBuildListeners {
   }
 
   void _listenDisplayRegexes() {
-    ref.listen<AsyncValue<List<PresetRegex>>>(displayRegexesProvider, (
-      prev,
-      next,
-    ) {
+    final provider = displayRegexesProvider((
+      charId: charId,
+      sessionId: sessionId,
+    ));
+    ref.listen<AsyncValue<List<PresetRegex>>>(provider, (prev, next) {
       final b = bridge;
       final oldList = prev?.value ?? const <PresetRegex>[];
       final newList = next.value ?? const <PresetRegex>[];
@@ -92,6 +93,9 @@ class ChatWebViewBuildListeners {
         // a reload.
         return;
       }
+      // The first load of a chat just switched to. Whatever paints that chat
+      // waits for this same list, so rendering here would only do it twice.
+      if (prev?.hasValue != true) return;
       if (displayRegexListsDiffer(oldList, newList)) {
         final character = ref.read(characterByIdProvider(charId));
         final effectivePersona = ref.read(

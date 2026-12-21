@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/chat_import_export.dart';
+import '../../../core/state/active_selection_provider.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
@@ -17,6 +18,7 @@ import '../../glossary/glossary_sheet.dart';
 import '../../lorebooks/lorebook_list_screen.dart';
 import '../../personas/persona_list_screen.dart';
 import '../../plugins/screens/plugins_screen.dart';
+import '../../presets/preset_list_provider.dart';
 import '../../presets/preset_list_screen.dart';
 import '../../regex/regex_sheet.dart';
 import '../../settings/api_settings_screen.dart';
@@ -83,9 +85,10 @@ class DrawerItemLauncher {
           builder: (_) => const LorebookListScreen(),
         );
       case 'regex':
+        final presetId = _chatPresetId();
         await showGlazePage<void>(
           context: context,
-          builder: (_) => const RegexSheet(),
+          builder: (_) => RegexSheet(presetId: presetId),
         );
       case 'api':
         await showGlazePage<void>(
@@ -122,6 +125,7 @@ class DrawerItemLauncher {
   /// by which time the drawer that launched it may be gone, and [ref] with it.
   SidebarPanel? _sidebarPanel(String itemId) {
     final charId = this.charId;
+    final presetId = _chatPresetId();
     final WidgetBuilder? builder = switch (itemId) {
       'inspector' => (_) => PromptInspectorSheet(charId: charId),
       'memory' => (_) => MemorySheet(charId: charId),
@@ -131,7 +135,7 @@ class DrawerItemLauncher {
             applySessionPick(context, panelRef, charId, result),
       ),
       'lorebooks' => (_) => const LorebookListScreen(startExpanded: true),
-      'regex' => (_) => const RegexSheet(startExpanded: true),
+      'regex' => (_) => RegexSheet(startExpanded: true, presetId: presetId),
       'api' => (_) => const ApiSettingsScreen(startExpanded: true),
       'presets' => (_) => PresetListScreen(startExpanded: true, charId: charId),
       'personas' => (_) => const PersonaListScreen(
@@ -144,6 +148,23 @@ class DrawerItemLauncher {
       _ => null,
     };
     return builder == null ? null : SidebarPanel(id: itemId, builder: builder);
+  }
+
+  /// The preset this chat uses when it is not the one the regex sheet shows by
+  /// itself, so the sheet lists the scripts that run here. Null otherwise.
+  String? _chatPresetId() {
+    final id = ref
+        .read(
+          effectivePresetForChatProvider((
+            charId: charId,
+            sessionId: ref.read(chatProvider(charId)).value?.session?.id,
+          )),
+        )
+        ?.id;
+    final shown =
+        ref.read(activePresetIdProvider) ??
+        ref.read(presetListProvider).value?.firstOrNull?.id;
+    return id == shown ? null : id;
   }
 
   Future<void> _showSessionsSheet(BuildContext context) async {

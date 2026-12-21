@@ -299,9 +299,7 @@ class SummaryChain {
   /// Messages a summary can stand in for: what the prompt would carry.
   static bool isSummarizable(ChatMessage message) =>
       (message.role == 'user' || message.role == 'assistant') &&
-      !message.isHidden &&
-      !message.isTyping &&
-      !message.isError &&
+      message.belongsInPrompt &&
       message.content.trim().isNotEmpty;
 
   static String fingerprint(
@@ -464,7 +462,7 @@ class SummaryChain {
     int? next(int from) {
       for (var i = from + 1; i < messages.length; i++) {
         final message = messages[i];
-        if (message.isHidden || message.isTyping) continue;
+        if (!message.belongsInPrompt) continue;
         if (!covered.contains(message.id)) return i;
       }
       return null;

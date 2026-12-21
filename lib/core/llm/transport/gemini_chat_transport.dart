@@ -283,7 +283,7 @@ class GeminiChatTransport implements ChatTransport {
     var anyDelta = false;
 
     final completer = Completer<void>();
-    StreamSubscription<List<int>>? subscription;
+    StreamSubscription<String>? subscription;
     var buffer = '';
 
     Future<void> finishAfterCancel([Object? error, StackTrace? stack]) async {
@@ -296,13 +296,16 @@ class GeminiChatTransport implements ChatTransport {
       }
     }
 
-    subscription = stream.listen(
+    // A streaming decoder: a network chunk may end inside a character, and
+    // decoding each one alone garbles it.
+    final decoded = const Utf8Decoder(allowMalformed: true).bind(stream);
+    subscription = decoded.listen(
       (chunk) {
         if (cancelToken?.isCancelled == true) {
           unawaited(finishAfterCancel());
           return;
         }
-        buffer += utf8.decode(chunk, allowMalformed: true);
+        buffer += chunk;
         final lines = buffer.split('\n');
         buffer = lines.removeLast();
 

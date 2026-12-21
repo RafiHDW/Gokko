@@ -16,7 +16,7 @@ class HistoryAssembler {
 
     for (int i = 0; i < history.length; i++) {
       final msg = history[i];
-      if (msg.isHidden || msg.isTyping) continue;
+      if (!msg.belongsInPrompt) continue;
       // A finished image block is stored as an `<img data-iig-…>` element
       // carrying paths into this device's data root. The model has no use for
       // them, and a model that reads one writes one back — a block pointing at

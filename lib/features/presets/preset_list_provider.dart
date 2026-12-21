@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/preset.dart';
 import '../../core/services/preset_image_paths.dart';
 import '../../core/state/db_provider.dart';
+import '../../core/state/preset_resolution.dart';
 import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/sync_deletion_tracker.dart';
@@ -20,7 +20,8 @@ class PresetListNotifier extends AsyncNotifier<List<Preset>> {
   @override
   Future<List<Preset>> build() async {
     final presets = await ref.watch(presetRepoProvider).getAll();
-    return _applyOrder(presets);
+    final prefs = await ref.read(sharedPreferencesProvider.future);
+    return applyStoredPresetOrder(presets, prefs);
   }
 
   Future<void> add(Preset preset) async {
@@ -79,27 +80,5 @@ class PresetListNotifier extends AsyncNotifier<List<Preset>> {
     await ref.read(presetRepoProvider).delete(id);
     await SyncDeletionTracker.record('theme_presets', id);
     ref.invalidateSelf();
-  }
-
-  Future<List<Preset>> _applyOrder(List<Preset> presets) async {
-    try {
-      final prefs = await ref.read(sharedPreferencesProvider.future);
-      final raw = prefs.getString('presetOrder');
-      if (raw == null) return presets;
-      final order = (jsonDecode(raw) as List).cast<String>();
-      if (order.isEmpty) return presets;
-      final orderMap = <String, int>{};
-      for (int i = 0; i < order.length; i++) {
-        orderMap[order[i]] = i;
-      }
-      final sorted = List<Preset>.from(presets)..sort((a, b) {
-        final ai = orderMap[a.id] ?? 999999;
-        final bi = orderMap[b.id] ?? 999999;
-        return ai.compareTo(bi);
-      });
-      return sorted;
-    } catch (_) {
-      return presets;
-    }
   }
 }

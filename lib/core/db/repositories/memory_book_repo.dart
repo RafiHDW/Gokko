@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_db.dart';
 import '../tables.dart';
+import '../../models/chat_message.dart';
 import '../../models/memory_book.dart';
 import '../../models/memory_entry_revisions.dart';
 import '../../services/memory_prompt_presets.dart';
@@ -532,6 +533,35 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
       await put(
         existing.copyWith(entries: keptEntries, pendingDrafts: keptDrafts),
       );
+    });
+  }
+
+  /// Switches entries back on that an older build switched off when a message
+  /// before their sources was deleted. Returns how many were restored.
+  ///
+  /// Only where that is certain: messages were deleted from [session], the
+  /// entry does not record a source of its own being removed, and every source
+  /// is still in the chat with the same text. Entries that build deleted
+  /// outright (those without a manifest) cannot be brought back.
+  Future<int> restoreMistakenlyInvalidated(ChatSession session) async {
+    if (session.deletedMessageCount == 0) return 0;
+    return transaction(() async {
+      final book = await getBySessionId(session.id);
+      if (book == null) return 0;
+      final entries = [...book.entries];
+      var restored = 0;
+      for (var i = 0; i < entries.length; i++) {
+        final manifest = entries[i].sourceManifest
+            ?.restoredIfSwitchedOffByMistake(
+              entries[i].messageIds,
+              session.messages,
+            );
+        if (manifest == null) continue;
+        entries[i] = entries[i].copyWith(sourceManifest: manifest);
+        restored++;
+      }
+      if (restored > 0) await put(book.copyWith(entries: entries));
+      return restored;
     });
   }
 

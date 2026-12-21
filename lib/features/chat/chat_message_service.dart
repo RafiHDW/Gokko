@@ -260,7 +260,11 @@ class ChatMessageService {
             createdAt: currentTimestampSeconds(),
           );
       await knowledgeRepo.retractForMessages(session.id, invalidatedMessageIds);
-      await memoryBookRepo.deleteForMessages(session.id, invalidatedMessageIds);
+      // Only the deleted ids: a memory of later messages is still true.
+      await memoryBookRepo.deleteForMessages(
+        session.id,
+        plan.deletedMessageIds,
+      );
       await snapshotRepo.deleteForMessages(session.id, invalidatedMessageIds);
       await _deleteManifestProvenanceForMessages(
         sessionId: session.id,
@@ -1375,9 +1379,8 @@ class MessageDeletionPlan {
   /// facts and ext blocks anchored to these ids no longer describe the chat.
   final Set<String> invalidatedMessageIds;
 
-  /// Only physically deleted messages. Reconciliation invalidation matches
-  /// these against immutable anchors; the wider causal suffix is used by the
-  /// mutable Ledger/memory rollback only.
+  /// Only physically deleted messages: what the MemoryBook drops its sources
+  /// by. The wider causal suffix is for the mutable Ledger rollback only.
   final Set<String> deletedMessageIds;
 
   const MessageDeletionPlan({

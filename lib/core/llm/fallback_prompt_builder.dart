@@ -37,7 +37,7 @@ PromptResult buildFallbackPrompt(PromptPayload payload) {
   final history = <PromptMessage>[];
 
   for (final msg in payload.history.where(
-    (message) => !message.isHidden && !message.isTyping,
+    (message) => message.belongsInPrompt,
   )) {
     final macroResult = replaceMacros(msg.content, macroCtx);
     history.add(

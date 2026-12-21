@@ -288,7 +288,9 @@ class ChatMessageOpsController {
     int index,
   ) async {
     if (index < 0 || index >= session.messages.length) return session;
-    final scripts = await _ref.read(activeRegexesProvider.future);
+    final scripts = await _ref.read(
+      activeRegexesProvider((charId: _charId, sessionId: session.id)).future,
+    );
     final editScripts = scripts.where((r) => r.runOnEdit).toList();
     if (editScripts.isEmpty) return session;
 

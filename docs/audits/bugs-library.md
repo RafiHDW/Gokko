@@ -28,7 +28,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 5 | Lorebook entries with a cooldown never fire | Wrong prompts | M | Test |
 | 6 | Lorebooks inside cards import with stricter rules | Wrong prompts | M | Test |
 | 7 | Lorebook group, delay and scoring options do nothing | Wrong prompts | M | Test |
-| 8 | A connected preset's regexes are not used in the chat | Wrong display | S/M | Test |
+| 8 | A connected preset's regexes are not used in the chat | Wrong display | S/M | Fixed |
 | 9 | Regex scripts share ids or vanish on import | Data loss | S | Test |
 | 10 | Quick toggles are lost | Lost edits | S/M | Test |
 | 11 | A lorebook connection comes back after removal | Wrong prompts | S | Test |
@@ -196,6 +196,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   `getEffectivePreset`, and update the callers under `lib/features/chat/`. This
   touches the chat audit's area, so plan it with those fixes.
 - **Size:** S/M. **Status:** confirmed (test), both parts.
+- **Fixed** on 2026-12-22 together with finding 2 in `bugs-chat.md`.
 
 ### 9. Regex scripts share ids or vanish on import
 

@@ -292,7 +292,7 @@ class ChatWebViewInitializer {
 
   /// The display scripts the first paint has to carry.
   ///
-  /// Awaited, not read. `displayRegexesProvider` loads the active preset from
+  /// Awaited, not read. `displayRegexesProvider` loads the chat's preset from
   /// the database and the global scripts from SharedPreferences, and on the
   /// first open of a chat after launch neither has resolved yet — so reading
   /// `.value` handed this sequence an empty list, `setMessages` below baked the
@@ -302,7 +302,12 @@ class ChatWebViewInitializer {
   /// asked for it.
   Future<List<PresetRegex>> _displayRegexes() async {
     try {
-      return await ref.read(displayRegexesProvider.future);
+      return await ref.read(
+        displayRegexesProvider((
+          charId: input.charId,
+          sessionId: input.sessionId,
+        )).future,
+      );
     } catch (e) {
       // A script list that cannot load must not stop the chat from opening.
       debugPrint('[ChatWebView] display regexes failed to load: $e');

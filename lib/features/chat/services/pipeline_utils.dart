@@ -29,7 +29,7 @@ String extractRecentHistoryText(
   final eligible = source.where((msg) {
     if (msg.id == excludeMessageId) return false;
     if (msg.role != 'user' && msg.role != 'assistant') return false;
-    if (msg.isHidden || msg.isError || msg.isTyping) return false;
+    if (!msg.belongsInPrompt) return false;
     return msg.content.trim().isNotEmpty;
   }).toList();
   final start = eligible.length > maxMessages

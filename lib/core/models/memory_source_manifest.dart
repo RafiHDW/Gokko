@@ -42,11 +42,17 @@ class MemorySourceManifest {
   final List<MemorySourceStamp> messages;
   final bool invalidated;
 
+  /// The evidence itself was deleted. Older builds switched entries off
+  /// without saying why, and did it to entries whose sources were all still
+  /// there: see [restoredIfSwitchedOffByMistake].
+  final bool sourceRemoved;
+
   MemorySourceManifest({
     this.version = 1,
     required this.originSessionId,
     required List<MemorySourceStamp> messages,
     this.invalidated = false,
+    this.sourceRemoved = false,
   }) : messages = List.unmodifiable(messages);
 
   factory MemorySourceManifest.capture(
@@ -88,9 +94,7 @@ class MemorySourceManifest {
   }
 
   static bool eligible(ChatMessage message) =>
-      !message.isHidden &&
-      !message.isTyping &&
-      !message.isError &&
+      message.belongsInPrompt &&
       message.content.trim().isNotEmpty &&
       (message.role == 'user' || message.role == 'assistant');
 
@@ -187,7 +191,36 @@ class MemorySourceManifest {
     originSessionId: originSessionId,
     messages: messages,
     invalidated: true,
+    sourceRemoved: true,
   );
+
+  /// This manifest switched back on, when an older build switched it off along
+  /// with a message it never used; null when that is not certain. All of
+  /// [sourceIds] have to be in [history], and those the memory was written from
+  /// with the same text. Hiding a message since then does not change its text.
+  MemorySourceManifest? restoredIfSwitchedOffByMistake(
+    List<String> sourceIds,
+    List<ChatMessage> history,
+  ) {
+    if (!invalidated || sourceRemoved) return null;
+    final wanted = sourceIds.toSet();
+    final restored = MemorySourceManifest(
+      version: version,
+      originSessionId: originSessionId,
+      messages: messages,
+    );
+    final sources = [
+      for (final message in history)
+        if (wanted.contains(message.id)) message.copyWith(isHidden: false),
+    ];
+    if (sources.length != wanted.length) return null;
+    // The stamps name only the messages that were not hidden back then.
+    final stampedIds = [for (final stamp in messages) stamp.messageId];
+    return restored.validate(stampedIds, sources) ==
+            MemorySourceValidity.verified
+        ? restored
+        : null;
+  }
 
   /// Swipe indices are positional. Removing an earlier variation renumbers
   /// retained evidence; deleting the evidence itself permanently invalidates it.
@@ -196,7 +229,7 @@ class MemorySourceManifest {
     int swipeId,
     int? agentSwipeId,
   ) {
-    var removed = invalidated;
+    var removed = false;
     final shifted = messages
         .map((stamp) {
           if (stamp.messageId != messageId) return stamp;
@@ -224,7 +257,8 @@ class MemorySourceManifest {
       version: version,
       originSessionId: originSessionId,
       messages: shifted,
-      invalidated: removed,
+      invalidated: invalidated || removed,
+      sourceRemoved: sourceRemoved || removed,
     );
   }
 
@@ -245,6 +279,7 @@ class MemorySourceManifest {
             )
             .toList(growable: false),
         invalidated: json['invalidated'] == true,
+        sourceRemoved: json['sourceRemoved'] == true,
       );
     } catch (_) {
       return MemorySourceManifest(
@@ -263,6 +298,7 @@ class MemorySourceManifest {
     'originSessionId': originSessionId,
     'messages': messages.map((m) => m.toJson()).toList(),
     'invalidated': invalidated,
+    if (sourceRemoved) 'sourceRemoved': true,
   };
 
   @override

@@ -5,7 +5,7 @@ import '../../models/tracker.dart';
 /// mention detection. Returns empty string when history has no user message.
 String latestUserTextFromHistory(List<ChatMessage> history) {
   for (final m in history.reversed) {
-    if (m.role == 'user' && !m.isHidden && !m.isTyping) {
+    if (m.role == 'user' && m.belongsInPrompt) {
       return m.content;
     }
   }
@@ -22,7 +22,7 @@ String latestUserTextFromHistory(List<ChatMessage> history) {
 /// last response likely names her).
 String latestAssistantTextFromHistory(List<ChatMessage> history) {
   for (final m in history.reversed) {
-    if (m.role == 'assistant' && !m.isHidden && !m.isTyping) {
+    if (m.role == 'assistant' && m.belongsInPrompt) {
       return m.content;
     }
   }

@@ -23,7 +23,7 @@ StMacroValues stMacroValuesFor({
             text: m.content,
             swipeCount: m.swipes.length,
             swipeIndex: m.swipeId,
-            hidden: m.isHidden,
+            hidden: !m.belongsInPrompt,
             timestamp: m.timestamp,
           ),
     ],

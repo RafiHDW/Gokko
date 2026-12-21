@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/preset_repo.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
-import 'package:glaze_flutter/core/state/active_regex_provider.dart';
+import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/global_regex_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,6 +49,8 @@ const _presetPromptOnly = PresetRegex(
   ephemerality: [2],
 );
 
+const _chat = (charId: 'c1', sessionId: 's1');
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -79,7 +81,7 @@ void main() {
   });
 
   test('the resolved list waits for the global scripts', () async {
-    final active = await container.read(activeRegexesProvider.future);
+    final active = await container.read(activeRegexesProvider(_chat).future);
 
     expect(
       active.map((r) => r.id),
@@ -90,7 +92,7 @@ void main() {
   });
 
   test('the display list is what the first paint can rely on', () async {
-    final display = await container.read(displayRegexesProvider.future);
+    final display = await container.read(displayRegexesProvider(_chat).future);
 
     expect(display.map((r) => r.id), ['preset-display', 'global-display']);
     expect(
@@ -100,13 +102,50 @@ void main() {
     );
   });
 
+  test('a chat runs the scripts of the preset linked to it', () async {
+    await PresetRepo(db).put(
+      const Preset(
+        id: 'p2',
+        name: 'Linked',
+        regexes: [
+          PresetRegex(
+            id: 'linked-display',
+            name: 'Linked card',
+            regex: '/LNK/g',
+            ephemerality: [1],
+          ),
+        ],
+      ),
+    );
+    container.read(activePresetIdProvider.notifier).state = 'p1';
+    container.read(presetConnectionsProvider.notifier).state =
+        const PresetConnections(chat: {'s1': 'p2'}, character: {'c2': 'p2'});
+
+    Future<List<String>> ids(String charId, String sessionId) async => [
+      for (final r in await container.read(
+        displayRegexesProvider((charId: charId, sessionId: sessionId)).future,
+      ))
+        r.id,
+    ];
+
+    expect(await ids('c1', 's1'), ['linked-display', 'global-display']);
+    expect(await ids('c2', 's9'), ['linked-display', 'global-display']);
+    expect(await ids('c1', 's2'), ['preset-display', 'global-display']);
+
+    // A deleted preset falls back like the prompt does, not to no scripts.
+    container.read(activePresetIdProvider.notifier).state = 'deleted';
+    expect(await ids('c1', 's2'), ['preset-display', 'global-display']);
+  });
+
   test('a script switched off in the active preset leaves the chat list '
       'without a preset change', () async {
     // Kept alive the way the open chat keeps it, by listening.
-    final sub = container.listen(displayRegexesProvider, (_, _) {});
+    final sub = container.listen(displayRegexesProvider(_chat), (_, _) {});
     addTearDown(sub.close);
     expect(
-      (await container.read(displayRegexesProvider.future)).map((r) => r.id),
+      (await container.read(
+        displayRegexesProvider(_chat).future,
+      )).map((r) => r.id),
       contains('preset-display'),
     );
 
@@ -132,7 +171,9 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(
-      (await container.read(displayRegexesProvider.future)).map((r) => r.id),
+      (await container.read(
+        displayRegexesProvider(_chat).future,
+      )).map((r) => r.id),
       isNot(contains('preset-display')),
     );
   });

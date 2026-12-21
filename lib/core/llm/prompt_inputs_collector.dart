@@ -60,7 +60,6 @@ class PromptInputsCollector {
     String? guidanceText,
   }) async {
     final charRepo = _ref.read(characterRepoProvider);
-    final presetRepo = _ref.read(presetRepoProvider);
     final personaRepo = _ref.read(personaRepoProvider);
     final lorebookRepo = _ref.read(lorebookRepoProvider);
 
@@ -76,15 +75,10 @@ class PromptInputsCollector {
       throw StateError('No chat API config available');
     }
 
-    final activePresetId = _ref.read(activePresetIdProvider);
-    final presetConnections = _ref.read(presetConnectionsProvider);
-    final presets = await presetRepo.getAll();
-    final preset = getEffectivePreset(
-      presets,
-      charId,
-      session?.id,
-      activePresetId,
-      presetConnections,
+    final preset = await loadEffectivePreset(
+      _ref,
+      charId: charId,
+      sessionId: session?.id,
     );
 
     final personas = await personaRepo.getAll();

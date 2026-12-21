@@ -73,7 +73,7 @@ class RetrievalQueryBuilder {
     if (includeAssistant) {
       for (int i = history.length - 1; i >= 0; i--) {
         final msg = history[i];
-        if (msg.isHidden || msg.isTyping) continue;
+        if (!msg.belongsInPrompt) continue;
         if (msg.role != 'assistant') continue;
         if (msg.content.trim().isEmpty) continue;
         append(msg.content.trim());
@@ -86,7 +86,7 @@ class RetrievalQueryBuilder {
       for (int i = history.length - 1; i >= 0; i--) {
         if (turns >= recentTurns) break;
         final msg = history[i];
-        if (msg.isHidden || msg.isTyping) continue;
+        if (!msg.belongsInPrompt) continue;
         // When includeAssistant is false, restrict the recent window to
         // user turns only — the assistant was already a noisy signal in
         // the current build's vector search.

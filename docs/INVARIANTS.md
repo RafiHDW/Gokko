@@ -604,6 +604,20 @@ state, and all MemoryBook settings.
 draft approval, and user-directed MemoryBook writes. No automatic post-turn
 path writes MemoryBook entries.
 
+### INV-M7: Deleting a message only affects memories made from it ✅ ENFORCED
+
+`ChatMessageService.commitDeleteMessages` passes the MemoryBook the deleted ids
+only, never the wider suffix the Ledger rollback uses. An invalidated entry does
+not count as coverage in `MemoryDraftPlanner`, so its remaining messages are
+offered for a new draft.
+
+A manifest records `sourceRemoved` when its own evidence is deleted.
+`MemoryBookRepo.restoreMistakenlyInvalidated` runs when a chat opens and
+switches back on only entries without that mark whose sources are all still in
+the chat with the same text.
+
+Tests: `test/memory_message_delete_test.dart`.
+
 ---
 
 ## 4b. Studio Tracker Invariants

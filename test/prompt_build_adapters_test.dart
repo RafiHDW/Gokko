@@ -224,7 +224,31 @@ void main() {
 
     expect(await resolve('selected'), 'selected');
     expect(await resolve(null), firstId);
-    expect(await resolve('missing'), isNull);
+    expect(
+      await resolve('missing'),
+      firstId,
+      reason: 'a deleted preset falls back to the one the chat shows',
+    );
+
+    // The chat's own link wins over its character's, and that over the global.
+    container.read(presetConnectionsProvider.notifier).state =
+        const PresetConnections(character: {'c1': 'selected'});
+    expect(await resolve('first'), 'selected');
+    container
+        .read(presetConnectionsProvider.notifier)
+        .state = const PresetConnections(
+      character: {'c1': 'selected'},
+      chat: {'s1': 'first'},
+    );
+    final linked = await builder.buildFromSession(
+      charId: 'c1',
+      session: const ChatSession(id: 's1', characterId: 'c1', sessionIndex: 0),
+      apiConfigOverride: const ApiConfig(id: 'api'),
+      skipVectorSearch: true,
+    );
+    expect(linked.preset?.id, 'first');
+    container.read(presetConnectionsProvider.notifier).state =
+        const PresetConnections(chat: {'other': 'deleted'});
 
     await repo.delete('first');
     await repo.delete('selected');

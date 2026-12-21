@@ -190,9 +190,13 @@ class OpenAiResponsesTransport implements ChatTransport {
     var text = '';
     var reasoning = '';
     String? rawResponseJson;
-    await for (final chunk in responseBody.stream) {
+    // A streaming decoder: a network chunk may end inside a character, and
+    // decoding each one alone garbles it.
+    await for (final chunk in const Utf8Decoder(
+      allowMalformed: true,
+    ).bind(responseBody.stream)) {
       if (cancelToken?.isCancelled == true) return;
-      buffer += utf8.decode(chunk, allowMalformed: true);
+      buffer += chunk;
       final lines = buffer.split('\n');
       buffer = lines.removeLast();
       for (final line in lines) {

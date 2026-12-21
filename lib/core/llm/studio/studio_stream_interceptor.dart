@@ -121,7 +121,7 @@ class StudioStreamInterceptor {
 
   static List<PromptMessage> _asPromptHistory(List<ChatMessage> history) =>
       history
-          .where((message) => !message.isHidden && !message.isTyping)
+          .where((message) => message.belongsInPrompt)
           .map(
             (message) => PromptMessage(
               role: message.role,

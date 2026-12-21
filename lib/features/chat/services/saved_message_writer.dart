@@ -389,9 +389,8 @@ class SavedMessageWriter {
     );
   }
 
-  /// Strip residual inline reasoning markers from streamed text. The
-  /// model sometimes emits `<think>...</think>` outside the parsed
-  /// reasoning block; this is a defensive cleanup.
+  /// Strips reasoning tags the stream parser left in the text. Complete tags
+  /// only: a bare `think` is a word of the reply.
   String sanitizeReasoningMarkers(
     String input,
     String tagStart,
@@ -404,16 +403,6 @@ class SavedMessageWriter {
     if (tagEnd.isNotEmpty) {
       s = s.replaceAll(tagEnd, '');
     }
-    s = s.replaceAll('<think>', '');
-    s = s.replaceAll('</think>', '');
-    s = s.replaceAll('<think>\n', '');
-    s = s.replaceAll('\n</think>', '');
-    s = s.replaceAll('<think> ', '');
-    s = s.replaceAll(' </think>', '');
-    s = s.replaceAll('<think', '');
-    s = s.replaceAll('</think', '');
-    s = s.replaceAll('think>', '');
-    s = s.replaceAll('think\n', '');
-    return s;
+    return s.replaceAll('<think>', '').replaceAll('</think>', '');
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/models/lorebook.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
@@ -179,6 +180,54 @@ void main() {
       await f.library.finish();
     },
   );
+
+  testWidgets('switching to a chat with its own preset paints it once, with '
+      'that preset\'s scripts', (t) async {
+    final f = await LiveChatFixture.create(t, messages: 3);
+    await t.runAsync(() async {
+      await f.library.session(
+        'c0',
+        4,
+        at: DateTime(2025, 12, 13).millisecondsSinceEpoch,
+        message: 'A TOKEN here.',
+        messages: 3,
+      );
+      await f.library.container
+          .read(presetRepoProvider)
+          .put(
+            const Preset(
+              id: 'linked',
+              name: 'Linked',
+              regexes: [
+                PresetRegex(
+                  id: 'r',
+                  name: 'Token',
+                  regex: '/TOKEN/g',
+                  replacement: 'swapped',
+                  placement: [1, 2],
+                  ephemerality: [1],
+                ),
+              ],
+            ),
+          );
+    });
+    await f.open();
+    f.library.container.read(presetConnectionsProvider.notifier).state =
+        const PresetConnections(chat: {'c0_4': 'linked'});
+    await f.library.settle();
+    final before = f.page.count('setMessages');
+
+    f.library.container.read(routerProvider).go('/chat/c0?session=4');
+    await f.library.settle();
+    await f.library.settle();
+
+    expect(f.page.count('setMessages'), before + 1);
+    final painted = f.page.sources.lastWhere(
+      (s) => s.contains('.setMessages('),
+    );
+    expect(painted, contains('A swapped here.'));
+    await f.library.finish();
+  });
 
   testWidgets('edit, swipe, message menu and branch', (t) async {
     final f = await LiveChatFixture.create(t, messages: 5);
