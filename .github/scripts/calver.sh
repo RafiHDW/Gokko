@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Glaze version numbers: YY.M.N — two-digit year, month without a leading zero,
+# Gokko version numbers: YY.M.N — two-digit year, month without a leading zero,
 # and the number of the release within that month, starting at 1. A hotfix is
 # simply the next release: 26.11.1, then 26.11.2. Always three numbers, because
 # iOS accepts no more than that.

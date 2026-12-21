@@ -4,9 +4,9 @@ set -e
 # Change to the root of the project
 cd "$(dirname "$0")/.."
 
-APP_NAME="glaze-flutter"
+APP_NAME="gokko"
 # Executable name inside the Flutter bundle (BINARY_NAME in linux/CMakeLists.txt).
-BINARY_NAME="Glaze"
+BINARY_NAME="Gokko"
 # Extract version from pubspec.yaml (e.g. 0.7.0)
 VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //g' | cut -d '+' -f 1 | tr -d '\r')
 # pacman's pkgver may not contain hyphens, so a pre-release such as 0.8.0-rc is
@@ -51,7 +51,7 @@ pkgver=$PKGVER
 pkgrel=1
 pkgdesc="Native LLM frontend for AI roleplay (Flutter)"
 arch=('x86_64')
-url="https://github.com/hydall/Glaze"
+url="https://github.com/RafiHDW/Gokko"
 license=('AGPL3')
 depends=('gtk3' 'glib2' 'sqlite3' 'wpewebkit' 'libsecret')
 options=('!strip' '!emptydirs')
@@ -76,7 +76,7 @@ package() {
     # Create desktop file
     cat <<DESKTOP > "\$pkgdir/usr/share/applications/$APP_NAME.desktop"
 [Desktop Entry]
-Name=Glaze
+Name=Gokko
 Comment=Native LLM frontend for AI roleplay
 Exec=$APP_NAME
 Icon=$APP_NAME
@@ -112,11 +112,11 @@ fi
 if command -v tar &> /dev/null && tar --help | grep -q zstd 2>/dev/null; then
     echo "Building .tar.zst archive..."
     TARZST_DIR="build/linux/tarzst"
-    mkdir -p "$TARZST_DIR/glaze-${VERSION}"
-    cp -r "$BUNDLE_DIR"/* "$TARZST_DIR/glaze-${VERSION}/"
-    tar --zstd -cf "$TARZST_DIR/glaze-${VERSION}-linux-${ARCH}.tar.zst" -C "$TARZST_DIR" "glaze-${VERSION}"
-    rm -rf "$TARZST_DIR/glaze-${VERSION}"
-    echo "Tar.zst created at $TARZST_DIR/glaze-${VERSION}-linux-${ARCH}.tar.zst"
+    mkdir -p "$TARZST_DIR/gokko-${VERSION}"
+    cp -r "$BUNDLE_DIR"/* "$TARZST_DIR/gokko-${VERSION}/"
+    tar --zstd -cf "$TARZST_DIR/gokko-${VERSION}-linux-${ARCH}.tar.zst" -C "$TARZST_DIR" "gokko-${VERSION}"
+    rm -rf "$TARZST_DIR/gokko-${VERSION}"
+    echo "Tar.zst created at $TARZST_DIR/gokko-${VERSION}-linux-${ARCH}.tar.zst"
 else
     echo "::warning::tar with zstd support not found — no .tar.zst archive was produced."
 fi
