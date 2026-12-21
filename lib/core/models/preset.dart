@@ -155,8 +155,45 @@ abstract class Preset with _$Preset {
     @Default(0) int createdAt,
   }) = _Preset;
 
-  factory Preset.fromJson(Map<String, dynamic> json) =>
-      _$PresetFromJson(_normalizePreset(json));
+  factory Preset.fromJson(Map<String, dynamic> json) {
+    final preset = _$PresetFromJson(_normalizePreset(json));
+    // Older imports could store several scripts under one id.
+    final stored = preset.regexes;
+    final regexes = withUniqueRegexIds(stored);
+    return identical(regexes, stored)
+        ? preset
+        : preset.copyWith(regexes: regexes);
+  }
+}
+
+/// [scripts] with a new id for each one whose id is in [taken] or already used
+/// earlier in the list. An id is what a switch, an edit or a delete finds its
+/// script by, so two scripts must never share one.
+///
+/// The new ids are derived from the old ones, so the same list always gives
+/// the same result. Returns [scripts] itself when nothing collides.
+List<PresetRegex> withUniqueRegexIds(
+  List<PresetRegex> scripts, {
+  Iterable<String> taken = const [],
+}) {
+  final used = {...taken};
+  // Ids a later script already has are not handed out to an earlier one.
+  final reserved = {...used, for (final r in scripts) r.id};
+  final result = <PresetRegex>[];
+  var changed = false;
+  for (final script in scripts) {
+    if (used.add(script.id)) {
+      result.add(script);
+      continue;
+    }
+    var n = 2;
+    while (!reserved.add('${script.id}-$n')) {
+      n++;
+    }
+    result.add(script.copyWith(id: '${script.id}-$n'));
+    changed = true;
+  }
+  return changed ? result : scripts;
 }
 
 /// Canonical ids that always represent system (non-editable) blocks.

@@ -37,7 +37,7 @@ class ChatGroup extends SettingsGroup {
           helpTerm: 'chat-session',
           value: settings.groupDialogs,
           onChanged: (v) =>
-              notifierOf(ref).save(settings.copyWith(groupDialogs: v)),
+              notifierOf(ref).change((s) => s.copyWith(groupDialogs: v)),
         ),
         toggle(
           id: 'swipe_regeneration',
@@ -47,7 +47,7 @@ class ChatGroup extends SettingsGroup {
           value: !settings.disableSwipeRegeneration,
           onChanged: (v) => notifierOf(
             ref,
-          ).save(settings.copyWith(disableSwipeRegeneration: !v)),
+          ).change((s) => s.copyWith(disableSwipeRegeneration: !v)),
         ),
         toggle(
           id: 'stream_auto_scroll',
@@ -56,7 +56,7 @@ class ChatGroup extends SettingsGroup {
           value: !settings.disableStreamAutoScroll,
           onChanged: (v) => notifierOf(
             ref,
-          ).save(settings.copyWith(disableStreamAutoScroll: !v)),
+          ).change((s) => s.copyWith(disableStreamAutoScroll: !v)),
         ),
         toggle(
           id: 'confirm_message_delete',
@@ -64,7 +64,7 @@ class ChatGroup extends SettingsGroup {
           description: 'desc_confirm_message_delete'.tr(),
           value: settings.confirmMessageDelete,
           onChanged: (v) =>
-              notifierOf(ref).save(settings.copyWith(confirmMessageDelete: v)),
+              notifierOf(ref).change((s) => s.copyWith(confirmMessageDelete: v)),
         ),
         toggle(
           id: 'allow_external_media',
@@ -72,7 +72,7 @@ class ChatGroup extends SettingsGroup {
           description: 'desc_allow_external_media'.tr(),
           value: settings.allowExternalMedia,
           onChanged: (v) =>
-              notifierOf(ref).save(settings.copyWith(allowExternalMedia: v)),
+              notifierOf(ref).change((s) => s.copyWith(allowExternalMedia: v)),
         ),
       ],
     );
@@ -101,7 +101,7 @@ class InputGroup extends SettingsGroup {
             description: 'desc_haptic_feedback'.tr(),
             value: settings.hapticFeedback,
             onChanged: (v) =>
-                notifierOf(ref).save(settings.copyWith(hapticFeedback: v)),
+                notifierOf(ref).change((s) => s.copyWith(hapticFeedback: v)),
           ),
         toggle(
           id: 'virtual_keyboard_send',
@@ -109,7 +109,7 @@ class InputGroup extends SettingsGroup {
           description: 'desc_virtual_keyboard_send'.tr(),
           value: settings.virtualKeyboardSend,
           onChanged: (v) =>
-              notifierOf(ref).save(settings.copyWith(virtualKeyboardSend: v)),
+              notifierOf(ref).change((s) => s.copyWith(virtualKeyboardSend: v)),
         ),
         if (isWideViewport(context))
           toggle(
@@ -118,7 +118,7 @@ class InputGroup extends SettingsGroup {
             description: 'desc_enter_to_send'.tr(),
             value: settings.enterToSend,
             onChanged: (v) =>
-                notifierOf(ref).save(settings.copyWith(enterToSend: v)),
+                notifierOf(ref).change((s) => s.copyWith(enterToSend: v)),
           ),
       ],
     );
@@ -175,7 +175,7 @@ class AdvancedGroup extends SettingsGroup {
   ) async {
     if (!enabled) {
       await markMessageScriptsChoiceMade(ref);
-      await notifierOf(ref).save(settings.copyWith(allowMessageScripts: false));
+      await notifierOf(ref).change((s) => s.copyWith(allowMessageScripts: false));
       return;
     }
     final confirmed = await GlazeBottomSheet.show<bool>(
@@ -200,7 +200,7 @@ class AdvancedGroup extends SettingsGroup {
     );
     if (confirmed != true || !context.mounted) return;
     await markMessageScriptsChoiceMade(ref);
-    await notifierOf(ref).save(settings.copyWith(allowMessageScripts: true));
+    await notifierOf(ref).change((s) => s.copyWith(allowMessageScripts: true));
   }
 
   @override

@@ -26,10 +26,7 @@ class LorebookBuildLlmGroup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider).value;
     if (settings == null) return const SizedBox.shrink();
-    void save(AppSettings Function(AppSettings) mutate) {
-      final latest = ref.read(appSettingsProvider).value ?? settings;
-      ref.read(appSettingsProvider.notifier).save(mutate(latest));
-    }
+    final save = ref.read(appSettingsProvider.notifier).change;
 
     return ApiSlotGroup(
       header: 'lorebook_build_llm_title'.tr(),
@@ -65,12 +62,9 @@ class LorebookBuildSplitGroup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(appSettingsProvider).value;
     if (settings == null) return const SizedBox.shrink();
-    void save(int tokens) {
-      final latest = ref.read(appSettingsProvider).value ?? settings;
-      ref
-          .read(appSettingsProvider.notifier)
-          .save(latest.copyWith(lorebookBuildChunkTokens: tokens));
-    }
+    void save(int tokens) => ref
+        .read(appSettingsProvider.notifier)
+        .change((s) => s.copyWith(lorebookBuildChunkTokens: tokens));
 
     final tokens = settings.lorebookBuildChunkTokens;
     final split = tokens > 0;
@@ -130,11 +124,9 @@ class _LorebookBuildPromptsGroupState
   Timer? _debounce;
   bool _seeded = false;
 
-  /// The notifier and the settings as of the last build, held so the
-  /// dispose-time flush can still write: both outlive this widget, `ref` does
-  /// not.
+  /// Held so the dispose-time flush can still write: the notifier outlives
+  /// this widget, `ref` does not.
   AppSettingsNotifier? _notifier;
-  AppSettings? _latest;
 
   @override
   void dispose() {
@@ -165,19 +157,14 @@ class _LorebookBuildPromptsGroupState
     }
   }
 
-  /// Persists both fields against the settings as of the last build, so a
-  /// change made elsewhere between the keystroke and the debounce is carried
-  /// along. A field left exactly at the built-in default is stored as empty:
+  /// Persists both fields. A field left exactly at the built-in default is stored as empty:
   /// the setting then keeps tracking the default instead of pinning today's
   /// wording forever.
   void _writePrompts() {
-    final notifier = _notifier;
-    final settings = _latest;
-    if (notifier == null || settings == null) return;
     final main = _promptController.text;
     final js = _promptJsController.text;
-    notifier.save(
-      settings.copyWith(
+    _notifier?.change(
+      (s) => s.copyWith(
         lorebookBuildPrompt: main == kLorebookSystemPrompt ? '' : main,
         lorebookBuildPromptJs: js == kLorebookSystemPromptJs ? '' : js,
       ),
@@ -233,7 +220,6 @@ class _LorebookBuildPromptsGroupState
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider).value;
     _notifier = ref.read(appSettingsProvider.notifier);
-    _latest = settings;
     if (settings != null) _seed(settings);
 
     final prompts = MenuGroup(

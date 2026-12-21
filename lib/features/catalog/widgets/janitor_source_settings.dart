@@ -21,9 +21,6 @@ List<Widget> janitorSourceMenuItems(
   WidgetRef ref,
   AppSettings settings,
 ) {
-  void save(AppSettings next) =>
-      ref.read(appSettingsProvider.notifier).save(next);
-
   return [
     _sourceItem(
       context,
@@ -36,7 +33,9 @@ List<Widget> janitorSourceMenuItems(
         ExtractionSource.datacat: 'janitor_source_datacat_hint'.tr(),
         ExtractionSource.local: 'janitor_source_local_hint'.tr(),
       },
-      onSelect: (v) => save(settings.copyWith(janitorSource: v)),
+      onSelect: (v) => ref
+          .read(appSettingsProvider.notifier)
+          .change((s) => s.copyWith(janitorSource: v)),
     ),
   ];
 }

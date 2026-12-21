@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -65,6 +66,59 @@ void main() {
       expect(result.language, 'ru');
     },
   );
+
+  group('changing settings', () {
+    late ProviderContainer container;
+    late AppSettingsNotifier settings;
+
+    setUp(() async {
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      settings = container.read(appSettingsProvider.notifier);
+      await container.read(appSettingsProvider.future);
+    });
+
+    test('switches flipped in quick succession are all kept', () async {
+      final first = settings.change((s) => s.copyWith(hideTooltips: true));
+      final second = settings.change((s) => s.copyWith(enterToSend: true));
+      final third = settings.setBatterySaverMode(BatterySaverMode.on);
+      // Shown at once, before anything is written.
+      expect(
+        container.read(appSettingsProvider).requireValue,
+        const AppSettings(
+          hideTooltips: true,
+          enterToSend: true,
+          batterySaver: true,
+          batterySaverMode: BatterySaverMode.on,
+        ),
+      );
+      await Future.wait([first, second, third]);
+
+      final stored = AppSettingsPreferences.read(
+        await SharedPreferences.getInstance(),
+      );
+      expect(stored, container.read(appSettingsProvider).requireValue);
+    });
+
+    test('a change writes only its own preference', () async {
+      await settings.change((s) => s.copyWith(hideTps: true));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'hideTps'});
+    });
+
+    test('a change made before the settings have loaded waits for them', () async {
+      SharedPreferences.setMockInitialValues({'hideTps': true});
+      final cold = ProviderContainer();
+      addTearDown(cold.dispose);
+      await cold
+          .read(appSettingsProvider.notifier)
+          .change((s) => s.copyWith(hideTooltips: true));
+      expect(
+        cold.read(appSettingsProvider).requireValue,
+        const AppSettings(hideTps: true, hideTooltips: true),
+      );
+    });
+  });
 
   group('legacy JanitorAI source migration', () {
     test('the pre-split opt-in carries over as Local', () {

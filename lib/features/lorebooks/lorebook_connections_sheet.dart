@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -126,10 +128,8 @@ class _LorebookConnectionsSheetState
           child: ConnectionToggleRow(
             label: 'label_global_enabled'.tr(),
             value: lb.enabled,
-            onChanged: (v) {
-              final notifier = ref.read(lorebooksProvider.notifier);
-              notifier.updateLorebook(lb.copyWith(enabled: v));
-            },
+            onChanged: (v) =>
+                ref.read(lorebooksProvider.notifier).setEnabled(lb.id, v),
           ),
         ),
 
@@ -237,7 +237,7 @@ class _LorebookConnectionsSheetState
       if (!ids.contains(lbId)) ids.add(lbId);
       map[targetId] = ids;
     }
-    _commitActivation(lbId, 'character', current.copyWith(character: map));
+    _commit(lbId, 'character', current.copyWith(character: map));
   }
 
   Future<String> _chatLabel(String sessionId) async {
@@ -271,47 +271,15 @@ class _LorebookConnectionsSheetState
     final updated = scope == 'character'
         ? current.copyWith(character: map)
         : current.copyWith(chat: map);
-    _commitActivation(lbId, scope, updated);
+    _commit(lbId, scope, updated);
   }
 
-  void _commitActivation(
-    String lbId,
-    String scope,
-    LorebookActivations updated,
-  ) {
-    ref.read(lorebookActivationsProvider.notifier).state = updated;
-    saveLorebookActivations(updated);
-
-    final lorebooks = ref.read(lorebooksProvider).value ?? [];
-    final lb = lorebooks.where((l) => l.id == lbId).firstOrNull;
-    if (lb != null) {
-      var allLinked = scope == 'character'
-          ? updated.character.entries
-                .where((e) => e.value.contains(lbId))
-                .map((e) => e.key)
-                .toList()
-          : updated.chat.entries
-                .where((e) => e.value.contains(lbId))
-                .map((e) => e.key)
-                .toList();
-      if (allLinked.isEmpty && !lb.enabled) {
+  void _commit(String lbId, String scope, LorebookActivations updated) =>
+      unawaited(
         ref
             .read(lorebooksProvider.notifier)
-            .updateLorebook(
-              lb.copyWith(activationScope: 'global', activationTargetId: null),
-            );
-      } else if (allLinked.isNotEmpty) {
-        ref
-            .read(lorebooksProvider.notifier)
-            .updateLorebook(
-              lb.copyWith(
-                activationScope: scope,
-                activationTargetId: allLinked.first,
-              ),
-            );
-      }
-    }
-  }
+            .setConnections(lbId, updated, scope: scope),
+      );
 
   void _addCharacterConnection(Lorebook lb) async {
     final chars = ref.read(charactersProvider).value ?? [];

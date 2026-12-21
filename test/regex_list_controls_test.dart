@@ -123,13 +123,25 @@ void main() {
         _script('c', name: 'Duplicate C'),
       ];
       final result = replaceGlobalScriptsIn(existing, {'a'}, incoming);
+      // Every incoming script arrives: one whose id is taken gets a new one.
       expect(result.all.map((r) => '${r.id}:${r.name}'), [
         'b:B',
         'a:New A',
+        'b-2:Duplicate B',
         'c:New C',
+        'c-2:Duplicate C',
       ]);
-      expect(result.added.map((r) => r.id), ['a', 'c']);
+      expect(result.added.map((r) => r.id), ['a', 'b-2', 'c', 'c-2']);
     });
+  });
+
+  test('appending the same scripts twice gives the copies their own ids', () {
+    const preset = Preset(id: 'p', name: 'P');
+    final incoming = [_script('a'), _script('b')];
+    final once = appendPresetScripts(preset, null, incoming);
+    final twice = appendPresetScripts(once, 'f1', incoming);
+    expect(twice.regexes.map((r) => r.id), ['a', 'b', 'a-2', 'b-2']);
+    expect(twice.regexes.map((r) => r.folderId), [null, null, 'f1', 'f1']);
   });
 
   group('RegexListFilters', () {

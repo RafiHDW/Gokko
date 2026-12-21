@@ -64,6 +64,26 @@ class LorebookRepo implements SyncLorebookStore {
     )..where((t) => t.lorebookId.equals(id))).go();
   }
 
+  /// Points book [id] at [targetId] in [scope], or at nothing, without touching
+  /// its entries.
+  Future<void> setActivationTarget(
+    String id, {
+    required String scope,
+    required String? targetId,
+  }) =>
+      (_db.update(_db.lorebooks)..where((t) => t.lorebookId.equals(id))).write(
+        LorebooksCompanion(
+          activationScope: Value(scope),
+          activationTargetId: Value(targetId),
+        ),
+      );
+
+  /// Sets book [id]'s Global switch and nothing else.
+  Future<void> setEnabled(String id, bool enabled) =>
+      (_db.update(_db.lorebooks)..where((t) => t.lorebookId.equals(id))).write(
+        LorebooksCompanion(enabled: Value(enabled)),
+      );
+
   Future<List<Lorebook>> getByScopeAndTarget(
     String scope,
     String targetId,

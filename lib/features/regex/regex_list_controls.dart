@@ -107,18 +107,35 @@ Preset replacePresetScriptsIn(
   String? folderId,
   List<PresetRegex> incoming,
 ) {
-  final cleared = clearPresetScriptsIn(preset, folderId);
-  return cleared.copyWith(
+  return appendPresetScripts(
+    clearPresetScriptsIn(preset, folderId),
+    folderId,
+    incoming,
+  );
+}
+
+/// [preset] with [incoming] added after its scripts, each filed in [folderId].
+/// One whose id is already in use gets a new id.
+Preset appendPresetScripts(
+  Preset preset,
+  String? folderId,
+  List<PresetRegex> incoming,
+) {
+  final added = withUniqueRegexIds(
+    incoming,
+    taken: preset.regexes.map((r) => r.id),
+  );
+  return preset.copyWith(
     regexes: [
-      ...cleared.regexes,
-      for (final r in incoming) r.copyWith(folderId: folderId),
+      ...preset.regexes,
+      for (final r in added) r.copyWith(folderId: folderId),
     ],
   );
 }
 
-/// Replaces global scripts whose IDs are in [replaceIds] with [incoming],
-/// deduplicating against the remaining scripts and within [incoming].
-/// Returns the resulting full list and the subset of [incoming] actually added.
+/// Replaces global scripts whose IDs are in [replaceIds] with [incoming]. An
+/// incoming script whose id is already in use gets a new id.
+/// Returns the resulting full list and [incoming] as it was added.
 ({List<PresetRegex> all, List<PresetRegex> added}) replaceGlobalScriptsIn(
   List<PresetRegex> existing,
   Set<String> replaceIds,
@@ -128,13 +145,10 @@ Preset replacePresetScriptsIn(
     for (final r in existing)
       if (!replaceIds.contains(r.id)) r,
   ];
-  final takenIds = {for (final r in remaining) r.id};
-  final added = <PresetRegex>[];
-  for (final r in incoming) {
-    if (takenIds.add(r.id)) {
-      added.add(r);
-    }
-  }
+  final added = withUniqueRegexIds(
+    incoming,
+    taken: remaining.map((r) => r.id),
+  );
   return (all: [...remaining, ...added], added: added);
 }
 

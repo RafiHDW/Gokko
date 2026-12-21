@@ -380,7 +380,6 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
     for (int i = 0; i < regexSource.length; i++) {
       final r = regexSource[i] as Map<String, dynamic>;
       final normalized = normalizeJsGlobalRegex(r);
-      if (!normalized.containsKey('id')) normalized['id'] = 'imported_r$i';
       if (r['isEnabled'] is bool) {
         normalized['disabled'] = !(r['isEnabled'] as bool);
       }
@@ -398,7 +397,7 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
       name: (json['name'] as String?) ?? fileName.replaceAll('.json', ''),
       blocks: blocks,
       blockFolders: blockFolders,
-      regexes: regexes,
+      regexes: withUniqueRegexIds(regexes),
       regexFolders: regexFolders,
       reasoningEnabled:
           json['reasoning'] as bool? ??

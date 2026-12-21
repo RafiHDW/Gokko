@@ -103,6 +103,7 @@ Map<String, dynamic> presetExportJson(Preset preset) {
     'regexes': preset.regexes
         .map(
           (r) => <String, dynamic>{
+            'id': r.id,
             'scriptName': r.name,
             'findRegex': r.regex,
             'replaceString': r.replacement,

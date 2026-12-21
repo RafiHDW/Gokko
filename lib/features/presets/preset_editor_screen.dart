@@ -8,6 +8,7 @@ import '../../core/llm/converters/no_assistant.dart';
 import '../../core/llm/tokenizer.dart';
 import '../../core/models/preset.dart';
 import '../../core/models/preset_block_groups.dart';
+import '../../core/models/preset_edits.dart';
 import '../../core/models/preset_folder.dart';
 import '../../core/services/preset_defaults.dart';
 import '../../core/state/db_provider.dart';
@@ -210,7 +211,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   late String? _imagePath = widget.preset?.imagePath;
   late List<PresetBlock> _blocks;
   late List<PresetBlockFolder> _blockFolders;
-  late List<PresetRegex> _regexes;
   late bool _parseInlineReasoning = widget.preset?.reasoningEnabled ?? false;
   // Read from the preset on every save before, which is the same thing as
   // being uneditable: the Guided Generation block is the one mandatory block
@@ -252,6 +252,10 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   late final ScrollController _scrollController = ScrollController();
 
   Timer? _saveTimer;
+
+  /// What this editor showed when it last matched the stored preset, to tell
+  /// its own edits from everything else. Null until a new preset is saved.
+  Preset? _saved;
   late final String _currentId = widget.preset?.id ?? generateId();
   late final int _createdAt =
       widget.preset?.createdAt ?? currentTimestampSeconds();
@@ -261,7 +265,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     super.initState();
     _blocks = List.from(widget.preset?.blocks ?? defaultPresetBlocks());
     _blockFolders = List.from(widget.preset?.blockFolders ?? const []);
-    _regexes = List.from(widget.preset?.regexes ?? []);
+    if (widget.preset != null) _saved = _currentSnapshot();
     _reconcileAuthorsNoteEnabled();
     _reconcileSummaryEnabled();
 
@@ -322,37 +326,29 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     _saveTimer = Timer(const Duration(milliseconds: 500), _performSave);
   }
 
+  /// Writes the edits made since the last save. The first save of a new preset
+  /// creates it; later ones change only the fields edited here, and do nothing
+  /// once the preset has been deleted elsewhere.
   Future<void> _performSave() async {
-    final name = _nameCtrl.text.trim().isEmpty
-        ? 'New Preset'
-        : _nameCtrl.text.trim();
-    final presetToSave = Preset(
-      id: _currentId,
-      name: name,
-      author: _author.trim().isEmpty ? null : _author.trim(),
-      imagePath: _imagePath,
-      blocks: _blocks,
-      blockFolders: _blockFolders,
-      regexes: _regexes,
-      reasoningEnabled: _parseInlineReasoning,
-      reasoningStart: _parseInlineReasoning ? _reasoningStartCtrl.text : null,
-      reasoningEnd: _parseInlineReasoning ? _reasoningEndCtrl.text : null,
-      guidedGenerationPrompt: _guidedGenerationPrompt,
-      guidedImpersonationPrompt: _guidedImpersonationPrompt,
-      impersonationPrompt: _impersonationPromptCtrl.text.trim().isEmpty
-          ? null
-          : _impersonationPromptCtrl.text,
-      summaryPrompt: widget.preset?.summaryPrompt,
-      // Prefixes are kept verbatim: the trailing space in `User: ` matters.
-      noAssistant: _noAssistant,
-      mergeRole: _mergeRole,
-      stopString: _stopStringCtrl.text,
-      userPrefix: _userPrefixCtrl.text,
-      charPrefix: _charPrefixCtrl.text,
-      squashRole: _squashRole,
-      createdAt: _createdAt,
-    );
-    await ref.read(presetListProvider.notifier).updatePreset(presetToSave);
+    final before = _saved;
+    final after = _currentSnapshot();
+    if (after == before) return;
+    _saved = after;
+    final notifier = ref.read(presetListProvider.notifier);
+    try {
+      if (before == null) {
+        await notifier.add(after);
+      } else {
+        await notifier.changePreset(
+          _currentId,
+          (stored) => applyPresetEdits(stored, before: before, after: after),
+        );
+      }
+    } catch (_) {
+      // Not written: the next save has to carry these edits again.
+      if (identical(_saved, after)) _saved = before;
+      rethrow;
+    }
   }
 
   bool handleBack() {
@@ -613,6 +609,16 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
         : _nameCtrl.text.trim();
     final addBlockAtTop =
         ref.watch(appSettingsProvider).value?.addBlockAtTop ?? false;
+    final regexCount = ref.watch(
+      presetListProvider.select(
+        (list) =>
+            (list.value?.where((p) => p.id == _currentId).firstOrNull ??
+                    widget.preset)
+                ?.regexes
+                .length ??
+            0,
+      ),
+    );
     final cover = resolvePresetCoverImage(
       presetId: _currentId,
       imagePath: _imagePath,
@@ -648,7 +654,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
         const SizedBox(width: 8),
         PresetUtilButton(
           icon: Icons.code,
-          count: _regexes.length,
+          count: regexCount,
           tooltip: 'regex_preset_scripts'.tr(),
           onTap: _showRegexSheet,
           onCover: onCover,
@@ -1526,7 +1532,8 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     );
   }
 
-  /// Builds a [Preset] from the live editor state (used for Export and Clone).
+  /// The fields this editor shows, as they are now. Whatever it does not edit
+  /// (the regex scripts and their folders, the summary prompt) is left out.
   Preset _currentSnapshot() {
     final name = _nameCtrl.text.trim().isEmpty
         ? 'New Preset'
@@ -1536,9 +1543,9 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       name: name,
       author: _author.trim().isEmpty ? null : _author.trim(),
       imagePath: _imagePath,
-      blocks: _blocks,
-      blockFolders: _blockFolders,
-      regexes: _regexes,
+      // Copies: the editor changes its lists in place, and a snapshot must not.
+      blocks: List.of(_blocks),
+      blockFolders: List.of(_blockFolders),
       reasoningEnabled: _parseInlineReasoning,
       reasoningStart: _parseInlineReasoning ? _reasoningStartCtrl.text : null,
       reasoningEnd: _parseInlineReasoning ? _reasoningEndCtrl.text : null,
@@ -1547,7 +1554,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       impersonationPrompt: _impersonationPromptCtrl.text.trim().isEmpty
           ? null
           : _impersonationPromptCtrl.text,
-      summaryPrompt: widget.preset?.summaryPrompt,
       // Prefixes are kept verbatim: the trailing space in `User: ` matters.
       noAssistant: _noAssistant,
       mergeRole: _mergeRole,
@@ -1557,6 +1563,17 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       squashRole: _squashRole,
       createdAt: _createdAt,
     );
+  }
+
+  /// The stored preset with the edits on screen applied, for Export and Clone.
+  Future<Preset> _livePreset() async {
+    final before = _saved;
+    final after = _currentSnapshot();
+    if (before == null) return after;
+    final stored =
+        await ref.read(presetListProvider.notifier).getPresetById(_currentId) ??
+        widget.preset!;
+    return applyPresetEdits(stored, before: before, after: after);
   }
 
   void _showOptionsMenu() {
@@ -1571,20 +1588,33 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       // Clone/Export act on the live editor state (including unsaved edits),
       // not on the persisted preset.
       onClone: () => unawaited(_clonePreset()),
-      onExport: () => unawaited(exportPreset(context, _currentSnapshot())),
+      onExport: () => unawaited(_exportPreset()),
       onDelete: () => unawaited(_deletePreset()),
     );
   }
 
   Future<void> _clonePreset() async {
     // `clone` assigns a fresh id and a "(copy)" suffixed name.
-    await ref.read(presetListProvider.notifier).clone(_currentSnapshot());
+    await ref.read(presetListProvider.notifier).clone(await _livePreset());
     if (mounted) GlazeToast.show(context, 'Preset cloned');
+  }
+
+  Future<void> _exportPreset() async {
+    final preset = await _livePreset();
+    if (mounted) await exportPreset(context, preset);
   }
 
   Future<void> _deletePreset() async {
     final preset = widget.preset;
     if (preset == null) return;
+    final confirmed = await confirmPresetDelete(
+      context,
+      title: 'preset_delete_title'.tr(),
+      description: 'preset_delete_one_confirm'.tr(
+        args: [_currentSnapshot().name],
+      ),
+    );
+    if (!confirmed || !mounted) return;
     await deletePresetAndFolderMemberships(ref, preset.id, PresetKind.normal);
     widget.onDeleted?.call();
   }
@@ -1602,10 +1632,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       isScrollControlled: true,
       builder: (_) => RegexSheet(presetId: _currentId),
     );
-    if (!mounted) return;
-    final presets = ref.read(presetListProvider).value ?? [];
-    final preset = presets.where((p) => p.id == _currentId).firstOrNull;
-    if (preset != null) setState(() => _regexes = List.from(preset.regexes));
   }
 }
 

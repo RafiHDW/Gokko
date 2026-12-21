@@ -226,11 +226,9 @@ class ThemePresetScreen extends ConsumerWidget {
               ),
             ),
             onChanged: (value) {
-              final settings = ref.read(appSettingsProvider).value;
-              if (settings == null) return;
               ref
                   .read(appSettingsProvider.notifier)
-                  .save(settings.copyWith(characterColors: value));
+                  .change((s) => s.copyWith(characterColors: value));
             },
           ),
         ),

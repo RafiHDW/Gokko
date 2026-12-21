@@ -198,6 +198,34 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('deleting one connection from its menu names it and asks first', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    Future<void> ask() async {
+      await app.tap(
+        find.descendant(
+          of: find.widgetWithText(GlazeListItem, 'Quill'),
+          matching: find.byIcon(Icons.more_vert_rounded),
+        ),
+      );
+      await app.tap(find.text('Delete'));
+      expect(find.textContaining('connection "Quill"?'), findsOneWidget);
+    }
+
+    await app.tap(find.text('Harbour').first);
+    await ask();
+    await app.tap(find.text('Cancel'));
+    expect(await stored(app, 'quill'), isNotNull);
+
+    await ask();
+    await app.tap(find.text('Delete').first);
+    await app.settle();
+    expect(await stored(app, 'quill'), isNull);
+    expect(await stored(app, 'harbour'), isNotNull);
+    await app.finish();
+  });
+
   testWidgets('cancelling a delete keeps every connection, confirming it moves '
       'to one that is left', (tester) async {
     final app = await open(tester);

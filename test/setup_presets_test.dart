@@ -49,6 +49,36 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('deleting one preset names it and asks first, in its row menu '
+      'and in its editor', (tester) async {
+    final app = setupApp(tester, FakeTransport());
+    await app.presets(['Harbour nights', 'Quill']);
+    await app.open(location: '/setup');
+    Future<List<String>?> stored() => tester.runAsync(
+      () async => [
+        for (final p in await app.container.read(presetRepoProvider).getAll())
+          p.id,
+      ],
+    );
+    final question = find.textContaining('Delete "Harbour nights"?');
+
+    Future<void> askInRow() async {
+      await app.tap(find.byIcon(Icons.more_vert).first);
+      await app.tap(find.text('Delete'));
+      expect(question, findsOneWidget);
+    }
+
+    await askInRow();
+    await app.tap(find.text('Cancel'));
+    expect(await stored(), ['p0', 'p1']);
+
+    await askInRow();
+    await app.tap(find.text('Delete').first);
+    await app.settle();
+    expect(await stored(), ['p1']);
+    await app.finish();
+  });
+
   testWidgets('an empty list offers to add a preset, and leaving the new one '
       'returns to the list', (tester) async {
     final app = setupApp(tester, FakeTransport());

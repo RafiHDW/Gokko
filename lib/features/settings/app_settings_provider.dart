@@ -410,11 +410,26 @@ abstract final class AppSettingsPreferences {
     };
   }
 
-  static Future<void> write(
+  static Future<void> write(SharedPreferences prefs, AppSettings settings) =>
+      _writeValues(prefs, encode(settings));
+
+  /// Writes only the preferences that differ between [before] and [after].
+  static Future<void> writeChanges(
+    SharedPreferences prefs, {
+    required AppSettings before,
+    required AppSettings after,
+  }) {
+    final was = encode(before);
+    return _writeValues(prefs, {
+      for (final MapEntry(:key, :value) in encode(after).entries)
+        if (was[key] != value) key: value,
+    });
+  }
+
+  static Future<void> _writeValues(
     SharedPreferences prefs,
-    AppSettings settings,
+    Map<String, dynamic> values,
   ) async {
-    final values = encode(settings);
     for (final entry in values.entries) {
       final value = entry.value;
       if (value is bool) {
@@ -549,26 +564,46 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     return settings;
   }
 
+  /// The last write queued by [change]. Writes run one after another, so the
+  /// newest one always lands last.
+  Future<void> _lastWrite = Future.value();
+
   /// Sets Battery Saver UI and updates the resolved bool in the same write, so
   /// the toggle and its effect never disagree.
-  Future<void> setBatterySaverMode(BatterySaverMode mode) async {
-    final current = state.value ?? const AppSettings();
-    await save(
-      current.copyWith(
-        batterySaverMode: mode,
-        batterySaver: mode == BatterySaverMode.on,
+  Future<void> setBatterySaverMode(BatterySaverMode mode) => change(
+    (s) => s.copyWith(
+      batterySaverMode: mode,
+      batterySaver: mode == BatterySaverMode.on,
+    ),
+  );
+
+  /// Applies [edit] to the latest settings. The new value shows at once and is
+  /// then written, so switches flipped in quick succession are all kept.
+  Future<void> change(AppSettings Function(AppSettings latest) edit) async {
+    if (!state.hasValue) await future;
+    final before = state.requireValue;
+    final edited = edit(before);
+    final after = supportedAppLanguages.contains(edited.language)
+        ? edited
+        : edited.copyWith(language: 'en');
+    state = AsyncData(after);
+    Haptics.configure(enabled: after.hapticFeedback);
+    Haptics.configureMessageVibration(enabled: after.messageVibration);
+
+    final prefs = ref.read(sharedPreferencesProvider.future);
+    final write = _lastWrite.then(
+      (_) async => AppSettingsPreferences.writeChanges(
+        await prefs,
+        before: before,
+        after: after,
       ),
     );
+    // A failed write is reported to its caller and does not stop the next one.
+    _lastWrite = write.then((_) {}, onError: (_) {});
+    return write;
   }
 
-  Future<void> save(AppSettings settings) async {
-    final prefs = await ref.read(sharedPreferencesProvider.future);
-    final normalized = supportedAppLanguages.contains(settings.language)
-        ? settings
-        : settings.copyWith(language: 'en');
-    await AppSettingsPreferences.write(prefs, normalized);
-    Haptics.configure(enabled: normalized.hapticFeedback);
-    Haptics.configureMessageVibration(enabled: normalized.messageVibration);
-    state = AsyncData(normalized);
-  }
+  /// Replaces every setting. To change some of them, use [change]: it cannot
+  /// write back an old copy of the others.
+  Future<void> save(AppSettings settings) => change((_) => settings);
 }

@@ -20,11 +20,21 @@ class _StubSettings extends AppSettingsNotifier {
 class _StubPresetList extends PresetListNotifier {
   static final saved = <Preset>[];
 
+  /// The preset the editor was opened on.
+  static late Preset stored;
+
   @override
   Future<List<Preset>> build() async => const [];
 
   @override
-  Future<void> updatePreset(Preset preset) async => saved.add(preset);
+  Future<Preset?> changePreset(
+    String id,
+    Preset Function(Preset latest) change,
+  ) async {
+    stored = change(stored);
+    saved.add(stored);
+    return stored;
+  }
 }
 
 void main() {
@@ -50,6 +60,7 @@ void main() {
 
   Future<void> pumpEditor(WidgetTester tester, Preset preset) async {
     PresetBlockEditorActions? actions;
+    _StubPresetList.stored = preset;
 
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;

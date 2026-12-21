@@ -34,6 +34,17 @@ class PresetListNotifier extends AsyncNotifier<List<Preset>> {
     ref.invalidateSelf();
   }
 
+  /// Changes the latest stored preset [id] in one step, so edits made in quick
+  /// succession build on each other. Does nothing when the preset is gone.
+  Future<Preset?> changePreset(
+    String id,
+    Preset Function(Preset latest) change,
+  ) async {
+    final changed = await ref.read(presetRepoProvider).mutate(id, change);
+    ref.invalidateSelf();
+    return changed;
+  }
+
   Future<Preset?> getPresetById(String id) async {
     return ref.read(presetRepoProvider).getById(id);
   }

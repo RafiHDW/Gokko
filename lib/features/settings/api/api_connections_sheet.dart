@@ -136,7 +136,13 @@ class ApiConnectionsSheet {
             icon: Icons.delete_outline_rounded,
             label: 'action_delete'.tr(),
             isDestructive: true,
-            onTap: () => _delete({config.id}),
+            onTap: () => _confirmDelete(
+              {config.id},
+              title: 'api_delete_title'.tr(),
+              description: 'api_delete_one_confirm'.tr(
+                args: [apiConfigLabel(config)],
+              ),
+            ),
           ),
       ],
       onSelect: () {
@@ -175,7 +181,11 @@ class ApiConnectionsSheet {
       IconButton(
         icon: Icon(Icons.delete_outline_rounded, color: context.cs.error),
         tooltip: 'action_delete'.tr(),
-        onPressed: () => _confirmDelete(selection.ids),
+        onPressed: () => _confirmDelete(
+          selection.ids,
+          title: 'action_delete'.tr(),
+          description: 'api_delete_many_confirm'.plural(selection.count),
+        ),
       ),
       IconButton(
         icon: Icon(Icons.close_rounded, color: context.cs.onSurfaceVariant),
@@ -185,14 +195,18 @@ class ApiConnectionsSheet {
     ],
   );
 
-  void _confirmDelete(Set<String> ids) {
+  void _confirmDelete(
+    Set<String> ids, {
+    required String title,
+    required String description,
+  }) {
     if (ids.isEmpty) return;
     GlazeBottomSheet.show<void>(
       context,
-      title: 'action_delete'.tr(),
+      title: title,
       bigInfo: BottomSheetBigInfo(
         icon: Icons.delete_outline,
-        description: 'api_delete_many_confirm'.plural(ids.length),
+        description: description,
       ),
       items: [
         BottomSheetItem(

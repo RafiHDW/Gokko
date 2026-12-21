@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/preset.dart';
+import '../utils/id_generator.dart';
 import 'shared_prefs_provider.dart';
 
 const _globalRegexKey = 'gz_global_regex_scripts';
@@ -11,7 +12,8 @@ const _globalRegexKey = 'gz_global_regex_scripts';
 /// Handles field name mappings (scriptName→name, findRegex→regex, etc.) and all ST compatibility flags.
 Map<String, dynamic> normalizeJsGlobalRegex(Map<String, dynamic> raw) {
   final map = Map<String, dynamic>.from(raw);
-  if (!map.containsKey('id')) map['id'] = '${DateTime.now().millisecondsSinceEpoch}';
+  final id = map['id'];
+  map['id'] = id == null || id == '' ? generateId() : '$id';
   if (!map.containsKey('name')) map['name'] = map['scriptName'] ?? 'Imported';
   if (!map.containsKey('regex')) map['regex'] = map['findRegex'] ?? '';
   if (!map.containsKey('replacement')) map['replacement'] = map['replaceString'] ?? '';
@@ -82,7 +84,9 @@ class GlobalRegexNotifier extends AsyncNotifier<List<PresetRegex>> {
     if (raw == null || raw.isEmpty) return [];
     try {
       final list = jsonDecode(raw) as List;
-      final result = list.map((e) => PresetRegex.fromJson(normalizeJsGlobalRegex(e as Map<String, dynamic>))).toList();
+      final result = withUniqueRegexIds(
+        list.map((e) => PresetRegex.fromJson(normalizeJsGlobalRegex(e as Map<String, dynamic>))).toList(),
+      );
       await _persist(result);
       return result;
     } catch (_) {
@@ -133,27 +137,6 @@ class GlobalRegexNotifier extends AsyncNotifier<List<PresetRegex>> {
     final updated = current.where((r) => r.id != id).toList();
     state = AsyncData(updated);
     await _persist(updated);
-  }
-
-  Future<void> importFromJsBackup(List<dynamic> rawList) async {
-    final existing = await _loaded();
-    final existingIds = existing.map((e) => e.id).toSet();
-    final imported = <PresetRegex>[];
-    for (final raw in rawList) {
-      if (raw is! Map<String, dynamic>) continue;
-      try {
-        final regex = PresetRegex.fromJson(normalizeJsGlobalRegex(raw));
-        if (!existingIds.contains(regex.id)) {
-          imported.add(regex);
-          existingIds.add(regex.id);
-        }
-      } catch (_) {}
-    }
-    if (imported.isNotEmpty) {
-      final updated = [...existing, ...imported];
-      state = AsyncData(updated);
-      await _persist(updated);
-    }
   }
 }
 
