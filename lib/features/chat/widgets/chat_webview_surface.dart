@@ -294,108 +294,204 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     final covered = widget.sessionSwitching || !widget.ready;
     final epoch = widget.lifecycleEpoch;
     final generation = widget.rebuildGeneration;
-    return Stack(
-      children: [
-        Positioned.fill(child: _background(context)),
-        Positioned.fill(
-          child: IgnorePointer(
-            ignoring: covered,
-            // Windows touchpad panning and wheel notches are forwarded by this
-            // wrapper. Keeping it below IgnorePointer freezes native
-            // interaction during a switch.
-            child: _mountNativeView
-                ? ChatWebViewScrollRelay(
-                    charId: widget.charId,
-                    child: InAppWebView(
-                      key: ValueKey<int>(widget.rebuildGeneration),
-                      webViewEnvironment: chatWebViewEnvironment,
-                      keepAlive: chatWebViewKeepAliveForPlatform(),
-                      initialFile: chatWebViewInitialFile(),
-                      initialUrlRequest: chatWebViewInitialUrlRequest(),
-                      initialSettings: _webViewSettings,
-                      initialUserScripts: chatWebViewUserScripts(),
-                      onWebViewCreated: _onWebViewCreated,
-                      onLoadStop: _onLoadStop,
-                      onProcessFailed: (controller, detail) {
-                        if (!mounted ||
-                            generation != widget.rebuildGeneration ||
-                            !_callbackIsActive(epoch)) {
-                          return;
-                        }
-                        final kind = detail.kind;
-                        debugPrint(
-                          '[ChatWebView] WebView2 process failure '
-                          'kind=$kind exitCode=${detail.exitCode}',
-                        );
-                        if (kind == ProcessFailedKind.BROWSER_PROCESS_EXITED ||
-                            kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
-                            kind ==
-                                ProcessFailedKind.RENDER_PROCESS_UNRESPONSIVE) {
-                          clearChatWebViewThemeCache();
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      // Android 26+. Until this was handled, a killed render
-                      // process left a blank page the app kept talking to.
-                      onRenderProcessGone: (controller, detail) {
-                        debugPrint(
-                          '[ChatWebView] render process gone '
-                          '(didCrash: ${detail.didCrash})',
-                        );
-                        clearChatWebViewThemeCache();
-                        if (_callbackIsActive(widget.lifecycleEpoch)) {
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      onWebContentProcessDidTerminate: (controller) {
-                        debugPrint(
-                          '[ChatWebView] web content process terminated',
-                        );
-                        clearChatWebViewThemeCache();
-                        if (_callbackIsActive(widget.lifecycleEpoch)) {
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      shouldOverrideUrlLoading: (controller, request) async {
-                        return chatWebViewNavigationPolicy(
-                          request.request.url,
-                          mainFrame: request.isForMainFrame,
-                        );
-                      },
-                    ),
-                  )
-                : const SizedBox.expand(),
-          ),
-        ),
-        Positioned.fill(
-          child: ChatSurfaceCover(
-            visible: covered,
-            child: Stack(
-              children: [
-                Positioned.fill(child: _background(context)),
-                if (covered) const Center(child: DelayedGlazeSpinner()),
-              ],
+    // Keep the WebView instance stable across route animation status ticks.
+    // Windows touchpad panning and wheel notches are forwarded by
+    // ChatWebViewScrollRelay; keeping it below IgnorePointer freezes native
+    // interaction during a switch.
+    final nativeView = _mountNativeView
+        ? ChatWebViewScrollRelay(
+            charId: widget.charId,
+            child: InAppWebView(
+              key: ValueKey<int>(widget.rebuildGeneration),
+              webViewEnvironment: chatWebViewEnvironment,
+              keepAlive: chatWebViewKeepAliveForPlatform(),
+              initialFile: chatWebViewInitialFile(),
+              initialUrlRequest: chatWebViewInitialUrlRequest(),
+              initialSettings: _webViewSettings,
+              initialUserScripts: chatWebViewUserScripts(),
+              onWebViewCreated: _onWebViewCreated,
+              onLoadStop: _onLoadStop,
+              onProcessFailed: (controller, detail) {
+                if (!mounted ||
+                    generation != widget.rebuildGeneration ||
+                    !_callbackIsActive(epoch)) {
+                  return;
+                }
+                final kind = detail.kind;
+                debugPrint(
+                  '[ChatWebView] WebView2 process failure '
+                  'kind=$kind exitCode=${detail.exitCode}',
+                );
+                if (kind == ProcessFailedKind.BROWSER_PROCESS_EXITED ||
+                    kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
+                    kind == ProcessFailedKind.RENDER_PROCESS_UNRESPONSIVE) {
+                  clearChatWebViewThemeCache();
+                  widget.onPageProcessGone();
+                }
+              },
+              // Android 26+. Until this was handled, a killed render
+              // process left a blank page the app kept talking to.
+              onRenderProcessGone: (controller, detail) {
+                debugPrint(
+                  '[ChatWebView] render process gone '
+                  '(didCrash: ${detail.didCrash})',
+                );
+                clearChatWebViewThemeCache();
+                if (_callbackIsActive(widget.lifecycleEpoch)) {
+                  widget.onPageProcessGone();
+                }
+              },
+              onWebContentProcessDidTerminate: (controller) {
+                debugPrint(
+                  '[ChatWebView] web content process terminated',
+                );
+                clearChatWebViewThemeCache();
+                if (_callbackIsActive(widget.lifecycleEpoch)) {
+                  widget.onPageProcessGone();
+                }
+              },
+              shouldOverrideUrlLoading: (controller, request) async {
+                return chatWebViewNavigationPolicy(
+                  request.request.url,
+                  mainFrame: request.isForMainFrame,
+                );
+              },
             ),
-          ),
-        ),
-        if (widget.bottomInset > 0)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.02),
-                      Colors.transparent,
-                    ],
-                  ),
+          )
+        : const SizedBox.expand();
+    return ChatWebViewRouteGate(
+      builder: (context, {required routeAnimating, required routeClosing}) {
+        return Stack(
+          children: [
+            Positioned.fill(child: _background(context)),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: covered || routeAnimating,
+                // Keep the WebView mounted on Android while offstage so the
+                // shared keep-alive view initializes on frame 0 and is never
+                // prematurely detached during a pop animation.
+                child: Offstage(offstage: routeAnimating, child: nativeView),
+              ),
+            ),
+            Positioned.fill(
+              child: ChatSurfaceCover(
+                visible: covered,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: _background(context)),
+                    if (covered && !routeClosing)
+                      const Center(child: DelayedGlazeSpinner()),
+                  ],
                 ),
               ),
             ),
-          ),
-      ],
+            if (widget.bottomInset > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.02),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Tracks the enclosing route animation on Android so the hybrid-composited
+/// WebView is held offstage while the chat screen pushes or pops.
+///
+/// Keeping the widget mounted while offstage avoids detaching the shared
+/// keep-alive WebView mid-transition, while skipping its platform view paint
+/// stops stale frames from flashing or bleeding behind Flutter chrome.
+class ChatWebViewRouteGate extends StatefulWidget {
+  const ChatWebViewRouteGate({super.key, required this.builder});
+
+  final Widget Function(
+    BuildContext context, {
+    required bool routeAnimating,
+    required bool routeClosing,
+  })
+  builder;
+
+  @override
+  State<ChatWebViewRouteGate> createState() => _ChatWebViewRouteGateState();
+}
+
+class _ChatWebViewRouteGateState extends State<ChatWebViewRouteGate> {
+  Animation<double>? _routeAnimation;
+  bool _routeAnimating = false;
+  bool _routeClosing = false;
+
+  ({bool animating, bool closing}) _stateFor(AnimationStatus status) => (
+    animating: status != AnimationStatus.completed,
+    closing:
+        status == AnimationStatus.reverse ||
+        (status == AnimationStatus.dismissed && _routeClosing),
+  );
+
+  void _onStatusChanged(AnimationStatus status) {
+    final next = _stateFor(status);
+    if ((next.animating != _routeAnimating || next.closing != _routeClosing) &&
+        mounted) {
+      setState(() {
+        _routeAnimating = next.animating;
+        _routeClosing = next.closing;
+      });
+    }
+  }
+
+  void _detachRouteAnimation() {
+    _routeAnimation?.removeStatusListener(_onStatusChanged);
+    _routeAnimation = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shouldGate =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        !MediaQuery.disableAnimationsOf(context);
+    final nextAnimation = shouldGate ? ModalRoute.of(context)?.animation : null;
+    if (nextAnimation == _routeAnimation) return;
+    _detachRouteAnimation();
+    _routeAnimation = nextAnimation;
+    if (nextAnimation != null) {
+      nextAnimation.addStatusListener(_onStatusChanged);
+      _routeClosing = false;
+      final next = _stateFor(nextAnimation.status);
+      _routeAnimating = next.animating;
+      _routeClosing = next.closing;
+    } else {
+      _routeAnimating = false;
+      _routeClosing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachRouteAnimation();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.builder(
+      context,
+      routeAnimating: _routeAnimating,
+      routeClosing: _routeClosing,
     );
   }
 }
