@@ -237,6 +237,10 @@ if (messageData.isEditing) classes.push('editing');
       stack.appendChild(this._createMacroLimitChip(id));
     }
 
+    if (messageData.replyIssue) {
+      stack.appendChild(this._createReplyIssue(messageData.replyIssue));
+    }
+
     /* --- Footer --- */
     stack.appendChild(this._createFooter(messageData));
     section.appendChild(stack);
@@ -441,6 +445,19 @@ if (messageData.isEditing) classes.push('editing');
     label.textContent = 'Max output tokens reached';
     chip.appendChild(label);
     return chip;
+  }
+
+  /* ----- Cut-off notice -----
+   * The reply kept its text but a failure ended it. Flutter sends the line.
+   */
+  _createReplyIssue(text) {
+    const notice = document.createElement('div');
+    notice.className = 'msg-reply-issue';
+    notice.innerHTML = ICON.warning;
+    const label = document.createElement('span');
+    label.textContent = text;
+    notice.appendChild(label);
+    return notice;
   }
 
   /* ----- Macro cap warning -----
@@ -1223,6 +1240,14 @@ if (messageData.isEditing) classes.push('editing');
         );
       } else if (!msg.macroLimitHit && macroChip) {
         macroChip.remove();
+      }
+
+      stack?.querySelector(':scope > .msg-reply-issue')?.remove();
+      if (msg.replyIssue && stack) {
+        stack.insertBefore(
+          this._createReplyIssue(msg.replyIssue),
+          stack.querySelector(':scope > .msg-footer'),
+        );
       }
 
       const existing = sectionEl.querySelector('.msg-continuing');

@@ -5,12 +5,14 @@ import 'package:dio/dio.dart';
 
 import '../../utils/error_format.dart';
 import '../converters/reasoning_effort.dart';
+import '../output_limit.dart';
 import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'extra_request_parameters.dart';
 import 'llm_protocol.dart';
 import 'openai_chat_transport.dart';
+import 'provider_stream_error.dart';
 
 /// Opt-in OpenAI Responses API transport. Existing OpenAI-compatible presets
 /// continue to use Chat Completions unless [ChatTransportRequest.useResponsesApi]
@@ -203,8 +205,13 @@ class OpenAiResponsesTransport implements ChatTransport {
         final payload = _sseData(line);
         if (payload == null) continue;
         if (payload.isEmpty || payload == '[DONE]') continue;
+        ProviderStreamError? failure;
         try {
           final event = jsonDecode(payload) as Map<String, dynamic>;
+          failure = ProviderStreamError.fromPayload(
+            event,
+            response.requestOptions,
+          );
           final type = event['type'];
           if (type == 'response.output_text.delta') {
             final delta = event['delta'];
@@ -226,10 +233,25 @@ class OpenAiResponsesTransport implements ChatTransport {
             rawResponseJson = jsonEncode(completed ?? event);
           }
         } catch (_) {}
+        if (failure != null) throw failure;
       }
     }
     if (cancelToken?.isCancelled == true) return;
+    final failure = ProviderStreamError.fromTail(
+      buffer,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
     if (text.isEmpty && reasoning.isEmpty) {
+      if (rawResponseJson != null) {
+        final reason = replyFinishReason(rawResponseJson);
+        throw isBlockedFinishReason(reason)
+            ? ProviderStreamError.blocked(
+                response.requestOptions,
+                reason: reason,
+              )
+            : ProviderStreamError.empty(response.requestOptions);
+      }
       throw DioException(
         requestOptions: response.requestOptions,
         type: DioExceptionType.connectionError,
@@ -240,7 +262,11 @@ class OpenAiResponsesTransport implements ChatTransport {
       text,
       reasoning.isEmpty ? null : reasoning,
       rawResponseJson:
-          rawResponseJson ?? jsonEncode(_aggregatedResponse(text, reasoning)),
+          rawResponseJson ??
+          jsonEncode({
+            ..._aggregatedResponse(text, reasoning),
+            streamEndedEarlyKey: true,
+          }),
     );
   }
 
@@ -276,6 +302,11 @@ class OpenAiResponsesTransport implements ChatTransport {
     final data = raw is Map<String, dynamic>
         ? raw
         : jsonDecode(raw as String) as Map<String, dynamic>;
+    final failure = ProviderStreamError.fromPayload(
+      data,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
     final parsed = _parseOutput(data);
     onComplete?.call(
       parsed.$1,

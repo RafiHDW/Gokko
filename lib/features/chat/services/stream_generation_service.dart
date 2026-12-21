@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -23,6 +23,7 @@ import '../../../core/llm/transport/call_attempt_outcome.dart';
 import '../../../core/llm/transport/chat_transport_request.dart';
 import '../../../core/llm/transport/llm_call_event.dart';
 import '../../../core/llm/transport/llm_capture_context.dart';
+import '../../../core/llm/transport/provider_stream_error.dart';
 import '../../../core/llm/transport/transport_factory.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/llm/tokenizer.dart';
@@ -41,8 +42,17 @@ import '../state/cached_token_breakdown.dart';
 import '../state/generation_phase_provider.dart';
 import '../state/memory_activity_provider.dart';
 import 'memory_agent_recorder.dart';
+import 'reply_issue.dart';
 import 'saved_message_writer.dart';
 import '../../../core/plugins/plugin_hooks.dart';
+
+/// A reply with the reasoning tags and beauty-state blocks taken out, and the
+/// session variables those blocks set.
+typedef _CleanReply = ({
+  String text,
+  String? reasoning,
+  Map<String, String>? vars,
+});
 
 class StreamGenerationService {
   static final Map<String, List<Map<String, dynamic>>> _lastRequestsBySession =
@@ -76,7 +86,10 @@ class StreamGenerationService {
   /// straight into this run's prompt and nowhere else.
   Future<({ChatSession session, List<RuntimePromptBlock> contexts})>
   _applyPluginPrepare(ChatSession session, {required String source}) async {
-    final unchanged = (session: session, contexts: const <RuntimePromptBlock>[]);
+    final unchanged = (
+      session: session,
+      contexts: const <RuntimePromptBlock>[],
+    );
     final hooks = _ref.read(pluginHookRegistryProvider).forChat(_charId);
     if (hooks == null) return unchanged;
     final index = session.messages.lastIndexWhere((m) => m.role == 'user');
@@ -395,6 +408,98 @@ class StreamGenerationService {
         );
       }
 
+      // The text received so far as the reader should see it.
+      _CleanReply cleanReply(String? reasoning, Map<String, String>? vars) {
+        String clean(String value) => _writer.sanitizeReasoningMarkers(
+          value,
+          reasoningTagStart,
+          reasoningTagEnd,
+        );
+        final beauty = applyBeautyState(
+          clean(accumulator.text.trimLeft()),
+          vars,
+        );
+        return (
+          text: wrapLumiaOocColors(beauty.text),
+          reasoning: reasoning == null || reasoning.isEmpty
+              ? reasoning
+              : clean(reasoning),
+          vars: beauty.vars,
+        );
+      }
+
+      ChatState saveReply(
+        _CleanReply reply, {
+        required String genTime,
+        Map<String, String>? vars,
+        String? rawResponse,
+        bool outputLimitHit = false,
+        ReplyIssue? issue,
+      }) => _writer.writeAssistant(
+        text: reply.text,
+        reasoning: reply.reasoning,
+        currentSession: saveSession ?? session,
+        isAborted: _isAborted,
+        pendingSessionVars: vars,
+        genTime: genTime,
+        tokens: estimateTokens(reply.text),
+        ttftMs: replyFirstChunkMs,
+        rawResponse: rawResponse,
+        previousSwipes: previousSwipes,
+        previousSwipeId: previousSwipeId,
+        previousReasoning: previousReasoning,
+        previousGenTime: previousGenTime,
+        previousTokens: previousTokens,
+        previousTtftMs: previousTtftMs,
+        previousSwipesMeta: previousSwipesMeta,
+        guidanceText: guidanceText,
+        guidanceType: guidanceType,
+        memoryCoverage: coverage,
+        isAllReasoning:
+            reply.text.isEmpty && (reply.reasoning?.isNotEmpty ?? false),
+        triggeredLorebooks: triggeredLorebooks,
+        triggeredMemories: triggeredMemories,
+        regenTargetId: regenTargetId,
+        visibleStartIndex: vsi,
+        outputLimitHit: outputLimitHit,
+        issue: issue,
+        macroLimitHits: promptResult.macroLimitHits,
+      );
+
+      // A failure keeps whatever text arrived before it as the reply, with the
+      // error as a notice on it. Only a failure with no text is an error of
+      // its own. Session variables are left alone either way (INV-C5).
+      ChatState settleFailure(String errorText) {
+        final partial = cleanReply(
+          accumulator.reasoning.isEmpty ? null : accumulator.reasoning,
+          null,
+        );
+        if (partial.text.trim().isEmpty) {
+          return _failure(
+            errorText,
+            session: session,
+            saveSession: saveSession,
+            regenTargetId: regenTargetId,
+            continueTargetId: continueTargetId,
+            vsi: vsi,
+          );
+        }
+        final elapsedMs = DateTime.now()
+            .difference(startGenTime)
+            .inMilliseconds;
+        final state = saveReply(
+          partial,
+          genTime: '${(elapsedMs / 1000).toStringAsFixed(1)}s',
+          issue: ReplyIssue(ReplyIssueKind.interrupted, error: errorText),
+        );
+        _bindTurnCaptures(
+          session.id,
+          _lastAssistantId(state.session!, regenTargetId),
+          turnStartedAtMs,
+        );
+        return state;
+      }
+
       final request = ChatTransportRequest.fromApiConfig(
         apiConfig,
         messages: apiMessages,
@@ -444,50 +549,39 @@ class StreamGenerationService {
           if (_isAborted()) return;
           closeStreamPublishing();
           idleGuard.dispose();
-          // The raw body when the transport kept one: the Response tab
-          // pretty-prints it and reads the assistant text back out of it, so
-          // the payload is worth more there than the assembled text alone.
-          recordOutcome(responseText: rawResponseJson ?? text);
           if (!apiConfig.stream &&
               !roundGotDeltas &&
               (text.isNotEmpty ||
                   (reasoning != null && reasoning.isNotEmpty))) {
             accumulator.consumeDelta(text, reasoningDelta: reasoning);
           }
-          var finalText = accumulator.text.trimLeft();
-          var finalReasoning = accumulator.reasoning.isNotEmpty
+          final finishReason = replyFinishReason(rawResponseJson);
+          final blocked = isBlockedFinishReason(finishReason);
+          final finalReasoning = accumulator.reasoning.isNotEmpty
               ? accumulator.reasoning
               : reasoning;
-
-          finalText = _writer.sanitizeReasoningMarkers(
-            finalText,
-            reasoningTagStart,
-            reasoningTagEnd,
-          );
-          if (finalReasoning != null && finalReasoning.isNotEmpty) {
-            finalReasoning = _writer.sanitizeReasoningMarkers(
-              finalReasoning,
-              reasoningTagStart,
-              reasoningTagEnd,
-            );
+          // A reply with nothing in it is a failure, not an empty bubble.
+          if (accumulator.text.trim().isEmpty &&
+              (finalReasoning ?? '').trim().isEmpty) {
+            final options = RequestOptions(path: apiConfig.endpoint);
+            final error = blocked
+                ? ProviderStreamError.blocked(options, reason: finishReason)
+                : ProviderStreamError.empty(options);
+            recordOutcome(error: error);
+            finalState = settleFailure(formatError(error));
+            return;
           }
-
-          final beautyApplied = applyBeautyState(
-            finalText,
-            pendingSessionVars,
-          );
-          finalText = wrapLumiaOocColors(beautyApplied.text);
-          pendingSessionVars = beautyApplied.vars;
-
-          final isAllReasoning =
-              finalText.isEmpty &&
-              finalReasoning != null &&
-              finalReasoning.isNotEmpty;
+          // The raw body when the transport kept one: the Response tab
+          // pretty-prints it and reads the assistant text back out of it, so
+          // the payload is worth more there than the assembled text alone.
+          recordOutcome(responseText: rawResponseJson ?? text);
+          final reply = cleanReply(finalReasoning, pendingSessionVars);
+          final finalText = reply.text;
+          pendingSessionVars = reply.vars;
           final elapsed = DateTime.now()
               .difference(startGenTime)
               .inMilliseconds;
           final timeStr = '${(elapsed / 1000).toStringAsFixed(1)}s';
-          final tokenCount = estimateTokens(finalText);
           _log(
             'generation done char=$_charId session=${session.id} '
             'host=${_endpointHost(apiConfig.endpoint)} '
@@ -505,36 +599,19 @@ class StreamGenerationService {
             rawResponse: rawResponseJson,
             maxTokens: request.maxTokens,
           );
-          finalState = _writer
-              .writeAssistant(
-                text: finalText,
-                reasoning: finalReasoning,
-                currentSession: saveSession ?? session,
-                isAborted: _isAborted,
-                pendingSessionVars: pendingSessionVars,
+          finalState =
+              saveReply(
+                reply,
+                vars: pendingSessionVars,
                 genTime: timeStr,
-                tokens: tokenCount,
-                ttftMs: replyFirstChunkMs,
                 rawResponse: rawResponseJson ?? text,
-                previousSwipes: previousSwipes,
-                previousSwipeId: previousSwipeId,
-                previousReasoning: previousReasoning,
-                previousGenTime: previousGenTime,
-                previousTokens: previousTokens,
-                previousTtftMs: previousTtftMs,
-                previousSwipesMeta: previousSwipesMeta,
-                guidanceText: guidanceText,
-                guidanceType: guidanceType,
-                memoryCoverage: coverage,
-                isAllReasoning: isAllReasoning,
-                triggeredLorebooks: triggeredLorebooks,
-                triggeredMemories: triggeredMemories,
-                regenTargetId: regenTargetId,
-                visibleStartIndex: vsi,
                 outputLimitHit: outputLimitHit,
-                macroLimitHits: promptResult.macroLimitHits,
-              )
-              .copyWith(
+                issue: blocked
+                    ? ReplyIssue(ReplyIssueKind.blocked, error: finishReason)
+                    : streamEndedEarly(rawResponseJson)
+                    ? const ReplyIssue(ReplyIssueKind.incomplete)
+                    : null,
+              ).copyWith(
                 promptPayload: payload,
                 mainModelContextSnapshot: MainModelContextSnapshot(
                   providerMessages: apiMessages,
@@ -607,22 +684,7 @@ class StreamGenerationService {
                 Duration(milliseconds: idleTimeoutMs),
               ),
             );
-            if (continueTargetId != null) {
-              finalState = _continueFailure(msg, session, vsi);
-            } else if (regenTargetId != null && saveSession != null) {
-              finalState = _writer.writeRegenError(
-                errorText: msg,
-                saveSession: saveSession,
-                regenTargetId: regenTargetId,
-                visibleStartIndex: vsi,
-              );
-            } else {
-              finalState = _writer.writeError(
-                errorText: msg,
-                currentSession: session,
-                visibleStartIndex: vsi,
-              );
-            }
+            finalState = settleFailure(msg);
             return;
           }
           recordOutcome(error: error);
@@ -637,21 +699,8 @@ class StreamGenerationService {
               isGenerating: false,
               visibleStartIndex: vsi,
             );
-          } else if (continueTargetId != null) {
-            finalState = _continueFailure(formatError(error), session, vsi);
-          } else if (regenTargetId != null && saveSession != null) {
-            finalState = _writer.writeRegenError(
-              errorText: formatError(error),
-              saveSession: saveSession,
-              regenTargetId: regenTargetId,
-              visibleStartIndex: vsi,
-            );
           } else {
-            finalState = _writer.writeError(
-              errorText: formatError(error),
-              currentSession: session,
-              visibleStartIndex: vsi,
-            );
+            finalState = settleFailure(formatError(error));
           }
         },
       );
@@ -673,23 +722,42 @@ class StreamGenerationService {
           visibleStartIndex: vsi,
         );
       }
-      if (continueTargetId != null) {
-        return _continueFailure(formatError(e), session, vsi);
-      }
-      if (regenTargetId != null && saveSession != null) {
-        return _writer.writeRegenError(
-          errorText: formatError(e),
-          saveSession: saveSession,
-          regenTargetId: regenTargetId,
-          visibleStartIndex: vsi,
-        );
-      }
-      return _writer.writeError(
-        errorText: formatError(e),
-        currentSession: session,
+      return _failure(
+        formatError(e),
+        session: session,
+        saveSession: saveSession,
+        regenTargetId: regenTargetId,
+        continueTargetId: continueTargetId,
+        vsi: vsi,
+      );
+    }
+  }
+
+  /// A run that failed with no text to keep.
+  ChatState _failure(
+    String errorText, {
+    required ChatSession session,
+    required ChatSession? saveSession,
+    required String? regenTargetId,
+    required String? continueTargetId,
+    required int vsi,
+  }) {
+    if (continueTargetId != null) {
+      return _continueFailure(errorText, session, vsi);
+    }
+    if (regenTargetId != null && saveSession != null) {
+      return _writer.writeRegenError(
+        errorText: errorText,
+        saveSession: saveSession,
+        regenTargetId: regenTargetId,
         visibleStartIndex: vsi,
       );
     }
+    return _writer.writeError(
+      errorText: errorText,
+      currentSession: session,
+      visibleStartIndex: vsi,
+    );
   }
 
   /// Continue mode failure: settle the run without touching the session.

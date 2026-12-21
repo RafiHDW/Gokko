@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
+
+import '../llm/transport/provider_stream_error.dart';
 
 /// Returns a short, human-readable error string.
 ///
@@ -15,6 +18,8 @@ import 'package:easy_localization/easy_localization.dart';
 ///
 /// instead of the full Dio verbose dump.
 String formatError(Object err) {
+  if (err is ProviderStreamError) return _formatStreamError(err);
+  if (_isConnectionLoss(err)) return 'error_connection_lost'.tr();
   if (err is DioException) {
     if (err.type == DioExceptionType.cancel) {
       return 'error_request_cancelled'.tr();
@@ -30,10 +35,37 @@ String formatError(Object err) {
       DioExceptionType.connectionError =>
         'error_connection_failed_check_network'.tr(),
       DioExceptionType.badCertificate => 'error_ssl_certificate'.tr(),
+      _ when _isConnectionLoss(err.error) => 'error_connection_lost'.tr(),
       _ => err.message ?? 'error_request_failed'.tr(),
     };
   }
   return err.toString();
+}
+
+/// A connection that broke while the answer was arriving. The exception's own
+/// text names the request URL, which for Gemini carries the API key.
+bool _isConnectionLoss(Object? err) =>
+    err is HttpException || err is SocketException;
+
+String _formatStreamError(ProviderStreamError err) {
+  final detail = err.detail == null ? null : _clamp(err.detail!);
+  switch (err.failure) {
+    case ProviderStreamFailure.blocked:
+      return detail == null
+          ? 'error_reply_blocked'.tr()
+          : '${'error_reply_blocked'.tr()}\n$detail';
+    case ProviderStreamFailure.empty:
+      return 'error_empty_reply'.tr();
+    case ProviderStreamFailure.failed:
+      final code = err.response?.statusCode;
+      final known = code == null ? null : _defaultHttpMessage(code);
+      final header = code == null
+          ? 'error_provider_failed'.tr()
+          : known == null
+          ? 'HTTP $code'
+          : 'HTTP $code - $known';
+      return detail == null ? header : '$header\n$detail';
+  }
 }
 
 /// Names how long the server stayed silent, so the reader can tell a stalled

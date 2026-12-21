@@ -7,12 +7,14 @@ import 'package:flutter/foundation.dart';
 import '../../utils/error_format.dart';
 import '../converters/reasoning_effort.dart';
 import '../converters/structured_response.dart';
+import '../output_limit.dart';
 import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'endpoint_resolution_cache.dart';
 import 'extra_request_parameters.dart';
 import 'llm_protocol.dart';
+import 'provider_stream_error.dart';
 
 /// OpenAI Chat Completions transport. Also handles any OpenAI-compatible
 /// custom endpoint (LM Studio, Koboldcpp, vLLM, OpenRouter-as-custom, etc.).
@@ -145,6 +147,7 @@ class OpenAiChatTransport implements ChatTransport {
         return;
       } on DioException catch (e) {
         if (attempt < _maxRetries &&
+            e is! ProviderStreamError &&
             e.response?.statusCode == 408 &&
             cancelToken?.isCancelled != true) {
           debugPrint(
@@ -352,6 +355,14 @@ class OpenAiChatTransport implements ChatTransport {
 
               try {
                 final json = jsonDecode(data) as Map<String, dynamic>;
+                final failure = ProviderStreamError.fromPayload(
+                  json,
+                  response.requestOptions,
+                );
+                if (failure != null) {
+                  unawaited(finishAfterCancel(failure, StackTrace.current));
+                  return;
+                }
                 final choice = json['choices']?[0];
                 final delta = choice?['delta'];
                 final reason = choice?['finish_reason'];
@@ -412,6 +423,12 @@ class OpenAiChatTransport implements ChatTransport {
 
     if (doneReceived) return;
 
+    final failure = ProviderStreamError.fromTail(
+      buffer,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
+
     // Server dropped connection without [DONE] — treat as normal completion
     // if any text was accumulated (provider returned 200 but omitted [DONE]).
     if (fullText.isNotEmpty ||
@@ -426,6 +443,7 @@ class OpenAiChatTransport implements ChatTransport {
           fallbackRawJsonPayload: lastRawJsonPayload,
           finishReason: finishReason,
           toolCalls: toolCalls.toJson(),
+          endedEarly: finishReason == null,
         ),
       );
       return;
@@ -479,7 +497,7 @@ class OpenAiChatTransport implements ChatTransport {
         if (decoded is Map<String, dynamic>) data = decoded;
       } catch (_) {}
       if (data == null && trimmed.contains('data:')) {
-        final agg = _aggregateSseString(trimmed);
+        final agg = _aggregateSseString(trimmed, response.requestOptions);
         onComplete?.call(
           agg.$1,
           (omitReasoning || agg.$2.isEmpty) ? null : agg.$2,
@@ -497,6 +515,11 @@ class OpenAiChatTransport implements ChatTransport {
         message: 'Unexpected response body (${raw.runtimeType})',
       );
     }
+    final failure = ProviderStreamError.fromPayload(
+      data,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
 
     final choice =
         (data['choices'] is List && (data['choices'] as List).isNotEmpty)
@@ -527,13 +550,15 @@ class OpenAiChatTransport implements ChatTransport {
   Duration? _receiveTimeout(int? timeoutMs) =>
       timeoutMs == null ? null : Duration(milliseconds: timeoutMs);
 
-  (String, String) _aggregateSseString(String body) {
+  (String, String) _aggregateSseString(String body, RequestOptions options) {
     var fullText = '';
     var fullReasoning = '';
     for (final line in body.split('\n')) {
       final payload = _sseData(line);
       if (payload == null) continue;
       if (payload == '[DONE]') break;
+      final failure = ProviderStreamError.fromTail(payload, options);
+      if (failure != null) throw failure;
       try {
         final json = jsonDecode(payload) as Map<String, dynamic>;
         final choice =
@@ -561,6 +586,7 @@ class OpenAiChatTransport implements ChatTransport {
     String? fallbackRawJsonPayload,
     String? finishReason,
     List<Map<String, dynamic>> toolCalls = const [],
+    bool endedEarly = false,
   }) {
     if (fullText.isEmpty && fullReasoning.isEmpty && toolCalls.isEmpty) {
       return fallbackRawJsonPayload;
@@ -600,6 +626,7 @@ class OpenAiChatTransport implements ChatTransport {
         final merged = Map<String, dynamic>.from(base);
         merged['choices'] = newChoices;
         merged['object'] = merged['object'] ?? 'chat.completion';
+        if (endedEarly) merged[streamEndedEarlyKey] = true;
 
         return jsonEncode(merged);
       } catch (_) {}
@@ -610,6 +637,7 @@ class OpenAiChatTransport implements ChatTransport {
       'choices': [
         {'index': 0, 'message': message, 'finish_reason': ?finishReason},
       ],
+      if (endedEarly) streamEndedEarlyKey: true,
     });
   }
 

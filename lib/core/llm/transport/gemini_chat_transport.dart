@@ -8,10 +8,12 @@ import '../../utils/error_format.dart';
 import '../converters/gemini_messages.dart';
 import '../converters/structured_response.dart';
 import '../converters/thinking_budget.dart';
+import '../output_limit.dart';
 import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'extra_request_parameters.dart';
+import 'provider_stream_error.dart';
 
 /// Result of [GeminiChatTransport.buildRequest] — URL/body/headers ready to
 /// POST. Exposed for unit testing.
@@ -227,6 +229,7 @@ class GeminiChatTransport implements ChatTransport {
         return; // success — no retry needed
       } on DioException catch (e) {
         if (attempt < _maxRetries &&
+            e is! ProviderStreamError &&
             e.response?.statusCode == 408 &&
             cancelToken?.isCancelled != true) {
           debugPrint(
@@ -317,6 +320,14 @@ class GeminiChatTransport implements ChatTransport {
 
           try {
             final json = jsonDecode(payload) as Map<String, dynamic>;
+            final failure = ProviderStreamError.fromPayload(
+              json,
+              response.requestOptions,
+            );
+            if (failure != null) {
+              unawaited(finishAfterCancel(failure, StackTrace.current));
+              return;
+            }
             final candidates = json['candidates'];
             if (candidates is List && candidates.isNotEmpty) {
               final reason = candidates[0]['finishReason'];
@@ -368,12 +379,20 @@ class GeminiChatTransport implements ChatTransport {
     await completer.future;
     if (cancelToken?.isCancelled == true) return;
 
+    final failure = ProviderStreamError.fromTail(
+      buffer,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
+
     if (!anyDelta && fullText.isEmpty && fullReasoning.isEmpty) {
-      throw DioException(
-        requestOptions: RequestOptions(path: url),
-        message: 'Gemini stream produced no content',
-        type: DioExceptionType.connectionError,
-      );
+      if (isBlockedFinishReason(finishReason)) {
+        throw ProviderStreamError.blocked(
+          response.requestOptions,
+          reason: finishReason,
+        );
+      }
+      throw ProviderStreamError.empty(response.requestOptions);
     }
 
     onComplete?.call(
@@ -385,6 +404,7 @@ class GeminiChatTransport implements ChatTransport {
         usage: lastUsage,
         finishReason: finishReason,
         lastPayload: lastRawPayload,
+        endedEarly: finishReason == null,
       ),
     );
   }
@@ -442,6 +462,11 @@ class GeminiChatTransport implements ChatTransport {
         message: 'Unexpected Gemini response body (${raw.runtimeType})',
       );
     }
+    final failure = ProviderStreamError.fromPayload(
+      data,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
 
     final candidates = data['candidates'];
     final textBuf = StringBuffer();
@@ -513,6 +538,7 @@ class GeminiChatTransport implements ChatTransport {
     Map<String, dynamic>? usage,
     String? finishReason,
     String? lastPayload,
+    bool endedEarly = false,
   }) {
     final parts = <Map<String, dynamic>>[
       if (fullReasoning.isNotEmpty) {'text': fullReasoning, 'thought': true},
@@ -527,6 +553,7 @@ class GeminiChatTransport implements ChatTransport {
       ],
       'usageMetadata': ?usage,
       'last_event': ?lastPayload,
+      if (endedEarly) streamEndedEarlyKey: true,
     });
   }
 }

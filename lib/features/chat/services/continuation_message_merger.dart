@@ -1,4 +1,5 @@
 import '../../../core/models/chat_message.dart';
+import 'reply_issue.dart';
 
 List<ChatMessage>? mergeContinuationMessages(
   List<ChatMessage> generatedMessages,
@@ -76,12 +77,18 @@ ChatMessage mergeContinuationMessage(
     ttftMs: ttftMs,
   );
 
+  final issue = ReplyIssue.of(generated);
   final swipesMeta = List<Map<String, dynamic>>.from(original.swipesMeta);
   while (swipesMeta.length < swipes.length) {
     swipesMeta.add(<String, dynamic>{});
   }
+  // The cap warning and the cut-off notice describe how the message ends now,
+  // which is wherever the continuation stopped — a continuation that finished
+  // on its own clears them.
   swipesMeta[swipeId] = {
-    ...swipesMeta[swipeId],
+    ...{...swipesMeta[swipeId]}
+      ..remove('outputLimitHit')
+      ..remove(ReplyIssue.metaKey),
     'reasoning': reasoning,
     'genTime': genTime,
     'tokens': tokens,
@@ -89,10 +96,9 @@ ChatMessage mergeContinuationMessage(
     'continuationOffset': continuationOffset,
     'agentSwipes': agentSwipes.map((swipe) => swipe.toJson()).toList(),
     'agentSwipeId': agentSwipeId,
-  }..remove('outputLimitHit');
-  // The cap warning describes how the message ends now, which is wherever the
-  // continuation stopped — a continuation that finished on its own clears it.
-  if (_hitOutputLimit(generated)) swipesMeta[swipeId]['outputLimitHit'] = true;
+    if (_hitOutputLimit(generated)) 'outputLimitHit': true,
+    if (issue != null) ReplyIssue.metaKey: issue.toJson(),
+  };
   // Macro caps the continuation's own prompt hit add to the ones already
   // shown: both prompts went into the message.
   final macroHits = {

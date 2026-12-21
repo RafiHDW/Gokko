@@ -3,6 +3,7 @@ import '../../../core/utils/id_generator.dart';
 import '../../../core/utils/time_helpers.dart';
 import '../../../core/utils/image_tag_markup.dart';
 import '../chat_state.dart';
+import 'reply_issue.dart';
 import 'variation_error_state.dart';
 
 /// Pure-function helpers for building the final [ChatState] after one
@@ -51,6 +52,7 @@ class SavedMessageWriter {
     int visibleStartIndex = 0,
     List<Map<String, dynamic>> studioOutputs = const [],
     bool outputLimitHit = false,
+    ReplyIssue? issue,
     List<String> macroLimitHits = const [],
   }) {
     // A reply can only *ask* for a picture. Glaze is the sole writer of a
@@ -87,6 +89,7 @@ class SavedMessageWriter {
       // The reply ran into the output-token cap: the bubble shows a warning
       // under this variation (see `hitOutputTokenLimit`).
       if (outputLimitHit) 'outputLimitHit': true,
+      if (issue != null) ReplyIssue.metaKey: issue.toJson(),
       // Macros in the prompt that hit a `MacroLimits` cap and were clamped or
       // left unresolved: the bubble shows a warning under this variation.
       if (macroLimitHits.isNotEmpty) 'macroLimitHits': macroLimitHits,
