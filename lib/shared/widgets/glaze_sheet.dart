@@ -154,8 +154,10 @@ Future<T?> showGlazeSheet<T>({
 ///
 /// Android's stock Material 3 transition cross-fades a translucent incoming
 /// page, which lets the stationary hybrid-composited chat WebView bleed through
-/// and snap away at the end. Sliding an opaque, layer-isolated surface avoids
-/// overlapping text while keeping the WebView untouched underneath.
+/// and snap away at the end. Fading an opaque surface cover in first and only
+/// then fading the incoming page over it matches the rest of the app's
+/// fade-through feel without exposing overlapping text or destroying the
+/// WebView underneath.
 PageRoute<T> glazePageRoute<T>({required WidgetBuilder builder}) {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
     return CupertinoPageRoute<T>(
@@ -167,7 +169,7 @@ PageRoute<T> glazePageRoute<T>({required WidgetBuilder builder}) {
   }
   return PageRouteBuilder<T>(
     opaque: true,
-    transitionDuration: const Duration(milliseconds: 220),
+    transitionDuration: const Duration(milliseconds: 200),
     reverseTransitionDuration: const Duration(milliseconds: 180),
     pageBuilder: (context, _, _) => RepaintBoundary(
       child: ColoredBox(
@@ -177,54 +179,115 @@ PageRoute<T> glazePageRoute<T>({required WidgetBuilder builder}) {
     ),
     transitionsBuilder: (context, animation, _, child) {
       if (MediaQuery.disableAnimationsOf(context)) return child;
-      return _OpaqueSlideTransition(animation: animation, child: child);
+      return GlazeOpaqueFadeThrough(animation: animation, child: child);
     },
   );
 }
 
-class _OpaqueSlideTransition extends StatefulWidget {
-  const _OpaqueSlideTransition({required this.animation, required this.child});
+/// Completes with `true` once the enclosing route's entrance transition has
+/// finished and settled for one frame (or immediately when there is no active
+/// entrance animation or animations are disabled). Completes with `false` if
+/// the route is dismissed before finishing.
+///
+/// Waiting one post-frame after `completed` keeps heavy init work off the exact
+/// frame where Android flips `OverlayEntry.opaque` and removes an underlying
+/// hybrid-composited WebView surface.
+Future<bool> waitForRouteTransition(BuildContext context) {
+  if (MediaQuery.disableAnimationsOf(context)) return Future<bool>.value(true);
+  final animation = ModalRoute.of(context)?.animation;
+  if (animation == null || animation.isCompleted) {
+    return Future<bool>.value(true);
+  }
+  if (animation.isDismissed) return Future<bool>.value(false);
+  final completer = Completer<bool>();
+  void listener(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      animation.removeStatusListener(listener);
+      if (status != AnimationStatus.completed) {
+        if (!completer.isCompleted) completer.complete(false);
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!completer.isCompleted) {
+          completer.complete(animation.isCompleted);
+        }
+      });
+    }
+  }
+
+  animation.addStatusListener(listener);
+  return completer.future;
+}
+
+/// Two-step opaque fade-through used over the live chat WebView.
+///
+/// Forward: the solid surface cover fades in during the first 35% to cleanly
+/// hide the chat, then the incoming page fades in over that cover during the
+/// remaining 65%. Reverse plays the same split in reverse so two screens never
+/// overlap.
+class GlazeOpaqueFadeThrough extends StatefulWidget {
+  const GlazeOpaqueFadeThrough({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
 
   final Animation<double> animation;
   final Widget child;
 
   @override
-  State<_OpaqueSlideTransition> createState() => _OpaqueSlideTransitionState();
+  State<GlazeOpaqueFadeThrough> createState() =>
+      _GlazeOpaqueFadeThroughState();
 }
 
-class _OpaqueSlideTransitionState extends State<_OpaqueSlideTransition> {
-  late CurvedAnimation _curved = _createCurved(widget.animation);
-  late Animation<Offset> _position = _createPosition(_curved);
+class _GlazeOpaqueFadeThroughState extends State<GlazeOpaqueFadeThrough> {
+  late CurvedAnimation _coverOpacity = _createCover(widget.animation);
+  late CurvedAnimation _contentOpacity = _createContent(widget.animation);
 
-  static CurvedAnimation _createCurved(Animation<double> parent) =>
+  static CurvedAnimation _createCover(Animation<double> parent) =>
       CurvedAnimation(
         parent: parent,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
+        curve: const Interval(0, 0.35, curve: Curves.easeOut),
       );
 
-  static Animation<Offset> _createPosition(Animation<double> parent) =>
-      Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(parent);
+  static CurvedAnimation _createContent(Animation<double> parent) =>
+      CurvedAnimation(
+        parent: parent,
+        curve: const Interval(0.35, 1, curve: Curves.easeOutCubic),
+      );
 
   @override
-  void didUpdateWidget(_OpaqueSlideTransition oldWidget) {
+  void didUpdateWidget(GlazeOpaqueFadeThrough oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.animation != oldWidget.animation) {
-      _curved.dispose();
-      _curved = _createCurved(widget.animation);
-      _position = _createPosition(_curved);
+      _coverOpacity.dispose();
+      _contentOpacity.dispose();
+      _coverOpacity = _createCover(widget.animation);
+      _contentOpacity = _createContent(widget.animation);
     }
   }
 
   @override
   void dispose() {
-    _curved.dispose();
+    _coverOpacity.dispose();
+    _contentOpacity.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return SlideTransition(position: _position, child: widget.child);
+    final surface = Theme.of(context).colorScheme.surface;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FadeTransition(
+          opacity: _coverOpacity,
+          child: ColoredBox(color: surface),
+        ),
+        FadeTransition(opacity: _contentOpacity, child: widget.child),
+      ],
+    );
   }
 }
 

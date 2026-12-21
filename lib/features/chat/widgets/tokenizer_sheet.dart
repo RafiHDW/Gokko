@@ -14,6 +14,7 @@ import '../../../core/models/api_config.dart';
 import '../../../features/settings/api_list_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
+import '../../../shared/widgets/glaze_sheet.dart';
 import '../../settings/api_settings_screen.dart';
 import '../../settings/tokenizer_labels.dart';
 import '../../settings/tokenizer_provider.dart';
@@ -63,9 +64,15 @@ class _TokenizerSheetState extends ConsumerState<TokenizerSheet> {
       _contextSize = chatApi.contextSize;
       _breakdown = cached;
     }
-    // Not from initState itself: _calculate sets state.
+    // Not from initState itself: _calculate sets state and waitForRouteTransition
+    // reads the enclosing route/MediaQuery.
     _loading = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calculate());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final completed = await waitForRouteTransition(context);
+      if (!completed || !mounted) return;
+      await _calculate();
+    });
   }
 
   /// The stepped trim's lines on the context bar: where the whole prompt

@@ -13,6 +13,7 @@ import '../../../core/diagnostics/app_log.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../bridge/chat_bridge_controller.dart';
 import '../bridge/chat_bridge_registry.dart';
+import '../bridge/chat_webview_blur_mode.dart';
 import '../bridge/chat_webview_environment.dart';
 import '../bridge/chat_webview_keep_alive.dart';
 import '../bridge/chat_webview_settings.dart';
@@ -112,6 +113,44 @@ class ChatWebViewSurface extends ConsumerStatefulWidget {
 class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
   bool _mountNativeView = !Platform.isWindows;
 
+  /// On Android hybrid composition, keeps the native WebView offstage (still
+  /// mounted) while the chat route's own enter/exit transition runs so it
+  /// cannot bleed through the translucent Flutter transition layer, while
+  /// letting the keep-alive view initialize on frame 0 and avoiding premature
+  /// detach/reattach races when reopening a chat.
+  bool _showNativeView = true;
+  bool _routeClosing = false;
+  Animation<double>? _routeAnimation;
+
+  bool get _deferForRouteTransition =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      chatWebViewUsesHybridComposition();
+
+  (bool show, bool closing) _routeTransitionState(Animation<double>? animation) {
+    if (!_deferForRouteTransition ||
+        animation == null ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return (true, false);
+    }
+    final status = animation.status;
+    return (
+      status == AnimationStatus.completed,
+      status == AnimationStatus.reverse || status == AnimationStatus.dismissed,
+    );
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (!mounted) return;
+    final (show, closing) = _routeTransitionState(_routeAnimation);
+    if (show != _showNativeView || closing != _routeClosing) {
+      setState(() {
+        _showNativeView = show;
+        _routeClosing = closing;
+      });
+    }
+  }
+
   /// Built once per surface. [InAppWebViewSettings] is only read when the
   /// platform view is first created, but every rebuild used to allocate a
   /// fresh one — along with the WebViewAssetLoader/AssetsPathHandler it
@@ -131,6 +170,26 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
         if (mounted) setState(() => _mountNativeView = true);
       });
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (!identical(animation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = animation;
+      _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
+    }
+    final (show, closing) = _routeTransitionState(animation);
+    _showNativeView = show;
+    _routeClosing = closing;
+  }
+
+  @override
+  void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+    super.dispose();
   }
 
   @override
@@ -292,6 +351,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
       }
     });
     final covered = widget.sessionSwitching || !widget.ready;
+    final routeAnimating = !_showNativeView;
     final epoch = widget.lifecycleEpoch;
     final generation = widget.rebuildGeneration;
     return Stack(
@@ -299,11 +359,16 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
         Positioned.fill(child: _background(context)),
         Positioned.fill(
           child: IgnorePointer(
-            ignoring: covered,
-            // Windows touchpad panning and wheel notches are forwarded by this
-            // wrapper. Keeping it below IgnorePointer freezes native
-            // interaction during a switch.
-            child: _mountNativeView
+            ignoring: covered || routeAnimating,
+            // Keep the WebView mounted on Android while offstage so the shared
+            // keep-alive view initializes on frame 0 and is never prematurely
+            // detached during a pop animation.
+            child: Offstage(
+              offstage: routeAnimating,
+              // Windows touchpad panning and wheel notches are forwarded by this
+              // wrapper. Keeping it below IgnorePointer freezes native
+              // interaction during a switch.
+              child: _mountNativeView
                 ? ChatWebViewScrollRelay(
                     charId: widget.charId,
                     child: InAppWebView(
@@ -365,6 +430,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
                     ),
                   )
                 : const SizedBox.expand(),
+            ),
           ),
         ),
         Positioned.fill(
@@ -373,7 +439,8 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
             child: Stack(
               children: [
                 Positioned.fill(child: _background(context)),
-                if (covered) const Center(child: DelayedGlazeSpinner()),
+                if (covered && !_routeClosing)
+                  const Center(child: DelayedGlazeSpinner()),
               ],
             ),
           ),

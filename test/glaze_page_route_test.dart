@@ -5,7 +5,7 @@ import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
 
 void main() {
   testWidgets(
-    'glazePageRoute slides an opaque isolated surface on Android',
+    'glazePageRoute uses a two-step opaque fade-through on Android',
     variant: TargetPlatformVariant.only(TargetPlatform.android),
     (tester) async {
       await tester.pumpWidget(
@@ -29,17 +29,24 @@ void main() {
 
       await tester.tap(find.text('Open'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
+      // First 35% (0-70ms): cover fades in while incoming page stays hidden.
+      await tester.pump(const Duration(milliseconds: 40));
 
       expect(find.text('Opened page'), findsOneWidget);
-      final slideFinder = find.ancestor(
+      final fadeFinder = find.ancestor(
         of: find.text('Opened page'),
-        matching: find.byType(SlideTransition),
+        matching: find.byType(FadeTransition),
       );
-      expect(slideFinder, findsOneWidget);
-      final slide = tester.widget<SlideTransition>(slideFinder);
-      expect(slide.position.value.dx, greaterThan(0));
-      expect(slide.position.value.dx, lessThan(1));
+      expect(fadeFinder, findsOneWidget);
+      final earlyFade = tester.widget<FadeTransition>(fadeFinder);
+      expect(earlyFade.opacity.value, equals(0));
+
+      // Past 35% (>70ms): incoming page fades in over the opaque cover.
+      await tester.pump(const Duration(milliseconds: 80));
+      final midFade = tester.widget<FadeTransition>(fadeFinder);
+      expect(midFade.opacity.value, greaterThan(0));
+      expect(midFade.opacity.value, lessThan(1));
+
       final route = ModalRoute.of(tester.element(find.text('Opened page')));
       expect(route, isA<PageRoute<void>>());
       expect((route! as PageRoute<void>).opaque, isTrue);
