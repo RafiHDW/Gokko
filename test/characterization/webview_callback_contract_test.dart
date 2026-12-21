@@ -125,16 +125,16 @@ void main() {
       );
     });
 
-    test('onLinkClick is handled internally (url_launcher)', () {
-      // The `launchUrl` call is now in `ChatWebViewCallbacks`
+    test('onLinkClick is handled internally (openExternalLink)', () {
+      // The link opener is called from `ChatWebViewCallbacks`
       // (extracted from the widget during the Phase 3 refactor).
       final callbacksAdapterSource = File(
         'lib/features/chat/widgets/chat_webview_callbacks.dart',
       ).readAsStringSync();
       expect(
         callbacksAdapterSource,
-        contains('launchUrl'),
-        reason: 'onLinkClick must be handled internally with url_launcher',
+        allOf(contains('openExternalLink('), isNot(contains('launchUrl'))),
+        reason: 'onLinkClick must be handled internally by the shared link opener',
       );
     });
 

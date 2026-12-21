@@ -216,6 +216,26 @@ export const computedStyle = win.getComputedStyle.bind(win);
 /** The element under viewport (x, y) inside a shadow root, as that root sees it. */
 export const elementFromPointIn = uncurry(ShadowRoot.prototype.elementFromPoint);
 
+// Stylesheets. A constructed one is parsed and never applied.
+const CSSStyleSheetCtor = CSSStyleSheet;
+const hasConstructedSheets = typeof CSSStyleSheet.prototype.replaceSync === 'function';
+const replaceSheetSync = hasConstructedSheets ? uncurry(CSSStyleSheet.prototype.replaceSync) : null;
+const sheetRules = getter(CSSStyleSheet.prototype, 'cssRules');
+const ruleListLength = getter(CSSRuleList.prototype, 'length');
+const ruleListItem = uncurry(CSSRuleList.prototype.item);
+const ruleText = getter(CSSRule.prototype, 'cssText');
+/** The top-level rules of [css] as the browser parsed them (none without constructible sheets). */
+export const parsedCssRules = (css) => {
+  const out = [];
+  if (!hasConstructedSheets) return out;
+  const sheet = new CSSStyleSheetCtor();
+  replaceSheetSync(sheet, css);
+  const rules = sheetRules(sheet);
+  const n = ruleListLength(rules);
+  for (let i = 0; i < n; i++) put(out, ruleText(ruleListItem(rules, i)));
+  return out;
+};
+
 // Popover / top layer and document roots.
 const hasPopover = typeof HTMLElement.prototype.showPopover === 'function';
 export const showPopover = hasPopover ? uncurry(HTMLElement.prototype.showPopover) : null;

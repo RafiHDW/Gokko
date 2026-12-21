@@ -178,9 +178,10 @@ drags and the edit badges work as before.
   composer and drawer templates drew, together with the chrome's own
   `--gc-*` variables (accent, text, corner radius, …).
 
-Both go through the same sanitizer: `url()` may load `data:` images only, and
-`@import`, `@font-face`, `expression()` and any escape that could hide a
-`url()` are dropped, together with the rule they are in. A theme is a shared
+All go through the same sanitizer: `url()` may load `data:` images only, and
+`@import`, a `@font-face` with a `url()`, `image-set()`, `cross-fade()`,
+`expression()` and any backslash escape are dropped, together with the rule
+they are in. A theme is a shared
 file, so it must not be able to send what it is shown anywhere.
 
 An image `src` is either a `data:` URL written in the template or one bare

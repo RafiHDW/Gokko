@@ -2,6 +2,13 @@
 
 import { TARGET_ATTRIBUTE } from '../renderer/target_toggle.js';
 
+const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
+
+/** The address [link] was written with (`href`, or SVG's older `xlink:href`). */
+function linkAddress(link) {
+  return link.getAttribute('href') ?? link.getAttributeNS(XLINK_NAMESPACE, 'href');
+}
+
 export class InteractionDispatch {
   constructor(bridge) {
     this.bridge = bridge;
@@ -51,12 +58,15 @@ export class InteractionDispatch {
     const link = this._closestLinkInPath(e);
     if (link) {
       e.preventDefault();
-      const href = link.getAttribute('href') || '';
+      const href = linkAddress(link);
+      if (!href) return;
       if (href.startsWith('#')) {
         this._toggleFragmentTarget(link, href.slice(1));
         return;
       }
-      bridge._sendToFlutter('onLinkClick', [link.href]);
+      let url = href;
+      try { url = new URL(href, document.baseURI).href; } catch (_) { /* keep it raw */ }
+      bridge._sendToFlutter('onLinkClick', [url]);
       return;
     }
 
@@ -138,15 +148,15 @@ export class InteractionDispatch {
         : null;
   }
 
-  // Returns the first <a href> along the event's composed path (pierces Shadow
-  // DOM boundaries), or null.
+  // Returns the first link along the event's composed path (pierces Shadow DOM
+  // boundaries), or null. An SVG <a> counts even without an address of its own:
+  // the browser may still follow it, and only the app opens links.
   _closestLinkInPath(e) {
     const path = (e.composedPath && e.composedPath()) || [];
     for (const node of path) {
-      if (node && node.nodeType === 1 && node.localName === 'a' &&
-          node.hasAttribute('href')) {
-        return node;
-      }
+      if (!node || node.nodeType !== 1) continue;
+      if (node.localName !== 'a' && node.localName !== 'area') continue;
+      if (linkAddress(node) !== null || !(node instanceof HTMLElement)) return node;
     }
     return e.target && e.target.closest ? e.target.closest('a[href]') : null;
   }

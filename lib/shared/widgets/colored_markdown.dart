@@ -2,9 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:gpt_markdown/custom_widgets/markdown_config.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/plugins/screens/plugin_hub_sheet.dart';
+import '../utils/external_link.dart';
 
 Color? parseHexColor(String hex) {
   var h = hex.replaceFirst('#', '');
@@ -357,7 +357,7 @@ class LinkMd extends InlineMd {
         ..onTap = () {
           final uri = Uri.tryParse(url);
           if (uri != null && !openPluginHubLinkInApp(uri)) {
-            launchUrl(uri, mode: LaunchMode.externalApplication);
+            openExternalLink(url);
           }
         },
     );
@@ -413,7 +413,7 @@ class LinkedImageMd extends InlineMd {
           onTap: () {
             final uri = Uri.tryParse(linkUrl);
             if (uri != null && !openPluginHubLinkInApp(uri)) {
-              launchUrl(uri, mode: LaunchMode.externalApplication);
+              openExternalLink(linkUrl);
             }
           },
           child: image,

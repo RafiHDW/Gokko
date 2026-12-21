@@ -4,13 +4,13 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/platform/desktop_window.dart' show closeDesktopApp;
 import '../../core/services/installer_update/android_apk_installer.dart';
 import '../../core/services/installer_update/installer_updater.dart';
 import '../../core/services/update_check_service.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/utils/external_link.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
@@ -187,10 +187,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
   }
 
   Future<void> _openActions() async {
-    final uri = Uri.parse(info.url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+    await openExternalLink(info.url);
   }
 
   void _close({required bool openedActions}) {
@@ -358,13 +355,7 @@ class _ReleaseArticle extends StatelessWidget {
             height: 1.4,
             color: cs.onSurface.withValues(alpha: 0.9),
           ),
-          onLinkTap: (url, title) async {
-            final uri = Uri.tryParse(url);
-            if (uri != null &&
-                (uri.scheme == 'https' || uri.scheme == 'http')) {
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            }
-          },
+          onLinkTap: (url, title) => openExternalLink(url),
         ),
       ),
     );

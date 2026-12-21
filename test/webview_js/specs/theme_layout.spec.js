@@ -273,6 +273,44 @@ async function openChrome(page, { patch } = {}) {
   return { apply, q, intents, center };
 }
 
+test('a theme stylesheet loads embedded images and nothing else', async ({ page }) => {
+  await boot(page);
+  const out = await page.evaluate(async () => {
+    const { sanitizeCss } = await import('/assets/chat_webview/chrome/template.js');
+    const remote = 'https://remote.example/a.png';
+    const kept = '.k{color:red;font-family:"My Font",serif}';
+    const refused = [
+      `.a{background:URL(${remote})}`,
+      `.a{background:Url("${remote}") var(--x);background-size:cover}`,
+      `.a{background:image-set("${remote}" 1x)}`,
+      `.a{background:-webkit-image-set("${remote}" 1x)}`,
+      `.a{background:cross-fade(url(${remote}),url(${remote}),50%)}`,
+      `.a{background:src("${remote}")}`,
+      `.a{background:u\\72l(${remote})}`,
+      `@media all{.a{background:image-set("${remote}" 1x)}}`,
+      `@IMPORT "${remote}";`,
+    ].map((rule) => sanitizeCss(kept + rule));
+    const fine = [
+      '.a{background:var(--card);background-size:cover}',
+      '.a{background:url("data:image/png;base64,AAAA") center/cover}',
+      `.a{background:url("data:image/svg+xml,<svg><rect fill='url(#g)'/></svg>")}`,
+      '@media (min-width:1px){.a{color:red}} @keyframes k{to{opacity:0}}',
+      '/* image (soft) */ .a::before{content:"url(x)"}',
+    ];
+    return {
+      kept,
+      refused,
+      changed: fine.filter((css) => sanitizeCss(css) !== css),
+      // Closing a block it did not open must not free the rest of the sheet.
+      stray: sanitizeCss(`} .a{background:URL(${remote})}`) +
+        sanitizeCss(`.a{content:"\n} .b{background:URL(${remote})} "}`),
+    };
+  });
+  expect(out.refused).toEqual(out.refused.map(() => out.kept));
+  expect(out.changed).toEqual([]);
+  expect(out.stray).not.toContain('remote.example');
+});
+
 test('the header and the compose area follow a theme layout', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 720 });
   const c = await openChrome(page);

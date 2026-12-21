@@ -7,9 +7,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/file_export_service.dart';
+import '../../../shared/utils/external_link.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/image_viewer.dart';
@@ -104,7 +104,7 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
 
   @override
   Future<void> openUrl(String url) async {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    await openExternalLink(url);
   }
 
   @override

@@ -2,11 +2,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/navigation/router.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/utils/external_link.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
@@ -151,7 +151,7 @@ class _PluginHubViewState extends ConsumerState<PluginHubView> {
         label: 'plugins_hub_paid'.tr(),
         expand: true,
         onTap: () =>
-            launchUrl(plugin.pageUrl, mode: LaunchMode.externalApplication),
+            openExternalLink(plugin.pageUrl.toString()),
       );
     } else if (installed != null && !newer) {
       action = GlazeActionButton(
@@ -253,10 +253,7 @@ class _PluginHubViewState extends ConsumerState<PluginHubView> {
             MenuItem(
               icon: Icons.open_in_new_rounded,
               label: 'plugins_hub_open_browser'.tr(),
-              onTap: () => launchUrl(
-                plugin.pageUrl,
-                mode: LaunchMode.externalApplication,
-              ),
+              onTap: () => openExternalLink(plugin.pageUrl.toString()),
             ),
           ],
         ),

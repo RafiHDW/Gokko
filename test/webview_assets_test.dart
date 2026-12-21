@@ -2369,7 +2369,7 @@ void main() {
 
     test('links are resolved through composedPath, not e.target', () {
       expect(interactionDispatchJs, contains('_closestLinkInPath(e)'));
-      expect(interactionDispatchJs, contains("node.localName === 'a'"));
+      expect(interactionDispatchJs, contains("node.localName !== 'a'"));
       expect(
         interactionDispatchJs,
         isNot(contains("const link = e.target.closest('a');")),
@@ -2390,7 +2390,7 @@ void main() {
         expect(interactionDispatchJs, contains('link.getRootNode()'));
         expect(
           interactionDispatchJs,
-          contains("_sendToFlutter('onLinkClick', [link.href])"),
+          contains("_sendToFlutter('onLinkClick', [url])"),
         );
       },
     );
@@ -2530,10 +2530,9 @@ void main() {
     });
 
     test('an @import is hoisted, and only over https', () {
-      // INV-MR5: `@import` cannot work inside a shadow root, and a @font-face
-      // can only be registered from the document — so the sheet is lifted to
-      // a <link> in the head. `http:` and `data:` are refused there, and the
-      // rest of the CSS policy is unchanged.
+      // INV-MR5: a @font-face can only be registered from the document, so the
+      // fonts of an imported sheet go into a <style> in the head. `http:` and
+      // `data:` are refused there, and the rest of the CSS policy is unchanged.
       expect(messageDocumentJs, contains('export function hoistStyleImports('));
       final body = _extractBlockBody(
         messageDocumentJs,
@@ -2545,8 +2544,8 @@ void main() {
       expect(body, contains(r"if (!/^https:\/\//i.test(url))"));
       expect(body, contains('hoisted.has(url)'));
       expect(body, contains('hoisted.size >= MAX_HOISTED'));
-      expect(body, contains("link.dataset.glazeImport = ''"));
-      expect(body, contains('REAL_HEAD.appendChild(link)'));
+      expect(body, contains('style.dataset.glazeImport = url'));
+      expect(body, contains('REAL_HEAD.appendChild(style)'));
       expect(
         markdownJs,
         contains('hoistStyleImports(styles, { allowExternalMedia })'),

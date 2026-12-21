@@ -11,6 +11,7 @@ import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/utils/external_link.dart';
 import '../../shared/utils/variant_label.dart';
 import '../../shared/widgets/glaze_fab.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -386,7 +387,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
           widget.onOpenCreator ??
           (authorUrl == null || authorUrl.isEmpty
               ? null
-              : () => openExternalUrl(authorUrl)),
+              : () => openExternalLink(authorUrl)),
       variationLabel: stats.count > 1 ? variantLabel(character) : null,
       chatCount: widget.isPreview || !ref.watch(_historyReady)
           ? null

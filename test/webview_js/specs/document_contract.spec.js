@@ -75,38 +75,86 @@ test('INV-MR7 the load events a card waits for still arrive', async ({ page }) =
   expect(out).toBe('готово+load');
 });
 
-test('INV-MR5 an @import is hoisted into the document head', async ({ page }) => {
-  // `@import` inside a shadow root is ignored by the browser, and a
-  // `@font-face` can only be registered from the document — so the sheet is
-  // lifted to a <link> in the head, where the card's font can reach it.
+const SHEET = `@font-face { font-family: Card; src: url(card.woff2); }
+  @font-face { font-family: Plain; src: url(http://fonts.example/plain.woff2); }
+  .if-title { letter-spacing: 7px; } #chat-container { opacity: 0.5; }`;
+
+/** Answers every fonts.example request; returns the URLs asked for. */
+async function serveSheets(page, body = SHEET) {
+  const requests = [];
+  await page.route('https://fonts.example/**', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({
+      contentType: 'text/css',
+      headers: { 'access-control-allow-origin': '*' },
+      body: typeof body === 'function' ? body(route.request().url()) : body,
+    });
+  });
+  return requests;
+}
+
+const importedFonts = () => Array.from(
+  document.head.querySelectorAll('style[data-glaze-import]'), (s) => s.textContent);
+
+test('INV-MR5 the fonts of an @import are hoisted, its rules stay in the message', async ({ page }) => {
+  await serveSheets(page);
   await render(page, card('import-font-card').text);
+  await render(page, '<p class="if-title">another message</p>', { keep: true });
+  await expect.poll(() => page.evaluate(importedFonts)).toEqual([
+    '@font-face { font-family: Card; src: url("https://fonts.example/card.woff2"); }',
+  ]);
   const shape = await page.evaluate(() => {
-    const root = window.harness.currentRoot();
-    const links = Array.from(document.head.querySelectorAll('link[data-glaze-import]'));
+    const [first, second] = Array.from(document.querySelectorAll('.message-content'),
+      (h) => h.shadowRoot.querySelector('.glaze-message'));
     return {
-      hrefs: links.map((l) => l.getAttribute('href')),
-      rel: links[0]?.getAttribute('rel'),
-      report: root.querySelector('.glaze-css-error')?.textContent || '',
-      styleKept: !!root.querySelector('style'),
-      titleStyled: getComputedStyle(root.querySelector('.if-title')).fontFamily,
+      report: first.querySelector('.glaze-css-error')?.textContent || '',
+      font: getComputedStyle(first.querySelector('.if-title')).fontFamily,
+      own: getComputedStyle(first.querySelector('.if-title')).letterSpacing,
+      other: getComputedStyle(second.querySelector('.if-title')).letterSpacing,
+      page: getComputedStyle(document.getElementById('chat-container')).opacity,
     };
   });
-  expect(shape.hrefs).toEqual(['https://fonts.example/css2?family=Card']);
-  expect(shape.rel).toBe('stylesheet');
   expect(shape.report, 'a hoisted import is not a problem to report').toBe('');
-  expect(shape.styleKept, 'the rest of the card CSS still applies').toBe(true);
-  expect(shape.titleStyled).toContain('Card');
+  expect(shape.font).toContain('Card');
+  expect(shape.own, 'the sheet styles its own message').toBe('7px');
+  expect(shape.other).not.toBe('7px');
+  expect(shape.page).toBe('1');
+});
+
+test('INV-MR5 a sheet that imports another brings its fonts too', async ({ page }) => {
+  await serveSheets(page, (url) => (url.endsWith('nested.css') ? SHEET : '@import "nested.css";'));
+  await render(page, card('import-font-card').text);
+  await expect.poll(() => page.evaluate(importedFonts)).toEqual([
+    '@font-face { font-family: Card; src: url("https://fonts.example/card.woff2"); }',
+  ]);
 });
 
 test('INV-MR5 the same sheet is hoisted once, however many renders', async ({ page }) => {
+  await serveSheets(page);
   const body = card('import-font-card').text;
   await render(page, body);
   await render(page, body);
   await render(page, body, { keep: true });
-  const count = await page.evaluate(
-    () => document.head.querySelectorAll('link[data-glaze-import]').length,
-  );
-  expect(count).toBe(1);
+  expect((await page.evaluate(importedFonts)).length).toBe(1);
+});
+
+test('INV-MR5 opening another chat takes back the fonts of the last one', async ({ page }) => {
+  await serveSheets(page);
+  await page.goto('/assets/chat_webview/index.html');
+  await page.waitForFunction(() => !!window.bridge);
+  const text = card('import-font-card').text + card('https-font-face-card').text;
+  const counts = await page.evaluate((body) => {
+    const open = (id, content) => {
+      window.bridge.clearAll(false);
+      window.bridge.setMessages(JSON.stringify([
+        { id, role: 'assistant', text: content, isAssistant: true, displayName: 'Alice', timestamp: 1 },
+      ]));
+      return document.head
+        .querySelectorAll('style[data-glaze-import], style[data-glaze-font-face]').length;
+    };
+    return [open('a', body), open('b', body), open('c', 'plain text'), open('a', body)];
+  }, text);
+  expect(counts).toEqual([2, 2, 0, 2]);
 });
 
 test('INV-MR5 only https is hoisted; the rest is reported', async ({ page }) => {
@@ -114,7 +162,7 @@ test('INV-MR5 only https is hoisted; the rest is reported', async ({ page }) => 
   const shape = await page.evaluate(() => {
     const root = window.harness.currentRoot();
     return {
-      links: document.head.querySelectorAll('link[data-glaze-import]').length,
+      links: document.head.querySelectorAll('style[data-glaze-import]').length,
       report: root.querySelector('.glaze-css-error')?.textContent || '',
       colour: getComputedStyle(root.querySelector('.ii-title')).color,
     };

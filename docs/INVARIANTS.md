@@ -1848,35 +1848,41 @@ keeps app-level code called from a card working.
 `document.forms`, `document.images`, `document.links` and `document.styleSheets`
 return the message's own, for the same reason.
 
-### INV-MR5: An `@import` is hoisted into the document head
+### INV-MR5: Fonts a message brings are hoisted, everything else stays in it
 
-`@import` inside a shadow root is ignored by the browser, and a `@font-face`
-can only be registered from the document — so a card that pulls a web font
-this way rendered in `cursive` with nothing on screen to say why.
+A `@font-face` can only be registered from the document, so a card that pulls a
+web font with `@import` rendered in `cursive` with nothing on screen to say why.
+The browser applies the imported sheet itself inside the shadow root, where its
+rules reach that message only; its fonts are all that has to leave.
 
-`hoistStyleImports` reads the `<style>` bodies as the message wrote them
-(before the CSS policy strips the rule) and lifts each sheet to a
-`<link rel="stylesheet" data-glaze-import>` in the document head.
+`hoistStyleImports` reads the `<style>` bodies as the message wrote them,
+fetches each sheet (and up to 8 it imports in turn) and puts its `@font-face`
+rules, and nothing else, into a `<style data-glaze-import>` in the document
+head.
 
-The cost is deliberate and bounded:
-
+- **no other rule of an imported sheet reaches the document**, so a card cannot
+  restyle the app or another message.
 - **only `https:`** — `http:` is a downgrade, and a `data:`/`javascript:`
   stylesheet href is rule injection rather than a font. Anything else is
   refused and reported in the message's CSS-error box.
-- **each URL once**, and at most 32 per session, so a message cannot turn the
+- **each URL once**, and at most 32 at a time, so a message cannot turn the
   app into a request generator.
+- **CORS is needed** to read a sheet. Font services and package CDNs allow it; a
+  host that does not still styles the message but its fonts are not loaded.
+- **hoisted fonts go with their messages.** `setMessages` renders the new list
+  inside `replacingHoists`, which takes back every font none of the new
+  messages asked for, so one chat's fonts never reach the next.
 - what remains is accepted knowingly: the sheet is fetched from a third party,
-  which learns the reader's IP, and its rules apply to the whole document —
-  app chrome included. `bridge/css_sanitizer.js` still rejects every `url()`
-  *inside* message CSS, and `@page` and `@namespace` are still dropped and
-  reported (`inspectBlockedAtRules`).
+  which learns the reader's IP, and a font family name is document-wide while
+  its chat is open. `@page` and `@namespace` are still dropped and reported
+  (`inspectBlockedAtRules`).
 
 A `@font-face` is hoisted the same way (`hoistStyleFontFaces`), because
 Chromium does not register one from a shadow-root stylesheet: a card that
 brings its own font rendered in the fallback face. A rule whose every source
 is a `data:` URL, an `https:` URL or `local()` is copied, as the browser
 re-serialised it, into a `<style data-glaze-font-face>` in the head. Each rule
-once, at most 32 per session and 16M characters in total; `http:` and any
+once, at most 32 at a time and 16M characters in total; `http:` and any
 other source is refused and reported. An `https:` font is a third-party fetch
 and the family name becomes document-wide — the same trade as `@import`, and
 the one SillyTavern makes when external media is allowed (there, message
@@ -1890,7 +1896,9 @@ load from a third-party host before the markup is inserted — media `src` /
 `<style>` and `style="…"` — and the hoists skip remote sheets and fonts
 without a report. `data:`/`blob:` media, `file://`, relative URLs and Glaze's
 own hosts (the page origin, loopback, `appassets.androidplatform.net`) keep
-working. A `<style>` with no remote URL stays byte-identical. Switching the
+working. Whether an address is remote is decided on the parsed URL, and CSS is
+read by a tokenizer (`bridge/css_tokens.js`), never by matching its spelling.
+A `<style>` with no remote URL stays byte-identical. Switching the
 setting off takes back what was already hoisted and re-renders the chat.
 ExtBlock HTML follows the same setting.
 
@@ -1961,7 +1969,8 @@ element defaults are written with `:where()` so that even there a card's class
 wins over them.
 
 Message scripts are off by default. With the toggle off nothing here runs at
-all: `<script>` elements are dropped before insertion, and the message is still
+all: `<script>` elements, `on…=` handlers, script URLs and the SVG animations
+that could write either are dropped before insertion, and the message is still
 rendered exactly as written — markup and CSS are not a script policy.
 
 ---

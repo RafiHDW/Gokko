@@ -173,10 +173,10 @@ export function writeShadowContent({
     // A reply still arriving is half a stylesheet, and every unclosed brace in
     // it is on its way to being closed — report only what the message settled
     // on. `isGenerating` covers the whole reply, `isTyping` its first chunks.
-    // `@import` and `@font-face` do not work inside a shadow root, so the
-    // sheets a card pulls and the fonts it embeds are lifted to the document
-    // head (INV-MR5). Everything the CSS policy still refuses is reported
-    // instead of failing silently.
+    // `@font-face` does not work inside a shadow root, so the fonts a card
+    // embeds or imports are lifted to the document head (INV-MR5).
+    // Everything the CSS policy still refuses is reported instead of failing
+    // silently.
     const styles = styleSources(formatted);
     const refusedImports = hoistStyleImports(styles, { allowExternalMedia });
     const refusedFontFaces = hoistStyleFontFaces(styles, { allowExternalMedia });

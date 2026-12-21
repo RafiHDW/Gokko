@@ -8,6 +8,7 @@
 // the loopback file server or `file://` — keep working.
 
 import { withParsedSheet } from './css_sanitizer.js';
+import { cssReferences } from './css_tokens.js';
 
 /** Hosts that serve Glaze's own pages and media, never a third party. */
 const LOCAL_HOSTS = new Set([
@@ -22,38 +23,37 @@ const MEDIA_ATTRIBUTES = ['src', 'poster', 'background', 'data'];
 /** SVG references that load a resource (`<a href>` is a link, not a load). */
 const SVG_REFERENCE_ELEMENTS = new Set(['image', 'use', 'feimage']);
 
+/** Attributes an SVG animation can point at a new URL while the page runs. */
+const ANIMATED_URL = /^(?:href|src)$/;
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
 /** True when [value] would be fetched from a host other than Glaze itself. */
 export function isExternalUrl(value) {
-  const text = String(value == null ? '' : value).trim();
-  // Only absolute or protocol-relative URLs can leave the app: a relative one
-  // resolves against the page, which Glaze serves itself.
-  if (!/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(text)) return false;
+  // The parsed address decides, not its spelling: the browser accepts many
+  // ways of writing the same absolute URL.
   let url;
   try {
-    url = new URL(text, document.baseURI);
+    url = new URL(String(value == null ? '' : value), document.baseURI);
   } catch (_) {
     return false;
   }
-  if (!NETWORK_PROTOCOLS.has(url.protocol)) return false;
   const host = url.hostname.toLowerCase();
-  if (LOCAL_HOSTS.has(host) || host === location.hostname.toLowerCase()) return false;
-  return true;
+  // A file on another machine is reached over the network too.
+  if (url.protocol === 'file:') return host !== '' && !LOCAL_HOSTS.has(host);
+  if (!NETWORK_PROTOCOLS.has(url.protocol)) return false;
+  return !LOCAL_HOSTS.has(host) && host !== location.hostname.toLowerCase();
 }
-
-// Every place in a CSS value a URL can sit: `url(…)` and the bare strings
-// `image-set()` / `@import "…"` accept.
-const CSS_URL = /url\(\s*(["']?)([^"')]*)\1\s*\)|(["'])((?:[a-z][a-z0-9+.-]*:)?\/\/[^"']*)\3/gi;
 
 /** True when the CSS text [value] references an external URL. */
 export function hasExternalCssUrl(value) {
-  const text = String(value == null ? '' : value);
-  if (!text.includes('//')) return false;
-  CSS_URL.lastIndex = 0;
-  let match;
-  while ((match = CSS_URL.exec(text)) !== null) {
-    if (isExternalUrl(match[2] ?? match[4])) return true;
-  }
-  return false;
+  const { urls, strings } = cssReferences(value);
+  return urls.some(isExternalUrl) || strings.some(isExternalUrl);
+}
+
+/** What an animation element animates, without a namespace prefix. */
+export function animatedAttribute(element) {
+  const name = element.getAttribute('attributeName');
+  return name == null ? '' : name.trim().toLowerCase().replace(/^.*:/, '');
 }
 
 /** Drops every declaration of [style] that would load an external URL. */
@@ -65,6 +65,12 @@ function stripDeclarations(style) {
     if (hasExternalCssUrl(style.getPropertyValue(property))) external.push(property);
   }
   for (const property of external) style.removeProperty(property);
+  // A shorthand holding `var()` has no longhand values to read until it is
+  // resolved: when it is what loads, all of it goes.
+  if (!hasExternalCssUrl(style.cssText)) return;
+  for (const property of Array.from(style)) {
+    if (!style.getPropertyValue(property)) style.removeProperty(property);
+  }
 }
 
 function stripRules(owner) {
@@ -84,14 +90,17 @@ function stripRules(owner) {
 /**
  * [css] without anything that loads an external URL. A sheet with no external
  * URL comes back byte-identical; one that has them is re-serialised by the
- * browser's own parser, so an escaped `\75 rl(…)` cannot slip past.
+ * browser's own parser.
  */
 export function stripExternalCss(css) {
   const source = String(css == null ? '' : css);
-  if (!hasExternalCssUrl(source) && !source.includes('\\')) return source;
+  if (!hasExternalCssUrl(source)) return source;
   const stripped = withParsedSheet(source, (sheet) => {
     stripRules(sheet);
-    return Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
+    return Array.from(sheet.cssRules)
+      .map((rule) => rule.cssText)
+      .filter((text) => !hasExternalCssUrl(text))
+      .join('\n');
   });
   return stripped ?? '';
 }
@@ -100,13 +109,21 @@ function stripSrcset(element) {
   const srcset = element.getAttribute('srcset');
   if (srcset == null) return;
   const kept = srcset.split(',').map((candidate) => candidate.trim()).filter((candidate) => {
-    const url = candidate.split(/\s+/)[0] || '';
+    const url = candidate.split(/[ \t\n\f\r]+/)[0] || '';
     return candidate && !isExternalUrl(url);
   });
   if (kept.length) {
     element.setAttribute('srcset', kept.join(', '));
   } else {
     element.removeAttribute('srcset');
+  }
+}
+
+/** Drops SVG attributes that are CSS (`cursor="url(…)"`) and load externally. */
+function stripPresentationAttributes(element) {
+  for (const { name, value } of Array.from(element.attributes)) {
+    if (/^(?:data-|aria-|on|(?:xlink:)?href$)/i.test(name)) continue;
+    if (hasExternalCssUrl(value)) element.removeAttribute(name);
   }
 }
 
@@ -119,13 +136,19 @@ export function stripExternalMedia(container) {
   for (const element of Array.from(container.querySelectorAll('*'))) {
     const localName = element.localName.toLowerCase();
     if (localName === 'link') {
-      if (isExternalUrl(element.getAttribute('href'))) element.remove();
+      if (isExternalUrl(element.getAttribute('href')) || element.hasAttribute('imagesrcset')) {
+        element.remove();
+      }
       continue;
     }
     if (localName === 'style') {
       const css = element.textContent;
       const stripped = stripExternalCss(css);
       if (stripped !== css) element.textContent = stripped;
+      continue;
+    }
+    if (ANIMATED_URL.test(animatedAttribute(element))) {
+      element.remove();
       continue;
     }
     for (const name of MEDIA_ATTRIBUTES) {
@@ -139,7 +162,9 @@ export function stripExternalMedia(container) {
     }
     if (element.hasAttribute('style') && hasExternalCssUrl(element.getAttribute('style'))) {
       stripDeclarations(element.style);
-      if (!element.getAttribute('style')) element.removeAttribute('style');
+      const left = element.getAttribute('style');
+      if (!left || hasExternalCssUrl(left)) element.removeAttribute('style');
     }
+    if (element.namespaceURI === SVG_NAMESPACE) stripPresentationAttributes(element);
   }
 }
