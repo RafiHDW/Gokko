@@ -161,6 +161,30 @@ void main() {
     expect(decoration.color, tester.element(send).surfaces.ctaPrimaryBg);
     expect(decoration.color, Colors.white);
     expect(find.byType(BackdropFilter), findsNothing);
+    // Built-in theme pill floats with no outer surface strip, semi-transparent
+    // elevated fill, soft shadow, and accent-tinted border when focused.
+    final surface = find.byType(ChatComposerSurface);
+    expect(
+      find.descendant(of: surface, matching: find.byType(ColoredBox)),
+      findsNothing,
+    );
+    final pillDecoration =
+        tester
+                .widget<AnimatedContainer>(
+                  find
+                      .descendant(
+                        of: surface,
+                        matching: find.byType(AnimatedContainer),
+                      )
+                      .first,
+                )
+                .decoration!
+            as BoxDecoration;
+    final cs = Theme.of(tester.element(surface)).colorScheme;
+    expect(pillDecoration.color!.a, closeTo(0.88, 0.01));
+    expect(pillDecoration.boxShadow, isNotEmpty);
+    final borderSide = (pillDecoration.border! as Border).top;
+    expect(borderSide.color, cs.primary.withValues(alpha: 0.50));
 
     mode.value = 1;
     await tester.pump();

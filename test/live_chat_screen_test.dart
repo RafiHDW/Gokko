@@ -70,8 +70,8 @@ void main() {
     expect(f.page.lastFullListIds, hasLength(20));
     Rect composer() => t.getRect(find.byType(ChatComposerSurface));
     final resting = composer();
-    expect(resting.bottom, 780);
-    expect(resting.width, 360);
+    expect(resting.bottom, 770);
+    expect(resting.width, 336);
 
     await t.enterText(f.field.last, 'One\nTwo\nThree\nFour');
     await f.library.settle();
@@ -79,11 +79,11 @@ void main() {
 
     t.view.viewInsets = const FakeViewPadding(bottom: 300);
     await f.library.settle();
-    expect(composer().bottom, 480);
+    expect(composer().bottom, 470);
     expect(t.getTopLeft(find.byType(ChatPageHeader)).dy, 0);
     t.view.viewInsets = FakeViewPadding.zero;
     await f.library.settle();
-    expect(composer().bottom, 780);
+    expect(composer().bottom, 770);
 
     await f.library.tap(
       find.descendant(
@@ -95,7 +95,7 @@ void main() {
       expect(find.text(action.labelKey.tr()), findsWidgets);
     }
     // The menu hangs from the header; nothing underneath it moves.
-    expect(composer().bottom, 780);
+    expect(composer().bottom, 770);
     await f.library.back();
     expect(find.text('prompt_inspector_title'.tr()), findsNothing);
 

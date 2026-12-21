@@ -11,7 +11,6 @@ class ComposerModeBar extends StatelessWidget {
   final String status;
   final List<Widget> actions;
   final bool flat;
-  final EdgeInsets sideInsets;
   final bool blurViaWebView;
   final BackdropKey? backdropKey;
 
@@ -21,7 +20,6 @@ class ComposerModeBar extends StatelessWidget {
     required this.status,
     required this.actions,
     this.flat = false,
-    this.sideInsets = EdgeInsets.zero,
     this.blurViaWebView = false,
     this.backdropKey,
   });
@@ -29,12 +27,9 @@ class ComposerModeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: flat
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: ChatComposerSurface(
         flat: flat,
-        sideInsets: sideInsets,
         blurViaWebView: blurViaWebView,
         backdropKey: backdropKey,
         child: ConstrainedBox(
@@ -96,7 +91,6 @@ class ComposerSearchBar extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onClose;
   final bool flat;
-  final EdgeInsets sideInsets;
   final bool blurViaWebView;
   final BackdropKey? backdropKey;
 
@@ -108,7 +102,6 @@ class ComposerSearchBar extends StatelessWidget {
     this.onNext,
     this.onClose,
     this.flat = false,
-    this.sideInsets = EdgeInsets.zero,
     this.blurViaWebView = false,
     this.backdropKey,
   });
@@ -118,7 +111,6 @@ class ComposerSearchBar extends StatelessWidget {
     final l10n = MaterialLocalizations.of(context);
     return ComposerModeBar(
       flat: flat,
-      sideInsets: sideInsets,
       blurViaWebView: blurViaWebView,
       backdropKey: backdropKey,
       leading: Padding(
@@ -159,7 +151,6 @@ class ComposerSelectionBar extends StatelessWidget {
   final bool canDelete;
   final VoidCallback? onDelete;
   final bool flat;
-  final EdgeInsets sideInsets;
   final bool blurViaWebView;
   final BackdropKey? backdropKey;
 
@@ -174,7 +165,6 @@ class ComposerSelectionBar extends StatelessWidget {
     this.canDelete = false,
     this.onDelete,
     this.flat = false,
-    this.sideInsets = EdgeInsets.zero,
     this.blurViaWebView = false,
     this.backdropKey,
   });
@@ -183,7 +173,6 @@ class ComposerSelectionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return ComposerModeBar(
       flat: flat,
-      sideInsets: sideInsets,
       blurViaWebView: blurViaWebView,
       backdropKey: backdropKey,
       leading: ComposerModeAction(Icons.close, 'btn_close'.tr(), onCancel),

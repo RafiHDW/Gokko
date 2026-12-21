@@ -181,12 +181,7 @@ class ChatInputBar extends ConsumerStatefulWidget {
     this.beforeGeneration,
     this.blurViaWebView = false,
     this.backdropKey,
-    this.sideInsets = EdgeInsets.zero,
   });
-
-  /// What the built-in themes' bar, which runs edge to edge, leaves free on
-  /// either side of its content: the column gutters and the display cutout.
-  final EdgeInsets sideInsets;
 
   @override
   ConsumerState<ChatInputBar> createState() => _ChatInputBarState();
@@ -1114,7 +1109,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         onNext: widget.onSearchNext,
         onClose: widget.onCloseSearch,
         flat: flat,
-        sideInsets: widget.sideInsets,
         blurViaWebView: widget.blurViaWebView,
         backdropKey: widget.backdropKey,
       );
@@ -1130,7 +1124,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         canDelete: widget.canDeleteSelected,
         onDelete: widget.onDeleteSelected,
         flat: flat,
-        sideInsets: widget.sideInsets,
         blurViaWebView: widget.blurViaWebView,
         backdropKey: widget.backdropKey,
       );
@@ -1245,7 +1238,6 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     );
     ChatComposerSurface surface({required Widget child}) => ChatComposerSurface(
       flat: flat,
-      sideInsets: widget.sideInsets,
       blurViaWebView: widget.blurViaWebView,
       backdropKey: widget.backdropKey,
       focused:
@@ -1262,41 +1254,25 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
       onVerticalDragUpdate: _handleVerticalDragUpdate,
       onVerticalDragEnd: (_) => _handleVerticalDragEnd(context),
       onVerticalDragCancel: _resetVerticalDrag,
-      child: flat
-          ? surface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_attachments.isNotEmpty) ...[
+              attachments,
+              const SizedBox(height: 6),
+            ],
+            surface(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_attachments.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: attachments,
-                    ),
-                  ?guidance,
-                  messageRow,
-                ],
-              ),
-            )
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_attachments.isNotEmpty) ...[
-                    attachments,
-                    const SizedBox(height: 6),
-                  ],
-                  surface(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [?guidance, messageRow],
-                    ),
-                  ),
-                ],
+                children: [?guidance, messageRow],
               ),
             ),
+          ],
+        ),
+      ),
     );
     if (!isDesktopLayout(context)) return composer;
     return DesktopLocalFileDrop(

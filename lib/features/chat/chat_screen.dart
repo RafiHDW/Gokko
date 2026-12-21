@@ -791,15 +791,6 @@ class _ChatBody extends ConsumerStatefulWidget {
 class _ChatBodyState extends ConsumerState<_ChatBody>
     with WidgetsBindingObserver {
   double _inputBarHeight = 104;
-
-  /// The shortest the composer has measured: the height it rests at with one
-  /// line typed. With the built-in themes the chat page stops this far above
-  /// the bottom edge, so the composer is docked under the messages instead of
-  /// floating over them — Android then composites nothing over the WebView
-  /// while the reader scrolls. A taller composer (several lines, an
-  /// attachment) overlaps by the difference only, and the page never resizes
-  /// as text is typed.
-  double _dockedComposerHeight = double.infinity;
   double _headerHeight = 0;
   final _blurRegistry = ChatBlurRegionRegistry();
   List<ChatOverlayBlurRegion> _blurRegions = const [];
@@ -992,7 +983,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     required bool desktop,
     required bool editingMessage,
     required bool batterySaver,
-    required EdgeInsets sideInsets,
   }) {
     final session = widget.state.session;
     final notifier = ref.read(chatProvider(widget.charId).notifier);
@@ -1001,7 +991,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       key: ValueKey(session?.id),
       focusNode: widget.keyboard.inputFocus,
       batterySaver: batterySaver,
-      sideInsets: sideInsets,
       blurViaWebView: widget.blurChrome,
       charId: widget.charId,
       initialDraft: session?.draft ?? '',
@@ -1620,18 +1609,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
             safeBottom: safeBottom,
             followComposerResize: appSettings?.followComposerResize ?? false,
           );
-          // What the docked composer and the gesture inset under it take off
-          // the bottom of the WebView box. Every inset handed to the page is
-          // measured from the box's own bottom edge, so each one loses it.
-          final dockedHeight = flatChrome && _dockedComposerHeight.isFinite
-              ? _dockedComposerHeight
-              : 0.0;
-          final dock = dockedHeight > 0 ? dockedHeight + safeBottom : 0.0;
-          _lastMessageListBottom = math.max(0.0, insets.messageBottom - dock);
-          _lastNonScrollingInset = math.max(
-            0.0,
-            insets.nonScrolling - dockedHeight,
-          );
+          // The composer floats over the full-height chat view so messages
+          // scroll behind the pill on both built-in and imported themes.
+          _lastMessageListBottom = insets.messageBottom;
+          _lastNonScrollingInset = insets.nonScrolling;
           final gutter = ChatColumnScope.maybeOf(context)?.gutter ?? 0;
           final composerSides = EdgeInsets.only(
             left: math.max(gutter, sidePadding.left),
@@ -1657,19 +1638,16 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
           });
 
           // The WebView fills this box even when the keyboard overlays it.
-          _webViewBoxHeight = constraints.maxHeight - dock;
+          _webViewBoxHeight = constraints.maxHeight;
           widget.chrome.set('layout', {
             'safeTop': safeTop,
-            'safeBottom': dock > 0 ? 0.0 : safeBottom,
-            'inset': math.max(
-              0.0,
-              insets.overlayBottom - (dock > 0 ? safeBottom : 0.0),
-            ),
+            'safeBottom': safeBottom,
+            'inset': insets.overlayBottom,
             'softKeyboard': widget.keyboardHeight > 0,
             'viewportH': _webViewBoxHeight,
             'gutter': gutter,
             'headerInset': messageListTop,
-            'composerInset': math.max(0.0, _inputBarHeight - dockedHeight),
+            'composerInset': _inputBarHeight,
           });
           _scheduleBlurMeasure();
 
@@ -1685,7 +1663,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                   left: 0,
                   top: 0,
                   right: 0,
-                  bottom: dock,
+                  bottom: 0,
                   child: KeyedSubtree(
                     key: _webViewBoxKey,
                     child: RepaintBoundary(
@@ -2127,32 +2105,16 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                       },
                     ),
                   ),
-                // The strip under the composer bar: the gesture inset, and what
-                // the keyboard has yet to cover as it moves.
-                if (flatChrome && insets.overlayBottom > 0)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: insets.overlayBottom,
-                    child: ColoredBox(color: context.cs.surface),
-                  ),
                 Positioned(
-                  left: flatChrome ? 0 : composerSides.left,
-                  right: flatChrome ? 0 : composerSides.right,
+                  left: composerSides.left,
+                  right: composerSides.right,
                   bottom: insets.overlayBottom,
                   child: AbsorbPointer(
                     absorbing: widget.busy,
                     child: ChatChromeSize(
                       onSize: (size) {
-                        if (_inputBarHeight != size.height ||
-                            size.height < _dockedComposerHeight) {
-                          setState(() {
-                            _inputBarHeight = size.height;
-                            if (size.height < _dockedComposerHeight) {
-                              _dockedComposerHeight = size.height;
-                            }
-                          });
+                        if (_inputBarHeight != size.height) {
+                          setState(() => _inputBarHeight = size.height);
                         }
                       },
                       child: ConstrainedBox(
@@ -2174,9 +2136,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                               desktop: desktop,
                               editingMessage: isEditingMessage,
                               batterySaver: batterySaver,
-                              sideInsets: flatChrome
-                                  ? composerSides
-                                  : EdgeInsets.zero,
                             ),
                           ),
                         ),

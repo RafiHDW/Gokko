@@ -5,15 +5,15 @@ import '../../../shared/theme/surface_colors.dart';
 import '../../../shared/widgets/glass_surface.dart';
 import 'chat_blur_region_tracker.dart';
 
-/// What the composer is drawn on: with the built-in themes a [flat] bar along
-/// the bottom edge, over an imported theme's wallpaper a floating pill.
+/// What the composer is drawn on: with the built-in themes a floating tinted
+/// pill with no outer bar, over an imported theme's wallpaper a floating glass
+/// pill.
 class ChatComposerSurface extends StatelessWidget {
   const ChatComposerSurface({
     super.key,
     required this.child,
     required this.blurViaWebView,
     this.flat = false,
-    this.sideInsets = EdgeInsets.zero,
     this.focused = false,
     this.backdropKey,
   });
@@ -21,9 +21,6 @@ class ChatComposerSurface extends StatelessWidget {
   final Widget child;
   final bool blurViaWebView;
   final bool flat;
-
-  /// Kept free on either side of the [child] of a [flat] bar.
-  final EdgeInsets sideInsets;
   final bool focused;
   final BackdropKey? backdropKey;
 
@@ -31,29 +28,46 @@ class ChatComposerSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     const radius = 20.0;
     final colors = context.surfaces;
-    final edge = focused ? colors.activeHairlineBorder : colors.hairlineBorder;
     if (flat) {
-      // A solid strip docked under the messages, holding one rounded field.
-      return ColoredBox(
-        color: context.cs.surface,
-        child: Padding(
-          padding: sideInsets.add(const EdgeInsets.fromLTRB(10, 6, 10, 8)),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: edge),
+      const pillRadius = BorderRadius.all(Radius.circular(24));
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final still = MediaQuery.disableAnimationsOf(context);
+      final fill = context.cs.surfaceContainerHigh.withValues(
+        alpha: dark ? 0.88 : 0.90,
+      );
+      final borderColor = focused
+          ? context.cs.primary.withValues(alpha: dark ? 0.50 : 0.45)
+          : colors.hairlineBorder;
+      return AnimatedContainer(
+        duration: still ? Duration.zero : const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: pillRadius,
+          border: Border.all(color: borderColor),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.42 : 0.10),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: child,
-            ),
-          ),
+            if (!dark)
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
+              ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: pillRadius,
+          clipBehavior: Clip.antiAlias,
+          child: child,
         ),
       );
     }
+    final edge = focused ? colors.activeHairlineBorder : colors.hairlineBorder;
     final pill = GlassSurface(
       borderRadius: BorderRadius.circular(radius),
       style: GlassSurfaceStyle.pill,
