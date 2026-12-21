@@ -371,11 +371,39 @@ class _SheetViewState extends ConsumerState<SheetView>
   bool _occlusionSyncScheduled = false;
   Animation<double>? _routeAnimation;
 
+  /// True while a page route is playing its entrance animation (plus one
+  /// settle frame), so [TopEdgeBlur] waits until the route settles, the header
+  /// height has been measured, and any Android `OverlayEntry.opaque` surface
+  /// swap completes before doing its synchronous offscreen capture.
+  bool _routeAnimating = false;
+  int _blurRevealToken = 0;
+
   /// The barrier entry this sheet marked opaque, so it can be handed back.
   OverlayEntry? _occluded;
 
-  void _onRouteAnimationStatus(AnimationStatus status) =>
-      _scheduleOcclusionSync();
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    _scheduleOcclusionSync();
+    if (_inModalSheet || !mounted) return;
+    final animating =
+        status == AnimationStatus.forward &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (animating) {
+      _blurRevealToken++;
+      if (!_routeAnimating) setState(() => _routeAnimating = true);
+      return;
+    }
+    if (_routeAnimating && status == AnimationStatus.completed) {
+      final token = ++_blurRevealToken;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || token != _blurRevealToken) return;
+        if (_routeAnimation?.isCompleted != true) return;
+        setState(() => _routeAnimating = false);
+      });
+    } else if (_routeAnimating && status == AnimationStatus.dismissed) {
+      _blurRevealToken++;
+      setState(() => _routeAnimating = false);
+    }
+  }
 
   /// [base] plus the keyboard lift, never past fullscreen.
   double _lifted(double base) {
@@ -453,10 +481,24 @@ class _SheetViewState extends ConsumerState<SheetView>
     // [TransitionRoute] rewrites the barrier entry's opacity on every status
     // change, so the occlusion below has to be re-applied after it settles.
     final routeAnimation = route?.animation;
+    final forwardAnimating =
+        !_inModalSheet &&
+        routeAnimation != null &&
+        routeAnimation.status == AnimationStatus.forward &&
+        !MediaQuery.disableAnimationsOf(context);
     if (!identical(routeAnimation, _routeAnimation)) {
       _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
       _routeAnimation = routeAnimation;
       _routeAnimation?.addStatusListener(_onRouteAnimationStatus);
+      _blurRevealToken++;
+      _routeAnimating = forwardAnimating;
+    } else if (forwardAnimating && !_routeAnimating) {
+      _blurRevealToken++;
+      _routeAnimating = true;
+    } else if (_routeAnimating &&
+        (_inModalSheet || MediaQuery.disableAnimationsOf(context))) {
+      _blurRevealToken++;
+      _routeAnimating = false;
     }
     // A modal bottom sheet is mounted on the root navigator, above any host,
     // so it always keeps its own header.
@@ -873,7 +915,7 @@ class _SheetViewState extends ConsumerState<SheetView>
                   );
 
                   return TopEdgeBlur(
-                    enabled: _hasHeader && !disableHeaderBlur,
+                    enabled: _hasHeader && !disableHeaderBlur && !_routeAnimating,
                     height: _hasHeader ? extraTop + 8 : 0,
                     sigma: 24,
                     // A chrome-drawing host (a floating window) renders the

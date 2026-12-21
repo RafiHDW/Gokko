@@ -28,6 +28,7 @@ import '../../features/settings/theme_preset_screen.dart';
 import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
+import '../../shared/widgets/glaze_sheet.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -131,34 +132,25 @@ Page<void> _adaptivePage({
 
 /// The live chat's page on Android.
 ///
-/// The stock Android page transition animates the outgoing page too. A chat
-/// page carries a hybrid-composited WebView platform view, so every frame of
-/// that exit transition has to slide/composite the WebView — the page opened
-/// from the chat menu then drops frames and makes coming back stutter as well.
-/// The chat route itself stays put while a page is pushed above it; only the
-/// incoming page animates.
-///
-/// The entering Chat page keeps its usual transition (its own animation is
-/// still passed to the theme builder). Only the secondary animation, which
-/// drives the outgoing/covered state of this route, is held dismissed.
+/// The stock Android `ZoomPageTransitionsBuilder` scales and fades the whole
+/// Flutter page, which lets a hybrid-composited WebView bleed straight through
+/// the translucent cover and header during open/close. Using the same two-step
+/// opaque fade-through as tool pages (with the WebView held off-stage until
+/// the transition completes) keeps both open and close clean without destroying
+/// the keep-alive WebView.
 Page<void> _chatPage({required GoRouterState state, required Widget child}) {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
     return _adaptivePage(state: state, child: child);
   }
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    child: child,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+    opaque: true,
+    transitionDuration: _kFadeThroughDuration,
+    reverseTransitionDuration: const Duration(milliseconds: 180),
+    child: RepaintBoundary(child: child),
+    transitionsBuilder: (context, animation, _, child) {
       if (MediaQuery.disableAnimationsOf(context)) return child;
-      final route = ModalRoute.of(context);
-      if (route is! PageRoute<void>) return child;
-      return Theme.of(context).pageTransitionsTheme.buildTransitions<void>(
-        route,
-        context,
-        animation,
-        kAlwaysDismissedAnimation,
-        child,
-      );
+      return GlazeOpaqueFadeThrough(animation: animation, child: child);
     },
   );
 }

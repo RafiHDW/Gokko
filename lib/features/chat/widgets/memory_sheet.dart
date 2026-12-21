@@ -54,6 +54,9 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
   /// sheet reaching into it.
   MemoryBooksActions? _booksActions;
 
+  bool _routeSettled = false;
+  bool _restoreScheduled = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,9 +64,35 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
     if (forced != null) {
       _tab = forced;
       _visited.add(forced);
-    } else {
-      unawaited(_restoreTab());
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_routeSettled || _restoreScheduled) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (MediaQuery.disableAnimationsOf(context) ||
+        animation == null ||
+        animation.isCompleted) {
+      _routeSettled = true;
+      if (_tab == null) {
+        _restoreScheduled = true;
+        unawaited(_restoreTab());
+      }
+      return;
+    }
+    _restoreScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final completed = await waitForRouteTransition(context);
+      if (!completed || !mounted) return;
+      if (_tab == null) {
+        await _restoreTab();
+        if (!mounted) return;
+      }
+      setState(() => _routeSettled = true);
+    });
   }
 
   Future<void> _restoreTab() async {
@@ -126,7 +155,7 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
               onAddEntry: _booksActions!.addEntry,
             )
           : null,
-      body: session == null || tab == null
+      body: session == null || tab == null || !_routeSettled
           ? const Center(child: GlazeSpinner())
           : IndexedStack(
               index: tab.index,
