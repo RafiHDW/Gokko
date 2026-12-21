@@ -11,11 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/services/backup/backup_cancel.dart';
 import 'package:glaze_flutter/core/services/backup/backup_secrets.dart';
+import 'package:glaze_flutter/core/services/backup/library_replacement.dart';
 import 'package:glaze_flutter/core/services/backup/tavo_backup_importer.dart';
 import 'package:glaze_flutter/core/services/backup_service.dart';
 import 'package:glaze_flutter/features/backup/backup_provider.dart';
 import 'package:glaze_flutter/features/backup/backup_screen.dart';
-import 'package:glaze_flutter/features/backup/backup_stage.dart';
 
 import 'support.dart';
 
@@ -52,7 +52,8 @@ class _FakeBackups implements BackupService {
   bool newer = false;
 
   void Function(String stage)? onStage;
-  Completer<void> import = Completer();
+  void Function()? onReplaced;
+  Completer<List<String>> import = Completer();
 
   @override
   Future<String> exportBackup({bool includeApiKeys = true}) async {
@@ -74,14 +75,16 @@ class _FakeBackups implements BackupService {
   void cancelImport() => import.completeError(const ImportCancelledException());
 
   @override
-  Future<void> importBackupFromFile(
+  Future<List<String>> importBackupFromFile(
     String filePath, {
     void Function(String stage)? onProgress,
     void Function(int done, int total)? onCount,
     void Function(BackupFormat format)? onDetected,
+    void Function()? onReplaced,
   }) {
     imports++;
     onStage = onProgress;
+    this.onReplaced = onReplaced;
     import = Completer();
     return import.future;
   }
@@ -167,13 +170,19 @@ void main() {
     expect(find.text('Cancel'), findsOneWidget);
     backups.onStage!('Importing characters...');
     await settle(tester);
+    expect(find.text('Cancel'), findsOneWidget);
+    backups.onReplaced!();
+    await settle(tester);
     expect(find.text('Cancel'), findsNothing);
     expect(find.textContaining('Keep the app open'), findsOneWidget);
     await preview('backup-progress-412');
-    backups.import.complete();
+    backups.import.complete(['Character a.png: broken']);
     await settle(tester);
     expect(find.text('Restore Complete'), findsOneWidget);
+    expect(find.textContaining('1 item in the file'), findsOneWidget);
     await preview('backup-done-412');
+    await tapText(tester, 'Show what was skipped');
+    expect(find.textContaining('a.png: broken'), findsOneWidget);
     await closeK8(tester);
   });
 
@@ -189,6 +198,19 @@ void main() {
     await tapText(tester, 'Choose a file');
     await tapText(tester, 'Replace and restore');
     backups.onStage!('Clearing existing data...');
+    backups.import.completeError(const FormatException('cut short'));
+    await settle(tester);
+    expect(find.text('Nothing in the app was changed.'), findsOneWidget);
+
+    await tapText(tester, 'Choose a file');
+    await tapText(tester, 'Replace and restore');
+    backups.import.completeError(const NothingToImportException());
+    await settle(tester);
+    expect(find.textContaining('could not read anything'), findsOneWidget);
+
+    await tapText(tester, 'Choose a file');
+    await tapText(tester, 'Replace and restore');
+    backups.onReplaced!();
     backups.import.completeError(const FormatException('cut short'));
     await settle(tester);
     expect(find.textContaining('already been replaced'), findsOneWidget);
@@ -236,11 +258,5 @@ void main() {
       await preview('backup-home-$name');
       await closeK8(tester);
     }
-  });
-
-  test('stages that only read are known as such', () {
-    expect(backupStageOnlyReads('Parsing legacy backup...'), isTrue);
-    expect(backupStageOnlyReads('Importing legacy backup...'), isFalse);
-    expect(backupStageOnlyReads('Clearing existing data...'), isFalse);
   });
 }

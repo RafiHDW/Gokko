@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../app.dart';
 import '../../core/services/backup/backup_cancel.dart';
 import '../../core/services/backup/backup_secrets.dart';
+import '../../core/services/backup/library_replacement.dart';
 import '../../core/services/backup/tavo_backup_importer.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/services/onboarding_service.dart';
@@ -44,12 +45,18 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _includeApiKeys = false;
   bool _isImporting = false;
   late bool _importComplete = widget.initialImportComplete;
-  bool _hasCleared = false;
+
+  /// The old library is gone for good, so stopping no longer brings it back.
+  bool _hasReplaced = false;
   int _importStage = 0;
   String _importProgressText = '';
 
   /// Set when the last restore stopped before its end.
-  ({bool cancelled, bool dataTouched, String? error})? _stopped;
+  ({bool cancelled, bool dataTouched, bool nothingToImport, String? error})?
+  _stopped;
+
+  /// What the last restore could not bring over.
+  List<String> _skipped = const [];
 
   /// How far the current stage is, as `done/total`; empty when the importer
   /// does not say.
@@ -62,7 +69,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool get _isBusy =>
       _isExporting || _isInspecting || (_isImporting && !_importComplete);
 
-  bool get _canCancel => _isImporting && !_hasCleared;
+  bool get _canCancel => _isImporting && !_hasReplaced;
 
   @override
   void initState() {
@@ -156,6 +163,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (_importComplete) {
       return BackupDoneView(
         key: const ValueKey('complete'),
+        skippedCount: _skipped.length,
+        onShowSkipped: () =>
+            GlazeErrorDialog.show(context, _skipped.join('\n')),
         onReload: _reloadApp,
       );
     }
@@ -166,6 +176,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         key: const ValueKey('stopped'),
         cancelled: stopped.cancelled,
         dataTouched: stopped.dataTouched,
+        nothingToImport: stopped.nothingToImport,
         onChooseFile: _triggerImport,
         onDetails: error == null
             ? null
@@ -269,7 +280,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _stopped = null;
       _isImporting = true;
       _importComplete = false;
-      _hasCleared = false;
+      _hasReplaced = false;
       _importStage = 0;
       _importProgressText = 'backup_progress_preparing'.tr();
       _importCountText = '';
@@ -281,12 +292,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           _importStage = 1;
           _importProgressText = 'backup_progress_reading'.tr();
         });
-        await service.importBackupFromFile(
+        final skipped = await service.importBackupFromFile(
           path,
           onProgress: (stage) {
             if (!mounted) return;
             setState(() {
-              if (!backupStageOnlyReads(stage)) _hasCleared = true;
               _importStage = (_importStage + 1).clamp(1, _totalStages - 1);
               _importProgressText = backupStageText(stage);
               _importCountText = '';
@@ -296,9 +306,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             if (!mounted) return;
             setState(() => _importCountText = '$done/$total');
           },
+          onReplaced: () {
+            if (mounted) setState(() => _hasReplaced = true);
+          },
         );
         if (!mounted) return;
         setState(() {
+          _skipped = skipped;
           _importStage = _totalStages;
           _importComplete = true;
         });
@@ -307,19 +321,30 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       }
     } on ImportCancelledException {
       _stop(cancelled: true);
+    } on NothingToImportException catch (e) {
+      _stop(cancelled: false, nothingToImport: true, error: '$e');
     } catch (e, st) {
       _stop(cancelled: false, error: '$e\n\n$st');
     }
   }
 
   /// Leaves the progress page for one that says what state the data is in.
-  void _stop({required bool cancelled, String? error}) {
+  void _stop({
+    required bool cancelled,
+    bool nothingToImport = false,
+    String? error,
+  }) {
     if (!mounted) return;
     setState(() {
-      _stopped = (cancelled: cancelled, dataTouched: _hasCleared, error: error);
+      _stopped = (
+        cancelled: cancelled,
+        dataTouched: _hasReplaced,
+        nothingToImport: nothingToImport,
+        error: error,
+      );
       _isImporting = false;
       _importComplete = false;
-      _hasCleared = false;
+      _hasReplaced = false;
     });
   }
 

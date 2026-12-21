@@ -26,8 +26,8 @@ abstract final class BackupSyncHistory {
       key == ownerKey ||
       _history.contains(key);
 
-  // Run before the first database change so a partial restore is safe too.
-  // Retain this installation's ID and the separate credential policy.
+  // Run before the restored rows are committed, so an interrupted restore is
+  // safe too. Retain this installation's ID and the separate credential policy.
   static Future<void> reset() async {
     final prefs = await SharedPreferences.getInstance();
     for (final key in _history) {

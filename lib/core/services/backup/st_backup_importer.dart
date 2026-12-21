@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +24,7 @@ import '../chat_import_export.dart';
 import '../image_storage_service.dart';
 import 'archive_stream.dart';
 import 'backup_cancel.dart';
+import 'library_replacement.dart';
 
 class StImportResult {
   int characters = 0;
@@ -33,6 +33,9 @@ class StImportResult {
   int chats = 0;
   int personas = 0;
   final List<String> errors = [];
+
+  bool get isEmpty =>
+      characters + lorebooks + presets + chats + personas == 0;
 }
 
 class StBackupImporter {
@@ -53,6 +56,12 @@ class StBackupImporter {
   late final ChatRepo _chatRepo;
   late final CharacterImporter _charImporter;
 
+  /// Folder the backup sits in inside the archive; see [rootOf].
+  String _root = '';
+
+  /// Avatars written so far, removed again when the import is refused.
+  final List<String> _savedAvatarIds = [];
+
   StBackupImporter(this._db, this._imageStorage, [this._cancel = noCancel]) {
     _charRepo = CharacterRepo(_db);
     _personaRepo = PersonaRepo(_db);
@@ -62,80 +71,109 @@ class StBackupImporter {
     _charImporter = CharacterImporter(_imageStorage);
   }
 
+  /// Where a SillyTavern backup starts inside [zip]: `''` for the archive
+  /// root, `<folder>/` when the user zipped the folder itself, null when this
+  /// is no SillyTavern backup.
+  ///
+  /// Only these two levels count. A `settings.json` deeper down belongs to
+  /// something else, such as a plugin.
+  static String? rootOf(Archive zip) {
+    final names = [
+      for (final f in zip.files)
+        if (f.isFile) f.name,
+    ];
+    if (names.any(_isBackupPath)) return '';
+    for (final name in names) {
+      final folderEnd = name.indexOf('/') + 1;
+      if (folderEnd > 0 && _isBackupPath(name.substring(folderEnd))) {
+        return name.substring(0, folderEnd);
+      }
+    }
+    return null;
+  }
+
+  static bool _isBackupPath(String path) =>
+      path.startsWith('characters/') ||
+      path.startsWith('worlds/') ||
+      path.startsWith('OpenAI Settings/') ||
+      path.startsWith('chats/') ||
+      path.toLowerCase() == 'settings.json';
+
+  /// The path of [f] inside the backup.
+  String _path(ArchiveFile f) =>
+      f.name.startsWith(_root) ? f.name.substring(_root.length) : '';
+
+  /// Replaces the library with the backup at [filePath]. Throws
+  /// [NothingToImportException], with the library untouched, when nothing in
+  /// it can be read.
+  ///
+  /// [onReplaced] is called once the old library is gone for good.
   Future<StImportResult> importFromFile(
     String filePath, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
-    final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
-    return _import(archive, onProgress: onProgress);
-  }
-
-  Future<StImportResult> import(
-    Uint8List zipBytes, {
-    void Function(String stage)? onProgress,
-  }) async {
-    final archive = ZipDecoder().decodeBytes(zipBytes);
-    return _import(archive, onProgress: onProgress);
+    final input = InputFileStream(filePath);
+    try {
+      return await _import(
+        ZipDecoder().decodeStream(input),
+        onProgress: onProgress,
+        onReplaced: onReplaced,
+      );
+    } finally {
+      await input.close();
+    }
   }
 
   Future<StImportResult> _import(
     Archive zip, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
     final result = StImportResult();
     final charNameToId = <String, String>{};
+    _root = rootOf(zip) ?? '';
+    _savedAvatarIds.clear();
 
-    onProgress?.call('Clearing existing data...');
-    await _clearAllTables();
-    _cancel.check();
+    late final Future<void> Function() applySelections;
+    try {
+      await replaceLibrary(_db, () async {
+        onProgress?.call('Clearing existing data...');
+        await clearLibraryTables(_db);
+        _cancel.check();
 
-    onProgress?.call('Importing characters...');
-    await _importCharacters(zip, charNameToId, result);
-    _cancel.check();
+        onProgress?.call('Importing characters...');
+        await _importCharacters(zip, charNameToId, result);
+        _cancel.check();
 
-    onProgress?.call('Importing lorebooks...');
-    await _importLorebooks(zip, result);
-    _cancel.check();
+        onProgress?.call('Importing lorebooks...');
+        await _importLorebooks(zip, result);
+        _cancel.check();
 
-    onProgress?.call('Importing presets...');
-    await _importPresets(zip, result);
-    _cancel.check();
+        onProgress?.call('Importing presets...');
+        await _importPresets(zip, result);
+        _cancel.check();
 
-    onProgress?.call('Importing chats...');
-    await _importChats(zip, charNameToId, result);
-    _cancel.check();
+        onProgress?.call('Importing chats...');
+        await _importChats(zip, charNameToId, result);
+        _cancel.check();
 
-    onProgress?.call('Importing personas...');
-    await _importPersonas(zip, charNameToId, result);
-    _cancel.check();
+        onProgress?.call('Importing personas...');
+        applySelections = await _importPersonas(zip, charNameToId, result);
+        _cancel.check();
+        if (result.isEmpty) throw NothingToImportException(result.errors);
+      }, onReplaced: onReplaced);
+    } catch (_) {
+      for (final id in _savedAvatarIds) {
+        await _imageStorage.deleteAvatar(id);
+      }
+      rethrow;
+    }
 
     onProgress?.call('Finalizing...');
+    // Preferences are outside the transaction, so they follow the commit.
+    await applySelections();
     return result;
-  }
-
-  Future<void> _clearAllTables() async {
-    await _db.customStatement('PRAGMA foreign_keys = OFF');
-    await _db.transaction(() async {
-      const tables = [
-        'characters',
-        'chat_sessions',
-        'presets',
-        'api_configs',
-        'personas',
-        'lorebooks',
-        'embeddings',
-        'chat_summaries',
-        'memory_book_rows',
-        'extension_presets',
-        'info_blocks',
-      ];
-      for (final table in tables) {
-        try {
-          await _db.customStatement('DELETE FROM $table');
-        } catch (_) {}
-      }
-    });
-    await _db.customStatement('PRAGMA foreign_keys = ON');
   }
 
   Future<void> _importCharacters(
@@ -146,9 +184,9 @@ class StBackupImporter {
     final paths = zip.files
         .where((f) =>
             f.isFile &&
-            f.name.startsWith('characters/') &&
+            _path(f).startsWith('characters/') &&
             f.name.toLowerCase().endsWith('.png') &&
-            !f.name.substring('characters/'.length).contains('/'))
+            !_path(f).substring('characters/'.length).contains('/'))
         .toList();
 
     final pendingChars = <Character>[];
@@ -172,6 +210,7 @@ class StBackupImporter {
         if (bytes == null) continue;
         final fileName = f.name.split('/').last;
         final imported = await _charImporter.importFromBytes(bytes, fileName);
+        _savedAvatarIds.add(imported.character.id);
         pendingChars.add(imported.character);
 
         if (imported.characterBookData != null) {
@@ -182,7 +221,6 @@ class StBackupImporter {
         final baseName = fileName.replaceAll(RegExp(r'\.png$', caseSensitive: false), '');
         charNameToId[baseName] = imported.character.id;
         result.characters++;
-        if (pendingChars.length >= _writeChunkSize) await flush();
       } catch (e) {
         result.errors.add('Character ${f.name}: $e');
       } finally {
@@ -191,20 +229,21 @@ class StBackupImporter {
         // the whole import is over.
         f.clear();
       }
+      // Outside the catch: a card that cannot be read is skipped, but a
+      // failed write must undo the import.
+      if (pendingChars.length >= _writeChunkSize) await flush();
     }
+    await flush();
 
-    try {
-      await flush();
-    } catch (e) {
-      result.characters -= pendingChars.length;
-      result.errors.add('Character batch: $e');
+    if (paths.isNotEmpty && result.characters == 0) {
+      throw NothingToImportException(result.errors);
     }
   }
 
   Future<void> _importLorebooks(Archive zip, StImportResult result) async {
     final paths = zip.files.where((f) =>
         f.isFile &&
-        f.name.startsWith('worlds/') &&
+        _path(f).startsWith('worlds/') &&
         f.name.toLowerCase().endsWith('.json'));
 
     final pending = <Lorebook>[];
@@ -218,29 +257,23 @@ class StBackupImporter {
         final r = importSTLorebook(json, nameOverride: fileName);
         pending.add(r.lorebook);
         result.lorebooks++;
-        if (pending.length >= _writeChunkSize) {
-          await _lorebookRepo.putAll(pending);
-          pending.clear();
-        }
       } catch (e) {
         result.errors.add('Lorebook ${f.name}: $e');
       } finally {
         f.clear();
       }
+      if (pending.length >= _writeChunkSize) {
+        await _lorebookRepo.putAll(pending);
+        pending.clear();
+      }
     }
-
-    try {
-      await _lorebookRepo.putAll(pending);
-    } catch (e) {
-      result.lorebooks -= pending.length;
-      result.errors.add('Lorebook batch: $e');
-    }
+    await _lorebookRepo.putAll(pending);
   }
 
   Future<void> _importPresets(Archive zip, StImportResult result) async {
     final paths = zip.files.where((f) =>
         f.isFile &&
-        f.name.startsWith('OpenAI Settings/') &&
+        _path(f).startsWith('OpenAI Settings/') &&
         f.name.toLowerCase().endsWith('.json'));
 
     for (final f in paths) {
@@ -269,7 +302,7 @@ class StBackupImporter {
     StImportResult result,
   ) async {
     final paths = zip.files.where((f) {
-      if (!f.isFile || !f.name.startsWith('chats/')) return false;
+      if (!f.isFile || !_path(f).startsWith('chats/')) return false;
       final lower = f.name.toLowerCase();
       return lower.endsWith('.jsonl') || lower.endsWith('.json');
     });
@@ -279,7 +312,7 @@ class StBackupImporter {
     for (final f in paths) {
       _cancel.check();
       try {
-        final parts = f.name.split('/');
+        final parts = _path(f).split('/');
         if (parts.length < 3) continue;
         final charFolder = parts[1];
         final glazeCharId = charNameToId[charFolder];
@@ -355,16 +388,18 @@ class StBackupImporter {
     return ChatImportResult(messages: messages, userName: userName);
   }
 
-  Future<void> _importPersonas(
+  /// Returns what is left to do once the import is committed: selecting the
+  /// persona SillyTavern had selected.
+  Future<Future<void> Function()> _importPersonas(
     Archive zip,
     Map<String, String> charNameToId,
     StImportResult result,
   ) async {
     final settingsFile = zip.files.firstWhere(
-      (f) => f.isFile && f.name.toLowerCase().endsWith('settings.json'),
+      (f) => f.isFile && _path(f).toLowerCase() == 'settings.json',
       orElse: () => ArchiveFile('', 0, <int>[]),
     );
-    if (settingsFile.name.isEmpty) return;
+    if (settingsFile.name.isEmpty) return () async {};
 
     Map<String, dynamic> settings;
     try {
@@ -373,7 +408,7 @@ class StBackupImporter {
       settings = jsonDecode(text) as Map<String, dynamic>;
     } catch (e) {
       result.errors.add('Personas (settings.json): $e');
-      return;
+      return () async {};
     } finally {
       settingsFile.clear();
     }
@@ -418,6 +453,7 @@ class StBackupImporter {
             final avatarBytes = f.readBytes();
             f.clear();
             if (avatarBytes == null) break;
+            _savedAvatarIds.add(id);
             avatarPath = await _imageStorage.saveAvatar(id, avatarBytes);
             break;
           }
@@ -460,8 +496,8 @@ class StBackupImporter {
       }
     }
 
-    await _restoreActiveSelections(settings, pu, avatarToPersonaId,
-        characterConnections);
+    return () => _restoreActiveSelections(
+        settings, pu, avatarToPersonaId, characterConnections);
   }
 
   /// Applies the active persona saved by SillyTavern: the globally selected

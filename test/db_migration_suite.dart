@@ -4159,7 +4159,9 @@ INSERT INTO card_evolution_claims VALUES
 Map<String, dynamic> _minimalBackup() => {
   'keyvalue': <String, dynamic>{},
   'localStorage': <String, dynamic>{},
-  'characters': <dynamic>[],
+  'characters': <dynamic>[
+    {'id': 'c1', 'name': 'Alice'},
+  ],
   'personas': <dynamic>[],
 };
 

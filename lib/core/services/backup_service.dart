@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../db/app_db.dart';
 import 'backup/backup_cancel.dart';
 import 'backup/backup_exporter.dart';
+import 'backup/backup_sync_history.dart';
 import 'backup/flutter_backup_importer.dart';
 import 'backup/js_backup_importer.dart';
 import 'backup/st_backup_importer.dart';
@@ -61,38 +62,68 @@ class BackupService {
   /// useful for UI to show a stage-specific label.
   /// [onCount] (optional) reports how far the current stage is, where the
   /// importer can tell.
-  Future<void> importBackupFromFile(
+  /// [onReplaced] (optional) is called once the old library is gone for good.
+  /// Until then a failure or a cancel leaves it as it was, and from then on a
+  /// cancel is ignored.
+  ///
+  /// Returns what the backup held but could not be brought over, one line per
+  /// item.
+  Future<List<String>> importBackupFromFile(
     String filePath, {
     void Function(String stage)? onProgress,
     void Function(int done, int total)? onCount,
     void Function(BackupFormat format)? onDetected,
+    void Function()? onReplaced,
   }) async {
     _cancelFlag.reset();
+    void replaced() {
+      _cancelFlag.reset();
+      onReplaced?.call();
+    }
+
+    var skipped = const <String>[];
     final format = await _detectFormat(filePath);
     onDetected?.call(format);
     switch (format) {
       case BackupFormat.sillyTavernZip:
-        await StBackupImporter(_db, _imageStorage, _cancel)
-            .importFromFile(filePath, onProgress: onProgress);
+        final result = await StBackupImporter(_db, _imageStorage, _cancel)
+            .importFromFile(
+              filePath,
+              onProgress: onProgress,
+              onReplaced: replaced,
+            );
+        skipped = result.errors;
         break;
       case BackupFormat.tavoZip:
         final data = await _takeInspectedTavo(filePath);
-        await TavoBackupImporter(_db, _imageStorage, _cancel).importFromFile(
-          filePath,
-          data: data,
-          onProgress: onProgress,
-          onCount: onCount,
-        );
+        final result = await TavoBackupImporter(_db, _imageStorage, _cancel)
+            .importFromFile(
+              filePath,
+              data: data,
+              onProgress: onProgress,
+              onCount: onCount,
+              onReplaced: replaced,
+            );
+        skipped = result.errors;
         break;
       case BackupFormat.flutterZip:
         await FlutterBackupImporter(_db, _imageStorage, _cancel)
-            .importFromZipFile(filePath, onProgress: onProgress);
+            .importFromZipFile(
+              filePath,
+              onProgress: onProgress,
+              onReplaced: replaced,
+            );
         break;
       case BackupFormat.legacyJsonGlaze:
-        await _importLegacyJsonGlaze(filePath, onProgress: onProgress);
+        skipped = await _importLegacyJsonGlaze(
+          filePath,
+          onProgress: onProgress,
+          onReplaced: replaced,
+        );
         break;
     }
     await _db.purgeRetiredAgenticMicroMemory();
+    return skipped;
   }
 
   /// What [filePath] is and what of it will not come over, when it is a Tavo
@@ -155,14 +186,7 @@ class BackupService {
           header[1] == _zipMagic[1] &&
           header[2] == _zipMagic[2] &&
           header[3] == _zipMagic[3]) {
-        final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
-        if (tavoImportEnabled && _isTavoArchive(archive)) {
-          return BackupFormat.tavoZip;
-        }
-        if (_isSillyTavernArchive(archive)) return BackupFormat.sillyTavernZip;
-        if (_isFlutterGlazeArchive(archive)) return BackupFormat.flutterZip;
-        throw const FormatException(
-            'ZIP is neither a SillyTavern nor a Gokko or Glaze backup');
+        return await _detectZipFormat(filePath);
       }
       if (header.isNotEmpty && header[0] == 0x7B) {
         return BackupFormat.legacyJsonGlaze;
@@ -173,9 +197,30 @@ class BackupService {
     }
   }
 
-  Future<void> _importLegacyJsonGlaze(
+  Future<BackupFormat> _detectZipFormat(String filePath) async {
+    final input = InputFileStream(filePath);
+    try {
+      final archive = ZipDecoder().decodeStream(input);
+      // Before the others: a Gokko backup carries plugin files under names
+      // the user does not choose, which can look like another app's.
+      if (_hasGlazeManifest(archive)) return BackupFormat.flutterZip;
+      if (tavoImportEnabled && TavoBackupData.findDatabase(archive) != null) {
+        return BackupFormat.tavoZip;
+      }
+      if (StBackupImporter.rootOf(archive) != null) {
+        return BackupFormat.sillyTavernZip;
+      }
+      throw const FormatException(
+          'ZIP is neither a SillyTavern nor a Gokko or Glaze backup');
+    } finally {
+      await input.close();
+    }
+  }
+
+  Future<List<String>> _importLegacyJsonGlaze(
     String filePath, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
     onProgress?.call('Reading legacy backup...');
     final raf = await File(filePath).open();
@@ -214,10 +259,11 @@ class BackupService {
       throw const FormatException(
           'Old Glaze backup format detected. Please re-export from the source app to continue.');
     }
-    await JsBackupImporter(_db, _imageStorage)
-        .import(data, onProgress: onProgress);
+    final skipped = await JsBackupImporter(_db, _imageStorage, _cancel)
+        .import(data, onProgress: onProgress, onReplaced: onReplaced);
     await _deleteOrphanedSessions();
     await _applyPreferences(data);
+    return skipped;
   }
 
   Future<void> _applyPreferences(Map<String, dynamic> data) async {
@@ -230,6 +276,7 @@ class BackupService {
         await prefs.remove(k);
       }
       for (final entry in prefsData.entries) {
+        if (BackupSyncHistory.deviceLocal(entry.key)) continue;
         final v = entry.value;
         if (v is bool) {
           await prefs.setBool(entry.key, v);
@@ -260,33 +307,17 @@ class BackupService {
     }
   }
 
-  bool _isTavoArchive(Archive archive) {
-    for (final f in archive.files) {
-      if (f.isFile && f.name.toLowerCase().endsWith('data.mdb')) return true;
+  static bool _hasGlazeManifest(Archive archive) {
+    final entry = archive.findFile('manifest.json');
+    if (entry == null) return false;
+    try {
+      final manifest = jsonDecode(utf8.decode(entry.readBytes()!));
+      return manifest is Map &&
+          (manifest['_isGlazeBackup'] == true ||
+              manifest['schemaVersion'] is int);
+    } catch (_) {
+      return false;
     }
-    return false;
-  }
-
-  bool _isSillyTavernArchive(Archive archive) {
-    for (final f in archive.files) {
-      if (!f.isFile) continue;
-      final n = f.name;
-      if (n.startsWith('characters/') ||
-          n.startsWith('worlds/') ||
-          n.startsWith('OpenAI Settings/') ||
-          n.startsWith('chats/') ||
-          n.toLowerCase().endsWith('settings.json')) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  bool _isFlutterGlazeArchive(Archive archive) {
-    for (final f in archive.files) {
-      if (f.isFile && f.name == 'manifest.json') return true;
-    }
-    return false;
   }
 
   Future<void> _deleteOrphanedSessions() async {

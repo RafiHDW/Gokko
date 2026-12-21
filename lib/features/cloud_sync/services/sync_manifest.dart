@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/models/lorebook_codec.dart';
 import '../../../core/services/usage_stats_ledger.dart';
 import '../../settings/app_settings_provider.dart';
 import 'sync_serialization.dart';
@@ -573,7 +574,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
 
     final lorebooks = await _lorebookRepo.getAll()
       ..sort((a, b) => a.id.compareTo(b.id));
-    singletons['lorebooks'] = lorebooks.map((l) => l.toJson()).toList();
+    singletons['lorebooks'] = lorebooks.map(LorebookCodec.encodeBook).toList();
 
     // Keys count towards the hash only when they are synced. Otherwise a
     // changed key, or turning the switch on, left the hash as it was and the

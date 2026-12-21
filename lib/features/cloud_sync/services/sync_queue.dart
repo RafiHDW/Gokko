@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../sync_models.dart';
+
 class SyncQueue {
   static const _maxRetries = 3;
   static const _baseDelayMs = 1000;
@@ -116,6 +118,20 @@ class SyncQueue {
     _isAborted = false;
     _pendingCount = 0;
   }
+}
+
+/// Some cloud entries could not be downloaded or applied. The rest of the pull
+/// went through and is recorded; these are tried again by the next one.
+class SyncPullIncompleteException implements Exception {
+  final Map<SyncManifestEntry, Object> errors;
+  const SyncPullIncompleteException(this.errors);
+
+  @override
+  String toString() => [
+    for (final MapEntry(key: entry, value: error) in errors.entries.take(5))
+      '${entry.key}: $error',
+    if (errors.length > 5) '(+${errors.length - 5})',
+  ].join('\n');
 }
 
 class SyncQueueAggregateError implements Exception {

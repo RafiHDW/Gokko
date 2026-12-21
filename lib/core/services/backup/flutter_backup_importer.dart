@@ -24,6 +24,7 @@ import 'backup_exporter.dart';
 import 'backup_helpers.dart';
 import 'backup_secrets.dart';
 import 'backup_sync_history.dart';
+import 'library_replacement.dart';
 
 class FlutterBackupImporter extends BackupHelpers {
   static const int _batchSize = 500;
@@ -64,15 +65,22 @@ class FlutterBackupImporter extends BackupHelpers {
 
   /// Imports a v2 Glaze backup (ZIP container with manifest.json and
   /// tables/*.jsonl). Streamed — file is never read fully into memory.
+  ///
+  /// [onReplaced] is called once the old library is gone for good.
   Future<void> importFromZipFile(
     String filePath, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
     _legacyStudioRuntimeRows.clear();
     final input = InputFileStream(filePath);
     try {
       final archive = ZipDecoder().decodeStream(input);
-      await _importFromZip(archive, onProgress: onProgress);
+      await _importFromZip(
+        archive,
+        onProgress: onProgress,
+        onReplaced: onReplaced,
+      );
     } finally {
       _legacyStudioRuntimeRows.clear();
       await input.close();
@@ -105,6 +113,7 @@ class FlutterBackupImporter extends BackupHelpers {
   Future<void> _importFromZip(
     Archive archive, {
     void Function(String stage)? onProgress,
+    void Function()? onReplaced,
   }) async {
     final manifestEntry = archive.files.firstWhere(
       (f) => f.isFile && f.name == 'manifest.json',
@@ -214,41 +223,34 @@ class FlutterBackupImporter extends BackupHelpers {
         ? await _readLocalTableSecrets()
         : const <String, List<Map<String, Object?>>>{};
 
-    await BackupSyncHistory.reset();
     onProgress?.call('Importing tables...');
-    // foreign_keys cannot change inside a transaction, so it is set outside.
-    await db.customStatement('PRAGMA foreign_keys = OFF');
-    try {
-      // Every table is replaced in one transaction: a cancel or a row the
-      // database rejects part-way leaves the library as it was, rather than
-      // some tables restored and the rest still the device's.
-      await db.transaction(() async {
-        if (schemaVersion < 12) {
-          await _clearAgentOpsStateMissingFromLegacyBackup();
-        }
-        for (final f in tableFiles) {
-          _cancel.check();
-          // e.g. tables/characters.jsonl → characters
-          final tableName = f.name
-              .substring('tables/'.length)
-              .replaceAll(RegExp(r'\.jsonl$'), '');
-          final knownCols = existingColumns[tableName];
-          if (knownCols == null) continue;
-          onProgress?.call('Importing $tableName...');
-          await _importTableFromJsonl(f, tableName, knownCols);
-        }
-        if (schemaVersion < 13) {
-          await _clearLegacyCollectorCadence();
-        }
-        await _refillTableSecrets(localSecrets);
-        await db.applyLegacyStudioRuntimePayloads(_legacyStudioRuntimeRows);
-        if (schemaVersion >= 11) await _rebuildSessionLorebookEmbeddingQueue();
-        // A cancel during the last table still undoes them all.
+    // Every table is replaced in one transaction: a cancel or a row the
+    // database rejects part-way leaves the library as it was, rather than
+    // some tables restored and the rest still the device's.
+    await replaceLibrary(db, () async {
+      if (schemaVersion < 12) {
+        await _clearAgentOpsStateMissingFromLegacyBackup();
+      }
+      for (final f in tableFiles) {
         _cancel.check();
-      });
-    } finally {
-      await db.customStatement('PRAGMA foreign_keys = ON');
-    }
+        // e.g. tables/characters.jsonl → characters
+        final tableName = f.name
+            .substring('tables/'.length)
+            .replaceAll(RegExp(r'\.jsonl$'), '');
+        final knownCols = existingColumns[tableName];
+        if (knownCols == null) continue;
+        onProgress?.call('Importing $tableName...');
+        await _importTableFromJsonl(f, tableName, knownCols);
+      }
+      if (schemaVersion < 13) {
+        await _clearLegacyCollectorCadence();
+      }
+      await _refillTableSecrets(localSecrets);
+      await db.applyLegacyStudioRuntimePayloads(_legacyStudioRuntimeRows);
+      if (schemaVersion >= 11) await _rebuildSessionLorebookEmbeddingQueue();
+      // A cancel during the last table still undoes them all.
+      _cancel.check();
+    }, onReplaced: onReplaced);
     // SQLite spills the open transaction to the WAL rather than the heap, so
     // one checkpoint after the commit replaces the old per-table ones.
     await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE)');

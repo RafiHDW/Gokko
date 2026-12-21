@@ -1,6 +1,8 @@
 # Audit: data, backup, import and cloud sync
 
-Read-only audit of `main` at `da248fb0` (2026-12-22). Nothing was fixed.
+Read-only audit of `main` at `da248fb0` (2026-12-22). Batch 1 (D1 to D5) has
+been fixed since; the other findings are open. Line numbers are those of the
+audited commit.
 
 **Scope:** `lib/core/db/`, `lib/core/services/` (backup, import, image storage,
 migrations), `lib/core/import/`, `lib/features/backup/`,
@@ -20,11 +22,11 @@ sync account was touched.
 
 | # | What the user sees | Status | Size | Batch |
 |---|---|---|---|---|
-| D1 | Restoring a valid Gokko backup erases the library | Confirmed (test) | S | 1 |
-| D2 | One failed download lets a device overwrite or unlist newer work | Confirmed (test) | S | 1 |
-| D3 | After a SillyTavern or Tavo import, the next sync empties the cloud library | Confirmed (test) | S | 1 |
-| D4 | A bad SillyTavern or old Glaze file erases everything and reports success | Confirmed (test) | M | 1 |
-| D5 | One unreadable entry empties a lorebook, and the next save makes it permanent | Confirmed (test) | S | 1 |
+| D1 | Restoring a valid Gokko backup erases the library | Fixed | S | 1 |
+| D2 | One failed download lets a device overwrite or unlist newer work | Fixed | S | 1 |
+| D3 | After a SillyTavern or Tavo import, the next sync empties the cloud library | Fixed | S | 1 |
+| D4 | A bad SillyTavern or old Glaze file erases everything and reports success | Fixed | M | 1 |
+| D5 | One unreadable entry empties a lorebook, and the next save makes it permanent | Fixed | S | 1 |
 | D6 | API keys leave the device with "include API keys" off | Confirmed (test) | M | 2 |
 | D7 | Pulling a chat replaces the character's avatar with the cloud's | Confirmed (test) | S | 3 |
 | D8 | Lorebook links disappear after a pull | Confirmed (test) | M | 3 |
@@ -66,6 +68,9 @@ sync account was touched.
 - **Checked:** the same archive restored correctly without the extra file; with
   `plugin_data/x.y/files/shared/settings.json` added it was detected as
   SillyTavern and left zero characters.
+- **Fixed:** a file is a Gokko backup when its `manifest.json` says so, before anything
+  else is looked at. SillyTavern and Tavo files count only at the archive root or
+  one folder down. Tests: `test/backup_restore_safety_test.dart`.
 
 ### D2. One failed download lets a device overwrite or unlist newer work
 
@@ -91,6 +96,9 @@ sync account was touched.
   conflict. (2) After a failed first pull, B's push removed the character from
   the cloud manifest and a third device never received it. (3) A damaged
   payload was recorded as applied and never fetched again.
+- **Fixed:** a pull records only what arrived. An item that failed to download or apply
+  keeps its old base and is tried again, and the sync page says how many are
+  missing. Tests: `test/k9/incomplete_pull_test.dart`.
 
 ### D3. After a SillyTavern or Tavo import, the next sync empties the cloud library
 
@@ -108,6 +116,10 @@ sync account was touched.
   importer runs, so a new importer cannot forget it.
 - **Checked:** after replacing the library the way the importer leaves it, with
   history kept, one push took the old character out of the cloud manifest.
+- **Fixed:** every importer replaces the library through `replaceLibrary`
+  (`lib/core/services/backup/library_replacement.dart`), which drops the sync
+  history just before the commit, so a refused restore keeps it. Tests:
+  `test/backup_restore_safety_test.dart`.
 
 ### D4. A bad SillyTavern or old Glaze file erases everything and reports success
 
@@ -126,6 +138,10 @@ sync account was touched.
   skipped items on the final page.
 - **Checked:** a ZIP holding only `some_folder/settings.json` was accepted,
   erased the library and raised no error.
+- **Fixed:** clearing and importing are one transaction for every format. A file with
+  nothing to import, or with characters of which none can be read, is refused.
+  Skipped items are listed on the final page. Tests:
+  `test/backup_restore_safety_test.dart`.
 
 ### D5. One unreadable entry empties a lorebook, and the next save makes it permanent
 
@@ -141,6 +157,10 @@ sync account was touched.
   "error means empty" pattern.
 - **Checked:** two entries, one with a text `order`: zero were read, and a
   rename stored `[]`.
+- **Fixed:** entries are read one by one. Those this version cannot read are kept as
+  they are through saves and sync. A book whose stored entries are no list at all
+  is not uploaded. Other repositories were not changed. Tests:
+  `test/lorebook_unreadable_entries_test.dart`.
 
 ### D6. API keys leave the device with "include API keys" off
 
@@ -465,7 +485,7 @@ sync account was touched.
 Batch 1 comes first: each item in it can destroy a whole library or silently
 discard someone's work, and most are small.
 
-1. **Stop data loss:** D1, D2, D3, D4, D5.
+1. **Stop data loss:** D1, D2, D3, D4, D5. Done.
 2. **Backup and import accuracy:** D6, D10, D11, D16, D20.
 3. **Sync carries everything:** D7, D8, D9, D12, D13.
 4. **Sync holds up when interrupted:** D15, D17, D18, D19, D23.

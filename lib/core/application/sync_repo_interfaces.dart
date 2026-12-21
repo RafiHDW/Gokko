@@ -48,7 +48,10 @@ abstract class SyncLorebookStore {
   Future<List<Lorebook>> getAll();
   Future<Lorebook?> getById(String id);
   Future<void> put(Lorebook l);
-  Future<void> putAll(List<Lorebook> lorebooks);
+
+  /// [keepUnreadable] keeps the stored entries this build cannot read; false
+  /// when [lorebooks] are complete copies that replace the stored ones.
+  Future<void> putAll(List<Lorebook> lorebooks, {bool keepUnreadable = true});
   Future<void> delete(String id);
 }
 

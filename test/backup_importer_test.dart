@@ -1068,6 +1068,9 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('gz_sync_deleted_entries', 'stale');
       await JsBackupImporter(db, imageStorage).import({
+        'characters': [
+          {'id': 'Y', 'name': 'Kept'},
+        ],
         'localStorage': {
           'gz_deleted_character': ['X'],
         },
@@ -1640,6 +1643,10 @@ void main() {
       );
       archive.addFile(
         ArchiveFile.bytes('chats/UnknownChar/abc.jsonl', chatJsonl),
+      );
+      // Something importable, or the whole backup would be refused.
+      archive.addFile(
+        ArchiveFile.bytes('worlds/book.json', utf8.encode('{"entries":{}}')),
       );
 
       final fixturePath =

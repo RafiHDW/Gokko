@@ -84,6 +84,13 @@ abstract class Lorebook with _$Lorebook {
     LorebookSettings? settings,
     @Default('') String description,
     @Default(0) int updatedAt,
+
+    /// Stored entries this build cannot read, as raw JSON. Left out of
+    /// [toJson]; `LorebookCodec` writes and reads them.
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default([])
+    List<Object?> unreadableEntries,
   }) = _Lorebook;
 
   factory Lorebook.fromJson(Map<String, dynamic> json) =>

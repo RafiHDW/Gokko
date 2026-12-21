@@ -29,6 +29,7 @@ import '../../utils/id_generator.dart';
 import '../../utils/time_helpers.dart';
 import '../image_storage_service.dart';
 import 'backup_cancel.dart';
+import 'library_replacement.dart';
 import 'tavo_lmdb_reader.dart';
 
 /// Something a Tavo backup holds that the import leaves behind, shown before
@@ -232,16 +233,28 @@ class TavoBackupData {
 
   const TavoBackupData({required this.info, required this.tavo, this.aux});
 
+  /// The database that makes [zip] a Tavo backup, or null when it is none.
+  ///
+  /// Looked for at the archive root and one folder down only. A `data.mdb`
+  /// deeper down belongs to something else, such as a plugin.
+  static ArchiveFile? findDatabase(Archive zip) {
+    final path = RegExp(
+      r'^([^/]+/)?(objectbox/)?data\.mdb$',
+      caseSensitive: false,
+    );
+    return zip.findFile('objectbox/data.mdb') ??
+        zip.files
+            .where((f) => f.isFile && path.hasMatch(f.name))
+            .where((f) => !f.name.toLowerCase().startsWith('objectbox_aux/'))
+            .firstOrNull;
+  }
+
   factory TavoBackupData.fromArchive(Archive zip) {
     final info = TavoBackupInfo.fromArchive(zip);
-    final mdbFile =
-        zip.findFile('objectbox/data.mdb') ??
-        zip.files.firstWhere(
-          (f) => f.isFile && f.name.toLowerCase().endsWith('data.mdb'),
-          orElse: () => throw const FormatException(
-            'No data.mdb found in Tavo backup zip.',
-          ),
-        );
+    final mdbFile = findDatabase(zip);
+    if (mdbFile == null) {
+      throw const FormatException('No data.mdb found in Tavo backup zip.');
+    }
     final tavo = parseTavoObjectBox(mdbFile.readBytes()!);
     mdbFile.clear();
     final auxFile = zip.findFile('objectbox_aux/data.mdb');
@@ -282,6 +295,10 @@ class TavoImportResult {
   /// so these are left out.
   int skippedGroupChats = 0;
   final List<String> errors = [];
+
+  bool get isEmpty =>
+      characters + lorebooks + presets + chats + personas + apis + regexes ==
+      0;
 }
 
 /// What a Tavo backup says about itself in `backup_info.txt`.
@@ -347,6 +364,9 @@ class TavoBackupImporter {
   late final SummaryRepo _summaryRepo;
   void Function(int done, int total)? _onCount;
 
+  /// Avatars written so far, removed again when the import is refused.
+  final List<String> _savedAvatarIds = [];
+
   TavoBackupImporter(this._db, this._imageStorage, [this._cancel = noCancel]) {
     _charRepo = CharacterRepo(_db);
     _personaRepo = PersonaRepo(_db);
@@ -361,12 +381,17 @@ class TavoBackupImporter {
   /// pre-restore inspection); without it the file is read here.
   ///
   /// [onCount] reports how far the current stage is, for the stages that
-  /// take a while.
+  /// take a while. [onReplaced] is called once the old library is gone for
+  /// good.
+  ///
+  /// Throws [NothingToImportException], with the library untouched, when
+  /// nothing in the backup can be read.
   Future<TavoImportResult> importFromFile(
     String filePath, {
     TavoBackupData? data,
     void Function(String stage)? onProgress,
     void Function(int done, int total)? onCount,
+    void Function()? onReplaced,
   }) async {
     // Parsed before anything is cleared, so a broken file leaves the current
     // data alone.
@@ -381,25 +406,11 @@ class TavoBackupImporter {
         ZipDecoder().decodeStream(input),
         onProgress: onProgress,
         onCount: onCount,
+        onReplaced: onReplaced,
       );
     } finally {
       await input.close();
     }
-  }
-
-  Future<TavoImportResult> import(
-    Uint8List zipBytes, {
-    void Function(String stage)? onProgress,
-    void Function(int done, int total)? onCount,
-  }) async {
-    final archive = ZipDecoder().decodeBytes(zipBytes);
-    onProgress?.call('backup_progress_reading'.tr());
-    return _import(
-      TavoBackupData.fromArchive(archive),
-      archive,
-      onProgress: onProgress,
-      onCount: onCount,
-    );
   }
 
   Future<TavoImportResult> _import(
@@ -407,72 +418,44 @@ class TavoBackupImporter {
     Archive zip, {
     void Function(String stage)? onProgress,
     void Function(int done, int total)? onCount,
+    void Function()? onReplaced,
   }) async {
     final result = TavoImportResult()..info = data.info;
     _onCount = onCount;
-
-    onProgress?.call('backup_progress_clearing'.tr());
-    await _clearAllTables();
-    _cancel.check();
-
+    _savedAvatarIds.clear();
     final s = _ImportState(data.tavo, zip, data.aux);
 
-    onProgress?.call('backup_progress_personas'.tr());
-    await _importPersonas(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_apis'.tr());
-    await _importEndpoints(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_regex'.tr());
-    await _importRegexes(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_characters'.tr());
-    await _importCharacters(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_lorebooks'.tr());
-    await _importLorebooks(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_presets'.tr());
-    await _importPresets(s, result);
-    _cancel.check();
-
-    onProgress?.call('backup_progress_chats'.tr());
-    await _importChats(s, result);
-    _cancel.check();
+    final steps = [
+      ('backup_progress_personas', _importPersonas),
+      ('backup_progress_apis', _importEndpoints),
+      ('backup_progress_regex', _importRegexes),
+      ('backup_progress_characters', _importCharacters),
+      ('backup_progress_lorebooks', _importLorebooks),
+      ('backup_progress_presets', _importPresets),
+      ('backup_progress_chats', _importChats),
+    ];
+    try {
+      await replaceLibrary(_db, () async {
+        onProgress?.call('backup_progress_clearing'.tr());
+        await clearLibraryTables(_db);
+        _cancel.check();
+        for (final (label, run) in steps) {
+          onProgress?.call(label.tr());
+          await run(s, result);
+          _cancel.check();
+        }
+        if (result.isEmpty) throw NothingToImportException(result.errors);
+      }, onReplaced: onReplaced);
+    } catch (_) {
+      for (final id in _savedAvatarIds) {
+        await _imageStorage.deleteAvatar(id);
+      }
+      rethrow;
+    }
 
     onProgress?.call('backup_progress_finalizing'.tr());
     await _writeSelections(s);
     return result;
-  }
-
-  Future<void> _clearAllTables() async {
-    await _db.customStatement('PRAGMA foreign_keys = OFF');
-    await _db.transaction(() async {
-      const tables = [
-        'characters',
-        'chat_sessions',
-        'presets',
-        'api_configs',
-        'personas',
-        'lorebooks',
-        'embeddings',
-        'chat_summaries',
-        'memory_book_rows',
-        'extension_presets',
-        'info_blocks',
-      ];
-      for (final table in tables) {
-        try {
-          await _db.customStatement('DELETE FROM $table');
-        } catch (_) {}
-      }
-    });
-    await _db.customStatement('PRAGMA foreign_keys = ON');
   }
 
   // ── Personas ──────────────────────────────────────────────────────────────
@@ -483,6 +466,7 @@ class TavoBackupImporter {
       try {
         final id = _uniqueId();
         final avatarBytes = s.file(_str(row['avatar']));
+        if (avatarBytes != null) _savedAvatarIds.add(id);
         await _personaRepo.put(
           Persona(
             id: id,
@@ -696,12 +680,7 @@ class TavoBackupImporter {
       }
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    if (imported.isEmpty) {
-      await prefs.remove('gz_global_regex_scripts');
-    } else {
-      await prefs.setString('gz_global_regex_scripts', jsonEncode(imported));
-    }
+    s.regexes = imported;
   }
 
   static const _regexPlacements = <String, int>{
@@ -735,15 +714,11 @@ class TavoBackupImporter {
 
     Future<void> flush() async {
       if (pending.isEmpty) return;
-      try {
-        await _charRepo.putAll([for (final (_, c) in pending) c]);
-        for (final (tavoId, c) in pending) {
-          s.characters[tavoId] = c;
-        }
-        result.characters += pending.length;
-      } catch (e) {
-        result.errors.add('Tavo Character batch: $e');
+      await _charRepo.putAll([for (final (_, c) in pending) c]);
+      for (final (tavoId, c) in pending) {
+        s.characters[tavoId] = c;
       }
+      result.characters += pending.length;
       pending.clear();
     }
 
@@ -761,6 +736,9 @@ class TavoBackupImporter {
       _onCount?.call(i + group.length, rows.length);
     }
     await flush();
+    if (rows.isNotEmpty && result.characters == 0) {
+      throw NothingToImportException(result.errors);
+    }
   }
 
   /// One Tavo character with its avatar saved; null, with the error noted,
@@ -788,6 +766,7 @@ class TavoBackupImporter {
           ? ext['depth_prompt'] as Map
           : null;
       final avatarBytes = s.file(_str(row['avatar']));
+      if (avatarBytes != null) _savedAvatarIds.add(id);
       final nickname = _str(row['nickname']);
       final version = _str(row['characterVersion']);
       final world = ext['world'];
@@ -844,15 +823,11 @@ class TavoBackupImporter {
 
     Future<void> flush() async {
       if (pending.isEmpty) return;
-      try {
-        await _lorebookRepo.putAll([for (final (_, b) in pending) b]);
-        for (final (tavoId, b) in pending) {
-          s.lorebookIds[tavoId] = b.id;
-        }
-        result.lorebooks += pending.length;
-      } catch (e) {
-        result.errors.add('Tavo Lorebook batch: $e');
+      await _lorebookRepo.putAll([for (final (_, b) in pending) b]);
+      for (final (tavoId, b) in pending) {
+        s.lorebookIds[tavoId] = b.id;
       }
+      result.lorebooks += pending.length;
       pending.clear();
     }
 
@@ -898,11 +873,7 @@ class TavoBackupImporter {
       _onCount?.call(n + 1, rows.length);
     }
     await flush();
-    try {
-      await _charRepo.putAll(relinked.values.toList());
-    } catch (e) {
-      result.errors.add('Tavo Lorebook links: $e');
-    }
+    await _charRepo.putAll(relinked.values.toList());
   }
 
   /// The character whose card produced a book, from the name Tavo gives it.
@@ -1067,15 +1038,11 @@ class TavoBackupImporter {
 
     Future<void> flush() async {
       if (pending.isEmpty) return;
-      try {
-        await _chatRepo.putAll([for (final (c, _) in pending) c]);
-        for (final (_, written) in pending) {
-          written();
-        }
-        result.chats += pending.length;
-      } catch (e) {
-        result.errors.add('Tavo Chat batch: $e');
+      await _chatRepo.putAll([for (final (c, _) in pending) c]);
+      for (final (_, written) in pending) {
+        written();
       }
+      result.chats += pending.length;
       pending.clear();
       pendingMessages = 0;
     }
@@ -1200,12 +1167,12 @@ class TavoBackupImporter {
 
         pending.add((session, written));
         pendingMessages += chatMessages.length;
-        if (pending.length >= _writeChunkSize ||
-            pendingMessages >= _chatChunkMessages) {
-          await flush();
-        }
       } catch (e) {
         result.errors.add('Tavo Chat $convId: $e');
+      }
+      if (pending.length >= _writeChunkSize ||
+          pendingMessages >= _chatChunkMessages) {
+        await flush();
       }
     }
     await flush();
@@ -1242,12 +1209,17 @@ class TavoBackupImporter {
   // ── Active selections ─────────────────────────────────────────────────────
 
   /// Every id these maps held belonged to the data that was just cleared, so
-  /// they are replaced outright rather than merged.
+  /// they are replaced outright rather than merged. Preferences are outside
+  /// the transaction, so this follows the commit.
   Future<void> _writeSelections(_ImportState s) async {
     final prefs = await SharedPreferences.getInstance();
     Future<void> setOrRemove(String key, String? value) =>
         value == null ? prefs.remove(key) : prefs.setString(key, value);
 
+    await setOrRemove(
+      'gz_global_regex_scripts',
+      s.regexes.isEmpty ? null : jsonEncode(s.regexes),
+    );
     await setOrRemove('activePersonaId', s.activePersonaId);
     await setOrRemove('activePresetId', s.activePresetId);
     await setOrRemove('activeApiConfigId', s.activeApiId);
@@ -1335,6 +1307,9 @@ class _ImportState {
   final presetIds = <int, String>{};
   final lorebookIds = <int, String>{};
   final characters = <int, Character>{};
+
+  /// Global regex scripts, ready to be stored.
+  List<Map<String, dynamic>> regexes = const [];
 
   String? activePersonaId;
   String? activePresetId;

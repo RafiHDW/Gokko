@@ -10,12 +10,6 @@ String backupStageText(String stage) {
   return stage;
 }
 
-/// Whether [stage] only reads the file, so stopping there changes nothing.
-bool backupStageOnlyReads(String stage) =>
-    stage == 'Reading legacy backup...' ||
-    stage == 'Parsing legacy backup...' ||
-    stage == 'backup_progress_reading'.tr();
-
 final _tableStage = RegExp(r'^Importing [a-z0-9_]+\.\.\.$');
 
 const _stageKeys = {

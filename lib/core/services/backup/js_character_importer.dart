@@ -13,6 +13,13 @@ class JsCharacterImporter extends BackupHelpers {
   @override
   final ImageStorageService imageStorage;
 
+  /// What could not be brought over, for the end of the restore.
+  final List<String> skipped = [];
+
+  /// Avatars of the imported rows as data URLs, by row id, for [saveAvatars].
+  final Map<String, String> _characterAvatars = {};
+  final Map<String, String> _personaAvatars = {};
+
   JsCharacterImporter(this.db, this.imageStorage);
 
   Future<void> importCharacters(dynamic data) async {
@@ -31,8 +38,7 @@ class JsCharacterImporter extends BackupHelpers {
       String? avatarPath;
       final avatar = char['avatar'] as String?;
       if (avatar != null && avatar.startsWith('data:')) {
-        final id = char['id'] as String? ?? generateBackupId();
-        avatarPath = await imageStorage.saveAvatarFromDataUrl(id, avatar);
+        _characterAvatars[char['id'] as String? ?? ''] = avatar;
       } else {
         avatarPath = avatar;
       }
@@ -90,8 +96,7 @@ class JsCharacterImporter extends BackupHelpers {
       String? avatarPath;
       final avatar = per['avatar'] as String?;
       if (avatar != null && avatar.startsWith('data:')) {
-        final id = per['id'] as String? ?? generateBackupId();
-        avatarPath = await imageStorage.saveAvatarFromDataUrl(id, avatar);
+        _personaAvatars[per['id'] as String? ?? ''] = avatar;
       } else {
         avatarPath = avatar;
       }
@@ -109,6 +114,40 @@ class JsCharacterImporter extends BackupHelpers {
             ),
           );
     }
+  }
+
+  /// Writes the avatar files of the imported characters and personas and
+  /// links them. Separate from the import, because a file cannot be rolled
+  /// back with it.
+  Future<void> saveAvatars() async {
+    Future<void> save(
+      Map<String, String> avatars,
+      Future<void> Function(String id, String path) link,
+    ) async {
+      for (final MapEntry(key: id, value: dataUrl) in avatars.entries) {
+        try {
+          final path = await imageStorage.saveAvatarFromDataUrl(
+            id.isEmpty ? generateBackupId() : id,
+            dataUrl,
+          );
+          if (path != null) await link(id, path);
+        } catch (e) {
+          skipped.add('Avatar $id: $e');
+        }
+      }
+      avatars.clear();
+    }
+
+    await save(
+      _characterAvatars,
+      (id, path) => (db.update(db.characters)..where((t) => t.charId.equals(id)))
+          .write(CharactersCompanion(avatarPath: Value(path))),
+    );
+    await save(
+      _personaAvatars,
+      (id, path) => (db.update(db.personas)..where((t) => t.personaId.equals(id)))
+          .write(PersonasCompanion(avatarPath: Value(path))),
+    );
   }
 
   Future<void> importGalleryFromCharacters(dynamic data) async {
