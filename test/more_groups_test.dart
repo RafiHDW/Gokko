@@ -18,6 +18,7 @@ void main() {
             groups = moreGroups(
               context,
               roleplay: [tile('personas')],
+              appearance: tile('section_appearance'),
               backups: tile('backups'),
               data: [tile('data')],
               glossary: tile('glossary'),
@@ -37,6 +38,7 @@ void main() {
     ]);
     expect(groups.first.rows.map((r) => r.label), ['menu_app_settings']);
     expect(groups[2].rows.map((r) => r.label), [
+      'section_appearance',
       'backups',
       'menu_third_party_providers',
     ]);

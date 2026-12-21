@@ -3,14 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 
-/// Battery Saver UI used to be one bool defaulting to **on**, so every install
-/// ran the reduced chat rendering whether or not the phone was saving power.
-/// It is three states now — System / On / Off, defaulting to System — and the
-/// bool survives as the *resolved* answer the rest of the app reads.
-///
-/// The interesting part is the migration: a stored bool cannot say whether it
-/// was chosen or inherited, and the two halves of that have to be treated
-/// differently.
+/// Battery Saver UI is an on/off toggle defaulting to **off**. The
+/// `batterySaverMode` key stays in SharedPreferences so cloud sync stays
+/// compatible; legacy `system` values and missing modes migrate to `off`, while
+/// explicit `on` and `off` choices are preserved.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -19,24 +15,31 @@ void main() {
     return AppSettingsPreferences.read(await SharedPreferences.getInstance());
   }
 
-  test('a fresh install follows the system', () async {
+  test('a fresh install defaults to off', () async {
     final settings = await readWith({});
-    expect(settings.batterySaverMode, BatterySaverMode.system);
-  });
-
-  test('the old default is indistinguishable from a choice, so it migrates '
-      'to System', () async {
-    // `true` was what every install had without doing anything, so it cannot
-    // be read as an answer — it takes the new default.
-    final settings = await readWith({'batterySaver': true});
-    expect(settings.batterySaverMode, BatterySaverMode.system);
-  });
-
-  test('an install that turned it off keeps it off', () async {
-    // `false` could only be reached deliberately. Under System it would have
-    // flipped itself on the next time the phone started saving power.
-    final settings = await readWith({'batterySaver': false});
     expect(settings.batterySaverMode, BatterySaverMode.off);
+    expect(settings.batterySaver, isFalse);
+  });
+
+  test('a removed system mode migrates to off', () async {
+    final settings = await readWith({
+      'batterySaverMode': 'system',
+      'batterySaver': true,
+    });
+    expect(settings.batterySaverMode, BatterySaverMode.off);
+    expect(settings.batterySaver, isFalse);
+  });
+
+  test('the old bool-only default migrates to off', () async {
+    final settings = await readWith({'batterySaver': true});
+    expect(settings.batterySaverMode, BatterySaverMode.off);
+    expect(settings.batterySaver, isFalse);
+  });
+
+  test('an install that turned it on explicitly stays on', () async {
+    final settings = await readWith({'batterySaverMode': 'on'});
+    expect(settings.batterySaverMode, BatterySaverMode.on);
+    expect(settings.batterySaver, isTrue);
   });
 
   test('an explicit mode wins over the legacy bool', () async {
@@ -45,11 +48,10 @@ void main() {
       'batterySaverMode': 'off',
     });
     expect(settings.batterySaverMode, BatterySaverMode.off);
+    expect(settings.batterySaver, isFalse);
   });
 
   test('a mode name this build does not know keeps the local value', () async {
-    // A newer client, or a corrupted backup. Resetting to the default here
-    // would quietly undo the reader's choice on every sync.
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await AppSettingsPreferences.write(
@@ -58,7 +60,7 @@ void main() {
     );
 
     await AppSettingsPreferences.applyPartial(prefs, {
-      'batterySaverMode': 'hyperdrive',
+      'batterySaverMode': 'system',
     });
 
     expect(
@@ -80,10 +82,11 @@ void main() {
       AppSettingsPreferences.read(prefs).batterySaverMode,
       BatterySaverMode.on,
     );
+    expect(AppSettingsPreferences.read(prefs).batterySaver, isTrue);
   });
 
-  test('parse accepts its own names and refuses anything else', () {
-    expect(BatterySaverMode.parse('system'), BatterySaverMode.system);
+  test('parse accepts on/off and refuses system or invalid values', () {
+    expect(BatterySaverMode.parse('system'), isNull);
     expect(BatterySaverMode.parse(' ON '), BatterySaverMode.on);
     expect(BatterySaverMode.parse('off'), BatterySaverMode.off);
     expect(BatterySaverMode.parse('true'), isNull);

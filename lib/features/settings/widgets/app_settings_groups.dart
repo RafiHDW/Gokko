@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/system_settings.dart';
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/theme/theme_preset.dart';
-import '../../../shared/theme/theme_provider.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../app_settings_provider.dart';
 import 'app_settings_behavior_groups.dart';
@@ -23,11 +20,6 @@ List<SettingsSection> appSettingsGroups({
   required VoidCallback onReset,
   String? highlightId,
 }) => [
-  (
-    label: 'settings_group_appearance'.tr(),
-    icon: Icons.palette_rounded,
-    child: const _AppearanceGroup(),
-  ),
   (
     label: 'settings_group_chat'.tr(),
     icon: Icons.forum_outlined,
@@ -58,34 +50,6 @@ List<SettingsSection> appSettingsGroups({
     ),
   ),
 ];
-
-// ── Appearance ───────────────────────────────────────────────────────────────
-
-/// The one way into the Appearance page, which holds every look setting.
-class _AppearanceGroup extends ConsumerWidget {
-  const _AppearanceGroup();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final themeName = ref.watch(
-      themeProvider.select(
-        (s) => s.activePreset.id == kGlazeDefault.id
-            ? 'Gokko'
-            : s.activePreset.name,
-      ),
-    );
-    return MenuGroup(
-      items: [
-        MenuItem(
-          icon: Icons.palette_outlined,
-          label: 'section_appearance'.tr(),
-          value: themeName,
-          onTap: () => goOrFloat(context, 'theme-settings', push: true),
-        ),
-      ],
-    );
-  }
-}
 
 // ── General ──────────────────────────────────────────────────────────────────
 

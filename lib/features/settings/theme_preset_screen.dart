@@ -45,9 +45,8 @@ class ThemePresetScreen extends ConsumerWidget {
       useShellHeader: true,
       headerBranchIndex: 3,
       extendBodyBehindHeader: true,
-      // Opened from Gokko Settings or a search hit: back returns there.
-      onBack: () =>
-          context.canPop() ? context.pop() : context.go('/settings/app'),
+      // Opened from More -> Application or a search hit: back returns there.
+      onBack: () => context.canPop() ? context.pop() : context.go('/settings'),
       showBackground: false,
       body: SettingsContent(
         child: ListView(

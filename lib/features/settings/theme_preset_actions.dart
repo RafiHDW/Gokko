@@ -213,7 +213,7 @@ mixin ThemePresetActions on ConsumerState<ThemeLibrary> {
     }
     final router = GoRouter.of(context);
     Navigator.pop(context);
-    router.go('/settings/app');
+    router.go('/settings');
     unawaited(router.push('/settings/appearance'));
   }
 

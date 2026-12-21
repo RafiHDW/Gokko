@@ -2,10 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'dart:async';
-
 import '../../core/platform/haptics.dart';
-import '../../core/platform/system_settings.dart';
 import '../../core/state/shared_prefs_provider.dart';
 
 part 'app_settings_provider.freezed.dart';
@@ -46,13 +43,10 @@ enum ExtractionSource {
 
 /// What drives the reduced-motion, reduced-blur "Battery Saver UI".
 ///
-/// [system] follows the OS power-save mode, which is the default: a phone that
-/// has decided to save power should not be asked to paint blurs and rolling
-/// digits. It resolves to off wherever the platform cannot answer — Windows,
-/// Linux and macOS have no signal to follow, so nothing is being followed.
-/// [on] and [off] pin it regardless of what the OS is doing.
+/// The setting is now a plain on/off toggle defaulting to [off]. The enum is
+/// kept so the `batterySaverMode` preference key and cloud sync shape stay
+/// unchanged; legacy `system` values migrate to [off].
 enum BatterySaverMode {
-  system,
   on,
   off;
 
@@ -110,22 +104,11 @@ ExtractionSource? _legacyJanitorSource(SharedPreferences prefs) {
   return legacy ? ExtractionSource.local : ExtractionSource.datacat;
 }
 
-/// Reads the Battery Saver choice, migrating the install that only ever stored
-/// a bool.
-///
-/// The old setting defaulted to **on**, so a stored `true` is indistinguishable
-/// from never having touched it — those installs take the new default,
-/// [BatterySaverMode.system]. A stored `false` is a choice the old UI could
-/// only reach deliberately, so it is kept as [BatterySaverMode.off]; under
-/// `system` it would have flipped itself on the next time the phone started
-/// saving power, which is not what that reader asked for.
-BatterySaverMode _batterySaverMode(SharedPreferences prefs) {
-  final stored = BatterySaverMode.parse(prefs.get('batterySaverMode'));
-  if (stored != null) return stored;
-  return _coerceBool(prefs.get('batterySaver')) == false
-      ? BatterySaverMode.off
-      : BatterySaverMode.system;
-}
+/// Reads the Battery Saver choice, migrating missing, legacy bool-only, and
+/// removed `system` values to [BatterySaverMode.off].
+BatterySaverMode _batterySaverMode(SharedPreferences prefs) =>
+    BatterySaverMode.parse(prefs.get('batterySaverMode')) ??
+    BatterySaverMode.off;
 
 final appSettingsProvider =
     AsyncNotifierProvider<AppSettingsNotifier, AppSettings>(
@@ -143,15 +126,11 @@ abstract class AppSettings with _$AppSettings {
     @Default(true) bool groupDialogs,
 
     /// The resolved answer the whole app reads: whether the reduced UI is on
-    /// right now. Derived from [batterySaverMode] — under [BatterySaverMode
-    /// .system] it tracks the OS, so it changes without anyone touching a
-    /// setting. Persisted as the last known value so a cold start paints the
-    /// right thing before the platform has answered.
+    /// right now. Derived from [batterySaverMode].
     @Default(false) bool batterySaver,
 
-    /// What the reader actually chose. [batterySaver] is what that choice
-    /// currently works out to.
-    @Default(BatterySaverMode.system) BatterySaverMode batterySaverMode,
+    /// What the reader chose for Battery Saver UI. Defaults to [BatterySaverMode.off].
+    @Default(BatterySaverMode.off) BatterySaverMode batterySaverMode,
     @Default(false) bool hideTooltips,
     @Default(true) bool disableSwipeRegeneration,
 
@@ -301,6 +280,7 @@ abstract final class AppSettingsPreferences {
   static AppSettings read(SharedPreferences prefs) {
     const defaults = AppSettings();
     final savedLanguage = prefs.getString('language');
+    final batterySaverMode = _batterySaverMode(prefs);
     return AppSettings(
       enterToSend:
           _coerceBool(prefs.get('enterToSend')) ?? defaults.enterToSend,
@@ -314,9 +294,8 @@ abstract final class AppSettingsPreferences {
       hideTps: _coerceBool(prefs.get('hideTps')) ?? defaults.hideTps,
       groupDialogs:
           _coerceBool(prefs.get('dialogGrouping')) ?? defaults.groupDialogs,
-      batterySaverMode: _batterySaverMode(prefs),
-      batterySaver:
-          _coerceBool(prefs.get('batterySaver')) ?? defaults.batterySaver,
+      batterySaverMode: batterySaverMode,
+      batterySaver: batterySaverMode == BatterySaverMode.on,
       hideTooltips:
           _coerceBool(prefs.get('hideTooltips')) ?? defaults.hideTooltips,
       disableSwipeRegeneration:
@@ -513,105 +492,72 @@ abstract final class AppSettingsPreferences {
       ? settings
       : settings.copyWith(language: 'en');
 
-  static AppSettings _fromMap(Map<String, dynamic> values) => AppSettings(
-    enterToSend: values['enterToSend'] as bool,
-    hideMessageId: values['hideMessageId'] as bool,
-    hideGenerationTime: values['hideGenerationTime'] as bool,
-    hideTokenCount: values['hideTokenCount'] as bool,
-    hideTps: values['hideTps'] as bool,
-    groupDialogs: values['dialogGrouping'] as bool,
-    batterySaver: values['batterySaver'] as bool,
-    batterySaverMode:
+  static AppSettings _fromMap(Map<String, dynamic> values) {
+    final batterySaverMode =
         BatterySaverMode.parse(values['batterySaverMode']) ??
-        const AppSettings().batterySaverMode,
-    hideTooltips: values['hideTooltips'] as bool,
-    disableSwipeRegeneration: values['disableSwipeRegeneration'] as bool,
-    disableStreamAutoScroll: values['disableStreamAutoScroll'] as bool,
-    followComposerResize: values['followComposerResize'] as bool,
-    allowMessageScripts: values['allowMessageScripts'] as bool,
-    allowExternalMedia: values['allowExternalMedia'] as bool,
-    confirmMessageDelete: values['confirmMessageDelete'] as bool,
-    language: values['language'] as String,
-    virtualKeyboardSend: values['virtualKeyboardSend'] as bool,
-    showOurPicks: values['showOurPicks'] as bool,
-    forceMobileLayout: values['gz_force_mobile_layout'] as bool,
-    navRailLeft: values['gz_nav_rail_left'] as bool,
-    chatMaxWidth: values['gz_chat_max_width'] as double,
-    addBlockAtTop: values['addBlockAtTop'] as bool,
-    openCardAfterImport: values['openCardAfterImport'] as bool,
-    hapticFeedback: values['hapticFeedback'] as bool,
-    messageVibration: values['messageVibration'] as bool,
-    janitorSource:
-        ExtractionSource.parse(values['janitorSource']) ??
-        const AppSettings().janitorSource,
-    lorebookBuildPrompt: values['lorebookBuildPrompt'] as String,
-    lorebookBuildPromptJs: values['lorebookBuildPromptJs'] as String,
-    lorebookBuildApiConfigId: values['lorebookBuildApiConfigId'] as String,
-    lorebookBuildModel: values['lorebookBuildModel'] as String,
-    lorebookBuildChunkTokens: values['lorebookBuildChunkTokens'] as int,
-    useStandardRandomizer: values['useStandardRandomizer'] as bool,
-    hideContextCard: values['hideContextCard'] as bool,
-    characterColors: values['characterColors'] as bool,
-  );
+        const AppSettings().batterySaverMode;
+    return AppSettings(
+      enterToSend: values['enterToSend'] as bool,
+      hideMessageId: values['hideMessageId'] as bool,
+      hideGenerationTime: values['hideGenerationTime'] as bool,
+      hideTokenCount: values['hideTokenCount'] as bool,
+      hideTps: values['hideTps'] as bool,
+      groupDialogs: values['dialogGrouping'] as bool,
+      batterySaver: batterySaverMode == BatterySaverMode.on,
+      batterySaverMode: batterySaverMode,
+      hideTooltips: values['hideTooltips'] as bool,
+      disableSwipeRegeneration: values['disableSwipeRegeneration'] as bool,
+      disableStreamAutoScroll: values['disableStreamAutoScroll'] as bool,
+      followComposerResize: values['followComposerResize'] as bool,
+      allowMessageScripts: values['allowMessageScripts'] as bool,
+      allowExternalMedia: values['allowExternalMedia'] as bool,
+      confirmMessageDelete: values['confirmMessageDelete'] as bool,
+      language: values['language'] as String,
+      virtualKeyboardSend: values['virtualKeyboardSend'] as bool,
+      showOurPicks: values['showOurPicks'] as bool,
+      forceMobileLayout: values['gz_force_mobile_layout'] as bool,
+      navRailLeft: values['gz_nav_rail_left'] as bool,
+      chatMaxWidth: values['gz_chat_max_width'] as double,
+      addBlockAtTop: values['addBlockAtTop'] as bool,
+      openCardAfterImport: values['openCardAfterImport'] as bool,
+      hapticFeedback: values['hapticFeedback'] as bool,
+      messageVibration: values['messageVibration'] as bool,
+      janitorSource:
+          ExtractionSource.parse(values['janitorSource']) ??
+          const AppSettings().janitorSource,
+      lorebookBuildPrompt: values['lorebookBuildPrompt'] as String,
+      lorebookBuildPromptJs: values['lorebookBuildPromptJs'] as String,
+      lorebookBuildApiConfigId: values['lorebookBuildApiConfigId'] as String,
+      lorebookBuildModel: values['lorebookBuildModel'] as String,
+      lorebookBuildChunkTokens: values['lorebookBuildChunkTokens'] as int,
+      useStandardRandomizer: values['useStandardRandomizer'] as bool,
+      hideContextCard: values['hideContextCard'] as bool,
+      characterColors: values['characterColors'] as bool,
+    );
+  }
 }
 
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
-  StreamSubscription<bool>? _powerSaveSub;
-
   @override
   Future<AppSettings> build() async {
     final prefs = await ref.read(sharedPreferencesProvider.future);
-    var settings = AppSettingsPreferences.read(prefs);
+    final settings = AppSettingsPreferences.read(prefs);
     // Cache the toggles so the central [Haptics] gate can decide synchronously
     // in tap handlers and on message completion.
     Haptics.configure(enabled: settings.hapticFeedback);
     Haptics.configureMessageVibration(enabled: settings.messageVibration);
-
-    // Under `system` the persisted flag is only the last known answer; ask the
-    // OS for the current one before anything paints from it.
-    if (settings.batterySaverMode == BatterySaverMode.system) {
-      settings = settings.copyWith(
-        batterySaver: await SystemSettings.isPowerSaveMode(),
-      );
-    }
-    _listenForPowerSaveChanges();
     return settings;
   }
 
-  /// Follows the OS while `system` is selected. The subscription is kept open
-  /// under the other two modes as well — they are a user's answer, not a
-  /// platform one, and switching back to `system` must not need a restart to
-  /// start hearing again.
-  void _listenForPowerSaveChanges() {
-    _powerSaveSub?.cancel();
-    _powerSaveSub = SystemSettings.powerSaveModeChanges().listen(
-      _onPowerSaveChanged,
-    );
-    ref.onDispose(() {
-      _powerSaveSub?.cancel();
-      _powerSaveSub = null;
-    });
-  }
-
-  Future<void> _onPowerSaveChanged(bool powerSaving) async {
-    final current = state.value;
-    if (current == null) return;
-    if (current.batterySaverMode != BatterySaverMode.system) return;
-    if (current.batterySaver == powerSaving) return;
-    await save(current.copyWith(batterySaver: powerSaving));
-  }
-
-  /// Sets what drives Battery Saver UI and resolves it in the same write, so
-  /// the screen never shows a mode and an effect that disagree.
+  /// Sets Battery Saver UI and updates the resolved bool in the same write, so
+  /// the toggle and its effect never disagree.
   Future<void> setBatterySaverMode(BatterySaverMode mode) async {
     final current = state.value ?? const AppSettings();
-    final resolved = switch (mode) {
-      BatterySaverMode.on => true,
-      BatterySaverMode.off => false,
-      BatterySaverMode.system => await SystemSettings.isPowerSaveMode(),
-    };
     await save(
-      current.copyWith(batterySaverMode: mode, batterySaver: resolved),
+      current.copyWith(
+        batterySaverMode: mode,
+        batterySaver: mode == BatterySaverMode.on,
+      ),
     );
   }
 
