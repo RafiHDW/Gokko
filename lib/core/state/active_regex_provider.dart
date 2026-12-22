@@ -48,12 +48,13 @@ final activeRegexesProvider = FutureProvider.family<List<PresetRegex>, Effective
   final prefs = ref.watch(sharedPreferencesProvider.future);
 
   final studioEnabled = await studioSettled;
-  final preset = getEffectivePreset(
-    applyStoredPresetOrder(await repo.getAll(), await prefs),
-    chat.charId,
-    chat.sessionId,
-    activeId,
-    connections,
+  final preset = await findEffectivePreset(
+    repo,
+    charId: chat.charId,
+    sessionId: chat.sessionId,
+    globalPresetId: activeId,
+    connections: connections,
+    prefs: prefs,
   );
   final presetRegexes = studioEnabled
       ? <PresetRegex>[]

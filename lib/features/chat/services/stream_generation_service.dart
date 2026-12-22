@@ -38,7 +38,6 @@ import '../../../core/services/model_usage_service.dart';
 import '../../../core/services/preset_defaults.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
-import '../../../core/state/memory_agent_providers.dart';
 import '../chat_provider.dart';
 import '../chat_state.dart';
 import '../providers/prompt_build_providers.dart';
@@ -47,6 +46,7 @@ import '../state/generation_phase_provider.dart';
 import '../state/memory_activity_provider.dart';
 import 'memory_agent_recorder.dart';
 import 'reply_issue.dart';
+import 'last_request_cache.dart';
 import 'saved_message_writer.dart';
 import '../../../core/plugins/plugin_hooks.dart';
 
@@ -65,8 +65,7 @@ typedef _CleanReply = ({
 });
 
 class StreamGenerationService {
-  static final Map<String, List<Map<String, dynamic>>> _lastRequestsBySession =
-      <String, List<Map<String, dynamic>>>{};
+  static final _lastRequests = LastRequestCache();
 
   final Ref _ref;
   final String _charId;
@@ -322,8 +321,7 @@ class StreamGenerationService {
         reasoningHistoryCount: apiConfig.reasoningHistoryCount,
         noAssistant: noAssistant,
       );
-      final previousApiMessages = _lastRequestsBySession[session.id];
-      _rememberRequest(session.id, apiMessages);
+      final previousApiMessages = _lastRequests.replace(session.id, apiMessages);
       _log(
         'base prompt ready char=$_charId session=${session.id} '
         'messages=${apiMessages.length} model=${apiConfig.model} '
@@ -687,15 +685,6 @@ class StreamGenerationService {
             _ref.read(lastMemoryActivityProvider(_charId).notifier).state =
                 null;
           }
-          // Post-turn memory pipeline (Phase G4): fire-and-forget.
-          // Does NOT block generation or user interaction.
-          if (finalState?.session != null) {
-            unawaited(
-              _ref
-                  .read(memoryPostTurnServiceProvider)
-                  .runPostTurn(finalState!.session!.id),
-            );
-          }
         },
         onError: (error) {
           closeStreamPublishing();
@@ -808,18 +797,6 @@ class StreamGenerationService {
       error: errorText,
       visibleStartIndex: vsi,
     );
-  }
-
-  static void _rememberRequest(
-    String sessionId,
-    List<Map<String, dynamic>> messages,
-  ) {
-    _lastRequestsBySession[sessionId] = messages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList(growable: false);
-    if (_lastRequestsBySession.length > 64) {
-      _lastRequestsBySession.remove(_lastRequestsBySession.keys.first);
-    }
   }
 
   /// Ties this turn's generation-phase captures to the message they produced.

@@ -1228,8 +1228,7 @@ Prompt continuity blocks are ordered MemoryBook → Raw Recall → current
 character state → current Studio session state. Studio OFF stops new Ledger
 writes but does not suppress previously committed Ledger/fact projections.
 
-`MemoryPostTurnService.runPostTurn()` is currently a no-op except for cadence
-bookkeeping. Heuristic graph, salience, and consolidation writes remain disabled
+Nothing runs for the memory graph after a reply. Heuristic graph, salience, and consolidation writes remain disabled
 because the extractor is unreliable for non-English roleplay. Their tables
 remain for forward compatibility; Studio Ledger is the sole automatic writer of
 canonical tracker state.
@@ -1937,8 +1936,8 @@ Open issues:
 1. **`onboarding_service.dart`** — UI lives in `features/onboarding/onboarding_screen.dart`, but the service still imports `package:flutter/material.dart` for `BuildContext` and pushes via `rootNavigatorKey.currentState.push()`.
 
 2. **Memory Graph (entity extraction + salience) — DISABLED.**
-   `MemoryPostTurnService.runPostTurn` is a no-op: only the cadence counter
-   is incremented; the entity graph + salience rebuild is commented out.
+   Nothing runs after a reply: the post-turn service and its cadence count
+   were removed, and the graph is built only from the Memory graph panel.
    The heuristic `MemoryEntityExtractor` relies on `[A-Z][a-z]` proper-noun
    detection which does not work for Cyrillic (Russian RP) — it produces
    garbage like "Encryption", "Non", "The" as character entities. The

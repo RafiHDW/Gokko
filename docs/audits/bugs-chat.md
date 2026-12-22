@@ -35,7 +35,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 | 15 | Auto-summary can bill again every turn without telling anyone | M | Fixed |
 | 16 | An open Memory panel can bring back removed memories | M | Fixed |
 | 17 | Auto memory drafts past the first batch wait forever | S | Fixed |
-| 18 | Smaller items | S each | Mixed |
+| 18 | Smaller items | S each | Fixed |
 | 19 | About 25,000 lines of unreachable upstream code | L | Script, needs a compiler pass |
 
 ## Findings
@@ -202,15 +202,15 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 
 ### 18. Smaller items
 
-All from code reading, none tested. Confirm each one before fixing it.
+Found by code reading. All seven are fixed; what was tested is in the pull requests.
 
 1. Exporting a chat that is not open first switches the character to it (`lib/features/chat/chat_actions_service.dart:91-97`). During a reply this also triggers finding 1. Export should read from the database. **Fixed on 2026-12-22.**
 2. If storing the user's message throws, the bubble stays on screen while the text also returns to the composer (`lib/features/chat/chat_provider.dart:657-676`). **Fixed on 2026-12-22.**
 3. "Memory changed while preparing the request" (`lib/core/llm/prompt_payload_builder.dart:756`) becomes an error bubble. One silent retry would be better. **Fixed on 2026-12-22.**
-4. Up to 64 full prompts are kept in memory for the whole run (`lib/features/chat/services/stream_generation_service.dart:48`, `:713`). Keep only the latest few, or a hash per message.
-5. Macros are evaluated again for every history message on every turn (`lib/core/llm/history_assembler.dart:28`), so `{{random}}` or `{{roll}}` in an old message can change between turns. That also breaks prompt caching.
-6. Every generation loads all presets, personas and lorebooks (`lib/core/llm/prompt_payload_builder.dart:220`, `:234`, `:556`). Load by id where possible.
-7. Post-turn memory work is documented as switched off but still writes to the database after each reply (`lib/core/llm/memory_post_turn_service.dart:32`).
+4. Up to 64 full prompts are kept in memory for the whole run (`lib/features/chat/services/stream_generation_service.dart:48`, `:713`). Keep only the latest few, or a hash per message. **Fixed on 2026-12-22.** Prompts of the latest 4 chats are kept.
+5. Macros are evaluated again for every history message on every turn (`lib/core/llm/history_assembler.dart:28`), so `{{random}}` or `{{roll}}` in an old message can change between turns. That also breaks prompt caching. **Fixed on 2026-12-22.** Each message now keeps one result. Date and time macros still follow the clock.
+6. Every generation loads all presets, personas and lorebooks (`lib/core/llm/prompt_payload_builder.dart:220`, `:234`, `:556`). Load by id where possible. **Fixed on 2026-12-22.** Presets and personas load by id. Lorebooks are still all read, because activation has to look at each of them.
+7. Post-turn memory work is documented as switched off but still writes to the database after each reply (`lib/core/llm/memory_post_turn_service.dart:32`). **Fixed on 2026-12-22.** The service is removed.
 
 ### 19. About 25,000 lines of unreachable upstream code
 
@@ -260,12 +260,12 @@ These share the generation pipeline, so do them together and add tests for "leav
 4. Finding 16: stale panel. Done.
 5. Finding 17: waiting drafts. Done.
 
-### Batch 5: less waste
+### Batch 5: less waste — done
 
-1. Finding 18.4: prompt copies in memory.
-2. Finding 18.5: macros in old messages.
-3. Finding 18.6: loading everything per reply.
-4. Finding 18.7: idle database write.
+1. Finding 18.4: prompt copies in memory. Done.
+2. Finding 18.5: macros in old messages. Done.
+3. Finding 18.6: loading everything per reply. Done.
+4. Finding 18.7: idle database write. Done.
 
 ### Batch 6: dead code (several PRs)
 
