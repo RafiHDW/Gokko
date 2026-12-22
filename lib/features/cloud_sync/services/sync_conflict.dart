@@ -69,6 +69,8 @@ class SyncConflictDetector {
         return 'Local Settings';
       case 'plugins':
         return 'Plugins';
+      case 'plugin_data':
+        return 'Plugin data';
       case 'studio_config':
         return 'Studio session $id';
       case 'studio_preset':

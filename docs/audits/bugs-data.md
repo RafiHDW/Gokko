@@ -27,7 +27,7 @@ sync account was touched.
 | D3 | After a SillyTavern or Tavo import, the next sync empties the cloud library | Fixed | S | 1 |
 | D4 | A bad SillyTavern or old Glaze file erases everything and reports success | Fixed | M | 1 |
 | D5 | One unreadable entry empties a lorebook, and the next save makes it permanent | Fixed | S | 1 |
-| D6 | API keys leave the device with "include API keys" off | Confirmed (test) | M | 2 |
+| D6 | API keys leave the device with "include API keys" off | Fixed | M | 2 |
 | D7 | Pulling a chat replaces the character's avatar with the cloud's | Confirmed (test) | S | 3 |
 | D8 | Lorebook links disappear after a pull | Confirmed (test) | M | 3 |
 | D9 | Gallery images never reach a second device | Confirmed (test) | M | 3 |
@@ -41,7 +41,7 @@ sync account was touched.
 | D17 | "Sync done" appears while conflicts are waiting | Confirmed (code) | S | 4 |
 | D18 | Sync fails on short network problems instead of retrying | Confirmed (code) | S | 4 |
 | D19 | An interrupted pull can leave trackers or folders half empty | Confirmed (code) | M | 4 |
-| D20 | A keyless restore can put a key in the wrong profile | Test on the helper; reach suspected | S | 2 |
+| D20 | A keyless restore can put a key in the wrong profile | Fixed | S | 2 |
 | D21 | A crash while saving can leave a broken image | Confirmed (code) | S | 5 |
 | D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Confirmed (test) | M | 5 |
 | D23 | Deleted characters leave files behind, here and in the cloud | Confirmed (code) | M | 4 |
@@ -185,6 +185,10 @@ sync account was touched.
 - **Checked:** a keyless export contained the plugin key and the extra-parameter
   key (the main key was removed correctly). A sync push with keys off uploaded
   the pipeline key while the manifest said no keys were included.
+- **Fixed:** one filter (`lib/core/services/credentials/credential_filter.dart`)
+  now serves backup and sync, and what plugins save stays on the device.
+  `test/keyless_backup_leak_test.dart` plants a key in each place and searches
+  the whole file for it.
 
 ### D7. Pulling a chat replaces the character's avatar with the cloud's
 
@@ -389,6 +393,7 @@ sync account was touched.
 - **Checked:** the helper gave profile B's key to profile A. **Suspected:** that
   a current preference stores such a list. API connections use a table and are
   not affected.
+- **Fixed:** as proposed, in `CredentialFilter.refill` and `ConnectionKeys.merge`.
 
 ### D21. A crash while saving can leave a broken image
 

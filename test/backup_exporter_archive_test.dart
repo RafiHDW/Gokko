@@ -66,6 +66,7 @@ void main() {
       final archive = await BackupExporter(
         db,
         imageStorage,
+        includeApiKeys: true,
       ).buildArchive(tempDir);
       expect(await archive.exists(), isTrue);
       addTearDown(() async {

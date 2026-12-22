@@ -73,7 +73,13 @@ class GlazeApp extends ConsumerStatefulWidget {
 
   static VoidCallback? _restart;
 
-  static void restartApp() => _restart?.call();
+  static String? _openAfterRestart;
+
+  /// Starts the app over, then opens [location] when one is given.
+  static void restartApp({String? location}) {
+    _openAfterRestart = location;
+    _restart?.call();
+  }
 
   @override
   ConsumerState<GlazeApp> createState() => _GlazeAppState();
@@ -259,6 +265,9 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     _listenNotificationNavigation();
     _handleColdStartNotification();
     _syncTokenizerWithConnection();
+    final location = GlazeApp._openAfterRestart;
+    GlazeApp._openAfterRestart = null;
+    if (location != null) ref.read(routerProvider).go(location);
   }
 
   // These dialogs share the root navigator. Never stack a review over setup.

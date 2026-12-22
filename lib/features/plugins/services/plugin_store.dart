@@ -10,6 +10,7 @@ import '../models/installed_plugin.dart';
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/plugin_manifest.dart';
 import '../runtime/plugin_file_store.dart';
+import 'kept_plugin_data.dart';
 import 'plugin_manifest_parser.dart';
 import 'plugin_package_reader.dart';
 
@@ -419,6 +420,10 @@ class PluginStore {
     if (await target.exists()) await target.delete(recursive: true);
     await staging.rename(target.path);
 
+    final kept = existing == null
+        ? await KeptPluginData(this).bringBack(id, package.manifest)
+        : null;
+
     final added = package.manifest.permissions.where(
       (x) => !before.contains(x),
     );
@@ -434,7 +439,7 @@ class PluginStore {
       'id': id,
       'enabled': existing == null ? true : existing['enabled'] == true,
       'installedAt': DateTime.now().millisecondsSinceEpoch,
-      'config': existing?['config'] ?? const <String, Object?>{},
+      'config': existing?['config'] ?? kept ?? const <String, Object?>{},
       'grants': existing?['grants'] ?? const <String>[],
       'revoked': {
         if (oldRevoked is List) ...oldRevoked.map((x) => '$x'),
@@ -460,13 +465,13 @@ class PluginStore {
         existing[kPluginReviewKey],
       ).merge(PluginAccessReview(permissions: added.toSet(), hosts: newHosts));
       // Only what the new version still asks for.
-      final kept = PluginAccessReview(
+      final still = PluginAccessReview(
         permissions: review.permissions.intersection(
           package.manifest.permissions.toSet(),
         ),
         hosts: review.hosts.intersection(package.manifest.hosts.toSet()),
       );
-      if (kept.isNotEmpty) record[kPluginReviewKey] = kept.toJson();
+      if (still.isNotEmpty) record[kPluginReviewKey] = still.toJson();
     }
     if (existing == null) {
       records.add(record);

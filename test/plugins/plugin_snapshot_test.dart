@@ -103,6 +103,7 @@ void main() {
       final archiveFile = await BackupExporter(
         db,
         imageStorage,
+        includeApiKeys: true,
       ).buildArchive(temp);
       final input = InputFileStream(archiveFile.path);
       addTearDown(input.close);
@@ -171,6 +172,7 @@ void main() {
       final archiveFile = await BackupExporter(
         db,
         ImageStorageService(base),
+        includeApiKeys: true,
       ).buildArchive(temp);
 
       // Allowed after the backup was made.
@@ -232,15 +234,23 @@ void main() {
     });
 
     Future<void> pushAToB() async {
-      final payload = jsonDecode(jsonEncode(await snapA.syncPayload()));
-      await snapB.applySync(payload as Map<String, dynamic>, snapA.pack);
+      Object? wire(Object? json) => jsonDecode(jsonEncode(json));
+      await snapB.applyPackages(
+        wire(await snapA.packagesPayload())! as Map<String, dynamic>,
+        snapA.packPackage,
+        withData: true,
+      );
+      await snapB.applyData(
+        wire(await snapA.dataPayload())! as Map<String, dynamic>,
+        snapA.packData,
+      );
     }
 
     test('payload leaves permissions out', () async {
       await _allowAll(a, await a.install(_package('com.example.a')));
-      final payload = await snapA.syncPayload();
+      final payload = await snapA.packagesPayload();
       final record =
-          ((payload['items'] as List).single as Map)['record'] as Map;
+          ((payload['plugins'] as List).single as Map)['record'] as Map;
       expect(record['id'], 'com.example.a');
       for (final key in [
         'grants',
@@ -278,8 +288,8 @@ void main() {
       );
       // Both devices now describe the plugins the same way.
       expect(
-        jsonEncode(await snapB.syncPayload()),
-        jsonEncode(await snapA.syncPayload()),
+        jsonEncode(await snapB.packagesPayload()),
+        jsonEncode(await snapA.packagesPayload()),
       );
 
       // Allowed on B; then A updates the plugin's data and removes one.
@@ -308,10 +318,11 @@ void main() {
     test('does not download a plugin whose files match', () async {
       await a.install(_package('com.example.a'));
       await pushAToB();
-      final payload = jsonDecode(jsonEncode(await snapA.syncPayload()));
-      await snapB.applySync(
+      final payload = jsonDecode(jsonEncode(await snapA.packagesPayload()));
+      await snapB.applyPackages(
         payload as Map<String, dynamic>,
         (_) => throw StateError('downloaded'),
+        withData: true,
       );
       expect((await b.loadAll()).map((x) => x.id), ['com.example.a']);
     });
@@ -319,11 +330,12 @@ void main() {
     test('a failed download changes nothing', () async {
       await a.install(_package('com.example.a'));
       await b.install(_package('com.example.only_b'));
-      final payload = jsonDecode(jsonEncode(await snapA.syncPayload()));
+      final payload = jsonDecode(jsonEncode(await snapA.packagesPayload()));
       await expectLater(
-        snapB.applySync(
+        snapB.applyPackages(
           payload as Map<String, dynamic>,
           (_) => throw StateError('offline'),
+          withData: true,
         ),
         throwsStateError,
       );
@@ -345,6 +357,93 @@ void main() {
       expect(onB.revoked, contains('composer'));
       expect(onB.revoked, isNot(contains('network')));
       expect((await _record(b, 'com.example.a'))['networkHosts'], isNull);
+    });
+
+    test('without data, packages travel and data here is untouched', () async {
+      final onA = await a.install(_package('com.example.a', version: '2.0.0'));
+      await a.save(onA.copyWith(config: {'k': 'from-a'}));
+      await _write(p.join(a.dataDir('com.example.a'), 'storage.json'), 'A');
+      final onB = await b.install(_package('com.example.a'));
+      await b.save(onB.copyWith(config: {'k': 'from-b'}));
+      final storage = File(p.join(b.dataDir('com.example.a'), 'storage.json'));
+      await _write(storage.path, 'B');
+
+      final payload = jsonEncode(await snapA.packagesPayload());
+      expect(payload, isNot(contains('from-a')));
+      await snapB.applyPackages(
+        jsonDecode(payload) as Map<String, dynamic>,
+        snapA.packPackage,
+        withData: false,
+      );
+      final plugin = (await b.loadAll()).single;
+      expect(plugin.manifest.version, '2.0.0');
+      expect(plugin.config, {'k': 'from-b'});
+      expect(await storage.readAsString(), 'B');
+    });
+
+    test('data of a plugin removed elsewhere returns with it', () async {
+      final onB = await b.install(_package('com.example.a'));
+      await b.save(onB.copyWith(config: {'k': 'v'}));
+      final storage = File(p.join(b.dataDir('com.example.a'), 'storage.json'));
+      await _write(storage.path, 'B');
+      await pushAToB();
+      expect(await b.loadAll(), isEmpty);
+      expect(await storage.exists(), isFalse);
+
+      final again = await b.install(_package('com.example.a'));
+      expect(again.config, {'k': 'v'});
+      expect(await storage.readAsString(), 'B');
+    });
+
+    test('an upload of an older version only adds', () async {
+      await _write(p.join(b.dataDir('com.example.b'), 'storage.json'), 'B');
+      await b.install(_package('com.example.b'));
+      final onA = await a.install(_package('com.example.a'));
+      await _write(p.join(a.dataDir('com.example.a'), 'storage.json'), 'key');
+      for (final withData in [false, true]) {
+        await snapB.applyPackages(
+          {
+            'items': [
+              {
+                'record': {'id': onA.id, 'config': <String, Object?>{}},
+                'hash': 'old',
+              },
+            ],
+            'shared': null,
+          },
+          (id) async {
+            // Older zips held the package and the data together.
+            final all = Archive();
+            for (final zip in [
+              await snapA.packPackage(id),
+              await snapA.packData(id),
+            ]) {
+              for (final f in ZipDecoder().decodeBytes(zip).files) {
+                all.addFile(ArchiveFile.bytes(f.name, f.readBytes()!));
+              }
+            }
+            return ZipEncoder().encodeBytes(all);
+          },
+          withData: withData,
+        );
+        expect(
+          (await b.loadAll()).map((x) => x.id),
+          unorderedEquals(['com.example.a', 'com.example.b']),
+        );
+        expect(
+          await File(
+            p.join(b.dataDir('com.example.a'), 'storage.json'),
+          ).exists(),
+          withData,
+        );
+        await b.uninstall('com.example.a');
+      }
+      expect(
+        await File(
+          p.join(b.dataDir('com.example.b'), 'storage.json'),
+        ).readAsString(),
+        'B',
+      );
     });
   });
 }

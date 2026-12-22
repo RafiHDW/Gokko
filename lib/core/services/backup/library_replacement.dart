@@ -1,6 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../db/app_db.dart';
+import '../../db/repositories/api_config_repo.dart';
+import '../credentials/connection_keys.dart';
 import 'backup_sync_history.dart';
 
 /// Thrown when nothing in a backup could be read, so the library was kept.
@@ -65,6 +67,32 @@ Future<void> clearLibraryTables(AppDatabase db) async {
     try {
       await db.customStatement('DELETE FROM $table');
     } catch (_) {}
+  }
+}
+
+/// Runs [import], which replaces the connections, and puts this device's keys
+/// back into those that arrived without one. Connections of this device that
+/// hold a key and did not arrive stay too: nothing in the file replaces it.
+///
+/// For a backup of another app ([foreign]) this applies only when it brought
+/// no key at all; one that did replaces the connections like the rest.
+Future<void> keepingLocalConnections(
+  AppDatabase db,
+  Future<void> Function() import, {
+  bool foreign = false,
+}) async {
+  final repo = ApiConfigRepo(db);
+  final local = await repo.getAll();
+  await import();
+  final arrived = await repo.getAll();
+  if (foreign && arrived.any(ConnectionKeys.holdsKeys)) return;
+  final merged = ConnectionKeys.merge(
+    arrived,
+    local,
+    keepMissing: true,
+  );
+  for (final config in [...merged.connections, ...merged.kept]) {
+    await repo.put(config);
   }
 }
 

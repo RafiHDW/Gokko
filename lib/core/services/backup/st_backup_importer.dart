@@ -137,7 +137,7 @@ class StBackupImporter {
 
     late final Future<void> Function() applySelections;
     try {
-      await replaceLibrary(_db, () async {
+      await replaceLibrary(_db, () => keepingLocalConnections(_db, () async {
         onProgress?.call('Clearing existing data...');
         await clearLibraryTables(_db);
         _cancel.check();
@@ -162,7 +162,7 @@ class StBackupImporter {
         applySelections = await _importPersonas(zip, charNameToId, result);
         _cancel.check();
         if (result.isEmpty) throw NothingToImportException(result.errors);
-      }, onReplaced: onReplaced);
+      }, foreign: true), onReplaced: onReplaced);
     } catch (_) {
       for (final id in _savedAvatarIds) {
         await _imageStorage.deleteAvatar(id);

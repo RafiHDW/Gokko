@@ -1,166 +1,180 @@
-import 'dart:convert';
+import '../../db/app_db.dart';
+import '../credentials/credential_filter.dart';
 
-/// Everything a backup leaves out when the user exports without API keys:
-/// provider keys, catalog account tokens and the cloud sync OAuth tokens.
+/// Everything a "To share" backup leaves out: provider keys, catalog and
+/// cloud logins, credentials inside settings, and what plugins saved.
 ///
-/// A backup is the file people attach to a bug report, so by default it must
-/// not hand anyone access to their providers or their Dropbox / Google Drive.
-/// On import the gaps are filled back from the device, so restoring a keyless
-/// backup over an existing install keeps the keys it already had.
+/// Such a file is what people attach to a bug report, so it must not hand
+/// anyone access to their providers or their Dropbox / Google Drive. On
+/// import the gaps are filled back from the device, so restoring one over an
+/// existing install keeps the keys it already had.
 abstract final class BackupSecrets {
-  /// The export switch, remembered between exports. Off unless the user
-  /// turned it on.
-  static const includeApiKeysPrefKey = 'gz_backup_include_api_keys';
-
   /// Manifest field telling the importer whether the archive carries keys.
-  /// Absent in archives that predate the switch — those always had them.
+  /// Absent in archives that predate the choice — those always had them.
   static const manifestFlag = 'apiKeysIncluded';
 
-  /// Preferences that hold nothing but a credential. They are left out of the
-  /// archive entirely; the importer only writes keys the archive has, so the
-  /// device's own values survive a restore.
-  static const prefKeys = {
-    'gz_sync_tokens',
-    'gz_chub_api_key',
-    'gz_dc_device',
-    'gz_dc_token',
-    'gz_dc_user_token',
-    'gz_saucepan_token',
-    'gz_janny_token',
-    'gz_embedding_key',
-    'gz_imggen_api_key',
-    'gz_imggen_naistera_api_key',
-    'gz_imggen_routmy_api_key',
+  /// Manifest field of a keyless archive: ids of the connections that had a
+  /// key, so a restore can name the ones still missing theirs.
+  static const connectionsField = 'connectionsWithKeys';
+
+  /// Tables that hold what the user wrote or generated, not settings. Only
+  /// this device's own keys are taken out of their text. Any table not named
+  /// here, a future one included, is treated as settings and stripped.
+  static const contentTables = {
+    'characters',
+    'character_revision_rows',
+    'chat_sessions',
+    'personas',
+    'lorebooks',
+    'lorebook_use_manifests',
+    'lorebook_use_manifest_entries',
+    'lorebook_use_acceptance_records',
+    'chat_summaries',
+    'memory_book_rows',
+    'info_blocks',
+    'tracker_rows',
+    'tracker_snapshots',
+    'character_folders',
+    'character_folder_members',
+    'folders',
+    'folder_members',
+    'preset_folders',
+    'preset_folder_members',
+    'memory_catalog_rows',
+    'memory_entity_rows',
+    'memory_salience_rows',
+    'memory_cadence_rows',
+    'memory_consolidation_rows',
+    'character_knowledge_fact_rows',
+    'character_session_baseline_rows',
+    'reconciliation_successful_runs',
+    'ledger_reconciliation_effects',
+    'reconciliation_run_invalidations',
+    'ledger_reconciliation_checkpoints',
+    'ledger_reconciliation_cleanup_journals',
+    'card_evolution_collector_runs',
+    'card_evolution_observations',
+    'ledger_reconciliation_cursors',
+    'rewrite_jobs',
+    'rewrite_operations',
+    'rewrite_operation_revisions',
+    'rewrite_evidence_rows',
+    'card_evolution_claims',
+    'card_evolution_writer_calls',
+    'card_evolution_proposal_runs',
+    'applied_canon_transition_rows',
+    'canon_transition_fact_refs',
+    'session_canon_checkpoint_rows',
+    'session_lorebook_evolution_rows',
+    'session_lorebook_revision_rows',
   };
 
-  /// Credential columns per table. They are exported as null.
-  static const tableColumns = {
-    'api_configs': ['api_key', 'embedding_api_key'],
+  static const _dropPrefs = {
+    'gz_chub_user_name',
+    'gz_janitor_user_name',
+    'gz_saucepan_handle',
+    // Variables of plugins from before each had its own.
+    'glaze.global_variables',
+    // The remembered switch of older versions.
+    'gz_backup_include_api_keys',
   };
 
-  static const _secretFieldNames = {
-    'accesstoken',
-    'refreshtoken',
-    'idtoken',
-    'authtoken',
-    'sessiontoken',
-    'usertoken',
-    'devicetoken',
-    'token',
-    'password',
-    'secret',
-    'clientsecret',
-  };
+  /// Cloud sync logins and switches, catalog logins and browser cookies. The
+  /// sync switches are left out so that a file from someone else cannot turn
+  /// on syncing of keys.
+  static const _dropPrefixes = ['gz_sync_', 'gz_dc_', 'gz_cf_'];
 
-  /// Whether a JSON field holds a credential: `apiKey`, `generationApiKey`,
-  /// `routmyApiKey`, `refresh_token`... Matched on the whole name, so
-  /// `maxTokens`, `tokenizer` or a lorebook entry's `keys` stay untouched.
-  static bool isSecretField(String name) {
-    final n = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-    return n.endsWith('apikey') || _secretFieldNames.contains(n);
-  }
+  /// Whether the preference [key] is nothing but a login or a credential. It
+  /// is absent from a keyless archive and ignored when one carries it, so
+  /// the device's own value survives a restore.
+  static bool dropsPref(String key) =>
+      _dropPrefs.contains(key) ||
+      _dropPrefixes.any(key.startsWith) ||
+      key == 'gz_embedding_key' ||
+      CredentialFilter.isSecretField(key) ||
+      RegExp(r'_(?:token|secret|cookie|password)s?$').hasMatch(key);
 
-  /// [row] with the credential columns of [tableName] nulled.
+  /// [row] of [tableName] without credentials.
   static Map<String, Object?> stripRow(
     String tableName,
-    Map<String, Object?> row,
-  ) {
-    final columns = tableColumns[tableName];
-    if (columns == null) return row;
+    Map<String, Object?> row, {
+    Set<String>? removed,
+  }) {
+    if (contentTables.contains(tableName)) return row;
     return {
-      ...row,
-      for (final c in columns)
-        if (row.containsKey(c)) c: null,
+      for (final e in row.entries)
+        // What a provider answered may quote the request.
+        e.key: tableName == 'embeddings'
+            ? (e.key == 'error_json' ? null : e.value)
+            : CredentialFilter.isSecretField(e.key)
+            ? _dropColumn(e.key, e.value, removed)
+            : CredentialFilter.strip(e.key, e.value, removed: removed),
     };
   }
 
-  /// Preferences without credentials: [prefKeys] dropped, and secret fields
-  /// blanked inside every value that is a JSON document (pipeline settings,
-  /// image generation profiles and the like).
-  static Map<String, dynamic> stripPrefs(Map<String, dynamic> prefs) {
+  static Object? _dropColumn(String name, Object? value, Set<String>? removed) {
+    CredentialFilter.strip(name, value, removed: removed);
+    return null;
+  }
+
+  /// Whether [stripRow] takes anything out of [row].
+  static bool holdsCredentials(String tableName, Map<String, Object?> row) {
+    final removed = <String>{};
+    stripRow(tableName, row, removed: removed);
+    return removed.isNotEmpty;
+  }
+
+  /// [row] with the gaps [stripRow] left filled from [local].
+  static Map<String, Object?> refillRow(
+    Map<String, Object?> row,
+    Map<String, Object?> local,
+  ) => {
+    for (final e in row.entries)
+      e.key: CredentialFilter.refill(
+        e.key,
+        e.value,
+        local[e.key],
+        keepMissing: true,
+      ),
+  };
+
+  /// Preferences without credentials: whole logins dropped (see
+  /// [dropsPref]), and credentials taken out of settings documents.
+  static Map<String, dynamic> stripPrefs(
+    Map<String, dynamic> prefs, {
+    Set<String>? removed,
+  }) {
     final out = <String, dynamic>{};
-    for (final entry in prefs.entries) {
-      if (prefKeys.contains(entry.key)) continue;
-      final value = entry.value;
-      if (value is String) {
-        out[entry.key] = _mapJsonString(value, _strip);
-      } else if (value is List) {
-        out[entry.key] = value
-            .map((e) => e is String ? _mapJsonString(e, _strip) : e)
-            .toList();
-      } else {
-        out[entry.key] = value;
+    for (final e in prefs.entries) {
+      if (dropsPref(e.key)) {
+        CredentialFilter.strip('token', e.value, removed: removed);
+        continue;
       }
+      out[e.key] = CredentialFilter.strip(e.key, e.value, removed: removed);
     }
     return out;
   }
 
   /// The value a preference should take when a keyless backup is restored:
-  /// [backup] with every secret field it blanked taken back from [local].
-  static Object? refillPref(Object? backup, Object? local) {
-    if (backup is String && local is String) {
-      final localJson = _tryDecode(local);
-      if (localJson == null) return backup;
-      return _mapJsonString(backup, (b) => _refill(b, localJson));
-    }
-    return backup;
-  }
+  /// [backup] with every gap filled from [local].
+  static Object? refillPref(String key, Object? backup, Object? local) =>
+      CredentialFilter.refill(key, backup, local, keepMissing: true);
 
-  static Object? _strip(Object? value) {
-    if (value is Map) {
-      return {
-        for (final e in value.entries)
-          e.key: e.key is String && isSecretField(e.key as String)
-              ? (e.value is String ? '' : null)
-              : _strip(e.value),
-      };
+  /// This device's own keys, to be taken out of text as well. Reads only
+  /// the settings tables.
+  static Future<KnownKeyRedactor> redactor(
+    AppDatabase db,
+    Iterable<String> tables,
+    Map<String, dynamic> prefs,
+  ) async {
+    final removed = <String>{};
+    stripPrefs(prefs, removed: removed);
+    for (final table in tables) {
+      if (contentTables.contains(table) || table == 'embeddings') continue;
+      for (final row in await db.customSelect('SELECT * FROM $table').get()) {
+        stripRow(table, row.data, removed: removed);
+      }
     }
-    if (value is List) return value.map(_strip).toList();
-    return value;
-  }
-
-  static Object? _refill(Object? backup, Object? local) {
-    if (backup is Map && local is Map) {
-      return {
-        for (final e in backup.entries)
-          e.key: e.key is String && isSecretField(e.key as String)
-              ? (_isBlank(e.value) && local[e.key] != null
-                    ? local[e.key]
-                    : e.value)
-              : _refill(e.value, local[e.key]),
-      };
-    }
-    if (backup is List && local is List) {
-      return [
-        for (var i = 0; i < backup.length; i++)
-          _refill(backup[i], i < local.length ? local[i] : null),
-      ];
-    }
-    return backup;
-  }
-
-  static bool _isBlank(Object? v) => v == null || (v is String && v.isEmpty);
-
-  /// Applies [transform] to [raw] if it is a JSON object or array; any other
-  /// string is returned as-is. Unchanged documents keep their original text.
-  static String _mapJsonString(
-    String raw,
-    Object? Function(Object?) transform,
-  ) {
-    final decoded = _tryDecode(raw);
-    if (decoded == null) return raw;
-    final encoded = jsonEncode(transform(decoded));
-    return encoded == jsonEncode(decoded) ? raw : encoded;
-  }
-
-  static Object? _tryDecode(String raw) {
-    final s = raw.trimLeft();
-    if (!s.startsWith('{') && !s.startsWith('[')) return null;
-    try {
-      final v = jsonDecode(s);
-      return v is Map || v is List ? v : null;
-    } catch (_) {
-      return null;
-    }
+    return KnownKeyRedactor(removed);
   }
 }

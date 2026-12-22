@@ -7,6 +7,8 @@ import 'package:archive/archive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/app_db.dart';
+import '../db/repositories/api_config_repo.dart';
+import '../models/api_config.dart';
 import 'backup/backup_cancel.dart';
 import 'backup/backup_exporter.dart';
 import 'backup/backup_sync_history.dart';
@@ -14,6 +16,7 @@ import 'backup/flutter_backup_importer.dart';
 import 'backup/js_backup_importer.dart';
 import 'backup/st_backup_importer.dart';
 import 'backup/tavo_backup_importer.dart';
+import 'credentials/connection_keys.dart';
 import 'image_storage_service.dart';
 
 /// Decoded backup envelope routed to a specific importer.
@@ -42,9 +45,16 @@ class BackupService {
   BackupService(this._db, ImageStorageService _imageStorage)
       : _imageStorage = _imageStorage;
 
-  Future<String> exportBackup({bool includeApiKeys = true}) =>
+  /// Writes a backup and returns where, or '' when the reader cancelled.
+  /// [includeApiKeys] has no default: without it the file is safe to share,
+  /// with it anyone who has the file can use the keys.
+  Future<String> exportBackup({required bool includeApiKeys}) =>
       BackupExporter(_db, _imageStorage, includeApiKeys: includeApiKeys)
           .export();
+
+  /// Connections the last restore left without the key they need.
+  List<ApiConfig> get missingKeys => _missingKeys;
+  List<ApiConfig> _missingKeys = const [];
 
   /// Cancels an in-flight import. The importer checks the flag at every
   /// major stage (before each table wipe and between batches).
@@ -82,6 +92,7 @@ class BackupService {
     }
 
     var skipped = const <String>[];
+    _missingKeys = const [];
     final format = await _detectFormat(filePath);
     onDetected?.call(format);
     switch (format) {
@@ -107,12 +118,13 @@ class BackupService {
         skipped = result.errors;
         break;
       case BackupFormat.flutterZip:
-        await FlutterBackupImporter(_db, _imageStorage, _cancel)
-            .importFromZipFile(
-              filePath,
-              onProgress: onProgress,
-              onReplaced: replaced,
-            );
+        final importer = FlutterBackupImporter(_db, _imageStorage, _cancel);
+        await importer.importFromZipFile(
+          filePath,
+          onProgress: onProgress,
+          onReplaced: replaced,
+        );
+        _missingKeys = importer.missingKeys;
         break;
       case BackupFormat.legacyJsonGlaze:
         skipped = await _importLegacyJsonGlaze(
@@ -121,6 +133,11 @@ class BackupService {
           onReplaced: replaced,
         );
         break;
+    }
+    if (format != BackupFormat.flutterZip) {
+      _missingKeys = ConnectionKeys.missingKeys(
+        await ApiConfigRepo(_db).getAll(),
+      );
     }
     await _db.purgeRetiredAgenticMicroMemory();
     return skipped;

@@ -5,20 +5,31 @@ export '../../shared/application/sync_theme_store.dart';
 
 import 'sync_models.dart';
 
-/// The installed plugins as one sync entity. Packages and plugin data
-/// travel as one zip per plugin, next to the entity.
+/// The installed plugins as two sync entities: `plugins`, which always
+/// travels, and `plugin_data`, which travels only with keys, because a plugin
+/// may keep one anywhere. The files go as one zip per plugin and entity.
 abstract class SyncPluginStore {
-  /// `{"items": [{"record", "hash"}], "shared"}`: each plugin's record
-  /// without its permissions and a hash of its files, in install order.
-  Future<Map<String, dynamic>> read();
+  /// The packages: see `PluginSnapshot.packagesPayload`.
+  Future<Map<String, dynamic>> readPackages();
 
-  /// Plugin [id]'s files as a zip.
-  Future<Uint8List> pack(String id);
+  /// What the plugins saved: see `PluginSnapshot.dataPayload`.
+  Future<Map<String, dynamic>> readData();
 
-  /// Makes this device's plugins those of [data], fetching each plugin
-  /// whose files differ with [download].
-  Future<void> apply(
-    Map<String, dynamic> data,
+  /// Plugin [id]'s package, or with [data] what it saved, as a zip.
+  Future<Uint8List> pack(String id, {required bool data});
+
+  /// Makes this device's plugins those of [payload], fetching each package
+  /// that differs with [download]. [withData] allows taking the plugin data
+  /// that older versions sent along.
+  Future<void> applyPackages(
+    Map<String, dynamic> payload,
+    Future<Uint8List> Function(String id) download, {
+    required bool withData,
+  });
+
+  /// Takes over plugin data; plugins [payload] does not list keep theirs.
+  Future<void> applyData(
+    Map<String, dynamic> payload,
     Future<Uint8List> Function(String id) download,
   );
 }

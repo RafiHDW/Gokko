@@ -435,7 +435,7 @@ class TavoBackupImporter {
       ('backup_progress_chats', _importChats),
     ];
     try {
-      await replaceLibrary(_db, () async {
+      await replaceLibrary(_db, () => keepingLocalConnections(_db, () async {
         onProgress?.call('backup_progress_clearing'.tr());
         await clearLibraryTables(_db);
         _cancel.check();
@@ -445,7 +445,7 @@ class TavoBackupImporter {
           _cancel.check();
         }
         if (result.isEmpty) throw NothingToImportException(result.errors);
-      }, onReplaced: onReplaced);
+      }, foreign: true), onReplaced: onReplaced);
     } catch (_) {
       for (final id in _savedAvatarIds) {
         await _imageStorage.deleteAvatar(id);

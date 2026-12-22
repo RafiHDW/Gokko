@@ -10,6 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../features/plugins/services/plugin_snapshot.dart';
 import '../../../features/plugins/services/plugin_store.dart';
 import '../../db/app_db.dart';
+import '../../db/repositories/api_config_repo.dart';
+import '../credentials/connection_keys.dart';
+import '../credentials/credential_filter.dart';
 import '../file_export_service.dart';
 import '../image_storage_service.dart';
 import '../swipe_regeneration_default.dart';
@@ -40,11 +43,19 @@ class BackupExporter {
   //         preset folders, alongside the existing character folders.
   //  15 — added installed plugins: packages under plugins/ and their data
   //         under plugin_data/ (manifest flag 'plugins').
+  //
+  // A "To share" archive (apiKeysIncluded: false) has the same shape without
+  // credentials, and `pluginPackages` instead of `plugins`.
   static const int schemaVersion = 15;
 
   /// Manifest flag: the archive carries the installed plugins, so a restore
   /// replaces them. Older archives leave the device's plugins alone.
   static const pluginsFlag = 'plugins';
+
+  /// Manifest flag: the archive has the plugins but not what they saved, so a
+  /// restore installs them and leaves this device's plugin data alone. Apart
+  /// from [pluginsFlag], which older versions answer by replacing everything.
+  static const pluginPackagesFlag = 'pluginPackages';
 
   /// Rows fetched per page while serializing a table. The whole table is never
   /// materialized at once — `chat_sessions` stores every message of every chat
@@ -115,10 +126,14 @@ class BackupExporter {
   final AppDatabase _db;
   final ImageStorageService _imageStorage;
 
-  /// False leaves out everything listed in [BackupSecrets].
+  /// False leaves out every key and login (see [BackupSecrets]) and what the
+  /// plugins saved. Required, so no caller sends keys without deciding to.
   final bool includeApiKeys;
 
-  BackupExporter(this._db, this._imageStorage, {this.includeApiKeys = true});
+  BackupExporter(this._db, this._imageStorage, {required this.includeApiKeys});
+
+  /// Takes this device's keys out of text; null when they are included.
+  KnownKeyRedactor? _redactor;
 
   Future<String> export() async {
     final tempFile = await buildArchive(Directory.systemTemp);
@@ -174,6 +189,20 @@ class BackupExporter {
   }
 
   Future<void> _writeZip(ZipFileEncoder encoder, Directory stagingDir) async {
+    final prefs = await SharedPreferences.getInstance();
+    // Makes sure the usage counters in the backup name their device.
+    await UsageStatsLedger.deviceId(prefs);
+    final prefsMap = <String, dynamic>{};
+    for (final key in prefs.getKeys()) {
+      if (BackupSyncHistory.deviceLocal(key)) continue;
+      final value = prefs.get(key);
+      if (value != null) prefsMap[key] = value;
+    }
+    SwipeRegenerationDefault.addToBackup(prefs, prefsMap);
+    _redactor = includeApiKeys
+        ? null
+        : await BackupSecrets.redactor(_db, tableNames, prefsMap);
+
     // 1. manifest.json
     final manifest = <String, dynamic>{
       '_isGlazeBackup': true,
@@ -183,7 +212,12 @@ class BackupExporter {
       'exportedAt': DateTime.now().toIso8601String(),
       'tables': tableNames,
       BackupSecrets.manifestFlag: includeApiKeys,
-      pluginsFlag: true,
+      includeApiKeys ? pluginsFlag : pluginPackagesFlag: true,
+      if (!includeApiKeys)
+        BackupSecrets.connectionsField: [
+          for (final c in await ApiConfigRepo(_db).getAll())
+            if (ConnectionKeys.holdsKeys(c)) c.id,
+        ],
     };
     final manifestBytes = utf8.encode(jsonEncode(manifest));
     encoder.addArchiveFile(ArchiveFile.bytes('manifest.json', manifestBytes));
@@ -197,19 +231,11 @@ class BackupExporter {
     }
 
     // 3. preferences.json
-    final prefs = await SharedPreferences.getInstance();
-    // Makes sure the usage counters in the backup name their device.
-    await UsageStatsLedger.deviceId(prefs);
-    final prefsMap = <String, dynamic>{};
-    for (final key in prefs.getKeys()) {
-      if (BackupSyncHistory.deviceLocal(key)) continue;
-      final value = prefs.get(key);
-      if (value != null) prefsMap[key] = value;
-    }
-    SwipeRegenerationDefault.addToBackup(prefs, prefsMap);
     final prefsBytes = utf8.encode(
-      jsonEncode(
-        includeApiKeys ? prefsMap : BackupSecrets.stripPrefs(prefsMap),
+      _redact(
+        jsonEncode(
+          includeApiKeys ? prefsMap : BackupSecrets.stripPrefs(prefsMap),
+        ),
       ),
     );
     encoder.addArchiveFile(ArchiveFile.bytes('preferences.json', prefsBytes));
@@ -275,14 +301,27 @@ class BackupExporter {
     }
 
     // 6. plugins/... and plugin_data/... — installed plugin packages, the
-    // registry and what each plugin keeps, copied from disk as-is.
+    // registry and what each plugin keeps, copied from disk as-is. A plugin
+    // may keep a key anywhere in what it saves, so a keyless archive has the
+    // packages and a registry without their settings, and no plugin data.
     final plugins = PluginSnapshot(
       PluginStore.inAppData(_imageStorage.baseDir),
     );
-    for (final e in (await plugins.backupFiles()).entries) {
+    final files = await plugins.backupFiles(withData: includeApiKeys);
+    for (final e in files.entries) {
       await encoder.addFile(e.value, e.key);
     }
+    if (!includeApiKeys) {
+      encoder.addArchiveFile(
+        ArchiveFile.bytes(
+          PluginSnapshot.backupRegistry,
+          utf8.encode(await plugins.keylessRegistry()),
+        ),
+      );
+    }
   }
+
+  String _redact(String json) => _redactor?.apply(json) ?? json;
 
   /// Serializes a table to NDJSON on disk, one page of rows at a time.
   ///
@@ -308,7 +347,7 @@ class BackupExporter {
             final data = includeApiKeys
                 ? row.data
                 : BackupSecrets.stripRow(tableName, row.data);
-            sink.add(utf8.encode(jsonEncode(data)));
+            sink.add(utf8.encode(_redact(jsonEncode(data))));
             sink.add(const [0x0A]); // '\n'
           } catch (_) {
             // skip unserializable rows

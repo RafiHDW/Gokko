@@ -29,6 +29,14 @@ class SyncManifestEntry {
   final String? imgId;
   final String? ext;
 
+  /// For types that can hold a key: whether the file was written without
+  /// keys. Null when the version that wrote it did not say, which means it
+  /// may hold some.
+  final bool? keyless;
+
+  /// The device that uploaded `plugin_data`.
+  final String? device;
+
   const SyncManifestEntry({
     required this.type,
     required this.id,
@@ -39,6 +47,8 @@ class SyncManifestEntry {
     this.charId,
     this.imgId,
     this.ext,
+    this.keyless,
+    this.device,
   });
 
   String get key => entryKey(type, id);
@@ -63,7 +73,25 @@ class SyncManifestEntry {
     charId: charId ?? this.charId,
     imgId: imgId ?? this.imgId,
     ext: ext ?? this.ext,
+    keyless: keyless,
+    device: device,
   );
+
+  /// This entry with [keyless] and [device] as given, null included.
+  SyncManifestEntry marked(bool? keyless, {String? device}) =>
+      SyncManifestEntry(
+        type: type,
+        id: id,
+        path: path,
+        updatedAt: updatedAt,
+        hash: hash,
+        deleted: deleted,
+        charId: charId,
+        imgId: imgId,
+        ext: ext,
+        keyless: keyless,
+        device: device,
+      );
 
   Map<String, dynamic> toJson() => {
     'type': type,
@@ -75,6 +103,8 @@ class SyncManifestEntry {
     if (charId != null) 'charId': charId,
     if (imgId != null) 'imgId': imgId,
     if (ext != null) 'ext': ext,
+    'keyless': ?keyless,
+    'device': ?device,
   };
 
   factory SyncManifestEntry.fromJson(Map<String, dynamic> m) =>
@@ -88,6 +118,8 @@ class SyncManifestEntry {
         charId: m['charId'] as String?,
         imgId: m['imgId'] as String?,
         ext: m['ext'] as String?,
+        keyless: m['keyless'] as bool?,
+        device: m['device'] as String?,
       );
 }
 
@@ -113,7 +145,10 @@ class SyncManifest {
   ///  15 — added the `plugins` singleton (installed plugins and their data).
   ///  16 — added the merge-only `usage_stats` singleton (time spent per
   ///         character and generations per model, one slot per device).
-  static const int currentVersion = 16;
+  ///  17 — `plugins` carries packages only; what plugins saved moved to
+  ///         `plugin_data`, synced only with keys. Entries say whether they
+  ///         were written without keys.
+  static const int currentVersion = 17;
 
   final int version;
   final String deviceId;
@@ -200,6 +235,21 @@ String entryKey(String type, String id) => '$type:$id';
 /// into the local one, and a push uploads the union.
 const String usageStatsType = 'usage_stats';
 
+/// Singleton with what the plugins saved. Listed, read and written only while
+/// the user syncs keys.
+const String pluginDataType = 'plugin_data';
+
+/// Types whose payload can hold a key.
+const keyBearingTypes = {
+  'api_presets',
+  'local_storage',
+  'studio_config',
+  'studio_preset',
+  'theme_presets',
+  'plugins',
+  pluginDataType,
+};
+
 /// Merge-only singleton with theme folders, their memberships and deletion
 /// tombstones. Never conflicts and is never deleted; see
 /// `SyncThemeFolderStore`.
@@ -276,6 +326,8 @@ String cloudPath(String type, String id) {
       return '$cloudBase/local_storage.json';
     case 'plugins':
       return '$cloudBase/plugins.json';
+    case pluginDataType:
+      return '$cloudBase/plugin_data.json';
     case usageStatsType:
       return '$cloudBase/usage_stats.json';
     case themeFoldersType:
@@ -313,10 +365,14 @@ String galleryCloudPath(String charId, String imgId, String ext) =>
 String personaAvatarCloudPath(String personaId, String ext) =>
     '$cloudBase/persona_avatars/$personaId/avatar.$ext';
 
-/// Package and data of one installed plugin. The plugins themselves travel
+/// Package of one installed plugin. The plugins themselves travel
 /// as the single `plugins` entry, so their files are keyed by plugin id here.
 String pluginFilesCloudPath(String pluginId) =>
     '$cloudBase/plugins/$pluginId.zip';
+
+/// What one installed plugin saved; see [pluginDataType].
+String pluginDataCloudPath(String pluginId) =>
+    '$cloudBase/plugin_data/$pluginId.zip';
 
 /// Cover image of an LLM preset. Presets themselves travel as the single
 /// `theme_presets` entry, so their binaries are keyed by preset id here.

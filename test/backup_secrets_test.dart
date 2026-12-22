@@ -12,10 +12,11 @@ import 'package:glaze_flutter/core/services/backup/archive_stream.dart';
 import 'package:glaze_flutter/core/services/backup/backup_exporter.dart';
 import 'package:glaze_flutter/core/services/backup/backup_secrets.dart';
 import 'package:glaze_flutter/core/services/backup/flutter_backup_importer.dart';
+import 'package:glaze_flutter/core/services/credentials/credential_filter.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
 
 void main() {
-  group('BackupSecrets.isSecretField', () {
+  group('CredentialFilter.isSecretField', () {
     test('matches credential names', () {
       for (final name in [
         'apiKey',
@@ -29,7 +30,7 @@ void main() {
         'password',
         'client_secret',
       ]) {
-        expect(BackupSecrets.isSecretField(name), isTrue, reason: name);
+        expect(CredentialFilter.isSecretField(name), isTrue, reason: name);
       }
     });
 
@@ -44,7 +45,7 @@ void main() {
         'scopeKey',
         'apiKeysIncluded',
       ]) {
-        expect(BackupSecrets.isSecretField(name), isFalse, reason: name);
+        expect(CredentialFilter.isSecretField(name), isFalse, reason: name);
       }
     });
   });
@@ -87,7 +88,7 @@ void main() {
         'imgApiKey': 'local',
       });
 
-      final out = BackupSecrets.refillPref(backup, local);
+      final out = BackupSecrets.refillPref('settings', backup, local);
 
       expect(jsonDecode(out as String), {
         'memoryBookApi': {'generationApiKey': 'sk-local', 'model': 'new'},

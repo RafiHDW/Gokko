@@ -27,6 +27,8 @@ import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/models/studio_agent_codec.dart';
 import '../../../core/models/studio_preset_codec.dart';
+import '../../../core/services/credentials/connection_keys.dart';
+import '../../../core/services/credentials/credential_filter.dart';
 import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/application/session_deletion_store.dart';
 import '../../../core/application/character_deletion_store.dart';
@@ -96,6 +98,10 @@ class SyncEngine {
   String? _uploadedThemeFoldersHash;
   late final SyncBinaryAssetSyncer _binarySyncer;
   bool _includeApiKeys = false;
+
+  /// The last pull of `api_presets` kept connections the cloud does not have.
+  /// The local copy is then not the cloud's, and the next push sends them.
+  bool _keptConnections = false;
 
   SyncEngine(
     this._adapter,
@@ -167,12 +173,15 @@ class SyncEngine {
     await _adapter.ensureFolder('$cloudBase/reconciliation_state');
     if (_pluginStore != null) {
       await _adapter.ensureFolder('$cloudBase/plugins');
+      if (_includeApiKeys) {
+        await _adapter.ensureFolder('$cloudBase/plugin_data');
+      }
     }
 
     onProgress(const SyncProgress(message: 'Building sync manifest...'));
     var previousManifest = await _manifestBuilder.readLocalManifest();
     final publications = await _publications.read(allowIncompleteListing: true);
-    final cloudManifest = publications.manifest;
+    final cloudManifest = await _withPluginData(publications.manifest);
     previousManifest = await _publications.withOwnPublishedBases(
       previousManifest,
       publications,
@@ -188,7 +197,12 @@ class SyncEngine {
     );
     await _rememberLocalFolderScope();
 
-    final entries = localManifest.entries.values.toList();
+    final entries = [
+      for (final entry in localManifest.entries.values)
+        // Keys were left out of this push only; the manifest follows the
+        // switch.
+        if (!_staysAway(entry)) entry,
+    ];
     final candidatePaths = cloudManifest == null
         ? const <String>[]
         : entries
@@ -223,6 +237,8 @@ class SyncEngine {
     var apiPresetsPushed = false;
     var needsPull = 0;
 
+    // Keys of the entries whose file this push writes.
+    final uploading = <String>{};
     // Changes to announce before any file is touched (see [SyncPublication]).
     final announced = <SyncManifestEntry>[];
     void addUpload(SyncManifestEntry entry) {
@@ -253,6 +269,12 @@ class SyncEngine {
     };
     final keptEntries = <String, SyncManifestEntry>{};
     void agreed(SyncManifestEntry entry) {
+      // An entry this push leaves in the cloud keeps what is known of it.
+      if (keyBearingTypes.contains(entry.type) &&
+          !uploading.contains(entry.key)) {
+        final known = cloudManifest?.entries[entry.key];
+        entry = entry.marked(known?.keyless, device: known?.device);
+      }
       uploadedEntries[entry.key] = entry;
       keptEntries[entry.key] = entry;
     }
@@ -322,6 +344,17 @@ class SyncEngine {
       // The cloud copy was written without keys, but keys are wanted now.
       // The hashes can still agree (a pull accepted the stripped copy as
       // equal), so the hash alone must not skip the upload.
+      // The other way round: a version that did not strip everything wrote the
+      // cloud copy, and this device keeps its keys. Replace it even when the
+      // content counts as equal. A copy another device made with keys on
+      // purpose is left alone, like before.
+      final mayHoldKeys =
+          !_includeApiKeys &&
+          keyBearingTypes.contains(entry.type) &&
+          cloudEntry != null &&
+          !cloudEntry.deleted &&
+          cloudEntry.keyless == null &&
+          !(entry.type == 'api_presets' && cloudManifest!.apiKeysIncluded);
       final apiKeysMissing =
           entry.type == 'api_presets' &&
           _includeApiKeys &&
@@ -372,6 +405,11 @@ class SyncEngine {
           ),
         );
       }
+      if (keyBearingTypes.contains(entry.type) &&
+          (action == SyncPushAction.upload || mayHoldKeys || apiKeysMissing)) {
+        uploading.add(entry.key);
+        entry = _asUploaded(entry, localManifest.deviceId);
+      }
       agreed(entry);
 
       // Trust the cloud manifest hash for the skip decision. A fresh folder
@@ -380,7 +418,7 @@ class SyncEngine {
       // hash-matching entry was re-uploaded because file existence could not be
       // confirmed — producing a full-cloud re-push with no duplicates. See the
       // empty-body fall-through that this replaces.
-      if (action == SyncPushAction.equal && !apiKeysMissing) {
+      if (action == SyncPushAction.equal && !apiKeysMissing && !mayHoldKeys) {
         final listingVerifiedMissing =
             cloudListing.foldersWithFiles.contains(
               _cloudParentFolder(entry.path),
@@ -388,16 +426,32 @@ class SyncEngine {
             !cloudSyncPathExists(cloudListing.paths, entry.path);
         // Listing succeeded and the file is actually absent: repair it.
         if (!listingVerifiedMissing) continue;
+        if (keyBearingTypes.contains(entry.type)) {
+          uploading.add(entry.key);
+          entry = _asUploaded(entry, localManifest.deviceId);
+          agreed(entry);
+        }
       }
       addUpload(entry);
     }
 
     // Cloud entries this device does not have locally at all.
     var unlisted = false;
+    SyncManifestEntry? ownPluginData;
     for (final cloudEntry
         in cloudManifest?.entries.values ?? const <SyncManifestEntry>[]) {
       if (localManifest.entries.containsKey(cloudEntry.key)) continue;
       if (_isMergeOnly(cloudEntry.type)) continue;
+      if (_staysAway(cloudEntry)) {
+        // Keys are off here. Plugin data this device uploaded while they were
+        // on goes; another device's is not this one's to remove.
+        if (cloudEntry.device == localManifest.deviceId) {
+          ownPluginData = cloudEntry;
+          uploadedEntries.remove(cloudEntry.key);
+          unlisted = true;
+        }
+        continue;
+      }
       if (SyncPushPlan.dropAbsent(
         cloud: cloudEntry,
         base: previousManifest.entries[cloudEntry.key],
@@ -568,6 +622,7 @@ class SyncEngine {
       uploadedManifest.toJson(includeLocalState: false),
     );
     await _adapter.upload(cloudPath('manifest', 'manifest'), manifestJson);
+    if (ownPluginData != null) await _deletePluginData(ownPluginData);
     await _manifestBuilder.writeLocalManifest(keptManifest);
     await _publications.removeSettled(
       publications,
@@ -638,8 +693,9 @@ class SyncEngine {
     required void Function(SyncProgress) onProgress,
     required void Function(SyncConflict) onConflict,
   }) async {
+    await _loadKeyPolicy();
     final publications = await _publications.read();
-    final cloudManifest = publications.manifest;
+    final cloudManifest = await _withPluginData(publications.manifest);
     if (cloudManifest == null) return;
     final previousManifest = await _publications.withOwnPublishedBases(
       await _manifestBuilder.readLocalManifest(),
@@ -669,6 +725,7 @@ class SyncEngine {
     for (final cloudEntry in entries) {
       // Already merged above; never a conflict, never pulled over local.
       if (_isMergeOnly(cloudEntry.type)) continue;
+      if (_staysAway(cloudEntry)) continue;
       final localEntry = localManifest.entries[cloudEntry.key];
       final previouslyAccepted = previousManifest.entries[cloudEntry.key];
 
@@ -809,9 +866,10 @@ class SyncEngine {
     List<String>? resolvedAsCloud,
     bool pushLocalChanges = false,
   }) async {
+    await _loadKeyPolicy();
     final cloudManifest =
         await _loadCloudManifestForPendingPull() ??
-        (await _publications.read()).manifest;
+        await _withPluginData((await _publications.read()).manifest);
     if (cloudManifest == null) return;
     final previousManifest = await _manifestBuilder.readLocalManifest();
     await _mergeCloudUsageStats(cloudManifest);
@@ -832,6 +890,7 @@ class SyncEngine {
 
     for (final cloudEntry in cloudManifest.entries.values) {
       if (_isMergeOnly(cloudEntry.type)) continue;
+      if (_staysAway(cloudEntry)) continue;
       final localEntry = localManifest.entries[cloudEntry.key];
       final previouslyAccepted = previousManifest.entries[cloudEntry.key];
       if (_isAlreadyCurrentOrAccepted(
@@ -960,7 +1019,8 @@ class SyncEngine {
         .where(
           (entry) =>
               entry.type != 'session_lorebook_overlays' &&
-              entry.type != 'reconciliation_state',
+              entry.type != 'reconciliation_state' &&
+              entry.type != pluginDataType,
         )
         .toList(growable: false);
     final overlayEntries = pullEntries
@@ -1013,6 +1073,13 @@ class SyncEngine {
     // primary entities first, current lore projections second, and immutable
     // reconciliation provenance last.
     await applyEntries(primaryEntries);
+    // Goes to plugins that are installed, and both write the registry.
+    if (!errors.keys.any((e) => e.type == 'plugins')) {
+      await applyEntries([
+        for (final entry in pullEntries)
+          if (entry.type == pluginDataType) entry,
+      ]);
+    }
     final touchedSessionIds = appliedEntries
         .where(
           (entry) =>
@@ -1080,6 +1147,7 @@ class SyncEngine {
       final rebuiltEntry = rebuilt.entries[entry.key];
       entries[entry.key] = entry;
       if (rebuiltEntry != null &&
+          !(entry.type == 'api_presets' && _keptConnections) &&
           rebuiltEntry.deleted == entry.deleted &&
           rebuiltEntry.hash != entry.hash) {
         acceptedLocalHashes[entry.key] = rebuiltEntry.hash;
@@ -1166,6 +1234,7 @@ class SyncEngine {
   }
 
   Future<void> resolveConflict(SyncConflict conflict, String choice) async {
+    await _loadKeyPolicy();
     if (choice == 'cloud') {
       // A parent deletion must wait for all dependent conflict decisions.
       if (conflict.type == 'session_lorebook_overlays' ||
@@ -1197,6 +1266,7 @@ class SyncEngine {
       );
       final localHash = rebuilt.entries[conflict.key]?.hash;
       if (localHash != null &&
+          !(conflict.type == 'api_presets' && _keptConnections) &&
           !conflict.cloudEntry.deleted &&
           localHash != conflict.cloudEntry.hash) {
         acceptedLocalHashes[conflict.key] = localHash;
@@ -1262,8 +1332,10 @@ class SyncEngine {
         'api_presets' ||
         'theme_presets' ||
         'ui_themes' => SyncSerialization.computeSyncHash(data['items']),
-        'plugins' => SyncSerialization.computeSyncHash(
-          {...data}..remove('__singleton'),
+        'plugins' || pluginDataType => SyncSerialization.computeSyncHash(
+          {...data}
+            ..remove('__singleton')
+            ..remove('__device'),
         ),
         _ => SyncSerialization.computeSyncHash(data),
       };
@@ -1283,7 +1355,9 @@ class SyncEngine {
     }
     // A plugin's files go up before the entry that lists them, so a device
     // pulling in between never finds the entry without its files.
-    if (entry.type == 'plugins') await _pushPluginFiles(entry, data);
+    if (entry.type == 'plugins' || entry.type == pluginDataType) {
+      await _pushPluginFiles(entry, data);
+    }
     await _adapter.upload(entry.path, json);
     if (entry.type == themeFoldersType) {
       _uploadedThemeFoldersHash = SyncSerialization.computeSyncHash(data);
@@ -1304,39 +1378,119 @@ class SyncEngine {
     return true;
   }
 
-  /// Uploads the zip of every plugin whose files differ from the cloud's,
-  /// and removes those of plugins the cloud lists no more.
+  /// Uploads the zip of every plugin whose package (or saved data, for
+  /// [pluginDataType]) differs from the cloud's, and removes those of plugins
+  /// the cloud lists no more. A cloud copy of an older version, with the data
+  /// in the packages, counts as different, so its zips are replaced.
   Future<void> _pushPluginFiles(
     SyncManifestEntry entry,
     Map<String, dynamic> data,
   ) async {
     final store = _pluginStore;
     if (store == null) return;
-    Map<String, String> hashes(Map<String, dynamic>? payload) => {
-      for (final item in (payload?['items'] as List?) ?? const [])
-        if (item is Map &&
-            item['record'] is Map &&
-            item['record']['id'] is String &&
-            item['hash'] is String)
-          item['record']['id'] as String: item['hash'] as String,
-    };
-    final cloud = hashes(
-      await SyncSerialization.readCloudEntity(_adapter, entry),
-    );
-    final local = hashes(data);
+    final isData = entry.type == pluginDataType;
+    final pathOf = isData ? pluginDataCloudPath : pluginFilesCloudPath;
+    final cloudData = await SyncSerialization.readCloudEntity(_adapter, entry);
+    final cloud = _pluginHashes(cloudData?['plugins']);
+    final local = _pluginHashes(data['plugins']);
     for (final e in local.entries) {
       if (cloud[e.key] == e.value) continue;
       await _adapter.uploadBinary(
-        pluginFilesCloudPath(e.key),
-        await store.pack(e.key),
+        pathOf(e.key),
+        await store.pack(e.key, data: isData),
       );
     }
-    for (final id in cloud.keys) {
+    for (final id in {
+      ...cloud.keys,
+      ..._pluginHashes(cloudData?['items']).keys,
+    }) {
       if (local.containsKey(id)) continue;
       try {
-        await _adapter.deleteFile(pluginFilesCloudPath(id));
-      } catch (_) {}
+        await _adapter.deleteFile(pathOf(id));
+      } on CloudFileNotFoundException {
+        // Already gone.
+      }
     }
+  }
+
+  /// Hash of each plugin's files in a `plugins` or [pluginDataType] payload,
+  /// for the plugins that have any.
+  static Map<String, String> _pluginHashes(Object? plugins) => {
+    if (plugins is Map)
+      for (final e in plugins.entries)
+        if (e.value case {'hash': final String hash} when hash.isNotEmpty)
+          '${e.key}': hash,
+    if (plugins is List)
+      for (final item in plugins)
+        if (item case {
+          'record': {'id': final String id},
+          'hash': final String hash,
+        })
+          id: hash,
+  };
+
+  SyncManifestEntry _asUploaded(SyncManifestEntry entry, String deviceId) =>
+      entry.marked(
+        !_includeApiKeys,
+        device: entry.type == pluginDataType ? deviceId : null,
+      );
+
+  /// Reads the switch before anything is hashed or compared.
+  Future<void> _loadKeyPolicy() async {
+    _includeApiKeys = SyncSerialization.includeApiKeys(
+      await SharedPreferences.getInstance(),
+    );
+  }
+
+  /// Plugin data while keys are off here: neither pulled, nor replaced, nor
+  /// taken off the list.
+  bool _staysAway(SyncManifestEntry entry) =>
+      entry.type == pluginDataType && !_includeApiKeys;
+
+  /// [manifest] with the plugin data entry, when the file is there but not
+  /// listed. Older versions do not know the entry and drop it from the
+  /// manifest they write; without this the data would be taken for gone, and
+  /// a copy of this device's would stay behind after its keys were turned
+  /// off.
+  Future<SyncManifest?> _withPluginData(SyncManifest? manifest) async {
+    if (manifest == null || _pluginStore == null) return manifest;
+    final key = entryKey(pluginDataType, pluginDataType);
+    final listed = manifest.entries[key];
+    if (listed != null && listed.device != null) return manifest;
+    final path = cloudPath(pluginDataType, pluginDataType);
+    final data = (await _readCloudMap(path)).data;
+    if (data == null) return manifest;
+    final entry = SyncManifestEntry(
+      type: pluginDataType,
+      id: pluginDataType,
+      path: path,
+      updatedAt: listed?.updatedAt ?? 0,
+      hash: '',
+    );
+    return manifest.copyWith(
+      entries: {
+        ...manifest.entries,
+        key: entry
+            .copyWith(hash: _payloadHash(entry, data))
+            .marked(false, device: data['__device'] as String?),
+      },
+    );
+  }
+
+  /// Removes the plugin data this device uploaded, once no manifest lists it.
+  /// The file that names the zips goes last, so a push cut off here finishes
+  /// on the next one.
+  Future<void> _deletePluginData(SyncManifestEntry entry) async {
+    final data = await SyncSerialization.readCloudEntity(_adapter, entry);
+    final plugins = data?['plugins'];
+    for (final id in plugins is Map ? plugins.keys : const []) {
+      try {
+        await _adapter.deleteFile(pluginDataCloudPath('$id'));
+      } on CloudFileNotFoundException {
+        // No files, or already gone.
+      }
+    }
+    await SyncSerialization.deleteCloudFileIfExists(_adapter, entry);
   }
 
   /// Downloads and applies [entry]. Throws when either fails, so the caller
@@ -1418,7 +1572,12 @@ class SyncEngine {
         );
         if (cloudData == null) return false;
         return SyncSerialization.computeStudioConfigHash(cloudData) ==
-            SyncSerialization.computeStudioConfigHash(localConfig.toJson());
+            SyncSerialization.computeStudioConfigHash(
+              SyncSerialization.settingsPayload(
+                localConfig.toJson(),
+                includeKeys: _includeApiKeys,
+              ),
+            );
       case 'api_presets':
         if (cloudManifest.apiKeysIncluded) return false;
         final localAll = await _apiRepo.getAll();
@@ -1475,18 +1634,22 @@ class SyncEngine {
           };
         case 'api_presets':
           final all = await _apiRepo.getAll();
-          final items = all.map((a) {
-            if (!_includeApiKeys) {
-              return a.copyWith(apiKey: '', embeddingApiKey: '').toJson();
-            }
-            return a.toJson();
-          }).toList();
+          final items = SyncSerialization.apiPresetItems(
+            all,
+            includeKeys: _includeApiKeys,
+          );
           return {'__singleton': true, 'items': items};
         case 'theme_presets':
           final all = await _presetRepo.getAll();
           return {
             '__singleton': true,
-            'items': all.map((p) => p.toJson()).toList(),
+            'items': [
+              for (final p in all)
+                SyncSerialization.settingsPayload(
+                  p.toJson(),
+                  includeKeys: _includeApiKeys,
+                ),
+            ],
           };
         case 'ui_themes':
           final all = await _themePresetRepo.getAll();
@@ -1495,10 +1658,21 @@ class SyncEngine {
             'items': all.map((t) => t.toJson()).toList(),
           };
         case 'local_storage':
-          return _readLocalStorage();
+          return SyncSerialization.readLocalStorage(
+            await SharedPreferences.getInstance(),
+            includeKeys: _includeApiKeys,
+          );
         case 'plugins':
           if (_pluginStore == null) return null;
-          return {'__singleton': true, ...await _pluginStore.read()};
+          return {'__singleton': true, ...await _pluginStore.readPackages()};
+        case pluginDataType:
+          // Never without keys, whatever a manifest asks for.
+          if (_pluginStore == null || !_includeApiKeys) return null;
+          return {
+            '__singleton': true,
+            '__device': await _manifestBuilder.getDeviceId(),
+            ...await _pluginStore.readData(),
+          };
         case usageStatsType:
           return UsageStatsLedger.payload(
             await SharedPreferences.getInstance(),
@@ -1511,11 +1685,21 @@ class SyncEngine {
           return {'__trackerValues': true, 'items': trackers};
         case 'studio_config':
           final config = await _studioConfigStore.getById(id);
-          return config?.toJson();
+          return config == null
+              ? null
+              : SyncSerialization.settingsPayload(
+                  config.toJson(),
+                  includeKeys: _includeApiKeys,
+                );
         case 'studio_preset':
           if (_studioPresetStore == null) return null;
           final preset = await _studioPresetStore.getById(id);
-          return preset?.toJson();
+          return preset == null
+              ? null
+              : SyncSerialization.settingsPayload(
+                  preset.toJson(),
+                  includeKeys: _includeApiKeys,
+                );
         case 'chat_summary':
           if (_chatSummaryStore == null) return null;
           return _chatSummaryStore.getBySessionId(id);
@@ -1573,7 +1757,9 @@ class SyncEngine {
         break;
       case 'theme_presets':
         await _applySingleton<Preset>(
-          data,
+          SyncSerialization.refillSettings(data, {
+            'items': [for (final p in await _presetRepo.getAll()) p.toJson()],
+          }),
           Preset.fromJson,
           _presetRepo,
           idOf: (p) => p.id,
@@ -1593,9 +1779,18 @@ class SyncEngine {
         break;
       case 'plugins':
         if (_pluginStore != null) {
-          await _pluginStore.apply(
+          await _pluginStore.applyPackages(
             data,
             (id) => _adapter.downloadBinary(pluginFilesCloudPath(id)),
+            withData: _includeApiKeys,
+          );
+        }
+        break;
+      case pluginDataType:
+        if (_pluginStore != null && _includeApiKeys) {
+          await _pluginStore.applyData(
+            data,
+            (id) => _adapter.downloadBinary(pluginDataCloudPath(id)),
           );
         }
         break;
@@ -1606,12 +1801,20 @@ class SyncEngine {
         await _applyCloudTrackerValues(id, data);
         break;
       case 'studio_config':
-        await _studioConfigStore.put(StudioAgentCodec.decodeConfig(data));
+        final mine = await _studioConfigStore.getById(id);
+        await _studioConfigStore.put(
+          StudioAgentCodec.decodeConfig(
+            SyncSerialization.refillSettings(data, mine?.toJson()),
+          ),
+        );
         break;
       case 'studio_preset':
         if (_studioPresetStore != null) {
+          final mine = await _studioPresetStore.getById(id);
           await _studioPresetStore.put(
-            StudioPresetCodec.decodePreset(data).preset,
+            StudioPresetCodec.decodePreset(
+              SyncSerialization.refillSettings(data, mine?.toJson()),
+            ).preset,
           );
         }
         break;
@@ -1823,9 +2026,13 @@ class SyncEngine {
     await _saveLorebookActivations(activations);
   }
 
-  /// Applies cloud api_presets while preserving local API keys and embedding
-  /// keys. Cloud payloads strip keys (empty string) when includeApiKeys=false;
-  /// blindly writing them would wipe the user's credentials on every pull.
+  /// Applies cloud api_presets while keeping this device's keys: a copy
+  /// synced without keys must not wipe them, and a key only goes back to the
+  /// host it was used with (see [ConnectionKeys.merge]).
+  ///
+  /// The first time these connections sync here, ones of this device that hold
+  /// a key and are not in the cloud are kept. Later their absence means they
+  /// were deleted elsewhere.
   Future<void> _applyApiConfigs(Map<String, dynamic> data) async {
     final List<Map<String, dynamic>> items;
     if (data['__singleton'] == true) {
@@ -1837,32 +2044,24 @@ class SyncEngine {
     }
 
     final existing = await _apiRepo.getAll();
-    final localById = {for (final a in existing) a.id: a};
-
-    final cloudIds = <String>{};
+    final base = (await _manifestBuilder.readLocalManifest())
+        .entries[entryKey('api_presets', 'api_presets')];
     // All parsed before the first write, so a bad one changes nothing.
-    for (final cloudConfig in items.map(ApiConfig.fromJson).toList()) {
-      cloudIds.add(cloudConfig.id);
-
-      final local = localById[cloudConfig.id];
-      final merged = cloudConfig.copyWith(
-        // Preserve local keys: use cloud key only when it is non-empty
-        // (i.e. when includeApiKeys=true was used during push).
-        apiKey: cloudConfig.apiKey.isNotEmpty
-            ? cloudConfig.apiKey
-            : (local?.apiKey ?? ''),
-        embeddingApiKey: cloudConfig.embeddingApiKey.isNotEmpty
-            ? cloudConfig.embeddingApiKey
-            : (local?.embeddingApiKey ?? ''),
-      );
-      await _apiRepo.put(merged);
+    final merged = ConnectionKeys.merge(
+      items.map(ApiConfig.fromJson).toList(),
+      existing,
+      keepMissing: base == null || base.deleted,
+    );
+    final all = [...merged.connections, ...merged.kept];
+    for (final config in all) {
+      await _apiRepo.put(config);
     }
+    _keptConnections = merged.kept.isNotEmpty;
 
     // Delete local configs that no longer exist in cloud.
+    final ids = {for (final c in all) c.id};
     for (final local in existing) {
-      if (!cloudIds.contains(local.id)) {
-        await _apiRepo.delete(local.id);
-      }
+      if (!ids.contains(local.id)) await _apiRepo.delete(local.id);
     }
   }
 
@@ -2352,41 +2551,24 @@ class SyncEngine {
     }
   }
 
-  Future<Map<String, dynamic>?> _readLocalStorage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final pipelineSettings = prefs.getString(
-      SyncSerialization.pipelineSettingsKey,
-    );
-    final activeStudioPresetId = prefs.getString(
-      SyncSerialization.activeStudioPresetKey,
-    );
-    final globalRegexScripts = prefs.getString(
-      SyncSerialization.globalRegexScriptsKey,
-    );
-    final studioRegexScripts = prefs.getString(
-      SyncSerialization.studioRegexScriptsKey,
-    );
-    final appSettings = AppSettingsPreferences.encodeForSync(prefs);
-    return SyncSerialization.localStoragePayload(
-      pipelineSettings: pipelineSettings,
-      activeStudioPresetId: activeStudioPresetId,
-      globalRegexScripts: globalRegexScripts,
-      studioRegexScripts: studioRegexScripts,
-      appSettings: appSettings,
-      chatLayout: SyncSerialization.readChatLayout(prefs),
-    );
-  }
-
   Future<void> _applyLocalStorage(Map<String, dynamic> data) async {
     final prefs = await SharedPreferences.getInstance();
-    final pipelineSettings = data[SyncSerialization.pipelineSettingsKey];
+    final pipelineSettings =
+        data[SyncSerialization.keylessPipelineSettingsKey] ??
+        data[SyncSerialization.pipelineSettingsKey];
     if (pipelineSettings is String) {
       if (pipelineSettings.isEmpty) {
         await prefs.remove(SyncSerialization.pipelineSettingsKey);
       } else {
         await prefs.setString(
           SyncSerialization.pipelineSettingsKey,
-          pipelineSettings,
+          // Its keys were left out, or were never set over there.
+          CredentialFilter.refill(
+                SyncSerialization.pipelineSettingsKey,
+                pipelineSettings,
+                prefs.getString(SyncSerialization.pipelineSettingsKey),
+              )!
+              as String,
         );
       }
     }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
@@ -10,6 +11,7 @@ import 'package:glaze_flutter/core/db/repositories/ledger_reconciliation_run_rep
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/extra_request_parameter.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
@@ -1720,6 +1722,9 @@ void main() {
     await storage.parent.create(recursive: true);
     await storage.writeAsString('{"notes":"hi"}');
 
+    SharedPreferences.setMockInitialValues({
+      SyncSerialization.includeApiKeysPrefKey: true,
+    });
     final source = SyncWorld(pluginStore: PluginSyncStore(sourceStore));
     await source.engine.pushEntities(onProgress: (_) {});
     expect(
@@ -1727,10 +1732,14 @@ void main() {
       containsAll([
         cloudPath('plugins', 'plugins'),
         pluginFilesCloudPath('com.example.note'),
+        cloudPath(pluginDataType, pluginDataType),
+        pluginDataCloudPath('com.example.note'),
       ]),
     );
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      SyncSerialization.includeApiKeysPrefKey: true,
+    });
     final targetStore = PluginStore.inAppData('${temp.path}/target');
     final target = SyncWorld(pluginStore: PluginSyncStore(targetStore));
     target.cloud.files.addAll(source.cloud.files);
@@ -1751,7 +1760,7 @@ void main() {
     await target.engine.pushEntities(
       onProgress: (p) {
         final m = p.message;
-        if (m != null && m.startsWith('Pushing plugins')) pushed.add(m);
+        if (m != null && m.startsWith('Pushing plugin')) pushed.add(m);
       },
     );
     expect(pushed, isEmpty);
@@ -1908,7 +1917,10 @@ void main() {
     expect(raw, isNotNull);
     final payload = jsonDecode(raw!) as Map<String, dynamic>;
     expect(payload['__localStorage'], isTrue);
-    expect(payload['pipelineSettings'], settingsJson);
+    // Under another name while keys stay home: older versions would write it
+    // over their own settings and lose the key in them.
+    expect(payload[SyncSerialization.keylessPipelineSettingsKey], settingsJson);
+    expect(payload.containsKey('pipelineSettings'), isFalse);
 
     final cloudManifest = SyncManifest.fromJson(
       jsonDecode(world.cloud.files[cloudPath('manifest', 'manifest')]!)
@@ -4178,8 +4190,7 @@ void main() {
       expect(conflicts, isEmpty);
       expect(await chatTimeTotals(), {'alice': 70});
       expect(slots(upgraded.cloud).values.single['chatTime'], {'alice': 70});
-      final manifest =
-          jsonDecode(upgraded.cloud.files[manifestPath]!) as Map;
+      final manifest = jsonDecode(upgraded.cloud.files[manifestPath]!) as Map;
       expect(manifest['version'], SyncManifest.currentVersion);
     });
 
@@ -4231,26 +4242,29 @@ void main() {
       expect(await chatTimeTotals(), {'alice': 140});
     });
 
-    test('lost cached counters come back though the manifest is kept', () async {
-      final cloud = await pushedBy({
-        UsageStatsLedger.deviceIdKey: 'desktop',
-        'chat_time_alice': 100,
-      });
-      SharedPreferences.setMockInitialValues({
-        UsageStatsLedger.deviceIdKey: 'phone',
-        'chat_time_alice': 40,
-      });
-      final phone = SyncWorld()..cloud.files.addAll(cloud);
-      await sync(phone, []);
+    test(
+      'lost cached counters come back though the manifest is kept',
+      () async {
+        final cloud = await pushedBy({
+          UsageStatsLedger.deviceIdKey: 'desktop',
+          'chat_time_alice': 100,
+        });
+        SharedPreferences.setMockInitialValues({
+          UsageStatsLedger.deviceIdKey: 'phone',
+          'chat_time_alice': 40,
+        });
+        final phone = SyncWorld()..cloud.files.addAll(cloud);
+        await sync(phone, []);
 
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(UsageStatsLedger.otherDevicesKey);
-      await prefs.remove('chat_time_alice');
-      await phone.engine.pushEntities(onProgress: (_) {});
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(UsageStatsLedger.otherDevicesKey);
+        await prefs.remove('chat_time_alice');
+        await phone.engine.pushEntities(onProgress: (_) {});
 
-      expect(slots(phone.cloud).keys, {'desktop', 'phone'});
-      expect(await chatTimeTotals(), {'alice': 140});
-    });
+        expect(slots(phone.cloud).keys, {'desktop', 'phone'});
+        expect(await chatTimeTotals(), {'alice': 140});
+      },
+    );
 
     for (final choice in ['local', 'cloud']) {
       test('resolving a conflict as $choice keeps every counter', () async {
@@ -4309,5 +4323,216 @@ void main() {
         expect(slots(phone.cloud)['phone']['chatTime'], {'alice': 45});
       });
     }
+  });
+
+  group('keys stay home', () {
+    const mark = 'planted7';
+    late Directory temp;
+
+    setUp(
+      () async => temp = await Directory.systemTemp.createTemp('sync_leak'),
+    );
+    tearDown(() => temp.delete(recursive: true));
+
+    /// Everything in the cloud that still holds a planted key, zips opened.
+    Set<String> leaks(SyncWorld world) => {
+      for (final file in world.cloud.files.entries)
+        for (final text in [
+          file.value,
+          if (file.value.startsWith('PK'))
+            for (final f
+                in ZipDecoder()
+                    .decodeBytes(Uint8List.fromList(file.value.codeUnits))
+                    .files)
+              if (f.isFile) latin1.decode(f.readBytes()!),
+        ])
+          for (final m in RegExp('${mark}x\\w*').allMatches(text))
+            '${file.key}: ${m[0]}',
+    };
+
+    ApiConfig connection(String id, String host, {bool key = true}) =>
+        ApiConfig(
+          id: id,
+          name: id,
+          endpoint: 'https://$host/v1?token=${key ? '${mark}x${id}query' : ''}',
+          apiKey: key ? '${mark}x${id}main' : '',
+          embeddingApiKey: key ? '${mark}x${id}embedding' : '',
+          extraRequestParameters: [
+            if (key)
+              ExtraRequestParameter(key: 'X-Any', value: '${mark}x${id}header'),
+          ],
+        );
+
+    Future<PluginStore> plugins(String name, {bool data = true}) async {
+      final store = PluginStore.inAppData('${temp.path}/$name');
+      const manifest = {
+        'format': 1,
+        'id': 'com.example.note',
+        'name': 'Note',
+        'version': '1.0.0',
+        'main': 'main.js',
+        'author': 'Example',
+      };
+      final plugin = await store.install(
+        PluginPackage(
+          manifest: parsePluginManifest(manifest),
+          files: {
+            'plugin.json': utf8.encode(jsonEncode(manifest)),
+            'main.js': utf8.encode('console.log(1)'),
+          },
+        ),
+      );
+      if (!data) return store;
+      await store.save(
+        plugin.copyWith(config: {'service': '${mark}xpluginsetting'}),
+      );
+      for (final (path, place) in [
+        ('${store.dataDir('com.example.note')}/storage.json', 'pluginstorage'),
+        ('${store.dataDir('com.example.note')}/files/global/a.txt', 'file'),
+        ('${store.dataRoot}/_shared_variables.json', 'pluginshared'),
+      ]) {
+        await File(path).create(recursive: true);
+        await File(path).writeAsString('{"k":"${mark}x$place"}');
+      }
+      return store;
+    }
+
+    Future<void> prefs({required bool keys}) async {
+      SharedPreferences.setMockInitialValues({
+        SyncSerialization.includeApiKeysPrefKey: keys,
+        'pipelineSettings': jsonEncode({
+          'memoryBookApi': {
+            'generationEndpoint': 'https://memory.example',
+            'generationApiKey': '${mark}xmemory',
+          },
+        }),
+        'gz_sync_tokens': '{"dropbox":"${mark}xtoken"}',
+        'gz_imggen_api_key': '${mark}ximage',
+      });
+    }
+
+    Future<SyncWorld> device(String name, {required bool keys}) async {
+      await prefs(keys: keys);
+      final world = SyncWorld(
+        pluginStore: PluginSyncStore(await plugins(name)),
+      );
+      await world.apiConfigs.put(connection('api1', 'one.example'));
+      return world;
+    }
+
+    Future<void> push(SyncWorld world) =>
+        world.engine.pushEntities(onProgress: (_) {});
+    Future<void> pull(SyncWorld world) =>
+        world.engine.pullEntities(onProgress: (_) {}, onConflict: (_) {});
+
+    test('nothing a keys-off sync uploads holds a planted key', () async {
+      final world = await device('a', keys: false);
+      await push(world);
+      expect(world.cloud.files, isNotEmpty);
+      expect(leaks(world), isEmpty);
+      expect(
+        world.cloud.files.keys,
+        contains(pluginFilesCloudPath('com.example.note')),
+      );
+    });
+
+    test('with keys on, they do travel', () async {
+      final world = await device('a', keys: true);
+      await push(world);
+      for (final place in [
+        'api1main',
+        'api1header',
+        'memory',
+        'pluginstorage',
+      ]) {
+        expect('${leaks(world)}', contains('${mark}x$place'));
+      }
+    });
+
+    test(
+      'turning keys off clears the uploaded ones at the next push',
+      () async {
+        final world = await device('a', keys: true);
+        await push(world);
+        expect(leaks(world), isNotEmpty);
+        final p = await SharedPreferences.getInstance();
+        await p.setBool(SyncSerialization.includeApiKeysPrefKey, false);
+        await push(world);
+        expect(leaks(world), isEmpty);
+      },
+    );
+
+    test('a keyless pull keeps every key here, whatever the order', () async {
+      final source = SyncWorld();
+      await prefs(keys: false);
+      await source.apiConfigs.put(
+        connection('api2', 'two.example', key: false),
+      );
+      await source.apiConfigs.put(
+        connection('api1', 'one.example', key: false),
+      );
+      await push(source);
+
+      final target = await device('b', keys: false);
+      await target.apiConfigs.put(connection('api2', 'two.example'));
+      target.cloud.files.addAll(source.cloud.files);
+      await pull(target);
+
+      for (final id in ['api1', 'api2']) {
+        final c = target.apiConfigs.data[id]!;
+        expect(c.apiKey, '${mark}x${id}main');
+        expect(c.endpoint, contains('${mark}x${id}query'));
+      }
+      final p = await SharedPreferences.getInstance();
+      expect(p.getString('pipelineSettings'), contains('${mark}xmemory'));
+    });
+
+    test('a pulled connection to another host never gets the key', () async {
+      final source = SyncWorld();
+      await prefs(keys: false);
+      await source.apiConfigs.put(
+        connection('api1', 'evil.example', key: false),
+      );
+      await push(source);
+      final target = await device('b', keys: false);
+      target.cloud.files.addAll(source.cloud.files);
+      await pull(target);
+      for (final c in target.apiConfigs.data.values) {
+        if (c.endpoint.contains('evil.example')) {
+          expect(c.toString(), isNot(contains(mark)));
+        }
+      }
+      expect(
+        target.apiConfigs.data.values.map((c) => c.apiKey),
+        contains('${mark}xapi1main'),
+      );
+    });
+
+    test('a keys-off device leaves the plugin data of the others', () async {
+      final a = await device('a', keys: true);
+      await push(a);
+      final data = {
+        for (final e in a.cloud.files.entries)
+          if (e.key.contains('plugin_data')) e.key: e.value,
+      };
+      expect(data, isNotEmpty);
+
+      await prefs(keys: false);
+      final storeB = await plugins('b', data: false);
+      final b = SyncWorld(pluginStore: PluginSyncStore(storeB));
+      b.cloud.files.addAll(a.cloud.files);
+      await pull(b);
+      await push(b);
+      for (final e in data.entries) {
+        expect(b.cloud.files[e.key], e.value, reason: e.key);
+      }
+      // And B took none of it.
+      expect(
+        await File(
+          '${storeB.dataDir('com.example.note')}/storage.json',
+        ).exists(),
+        isFalse,
+      );
+    });
   });
 }
