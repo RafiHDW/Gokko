@@ -45,11 +45,11 @@ void main() {
         overrides: fx.overrides,
         size: size,
       );
-      await preview('memory-approved-$w');
-      await tester.tap(find.text('Drafts (3)'));
+      await preview('memory-all-$w');
+      await tester.tap(find.text('Waiting 3'));
       await settle(tester);
       expect(tester.takeException(), isNull);
-      await preview('memory-drafts-$w');
+      await preview('memory-waiting-$w');
     });
   }
 
@@ -93,25 +93,25 @@ void main() {
         MemoryFixture.draft('draft_c', 'Third', '51–56'),
       ],
     );
-    await tapText(tester, 'Drafts (3)');
+    await tapText(tester, 'Waiting 3');
     await tester.longPress(find.text('First'));
     await settle(tester);
     await tapText(tester, 'Second');
     await preview('memory-selecting-412');
     await tester.tap(find.byTooltip('More actions'));
     await settle(tester);
-    await tapText(tester, 'Approve 2 drafts');
+    await tapText(tester, 'Keep 2 suggestions');
     final book = await real(tester, fx.book);
     expect(book.pendingDrafts.map((d) => d.title), ['Third']);
     expect(
       book.entries.map((e) => e.title),
       containsAll(<String>['First', 'Second']),
     );
-    expect(find.text('Drafts (1)'), findsOneWidget);
+    expect(find.text('Waiting 1'), findsOneWidget);
   });
 
   testWidgets('deleting a memory asks first', (tester) async {
-    final fx = await open(tester, MemoryTab.books);
+    final fx = await open(tester, MemoryTab.books, pending: const []);
     Future<void> delete() async {
       await tester.tap(find.byTooltip('More actions').first);
       await settle(tester);
@@ -131,7 +131,7 @@ void main() {
   testWidgets('leaving the editor keeps unsaved text until it is discarded', (
     tester,
   ) async {
-    final fx = await open(tester, MemoryTab.books);
+    final fx = await open(tester, MemoryTab.books, pending: const []);
     await tapText(tester, 'The letter in the lining');
     await preview('memory-editor-412');
     await tester.enterText(find.byType(TextField).last, 'New text.  ');
@@ -207,8 +207,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await open(tester, MemoryTab.books);
     await fail(container());
-    await tapText(tester, 'Drafts (3)');
-    expect(find.text('Automatic memory drafts failed'), findsOneWidget);
+    await tapText(tester, 'Waiting 3');
+    expect(find.text('Writing memories failed'), findsOneWidget);
     expect(find.text('Retry'), findsWidgets);
     expect(tester.takeException(), isNull);
     await preview('memory-auto-failed-412');
@@ -228,38 +228,34 @@ void main() {
     await preview('memory-empty-ru');
   });
 
-  testWidgets('memory settings fold what is rarely tuned, and ask before '
-      'dropping an edit', (tester) async {
-    await open(tester, MemoryTab.books);
-    await tester.tap(find.byTooltip('Memory Book Settings'));
+  testWidgets('memory settings fold what is rarely tuned, and save by '
+      'themselves', (tester) async {
+    final fx = await open(tester, MemoryTab.books);
+    await tester.tap(find.byTooltip('Memory settings'));
     await settle(tester);
     await preview('memory-settings-412');
-    expect(find.text('Auto-create drafts'), findsOneWidget);
     expect(find.text('Choose memory prompt'), findsNothing);
     await tester.tap(find.byType(Switch).first);
-    await settle(tester);
+    await tester.pump();
+    // Leaving right away still saves, and asks nothing.
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
-    expect(find.text('Discard changes?'), findsOneWidget);
-    await tapText(tester, 'Cancel');
-    expect(find.text('Memory Book Settings'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
-    await settle(tester);
-    await tapText(tester, 'Discard changes');
-    expect(find.text('Memory Book Settings'), findsNothing);
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(find.text('Memory settings'), findsNothing);
+    expect((await real(tester, fx.book)).settings.enabled, isFalse);
   });
 
   testWidgets('an untouched settings sheet closes without asking', (
     tester,
   ) async {
     await open(tester, MemoryTab.summary);
-    await tester.tap(find.byTooltip('Summary Settings'));
+    await tester.tap(find.byTooltip('Summary settings'));
     await settle(tester);
     await preview('summary-settings-412');
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     expect(find.text('Discard changes?'), findsNothing);
-    expect(find.text('Summary Settings'), findsNothing);
+    expect(find.text('Summary settings'), findsNothing);
   });
 
   testWidgets('the graph lists who and what the memories mention', (
@@ -280,24 +276,28 @@ void main() {
 
   testWidgets('settings unfolded', (tester) async {
     final fx = await seedMemory(tester);
+    final saved = <MemorySettingsEdit>[];
     await pumpK8(
       tester,
       sheetHost(
-        const MemoryGenerationSettingsSheet(
-          settings: MemoryBookSettings(),
+        MemoryGenerationSettingsSheet(
+          settings: const MemoryBookSettings(),
+          onSave: (edit) async => saved.add(edit),
           sessionId: memSessionId,
         ),
       ),
       overrides: fx.overrides,
       size: const Size(412, 2700),
     );
-    for (final section in [
-      'Prompt and connection',
-      'Budget and packing',
-      'Memory selection',
-    ]) {
-      await tapText(tester, section);
-    }
+    await tapText(tester, 'Mark only');
+    await tapText(tester, 'Automatic');
+    await tester.pump(const Duration(milliseconds: 500));
+    // Saved as it is made, as the three switches that were always stored.
+    expect(saved, hasLength(1));
+    expect(saved.single.before.settings.autoGenerateEnabled, isFalse);
+    expect(saved.single.after.settings.autoGenerateEnabled, isTrue);
+    expect(saved.single.after.settings.autoApproveEnabled, isTrue);
+    await tapText(tester, 'Advanced');
     expect(tester.takeException(), isNull);
     await preview('memory-settings-long');
     await pumpK8(
@@ -308,8 +308,7 @@ void main() {
       overrides: fx.overrides,
       size: const Size(412, 2600),
     );
-    await tapText(tester, 'Blocks');
-    await tapText(tester, 'Prompts');
+    await tapText(tester, 'Advanced');
     expect(tester.takeException(), isNull);
     await preview('summary-settings-long');
   });

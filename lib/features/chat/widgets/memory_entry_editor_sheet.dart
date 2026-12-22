@@ -128,7 +128,7 @@ class _MemoryEntryEditorSheetState extends State<MemoryEntryEditorSheet> {
                   GenericEditorField(
                     key: 'keys',
                     type: 'tags',
-                    label: 'search_type_keys'.tr(),
+                    label: 'memory_field_keys'.tr(),
                     placeholder: 'hint_comma_separated'.tr(),
                   ),
                   GenericEditorField(
@@ -136,8 +136,8 @@ class _MemoryEntryEditorSheetState extends State<MemoryEntryEditorSheet> {
                     type: 'textarea',
                     rows: 12,
                     expandable: true,
-                    label: 'label_content'.tr(),
-                    placeholder: 'placeholder_lore_content'.tr(),
+                    label: 'memory_field_text'.tr(),
+                    placeholder: 'memory_field_text_hint'.tr(),
                   ),
                 ],
               ),

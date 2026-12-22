@@ -99,15 +99,13 @@ Future<void> _pumpSheet(WidgetTester tester, AppDatabase db) async {
 }
 
 void main() {
-  testWidgets('the search button replaces the tab strip with a search bar', (
+  testWidgets('the search button replaces the filters with a search bar', (
     tester,
   ) async {
     final db = await _seedDb();
     addTearDown(db.close);
     await _pumpSheet(tester, db);
 
-    // The books tab's own strip; the sheet's Summary/Books strip above it has
-    // no search button of its own.
     expect(find.text('memory_books_search_hint'.tr()), findsNothing);
     await tester.tap(find.byIcon(Icons.search_rounded));
     await tester.pumpAndSettle();
@@ -129,7 +127,6 @@ void main() {
     await tester.enterText(find.byType(TextField), 'harbor');
     await tester.pumpAndSettle();
 
-    // One of each, from the two tabs at once.
     expect(find.byType(MemoryEntryCard), findsOneWidget);
     expect(find.byType(MemoryDraftCard), findsOneWidget);
     expect(find.text('Harbor theft'), findsOneWidget);
@@ -137,12 +134,13 @@ void main() {
     expect(find.text('Guild contract'), findsNothing);
     expect(find.text('Campfire'), findsNothing);
 
-    // Each row says which list it came from, under its title.
-    expect(find.text('memory_books_status_approved'.tr()), findsOneWidget);
+    // Each under its own heading.
+    expect(find.text('memory_list_waiting'.tr()), findsOneWidget);
+    expect(find.text('memory_list_remembered'.tr()), findsOneWidget);
     expect(find.byIcon(Icons.rate_review_outlined), findsOneWidget);
   });
 
-  testWidgets('the cross restores the tabs and drops the query', (
+  testWidgets('the cross restores the filters and drops the query', (
     tester,
   ) async {
     final db = await _seedDb();
@@ -158,10 +156,21 @@ void main() {
 
     expect(find.text('memory_books_search_hint'.tr()), findsNothing);
     expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-    // Back on the Approved tab, unnarrowed: the draft that the query had
-    // matched is on the other tab again.
+    // Everything again, suggestions first.
     expect(find.text('Harbor theft'), findsOneWidget);
     expect(find.text('Guild contract'), findsOneWidget);
+    expect(find.byType(MemoryDraftCard), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text('Campfire')).dy,
+      lessThan(tester.getTopLeft(find.text('Harbor theft')).dy),
+    );
+
+    final remembered = find.text('${'memory_filter_remembered'.tr()} 2');
+    await tester.ensureVisible(remembered);
+    await tester.pump();
+    await tester.tap(remembered);
+    await tester.pumpAndSettle();
     expect(find.byType(MemoryDraftCard), findsNothing);
+    expect(find.byType(MemoryEntryCard), findsNWidgets(2));
   });
 }

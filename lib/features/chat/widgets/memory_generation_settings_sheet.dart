@@ -7,10 +7,11 @@ import '../../../core/models/memory_book_api_settings.dart';
 import '../../../core/services/memory_prompt_presets.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
+import '../../../core/utils/autosave.dart';
 import '../../settings/api_settings_screen.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/editor_actions.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import 'custom_prompt_manager_sheet.dart';
@@ -21,50 +22,33 @@ import 'memory/settings/memory_selection_tab.dart';
 import 'memory/settings/memory_settings_draft.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 
-/// Memory generation settings.
+/// Memory settings: the choices most people make first, everything else under
+/// one Advanced section.
 ///
-/// Was a single 1223-line class of Material controls inside a
-/// `GlazeBottomSheet` body — which lays its child out unbounded, so a form
-/// this size never had a viewport of its own. It is a [SheetView] now, built
-/// from the kit's menu rows: the `SegmentedButton`s became [MenuSelectorItem]
-/// pickers, the `SwitchListTile`s [MenuSwitchItem], the bare `Slider`s and the
-/// `DropdownButton<int>`s (which built one entry per step — two hundred of
-/// them for the auto-create interval) [MenuRangeItem], and the `AlertDialog`
-/// help popups became the rows' own descriptions.
-///
-/// One scroll, not a tab set. Splitting the form across three tabs read as
-/// tidier on paper and was worse in the hand: [GlazeTabBar] scrolls past ~2.35
-/// tabs, so at phone width the third tab sat off-screen with no affordance
-/// saying it existed. What the form actually needed was for the two thirds
-/// nobody tunes daily to be *collapsed*, which is what
-/// [MenuCollapsibleSection] is for.
-///
-/// The API block is a real slot again ([MemoryApiSections]) rather than a link
-/// out to API settings — it binds the same connection and model rows the
-/// Agents tab uses, plus the output limit and temperature that only drafting
-/// has. Everything on it, that block included, is buffered in
-/// [MemorySettingsDraft] and written on Save.
+/// The edit is buffered in [MemorySettingsDraft] and handed to [onSave] as it
+/// is made. The connection block ([MemoryApiSections]) binds the same slot the
+/// API settings do.
 class MemoryGenerationSettingsSheet extends ConsumerStatefulWidget {
   final MemoryBookSettings settings;
   final String? sessionId;
 
+  /// Stores an edit. Called once per change, never twice at a time.
+  final Future<void> Function(MemorySettingsEdit edit) onSave;
+
   const MemoryGenerationSettingsSheet({
     super.key,
     required this.settings,
+    required this.onSave,
     this.sessionId,
   });
 
-  /// Presents the sheet and returns the edit, or null when it was dismissed.
-  ///
-  /// Presentation moved here from the caller because the sheet is no longer a
-  /// `GlazeBottomSheet` body: it is a screen-shaped sheet and has to be shown
-  /// as one.
-  static Future<MemorySettingsSheetResult?> show(
+  static Future<void> show(
     BuildContext context, {
     required MemoryBookSettings settings,
+    required Future<void> Function(MemorySettingsEdit edit) onSave,
     String? sessionId,
   }) {
-    return showGlazeSheet<MemorySettingsSheetResult>(
+    return showGlazeSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -72,6 +56,7 @@ class MemoryGenerationSettingsSheet extends ConsumerStatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => MemoryGenerationSettingsSheet(
         settings: settings,
+        onSave: onSave,
         sessionId: sessionId,
       ),
     );
@@ -87,8 +72,20 @@ class _MemoryGenerationSettingsSheetState
   late final MemorySettingsDraft _draft;
   final ScrollController _scrollController = ScrollController();
 
-  /// What Save would return for an untouched form.
-  late MemorySettingsSheetResult _untouched;
+  /// The form as it was last stored.
+  late MemorySettingsValues _saved;
+
+  late final Autosave _autosave = Autosave(
+    write: _write,
+    onError: (error) {
+      if (!mounted) return;
+      GlazeErrorDialog.show(
+        context,
+        error,
+        prefix: 'error_save_failed_prefix'.tr(),
+      );
+    },
+  );
 
   @override
   void initState() {
@@ -98,11 +95,12 @@ class _MemoryGenerationSettingsSheetState
       vectorThreshold: ref.read(memoryGlobalSettingsProvider).vectorThreshold,
       memoryBookApi: ref.read(pipelineSettingsProvider).memoryBookApi,
     );
-    _untouched = _result();
+    _saved = _values();
   }
 
   @override
   void dispose() {
+    _autosave.dispose();
     _scrollController.dispose();
     _draft.dispose();
     super.dispose();
@@ -113,28 +111,32 @@ class _MemoryGenerationSettingsSheetState
         ref.read(memoryGlobalSettingsProvider).customPrompts,
       );
 
-  void _onChanged() => setState(() {});
+  void _onChanged() {
+    setState(() {});
+    _autosave.changed();
+  }
 
-  MemorySettingsSheetResult _result() => MemorySettingsSheetResult(
+  MemorySettingsValues _values() => (
     settings: _draft.toSettings(widget.settings),
     vectorThreshold: _draft.vectorThreshold,
     memoryBookApi: _draft.memoryBookApi,
   );
 
-  void _save() => Navigator.pop(context, _result());
-
-  bool get _dirty {
-    final now = _result();
-    return now.settings != _untouched.settings ||
-        now.vectorThreshold != _untouched.vectorThreshold ||
-        now.memoryBookApi != _untouched.memoryBookApi;
+  Future<void> _write() async {
+    final now = _values();
+    if (now == _saved) return;
+    await widget.onSave((before: _saved, after: now));
+    _saved = now;
   }
 
-  Future<bool> _mayLeave() async =>
-      !_dirty || await confirmEditorDiscard(context);
+  Future<bool> _mayLeave() async {
+    await _autosave.flush();
+    return true;
+  }
 
   Future<void> _back() async {
-    if (await _mayLeave() && mounted) Navigator.pop(context);
+    await _autosave.flush();
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -153,7 +155,10 @@ class _MemoryGenerationSettingsSheetState
     );
     final api = MemoryApiSections(
       api: _draft.memoryBookApi,
-      onChanged: (value) => setState(() => _draft.memoryBookApi = value),
+      onChanged: (value) {
+        _draft.memoryBookApi = value;
+        _onChanged();
+      },
       onOpenApiSettings: _openApiSettings,
     );
     final retrieval = MemoryRetrievalSections(
@@ -169,7 +174,6 @@ class _MemoryGenerationSettingsSheetState
         onBack: _back,
         confirmDismiss: _mayLeave,
         scrollController: _scrollController,
-        actions: [editorSaveAction(_save)],
         // Builder, not this build's `context`: SheetView reports its measured
         // header height as MediaQuery padding *to its body subtree*, so reading
         // it from the context that creates the SheetView returns zero and the
@@ -194,23 +198,16 @@ class _MemoryGenerationSettingsSheetState
               ),
               ...capture.build(context),
               MenuCollapsibleSection(
-                label: 'memory_section_writing'.tr(),
+                key: const Key('memory_advanced'),
+                label: 'section_advanced'.tr(),
                 children: [
-                  ...capture.promptSections(context),
+                  ...capture.advancedSections(context),
                   ...api.build(context),
+                  ...capture.promptSections(context),
+                  ...selection.budgetSections(context),
+                  ...selection.selectorSections(context),
+                  ...retrieval.placementSections(context),
                 ],
-              ),
-              MenuCollapsibleSection(
-                label: 'memory_section_budget'.tr(),
-                children: selection.budgetSections(context),
-              ),
-              MenuCollapsibleSection(
-                label: 'memory_selector_settings'.tr(),
-                children: selection.selectorSections(context),
-              ),
-              MenuCollapsibleSection(
-                label: 'memory_section_search'.tr(),
-                children: retrieval.matchingSections(context),
               ),
             ],
           ),
@@ -219,37 +216,23 @@ class _MemoryGenerationSettingsSheetState
     );
   }
 
-  /// Leaves for the API screen with the slot already written, so the screen —
-  /// which edits the same `PipelineSettings` and writes through on change —
-  /// opens on what this sheet is showing rather than on the last saved state.
+  /// The API screen edits the same slot, so it opens on what is stored and this
+  /// form takes what it leaves behind.
   Future<void> _openApiSettings() async {
-    await _saveMemoryBookApi();
+    await _autosave.flush();
     if (!mounted) return;
     await showApiSettingsSheet(
       context,
       focusSection: ApiSettingsSection.memoryBook,
     );
     if (!mounted) return;
-    // The screen may have changed the slot; take what it left behind so Save
-    // does not write this sheet's older copy back over it.
     final slot = ref.read(pipelineSettingsProvider).memoryBookApi;
     setState(() => _draft.memoryBookApi = slot);
-    // The slot is already written: it is no longer an unsaved edit.
-    _untouched = MemorySettingsSheetResult(
-      settings: _untouched.settings,
-      vectorThreshold: _untouched.vectorThreshold,
+    _saved = (
+      settings: _saved.settings,
+      vectorThreshold: _saved.vectorThreshold,
       memoryBookApi: slot,
     );
-  }
-
-  /// Persists the buffered generation slot. Global app state, so it goes to
-  /// `PipelineSettings` rather than into the book the rest of the sheet edits.
-  Future<void> _saveMemoryBookApi() async {
-    final pipeline = ref.read(pipelineSettingsProvider);
-    if (pipeline.memoryBookApi == _draft.memoryBookApi) return;
-    await ref
-        .read(pipelineSettingsProvider.notifier)
-        .save(pipeline.copyWith(memoryBookApi: _draft.memoryBookApi));
   }
 
   Future<void> _viewCurrentPrompt() async {
@@ -293,21 +276,21 @@ class _MemoryGenerationSettingsSheetState
     await repo.repairPromptPresetSelections(result.map((preset) => preset.key));
     if (!mounted) return;
     ref.invalidate(memoryBookProvider);
-    setState(() => _draft.promptPreset = selected);
+    _draft.promptPreset = selected;
+    _onChanged();
   }
 }
 
-class MemorySettingsSheetResult {
-  final MemoryBookSettings settings;
-  final double vectorThreshold;
+/// What the form edits. [memoryBookApi] is global app state (it lives in
+/// `PipelineSettings`), not part of the book.
+typedef MemorySettingsValues = ({
+  MemoryBookSettings settings,
+  double vectorThreshold,
+  MemoryBookApiSettings memoryBookApi,
+});
 
-  /// The generation slot as edited on the sheet. Global app state, so the host
-  /// writes it to `PipelineSettings` rather than to the book.
-  final MemoryBookApiSettings memoryBookApi;
-
-  const MemorySettingsSheetResult({
-    required this.settings,
-    required this.vectorThreshold,
-    required this.memoryBookApi,
-  });
-}
+/// One change: the form as it was last stored and as it is now.
+typedef MemorySettingsEdit = ({
+  MemorySettingsValues before,
+  MemorySettingsValues after,
+});

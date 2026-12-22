@@ -161,6 +161,7 @@ class MemorySelectionSections {
   List<Widget> selectorSections(BuildContext context) {
     return [
         MenuGroup(
+          header: 'memory_selector_settings'.tr(),
           items: [
             MenuSwitchItem(
               label: 'memory_selector_diversity'.tr(),
