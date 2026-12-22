@@ -91,8 +91,8 @@ void main() {
           .first;
       for (final label in [
         'Personas',
-        'Lorebooks (World Info)',
-        'Regex Extensions',
+        'Lorebooks',
+        'Regex scripts',
         'Plugins',
         'Glossary',
         'Backups',

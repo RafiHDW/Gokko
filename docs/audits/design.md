@@ -329,6 +329,11 @@ The preset editor, its parts and "Where it's used" (presets, personas and
 lorebooks share one sheet) are done. The shared form is quiet now, so the
 character and persona editors follow it.
 
+The lorebook and regex screens are done too, which finishes this batch: settings
+moved from cards to the header, one form per entry and script with the rare
+options under Advanced, and a box to try each on real text. Both boxes run the
+same code as a chat, so what they show is what happens.
+
 **7. Finding and importing** · F2
 Catalog and library filters, link import, logins, refused card, extraction.
 

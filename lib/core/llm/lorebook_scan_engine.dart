@@ -52,6 +52,24 @@ class RandomLorebookScanRolls implements LorebookScanRolls {
   }
 }
 
+/// A preview that rolled dice would answer differently on every refresh, so a
+/// sub-100 % entry counts as passed and a group goes to its heaviest entry.
+class PreviewLorebookScanRolls implements LorebookScanRolls {
+  const PreviewLorebookScanRolls();
+
+  @override
+  bool passesProbability(int probability) => true;
+
+  @override
+  int pickWeighted(List<int> weights) {
+    var best = 0;
+    for (var i = 1; i < weights.length; i++) {
+      if (weights[i] > weights[best]) best = i;
+    }
+    return best;
+  }
+}
+
 /// What let an entry into the prompt.
 enum LorebookHitSource { constant, sticky, keyword, vector }
 
@@ -219,7 +237,9 @@ List<LorebookCandidate> runLorebookScan({
               book.settings?.matchWholeWords != null
                   ? book.settings?.matchWholeWords == 'true'
                   : globalSettings.matchWholeWords,
-              globalSettings.keySearchMode,
+              book.settings?.matchWholeWords == 'glaze'
+                  ? 'glaze'
+                  : globalSettings.keySearchMode,
             ),
             scanDepth:
                 entry.scanDepth ??

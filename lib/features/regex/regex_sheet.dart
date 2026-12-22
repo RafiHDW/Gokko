@@ -7,13 +7,11 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
-import '../../core/llm/regex_passes.dart';
 import '../../core/models/folder.dart';
 import '../../core/models/item_edits.dart';
 import '../../core/models/preset.dart';
@@ -26,24 +24,21 @@ import '../../core/state/studio_regex_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../presets/preset_list_provider.dart';
-import '../settings/setup_screen.dart';
 import 'regex_list_controls.dart';
+import 'regex_script_form.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_spinner.dart';
-import '../../shared/widgets/glaze_text_field.dart';
 import '../../shared/widgets/folder_name_dialog.dart';
 import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_switch.dart';
 import '../../shared/widgets/glaze_toast.dart';
-import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/list_controls.dart';
-import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 
 /// Where a newly added script lands. [agent] is the Studio list, which takes
@@ -258,8 +253,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
       await _updatePreset(
         (p) => p.copyWith(
           regexes: [
-            for (final r in p.regexes)
-              r.id == script.id ? toggled(r) : r,
+            for (final r in p.regexes) r.id == script.id ? toggled(r) : r,
           ],
         ),
       );
@@ -1040,7 +1034,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
     // Folder rows above the scripts, then the scripts of this level.
     final folders = <Widget>[];
-    Widget? lead;
     String? description;
     _RegexScope scope;
     List<PresetRegex> scripts;
@@ -1065,8 +1058,9 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
               key: 'area:preset',
               icon: Icons.description_outlined,
               name: activePreset.name,
-              subtitle:
-                  '${'regex_preset_scripts'.tr()} · ${activePreset.regexes.length}',
+              subtitle: 'regex_with_preset'.tr(
+                args: ['${activePreset.regexes.length}'],
+              ),
               count: activePreset.regexes.length,
               onTap: () => _openLevel(_RegexScope.preset),
             ),
@@ -1089,6 +1083,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           for (final r in globalRegexes)
             if (memberships.foldersOf(r.id).isEmpty) r,
         ];
+        if (scripts.isNotEmpty) description = 'regex_global_scripts'.tr();
         runOrder = [for (final r in globalRegexes) r.id];
       case _RegexScope.global:
         final ids = memberships.membersIn(folderId ?? '');
@@ -1113,12 +1108,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           break;
         }
         if (folderId == null) {
-          lead = _PresetChip(
-            presetName: preset.name,
-            onTap: widget.presetId == null
-                ? () => context.go(SetupSection.presets.location())
-                : null,
-          );
           for (final folder in preset.regexFolders) {
             folders.add(
               _folderRow(
@@ -1151,24 +1140,21 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
       child: GlazeListBody(
         levelKey: 'regex_${area?.name}_$folderId',
         header: [
-          if (lead != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Align(alignment: Alignment.centerLeft, child: lead),
-            ),
           ...folders,
           // Scripts follow the folders as rows of the same list; text after
           // them wants some air.
           if (folders.isNotEmpty && (description != null || visible.isEmpty))
             const SizedBox(height: 8),
-          // Folders hold one kind of script each, so the rows need no
-          // label of their own; only the agent list explains itself.
           if (description != null) _ListHint(text: description),
           if (visible.isEmpty)
             GlazeListEmptyNote(
-              label: scripts.isEmpty && folderId != null
+              label: scripts.isNotEmpty
+                  ? 'no_results'.tr()
+                  : folderId != null
                   ? 'folder_empty_items'.tr()
-                  : 'no_results'.tr(),
+                  : area == null
+                  ? 'regex_none_everywhere'.tr()
+                  : 'regex_none'.tr(),
             ),
         ],
         itemCount: visible.length,
@@ -1225,12 +1211,23 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     final isStudio = scope == _RegexScope.agent;
     final selecting = _selected.isNotEmpty;
     final picked = _selected.contains(key);
-    final muted = context.cs.onSurfaceVariant.withValues(alpha: 0.5);
-
-    return GlazeListItem(
-      // An active script is outlined in the accent; a disabled one keeps the
-      // plain hairline.
-      accent: script.disabled ? null : context.cs.primary,
+    final row = GlazeListItem(
+      leading: draggable
+          ? ReorderableDragStartListener(
+              index: index,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                child: SizedBox(
+                  height: 40,
+                  child: Icon(
+                    Icons.drag_indicator_rounded,
+                    size: 20,
+                    color: context.cs.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
+            )
+          : null,
       title: script.name,
       subtitle: script.regex.isNotEmpty ? script.regex : null,
       selected: picked,
@@ -1266,24 +1263,10 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
                     isStudio: isStudio,
                   ),
                 ),
-                if (draggable)
-                  ReorderableDragStartListener(
-                    index: index,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.grab,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 6, 0, 6),
-                        child: Icon(
-                          Icons.drag_indicator_rounded,
-                          size: 20,
-                          color: muted,
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
     );
+    return script.disabled ? Opacity(opacity: 0.6, child: row) : row;
   }
 
   /// Writes [order] (ids) back as the run order of [scope]'s scripts.
@@ -1788,64 +1771,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
 // ── List UI widgets ────────────────────────────────────────────────────────────
 
-class _PresetChip extends StatelessWidget {
-  final String presetName;
-  final VoidCallback? onTap;
-  const _PresetChip({required this.presetName, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: onTap != null
-          ? SystemMouseCursors.click
-          : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-          decoration: BoxDecoration(
-            color: context.cs.primary.withValues(alpha: 0.12),
-            border: Border.all(
-              color: context.cs.primary.withValues(alpha: 0.25),
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.description_outlined,
-                size: 14,
-                color: context.cs.primary,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  presetName,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: context.cs.primary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (onTap != null) ...[
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: context.cs.primary.withValues(alpha: 0.7),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A muted line above the rows, for a list that needs a word of explanation.
 class _ListHint extends StatelessWidget {
   final String text;
@@ -1926,7 +1851,8 @@ class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
           before: before.script,
           after: after.script,
         ),
-        stages: before.stages.length == after.stages.length &&
+        stages:
+            before.stages.length == after.stages.length &&
                 before.stages.containsAll(after.stages)
             ? stored.stages
             : after.stages,
@@ -2002,9 +1928,7 @@ class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
             regexes: [for (final r in p.regexes) r.id == id ? changed(r) : r],
           ),
         );
-        return _entry(
-          preset?.regexes.where((r) => r.id == id).firstOrNull,
-        );
+        return _entry(preset?.regexes.where((r) => r.id == id).firstOrNull);
     }
   }
 
@@ -2063,7 +1987,6 @@ class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
   @override
   Widget build(BuildContext context) {
     void refresh(Object? _, Object? _) => unawaited(_session.refresh(_load));
-    final studio = widget.scope == RegexScope.studio;
     switch (widget.scope) {
       case RegexScope.studio:
         ref.listen(studioRegexProvider, refresh);
@@ -2072,17 +1995,10 @@ class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
       case RegexScope.preset:
         ref.listen(presetListProvider, refresh);
     }
-    return _RegexEditView(
+    return RegexScriptForm(
       key: ValueKey(_revision),
       script: _shown.script,
       onChanged: (script) => _edit(_shown.copyWith(script: script)),
-      studioStages: studio ? _shown.stages : null,
-      onStudioStagesChanged: studio
-          ? (stages) {
-              _edit(_shown.copyWith(stages: stages));
-              flush();
-            }
-          : null,
     );
   }
 }
@@ -2173,324 +2089,6 @@ class _RegexEditorWindowState extends ConsumerState<RegexEditorWindow> {
         opened: opened,
         scope: widget.scope,
         presetId: widget.presetId,
-      ),
-    );
-  }
-}
-
-// ── Edit view ──────────────────────────────────────────────────────────────────
-
-class _RegexEditView extends StatefulWidget {
-  final PresetRegex script;
-  final ValueChanged<PresetRegex> onChanged;
-  final Set<String>? studioStages;
-  final ValueChanged<Set<String>>? onStudioStagesChanged;
-
-  const _RegexEditView({
-    super.key,
-    required this.script,
-    required this.onChanged,
-    this.studioStages,
-    this.onStudioStagesChanged,
-  });
-
-  @override
-  State<_RegexEditView> createState() => _RegexEditViewState();
-}
-
-class _RegexEditViewState extends State<_RegexEditView> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _regexCtrl;
-  late final TextEditingController _replacementCtrl;
-  late final TextEditingController _trimOutCtrl;
-  late final TextEditingController _minDepthCtrl;
-  late final TextEditingController _maxDepthCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    final s = widget.script;
-    _nameCtrl = TextEditingController(text: s.name);
-    _regexCtrl = TextEditingController(text: s.regex);
-    _replacementCtrl = TextEditingController(text: s.replacement);
-    _trimOutCtrl = TextEditingController(text: s.trimOut);
-    _minDepthCtrl = TextEditingController(text: s.minDepth?.toString() ?? '');
-    _maxDepthCtrl = TextEditingController(text: s.maxDepth?.toString() ?? '');
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _regexCtrl.dispose();
-    _replacementCtrl.dispose();
-    _trimOutCtrl.dispose();
-    _minDepthCtrl.dispose();
-    _maxDepthCtrl.dispose();
-    super.dispose();
-  }
-
-  void _update(PresetRegex updated) => widget.onChanged(updated);
-
-  void _openMacroSelector() {
-    final options = [
-      ('0', "regex_macro_none".tr()),
-      ('1', 'regex_macro_raw'.tr()),
-      ('2', 'regex_macro_escaped'.tr()),
-    ];
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'regex_macros_find'.tr(),
-      items: options.map((o) {
-        return BottomSheetItem(
-          label: o.$2,
-          icon: widget.script.macroRules == o.$1 ? Icons.check : null,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            _update(widget.script.copyWith(macroRules: o.$1));
-          },
-        );
-      }).toList(),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.script;
-
-    return ListView(
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top,
-        bottom: MediaQuery.paddingOf(context).bottom + 80,
-      ),
-      children: [
-        MenuGroup(
-          header: 'regex_script_settings'.tr(),
-          items: [
-            MenuFieldItem(
-              label: 'regex_script_name'.tr(),
-              controller: _nameCtrl,
-              onChanged: (v) => _update(s.copyWith(name: v)),
-            ),
-            MenuFieldItem(
-              label: 'regex_find'.tr(),
-              controller: _regexCtrl,
-              onChanged: (v) => _update(s.copyWith(regex: v)),
-            ),
-            MenuFieldItem(
-              label: 'regex_replace_with'.tr(),
-              controller: _replacementCtrl,
-              onChanged: (v) => _update(s.copyWith(replacement: v)),
-              maxLines: 3,
-            ),
-            MenuFieldItem(
-              label: 'regex_trim_out'.tr(),
-              controller: _trimOutCtrl,
-              onChanged: (v) => _update(s.copyWith(trimOut: v)),
-              maxLines: 2,
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 500;
-            final col1 = _buildCol1(context, s);
-            final col2 = _buildCol2(context, s);
-            if (wide) {
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: col1),
-                  Expanded(child: col2),
-                ],
-              );
-            }
-            return Column(children: [col1, col2]);
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCol1(BuildContext context, PresetRegex s) {
-    final placements = [
-      (1, 'regex_user_input'.tr()),
-      (2, 'regex_ai_output'.tr()),
-      (3, 'regex_slash_commands'.tr()),
-      (5, 'regex_world_info'.tr()),
-      (6, 'regex_reasoning'.tr()),
-    ];
-    return Column(
-      children: [
-        MenuGroup(
-          header: 'regex_affects'.tr(),
-          items: placements.map((opt) {
-            return _CheckboxOption(
-              label: opt.$2,
-              value: s.placement.contains(opt.$1),
-              onChanged: (v) {
-                final list = List<int>.from(s.placement);
-                v ? list.add(opt.$1) : list.remove(opt.$1);
-                _update(s.copyWith(placement: list));
-              },
-            );
-          }).toList(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: _DepthInput(
-                  label: 'regex_min_depth'.tr(),
-                  controller: _minDepthCtrl,
-                  onChanged: (v) => _update(s.copyWith(minDepth: v)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _DepthInput(
-                  label: 'regex_max_depth'.tr(),
-                  controller: _maxDepthCtrl,
-                  onChanged: (v) => _update(s.copyWith(maxDepth: v)),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCol2(BuildContext context, PresetRegex s) {
-    final ephemeralities = [
-      (1, 'regex_alter_display'.tr()),
-      (2, 'regex_alter_prompt'.tr()),
-    ];
-    final macroLabel = switch (s.macroRules) {
-      '1' => 'regex_macro_raw'.tr(),
-      '2' => 'regex_macro_escaped'.tr(),
-      _ => "regex_macro_none".tr(),
-    };
-    return Column(
-      children: [
-        MenuGroup(
-          header: 'regex_other_options'.tr(),
-          items: [
-            _CheckboxOption(
-              label: 'regex_run_on_edit'.tr(),
-              value: s.runOnEdit,
-              onChanged: (v) => _update(s.copyWith(runOnEdit: v)),
-            ),
-            _CheckboxOption(
-              key: const Key('regex_memory_book_retrieval'),
-              label: 'regex_memory_book_retrieval'.tr(),
-              value: s.memoryBookRetrieval,
-              onChanged: (v) => _update(s.copyWith(memoryBookRetrieval: v)),
-            ),
-          ],
-        ),
-        MenuGroup(
-          header: 'regex_macros_find'.tr(),
-          items: [
-            MenuSelectorItem(
-              label: 'Substitution',
-              currentValue: macroLabel,
-              onTap: _openMacroSelector,
-            ),
-          ],
-        ),
-        MenuGroup(
-          header: 'regex_ephemerality'.tr(),
-          // Neither box ticked is a state of its own — the script edits the
-          // message itself and runs everywhere — so it is said in words
-          // rather than shown as both boxes ticked.
-          description: s.ticksDisplay || s.ticksPrompt
-              ? null
-              : 'regex_ephemerality_none_hint'.tr(),
-          // Shown and written the way the engine reads them (see
-          // [RegexPasses]): an imported script's SillyTavern flags and
-          // Glaze's own list are set together, so what the checkboxes say is
-          // what runs — and what an export to SillyTavern carries.
-          items: ephemeralities.map((opt) {
-            final display = s.ticksDisplay;
-            final prompt = s.ticksPrompt;
-            return _CheckboxOption(
-              label: opt.$2,
-              value: opt.$1 == 1 ? display : prompt,
-              onChanged: (v) => _update(
-                s.withPasses(
-                  display: opt.$1 == 1 ? v : display,
-                  prompt: opt.$1 == 2 ? v : prompt,
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-}
-
-// ── Edit sub-widgets ────────────────────────────────────────────────────────────
-
-class _CheckboxOption extends StatelessWidget {
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _CheckboxOption({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuSwitchItem(label: label, value: value, onChanged: onChanged);
-  }
-}
-
-class _DepthInput extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final ValueChanged<int?> onChanged;
-
-  const _DepthInput({
-    required this.label,
-    required this.controller,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: context.cs.outlineVariant),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: context.cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 4),
-            GlazeTextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              onChanged: (v) => onChanged(int.tryParse(v)),
-              hint: 'regex_unlimited_placeholder'.tr(),
-              isDense: true,
-            ),
-          ],
-        ),
       ),
     );
   }

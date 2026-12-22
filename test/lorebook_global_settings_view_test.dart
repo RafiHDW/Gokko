@@ -60,7 +60,7 @@ void main() {
   ) async {
     await pumpSection(tester);
 
-    expect(find.text('lorebook_matching'), findsOneWidget);
+    expect(find.text('lore_adding'), findsOneWidget);
     expect(find.text('label_scan_depth_lore'), findsOneWidget);
     expect(find.text('label_max_injected_entries'), findsOneWidget);
     expect(find.text('label_injection_position'), findsOneWidget);

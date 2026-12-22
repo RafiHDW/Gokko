@@ -450,71 +450,80 @@
                 },
                 {
                     "id": "lorebook-keys",
-                    "name": "Primary / Secondary Keys",
-                    "alt": "Keywords",
-                    "desc": "The keywords that trigger a lorebook entry. When a primary keyword appears in the recent chat, the entry activates. Secondary keys act as an extra filter: the entry only fires if those are present too. The exact combination logic — AND, OR, NOT — is set in [[lorebook-logic]]. To see which entries actually fired for a given message, check [[triggered-items]]."
+                    "name": "Trigger words",
+                    "alt": "Keys, Keywords, Primary Keys",
+                    "desc": "The words that bring a lorebook entry in. When one of them comes up in the recent messages, the entry is added to the request. A second list of words can narrow this down, see [[lorebook-logic]]. A word can also be a regex written as /pattern/i. Which entries were added to a reply is shown in [[triggered-items]]."
                 },
                 {
                     "id": "lorebook-logic",
-                    "name": "Logic Mode",
-                    "desc": "Controls how primary and secondary keywords combine to decide if an entry activates. 'Primary Only' — secondary keywords are ignored. 'AND Any/All' — secondary keywords must also be present. 'NOT Any/All' — the entry only fires if secondary keywords are absent."
+                    "name": "Second list of words",
+                    "alt": "Logic Mode, Secondary Keys",
+                    "desc": "A second condition on top of the [[lorebook-keys]]. “One of them must come up too” is SillyTavern's AND ANY, “All of them” is AND ALL, “None of them may come up” is NOT ANY, and “Not all of them may come up” is NOT ALL. “Not used” leaves the trigger words alone to decide."
                 },
                 {
                     "id": "lorebook-budget",
-                    "name": "Context Percent / Budget Cap",
-                    "desc": "Limits how much of the AI's memory lorebook entries can occupy. The AI can only hold so much text at once — this controls what share lorebooks are allowed to use. Context Percent sets a relative cap (e.g. 20%). Budget Cap sets a hard token limit. Entries are sorted by priority and added until the budget runs out."
+                    "name": "Most entries to add",
+                    "alt": "Budget",
+                    "desc": "How many entries one request can carry. When more match, those with the lowest order number are kept. Entries that are always on are kept anyway, and so are those set to be added “even when the limit is reached”. A lorebook can have a lower limit of its own."
                 },
                 {
                     "id": "lorebook-probability",
-                    "name": "Probability",
-                    "desc": "Even when an entry's keywords match, it only activates with this probability (0-100%). Use it to add randomness — for example, a 50% chance means a character's backstory is only included half the time their name appears."
+                    "name": "Chance",
+                    "alt": "Probability",
+                    "desc": "How often a match really adds the entry. At 50 %, it is added about half of the times its trigger words come up. Entries that are always on ignore it."
                 },
                 {
                     "id": "lorebook-temporal",
-                    "name": "Sticky / Cooldown / Delay",
-                    "desc": "Three timing controls for entries. All three count messages, yours and the character's, so one exchange is 2. Sticky: once the entry fires, it stays active for N messages even if its keywords are gone. Cooldown: after the entry fires, it can't fire again for N messages; with Sticky set, the cooldown starts when Sticky ends. Delay: the entry can't activate until the chat has N messages."
+                    "name": "Timing",
+                    "alt": "Sticky, Cooldown, Delay",
+                    "desc": "All three count messages, yours and the character's, so one exchange is 2. “Stay for” (Sticky): once added, the entry stays for that many messages even if its trigger words are gone. “Then rest for” (Cooldown): it cannot come back for that many messages, counted from the end of its stay. “Wait until the chat has” (Delay): it is not added in a shorter chat."
                 },
                 {
                     "id": "lorebook-group",
-                    "name": "Group Scoring",
-                    "desc": "Entries in the same named group compete: when several match, only one is added. It is picked at random, and a higher weight makes an entry more likely. With Group Scoring on, the entry that matched the most keywords wins, and the random pick only breaks ties. An entry can be in several groups, separated by commas. Useful for mutually exclusive facts — for example, different weather descriptions for the same location."
+                    "name": "Group",
+                    "alt": "Inclusion Group, Group Scoring",
+                    "desc": "Of the entries in one group, only one is added at a time. It is picked at random, and a higher weight makes an entry more likely. With “The best match wins”, the entry with the most trigger words found is taken, and chance only decides a tie. An entry can be in several groups, separated by commas. Good for facts that exclude each other, such as different weather for one place."
                 },
                 {
                     "id": "lorebook-recursion",
-                    "name": "Recursive Scan",
-                    "desc": "After adding lorebook entries to the AI's context, Gokko re-checks the newly added text for more keyword matches. This creates chains — one entry can trigger another, like a linked encyclopedia. Use with caution: it can cause loops where entries keep triggering each other."
+                    "name": "Entries that bring in other entries",
+                    "alt": "Recursive Scan",
+                    "desc": "The text of an added entry is checked for trigger words too, so one entry can bring in another. “Never brings in other entries” (Prevent Recursion) leaves an entry's text out of that check. “Only after another entry” (Delay Until Recursion) keeps an entry back until another one was added."
                 }
             ]
         },
         {
             "id": "regex",
-            "label": "Regex Scripts",
+            "label": "Regex scripts",
             "terms": [
                 {
                     "id": "regex",
-                    "name": "Regex Scripts",
-                    "desc": "Special scripts that find text matching a specified pattern and replace it with a specified template. Control what kind of text it affects via [[regex-placement]]. To see which scripts were applied to a specific message, check [[triggered-items]]."
+                    "name": "Regex scripts",
+                    "desc": "A script finds text by a pattern and puts something else in its place. Where it applies is set in [[regex-placement]], and whether you or the model see the change in [[regex-ephemerality]]. Which scripts changed a message is shown in [[triggered-items]]."
                 },
                 {
                     "id": "regex-placement",
-                    "name": "Placement",
-                    "alt": "Affects",
-                    "desc": "Controls which text the script runs on: 'User Input' (your messages before sending), 'AI Output' (the model's replies), 'World Info' (lorebook content), or 'Reasoning' (model thinking). A single script can target multiple text types at once."
+                    "name": "Where it applies",
+                    "alt": "Affects, Placement",
+                    "desc": "Which texts the script runs on: your messages (User Input), the character's replies (AI Output) or lorebook entries (World Info). One script can cover several. Slash commands and reasoning are kept for SillyTavern; Gokko does not run scripts on them."
                 },
                 {
                     "id": "regex-ephemerality",
-                    "name": "Ephemerality",
-                    "desc": "'Alter Chat Display' — only what you see on screen changes; the stored text and what the AI receives stay the same. 'Alter Outgoing Prompt' — the AI actually receives the modified version. Both options can be active at the same time."
+                    "name": "What changes",
+                    "alt": "Ephemerality, Alter Chat Display, Alter Outgoing Prompt",
+                    "desc": "“Only what I see” changes the chat on the screen and nothing else. “Only what the model gets” changes the request, and the chat looks the same. Both can be chosen. The saved message stays as it is, unless “Also when I edit a message” saves the change into it."
                 },
                 {
                     "id": "regex-trimout",
-                    "name": "Trim Out",
-                    "desc": "A list of strings (one per line) that are stripped from all regex matches before the replacement is applied. Useful for cleaning up unwanted characters that should always be removed, regardless of what triggered the match."
+                    "name": "Leave out of what was found",
+                    "alt": "Trim Out",
+                    "desc": "Pieces of text, one per line, that are removed from the found text before it is put back with {{match}} or $1. The rest of the message is not touched."
                 },
                 {
                     "id": "regex-macros",
-                    "name": "Macros in Find Regex",
-                    "desc": "Whether [[macro]] placeholders like {{char}} and {{user}} are expanded in the search pattern before matching. 'Don't substitute' — match the literal text {{char}}. 'Substitute raw' — replace with the actual character name first. 'Substitute escaped' — replace and escape special regex characters so they match literally."
+                    "name": "Names in “Find”",
+                    "alt": "Macros in Find Regex, Substitute Regex",
+                    "desc": "Whether {{char}} and {{user}} in the pattern stand for the names in the chat, see [[macro]]. “Leave {{char}} as it is” looks for the letters {{char}}. “Put the name in” (raw) uses the name as part of the pattern. “Symbols as plain text” (escaped) is the safe choice for names with a dot or brackets."
                 }
             ]
         },
