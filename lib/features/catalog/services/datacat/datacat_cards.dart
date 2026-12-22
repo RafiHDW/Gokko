@@ -45,6 +45,7 @@ Future<DownloadedCharacter> datacatFetchCard(
   );
 
   List<int>? avatarBytes;
+  var avatarFailed = false;
   if (withAvatar) {
     try {
       avatarBytes = await datacatFetchAvatar(
@@ -56,12 +57,14 @@ Future<DownloadedCharacter> datacatFetchCard(
     } catch (_) {
       // A card without its picture is still a card. The import falls back to
       // whatever avatar URL the summary carried.
+      avatarFailed = true;
     }
   }
 
   return DownloadedCharacter(
     charData: datacatCardToCharacterData(card),
     avatarBytes: avatarBytes,
+    avatarFailed: avatarFailed,
   );
 }
 
@@ -166,5 +169,6 @@ CharacterData datacatCardToCharacterData(Map<String, dynamic> body) {
     creator: datacatString(data['creator']),
     creatorId: datacatString(data['creator_id'] ?? data['creatorId']),
     characterBook: data['character_book'],
+    cardFields: data,
   );
 }

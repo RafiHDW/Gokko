@@ -55,8 +55,9 @@ class CharacterRepo implements SyncCharacterStore {
     final mode = dir == CharacterSortDir.asc
         ? OrderingMode.asc
         : OrderingMode.desc;
-    final primaryExpr = switch (field) {
-      CharacterSortField.name => _db.characters.name,
+    final Expression<Object> primaryExpr = switch (field) {
+      // As every other list sorts: upper and lower case together.
+      CharacterSortField.name => _db.characters.name.lower(),
       CharacterSortField.date => _db.characters.createdAt,
       CharacterSortField.lastChat => throw StateError('See _lastChatPage'),
     };

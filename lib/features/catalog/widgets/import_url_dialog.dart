@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/character_import_persistence_coordinator.dart';
+import '../../../core/services/character_importer.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../shared/theme/app_colors.dart';
@@ -16,7 +17,6 @@ import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
-import '../../../shared/widgets/glaze_toast.dart';
 import '../../character_list/character_import_persistence_provider.dart';
 import '../../settings/app_settings_provider.dart';
 import '../catalog_models.dart';
@@ -26,6 +26,7 @@ import '../services/datacat_provider.dart';
 import '../services/extraction_status.dart';
 import '../services/saucepan_extractor.dart';
 import 'catalog_detail_launcher.dart';
+import 'catalog_imported_toast.dart';
 import 'datacat_phase_label.dart';
 import 'saucepan_login_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
@@ -225,11 +226,8 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
           charData: result.charData!,
           avatarUrl: result.avatarUrl,
         );
-        await notifier.importCharacter(downloaded, sourceUrl: url);
-        if (mounted) {
-          Navigator.pop(context);
-          GlazeToast.show(context, 'catalog_imported'.tr(namedArgs: {'name': result.charData!.name}));
-        }
+        final id = await notifier.importCharacter(downloaded, sourceUrl: url);
+        _finished(result.charData!.name, id);
       }
     } catch (e) {
       if (mounted) {
@@ -285,14 +283,10 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       final result =
           await ref.read(saucepanExtractorProvider).extractCompanion(url);
       if (!mounted) return;
-      await ref
+      final id = await ref
           .read(catalogProvider.notifier)
           .importCharacter(result.character, sourceUrl: url);
-      if (mounted) {
-        Navigator.pop(context);
-        GlazeToast.show(
-            context, 'catalog_imported'.tr(namedArgs: {'name': result.character.charData.name}));
-      }
+      _finished(result.character.charData.name, id);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -444,16 +438,31 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     final importer = await ref.read(characterImporterProvider.future);
     final result = await importer.importFromBytes(bytes, fileName);
     if (!mounted) return;
+    await _persistImported(result);
+  }
+
+  /// Saves a parsed card file and closes the dialog. A gallery image that could
+  /// not be saved is not worth an error: the character is in the library, and
+  /// importing the link again would add a second one.
+  Future<void> _persistImported(CharacterImportResult result) async {
     final persisted = await ref
         .read(characterImportPersistenceCoordinatorProvider)
         .persist(result);
-    if (persisted case CharacterImportPersistenceFailure()) {
+    if (persisted case CharacterImportPersistenceFailure(
+      :final stage,
+    ) when stage != CharacterImportPersistenceStage.gallery) {
       persisted.rethrowError();
     }
-    if (mounted) {
-      Navigator.pop(context);
-      GlazeToast.show(context, 'catalog_imported'.tr(namedArgs: {'name': result.character.name}));
-    }
+    _finished(result.character.name, result.character.id);
+  }
+
+  void _finished(String name, String characterId) {
+    if (!mounted) return;
+    final withoutPicture = ref
+        .read(catalogProvider.notifier)
+        .cameWithoutPicture(characterId);
+    Navigator.pop(context);
+    showCatalogImported(context, name: name, withoutPicture: withoutPicture);
   }
 
   /// Imports structured card data (a source whose JSON we normalize ourselves)
@@ -463,17 +472,14 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     String? avatarUrl,
     List<int>? avatarBytes,
   }) async {
-    await ref.read(catalogProvider.notifier).importCharacter(
+    final id = await ref.read(catalogProvider.notifier).importCharacter(
           DownloadedCharacter(
             charData: data,
             avatarUrl: avatarUrl,
             avatarBytes: avatarBytes,
           ),
         );
-    if (mounted) {
-      Navigator.pop(context);
-      GlazeToast.show(context, 'catalog_imported'.tr(namedArgs: {'name': data.name}));
-    }
+    _finished(data.name, id);
   }
 
   /// Maps a Character Card V2 `data` block onto [CharacterData].
@@ -496,6 +502,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       creator: s(data['creator']),
       creatorId: s(data['creator_id']),
       characterBook: data['character_book'],
+      cardFields: data,
     );
   }
 
@@ -641,26 +648,13 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     final isPng = _looksLikePng(bytes);
     if (!isPng && !_looksLikeCardJson(bytes)) return false;
 
+    final CharacterImportResult result;
     try {
       final importer = await ref.read(characterImporterProvider.future);
-      final result = await importer.importFromBytes(
+      result = await importer.importFromBytes(
         bytes,
         isPng ? 'card.png' : 'card.json',
       );
-      if (!mounted) return true;
-
-      final persisted = await ref
-          .read(characterImportPersistenceCoordinatorProvider)
-          .persist(result);
-      if (persisted case CharacterImportPersistenceFailure()) {
-        persisted.rethrowError();
-      }
-
-      if (mounted) {
-        Navigator.pop(context);
-        GlazeToast.show(context, 'catalog_imported'.tr(namedArgs: {'name': result.character.name}));
-      }
-      return true;
     } catch (e) {
       // Looked like a card but couldn't be parsed as one (e.g. a plain image or
       // unrelated JSON) — fall back to the remote extractor rather than
@@ -668,6 +662,21 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       debugPrint('[import_url_dialog] direct import failed, falling back: $e');
       return false;
     }
+
+    // It is a card. Sending the link to the extractor because saving failed
+    // would import the same character a second time.
+    if (!mounted) return true;
+    try {
+      await _persistImported(result);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = formatError(e);
+        });
+      }
+    }
+    return true;
   }
 
   static final _uuidRe = RegExp(
@@ -739,6 +748,10 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     // The root navigator's context outlives this dialog, so the card sheet and
     // any post-import navigation keep a valid context after we pop.
     final rootContext = Navigator.of(context, rootNavigator: true).context;
+    // The dialog's own ref is gone by the time the card reports back.
+    final withoutPicture = ref
+        .read(catalogProvider.notifier)
+        .cameWithoutPicture;
     final openCard =
         widget.openImported &&
         (ref.read(appSettingsProvider).value?.openCardAfterImport ?? true);
@@ -756,10 +769,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
         importedCharId.isEmpty) {
       return;
     }
-    GlazeToast.show(
-      rootContext,
-      'catalog_imported_unnamed'.tr(),
-    );
+    showCatalogImported(rootContext, withoutPicture: withoutPicture(importedCharId));
     if (!openCard) return;
     rootContext.go(
       '/characters?open=${Uri.encodeQueryComponent(importedCharId)}',

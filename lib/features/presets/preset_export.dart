@@ -8,6 +8,7 @@ import '../../core/models/preset.dart';
 import '../../core/services/file_export_service.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import 'preset_cover_service.dart';
 
 /// Exports [preset] to a JSON file and shows a toast with the result.
 Future<void> exportPreset(BuildContext context, Preset preset) async {
@@ -15,7 +16,7 @@ Future<void> exportPreset(BuildContext context, Preset preset) async {
     final savedPath = await savePresetJson(preset);
     if (savedPath.isEmpty) return; // user cancelled the save dialog
     if (context.mounted) {
-      GlazeToast.show(context, 'Exported to $savedPath');
+      GlazeToast.show(context, 'exported_to_path'.tr(args: [savedPath]));
     }
   } catch (e) {
     if (context.mounted) {
@@ -48,7 +49,9 @@ Future<void> exportPreset(BuildContext context, Preset preset) async {
 /// Folders ride along the same way: a separate `block_folders` list plus a
 /// `folder` id on the prompts that belong to one, so an importer only ever
 /// sees the folders the file declares.
-Map<String, dynamic> presetExportJson(Preset preset) {
+///
+/// [coverImage] is the cover as a data URL: a path means nothing elsewhere.
+Map<String, dynamic> presetExportJson(Preset preset, {String? coverImage}) {
   final live = preset.blocks.where((b) => !b.isStashed);
   final order = [
     for (final b in live)
@@ -64,6 +67,7 @@ Map<String, dynamic> presetExportJson(Preset preset) {
     if (preset.impersonationPrompt != null &&
         preset.impersonationPrompt!.isNotEmpty)
       'impersonation_prompt': preset.impersonationPrompt,
+    'cover_image': ?coverImage,
     'prompts': preset.blocks
         .map(
           (b) => <String, dynamic>{
@@ -84,6 +88,7 @@ Map<String, dynamic> presetExportJson(Preset preset) {
             if (b.isStashed) 'isStashed': true,
             'insertion_mode': b.insertionMode,
             if (b.depth != null) 'depth': b.depth,
+            if (b.prefix != null) 'prefix': b.prefix,
             if (b.appendToLastMessage) 'appendToLastMessage': true,
             if (b.sendEmptyBlock) 'sendEmptyBlock': true,
             // Folder membership is an explicit reference into
@@ -111,6 +116,8 @@ Map<String, dynamic> presetExportJson(Preset preset) {
                 ? <String>[]
                 : r.trimOut.split('\n').where((t) => t.isNotEmpty).toList(),
             'placement': r.placement,
+            'ephemerality': r.ephemerality,
+            'macroRules': r.macroRules,
             'isEnabled': !r.disabled,
             'markdownOnly': r.markdownOnly,
             'promptOnly': r.promptOnly,
@@ -142,6 +149,17 @@ Map<String, dynamic> presetExportJson(Preset preset) {
           .map((f) => <String, dynamic>{'id': f.id, 'name': f.name})
           .toList(),
     'reasoning': preset.reasoningEnabled,
+    'reasoningStart': ?preset.reasoningStart,
+    'reasoningEnd': ?preset.reasoningEnd,
+    'guidedGenerationPrompt': ?preset.guidedGenerationPrompt,
+    'guidedImpersonationPrompt': ?preset.guidedImpersonationPrompt,
+    'summaryPrompt': ?preset.summaryPrompt,
+    'noAssistant': preset.noAssistant,
+    'mergeRole': preset.mergeRole,
+    'stopString': preset.stopString,
+    'userPrefix': preset.userPrefix,
+    'charPrefix': preset.charPrefix,
+    'squashRole': preset.squashRole,
   };
 }
 
@@ -153,7 +171,10 @@ const _stBuiltIns = <String>{'main', 'nsfw'};
 /// [exportPreset] so bulk export can report one summary instead of a toast per
 /// file.
 Future<String> savePresetJson(Preset preset) async {
-  final exportJson = presetExportJson(preset);
+  final exportJson = presetExportJson(
+    preset,
+    coverImage: await presetCoverDataUrl(preset),
+  );
   final encoded = const JsonEncoder.withIndent('  ').convert(exportJson);
   final safeName = preset.name.replaceAll(RegExp(r'[^\w\s-]'), '').trim();
   return FileExportService.export(

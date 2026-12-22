@@ -998,68 +998,78 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   Widget _entriesBody(List<LorebookEntry> filtered, bool selecting) {
     final searching = _searchController.text.trim().isNotEmpty;
     return Builder(
-      builder: (context) => ListView(
-        padding: const EdgeInsets.fromLTRB(0, 0, 0, 100).add(
-          EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + 16,
-            bottom: MediaQuery.paddingOf(context).bottom,
+      // Rows are built as they scroll in: a book can hold thousands.
+      builder: (context) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top + 16,
+            ),
           ),
-        ),
-        children: [
           if (!searching)
-            Padding(
+            SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: LorebookBookSettingsCard(
-                settings: _settings,
-                onTap: _openSettings,
+              sliver: SliverToBoxAdapter(
+                child: LorebookBookSettingsCard(
+                  settings: _settings,
+                  onTap: _openSettings,
+                ),
               ),
             ),
           if (filtered.isEmpty)
-            Padding(
+            SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      searching
-                          ? Icons.search_off_rounded
-                          : Icons.article_outlined,
-                      size: 48,
-                      color: context.cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      (searching ? 'search_no_results' : 'no_entries_found')
-                          .tr(),
-                      style: TextStyle(color: context.cs.onSurfaceVariant),
-                    ),
-                  ],
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        searching
+                            ? Icons.search_off_rounded
+                            : Icons.article_outlined,
+                        size: 48,
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        (searching ? 'search_no_results' : 'no_entries_found')
+                            .tr(),
+                        style: TextStyle(color: context.cs.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
           else
-            Padding(
+            SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Column(
-                children: [
-                  for (final entry in filtered)
-                    _EntryRow(
-                      entry: entry,
-                      selecting: selecting,
-                      selected: _selectedIds.contains(entry.id),
-                      onTap: selecting
-                          ? () => _toggleSelected(entry.id)
-                          : () => _openEntry(_entries.indexOf(entry)),
-                      onLongPress: selecting
-                          ? null
-                          : () => _startSelection(entry.id),
-                      onToggle: () => _toggleEntry(_entries.indexOf(entry)),
-                      onMore: () => _entryMenu(_entries.indexOf(entry)),
-                    ),
-                ],
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (_, i) {
+                  final entry = filtered[i];
+                  return _EntryRow(
+                    entry: entry,
+                    selecting: selecting,
+                    selected: _selectedIds.contains(entry.id),
+                    onTap: selecting
+                        ? () => _toggleSelected(entry.id)
+                        : () => _openEntry(_entries.indexOf(entry)),
+                    onLongPress: selecting
+                        ? null
+                        : () => _startSelection(entry.id),
+                    onToggle: () => _toggleEntry(_entries.indexOf(entry)),
+                    onMore: () => _entryMenu(_entries.indexOf(entry)),
+                  );
+                },
               ),
             ),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 100,
+            ),
+          ),
         ],
       ),
     );

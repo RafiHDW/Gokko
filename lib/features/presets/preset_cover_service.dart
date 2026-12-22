@@ -1,11 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 
+import '../../core/models/preset.dart';
 import '../../core/services/image_storage_service.dart';
 import '../../core/state/db_provider.dart';
+import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
 import 'preset_image.dart';
 
@@ -44,6 +48,45 @@ Future<String?> pickPresetCover(WidgetRef ref, String presetId) async {
   // saveAvatar always writes `<id>.png` (plus a thumbnail).
   await storage.saveAvatar(storageId, bytes);
   return presetImageRelativePath(storageId, 'png');
+}
+
+/// [preset]'s own cover as a data URL for its export, or null when it has none
+/// that can be read. A bundled cover stays behind.
+Future<String?> presetCoverDataUrl(Preset preset) async {
+  final path = preset.imagePath;
+  if (path == null || path.isEmpty || isPresetAssetImage(path)) return null;
+  final resolved = resolveGlazeFilePath(path);
+  if (resolved == null || resolved.isEmpty) return null;
+  try {
+    final bytes = await File(resolved).readAsBytes();
+    return bytes.isEmpty
+        ? null
+        : 'data:image/png;base64,${base64Encode(bytes)}';
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// Stores the cover a preset file carries for [presetId] and returns its path,
+/// or null when the file has none. A broken cover never stops the import.
+Future<String?> storeImportedPresetCover(
+  Future<ImageStorageService> Function() storage,
+  String presetId,
+  Object? coverImage,
+) async {
+  if (coverImage is! String || !coverImage.startsWith('data:image/')) {
+    return null;
+  }
+  try {
+    final bytes = UriData.parse(coverImage).contentAsBytes();
+    if (img.findDecoderForData(bytes) == null) return null;
+    final storageId = presetImageStorageId(presetId, currentTimestampSeconds());
+    await (await storage()).saveAvatar(storageId, bytes);
+    return presetImageRelativePath(storageId, 'png');
+  } catch (error) {
+    debugPrint('[preset_import] cover skipped: $error');
+    return null;
+  }
 }
 
 /// Drops the file a replaced/removed cover left behind. Bundled asset covers

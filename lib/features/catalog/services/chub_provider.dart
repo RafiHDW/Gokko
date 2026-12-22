@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'catalog_http.dart';
+import 'catalog_rows.dart';
 import 'greeting_normalizer.dart';
 import '../catalog_models.dart';
 
@@ -246,10 +247,10 @@ Future<CatalogSearchResult> chubSearch({
     chubHeaders(apiKey: apiKey),
   );
   final container = data['data'] as Map<String, dynamic>?;
-  final nodes = ((data['nodes'] ?? container?['nodes']) as List?)?.cast<Map<String, dynamic>>() ?? [];
+  final nodes = ((data['nodes'] ?? container?['nodes']) as List?) ?? [];
 
   return CatalogSearchResult(
-    characters: nodes.map(_normalizeNode).toList(),
+    characters: readCatalogRows(nodes, _normalizeNode),
     // The site's own response nests the running total under `data.count`; it is
     // capped at 100000 for very broad queries.
     total: (container?['count'] as int?) ?? (data['total'] as int?) ?? nodes.length,
@@ -279,12 +280,10 @@ Future<CatalogSearchResult> _chubTimeline({
   );
   final container = data['data'] as Map<String, dynamic>?;
   final nodes =
-      ((container?['nodes'] ?? data['nodes']) as List?)
-          ?.cast<Map<String, dynamic>>() ??
-      [];
+      ((container?['nodes'] ?? data['nodes']) as List?) ?? const <dynamic>[];
 
   return CatalogSearchResult(
-    characters: nodes.map(_normalizeNode).toList(),
+    characters: readCatalogRows(nodes, _normalizeNode),
     total: nodes.length,
     hasMore: nodes.isNotEmpty,
   );
@@ -414,6 +413,10 @@ CharacterData chubCharacterData(Map<String, dynamic> node) {
     creator: creator,
     creatorId: creator,
     characterBook: def['embedded_lorebook'],
+    cardFields: {
+      'extensions': def['extensions'],
+      'character_version': def['character_version'],
+    },
   );
 }
 

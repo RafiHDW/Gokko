@@ -259,6 +259,19 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('an import without its picture says so', (tester) async {
+    catalog.pictureFailed = true;
+    final app = await open(tester);
+    await app.tap(card(1));
+    await app.tap(find.text('Import to library'));
+    expect(
+      find.textContaining('picture could not be downloaded'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Imported Ilse'), findsOneWidget);
+    await app.finish();
+  });
+
   testWidgets('a card that fails to load is retried in its sheet', (
     tester,
   ) async {

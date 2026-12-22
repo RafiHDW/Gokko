@@ -2353,13 +2353,16 @@ class _LlmDebugPanel extends StatelessWidget {
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      tooltip: 'Copy',
+                      tooltip: 'action_copy'.tr(),
                       icon: const Icon(Icons.copy_rounded, size: 14),
                       color: cs.onSurfaceVariant,
                       onPressed: () async {
                         await Clipboard.setData(ClipboardData(text: body));
                         if (context.mounted) {
-                          GlazeToast.show(context, 'Copied $label');
+                          GlazeToast.show(
+                            context,
+                            'copied_named'.tr(namedArgs: {'name': label}),
+                          );
                         }
                       },
                     ),

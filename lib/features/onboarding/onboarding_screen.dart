@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +14,7 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_sheet.dart';
+import '../../shared/widgets/glaze_toast.dart';
 import '../backup/backup_screen.dart';
 import '../catalog/widgets/import_url_dialog.dart';
 import '../character_list/character_chat_routes.dart';
@@ -79,6 +82,8 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
   bool get _alone => widget.only != null;
   bool get _hasPrevious => _index > 0 || _provider != null;
 
+  DateTime? _lastBackAtStart;
+
   void _next() {
     if (_index == _steps.length - 1) {
       Navigator.of(context).pop();
@@ -94,7 +99,7 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
   void _back() {
     if (_finishing) return;
     if (!_hasPrevious) {
-      Navigator.of(context).pop();
+      _alone ? Navigator.of(context).pop() : _backAtStart();
       return;
     }
     setState(() {
@@ -104,6 +109,25 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
         _index--;
       }
     });
+  }
+
+  /// Back on the first page has nowhere to go: the app behind it is not set up.
+  /// It leaves the app the way the main screens do, on a second press, and
+  /// setup is there again at the next start.
+  void _backAtStart() {
+    // Apps do not close themselves on Apple systems.
+    if (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS) {
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastBackAtStart;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      unawaited(SystemNavigator.pop());
+      return;
+    }
+    _lastBackAtStart = now;
+    GlazeToast.show(context, 'nav_press_again_to_exit'.tr());
   }
 
   /// Leaves setup for the chat with [characterId], or for the library.
@@ -225,7 +249,7 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_hasPrevious && !_finishing,
+      canPop: _alone && !_hasPrevious && !_finishing,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
           _back();

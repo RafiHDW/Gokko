@@ -473,6 +473,8 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
 
   ({String hex, double alpha})? _parseCssColor(Object? value) {
     if (value is! String) return null;
+    final hexColor = _parseHexColor(value.trim());
+    if (hexColor != null) return hexColor;
     final match = RegExp(
       r'^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(\d*\.?\d+))?\s*\)$',
       caseSensitive: false,
@@ -490,6 +492,23 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
                 '${b.toRadixString(16).padLeft(2, '0')}'
             .toUpperCase();
     return (hex: hex, alpha: alpha);
+  }
+
+  /// `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`: CSS writes the alpha last.
+  ({String hex, double alpha})? _parseHexColor(String value) {
+    final match = RegExp(
+      r'^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$',
+      caseSensitive: false,
+    ).firstMatch(value);
+    if (match == null) return null;
+    var digits = match.group(1)!.toUpperCase();
+    if (digits.length < 6) digits = digits.split('').map((d) => d + d).join();
+    return (
+      hex: '#${digits.substring(0, 6)}',
+      alpha: digits.length == 8
+          ? int.parse(digits.substring(6), radix: 16) / 255
+          : 1.0,
+    );
   }
 
   String? _cssColor(Object? value) => _parseCssColor(value)?.hex;

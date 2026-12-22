@@ -63,7 +63,9 @@ Future<void> initDesktopWindow({
     DesktopCloseHandler(
       markClosed: AppLog.markClosed,
       unmarkClosed: AppLog.unmarkClosed,
-      prepareClose: Platform.isWindows ? prepareWindowsClose : null,
+      prepareClose: () => prepareDesktopClose(
+        native: Platform.isWindows ? prepareWindowsClose : null,
+      ),
       closeWindow: _letClose,
     ),
   );
@@ -94,6 +96,20 @@ Future<void> _letClose() async {
     debugPrint('[desktop] close could not be released ($e); destroying');
     await windowManager.destroy();
   }
+}
+
+/// What the running app still has to write before its window goes. No lifecycle
+/// state reaches Dart on that path, see [DesktopCloseHandler].
+Future<void> Function()? saveBeforeDesktopClose;
+
+/// Saves what is left, then lets [native] take its own things down.
+Future<void> prepareDesktopClose({Future<void> Function()? native}) async {
+  try {
+    await saveBeforeDesktopClose?.call().timeout(const Duration(seconds: 1));
+  } catch (error) {
+    debugPrint('[desktop] saving before the close failed: $error');
+  }
+  await native?.call();
 }
 
 /// Closes the window on the user's request, after the run is recorded as

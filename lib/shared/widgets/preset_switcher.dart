@@ -59,8 +59,8 @@ class PresetSwitcherEntry {
   /// selecting, so a picked row shows a check mark).
   final IconData? icon;
 
-  /// Branded mark shown instead of [icon] when the row is not selecting.
-  final String? faviconUrl;
+  /// A letter shown instead of [icon] when the row is not selecting.
+  final String? mark;
 
   /// What alphabetical sorting compares. Defaults to [label].
   final String? sortName;
@@ -88,7 +88,7 @@ class PresetSwitcherEntry {
     this.isActive = false,
     this.isSelected = false,
     this.icon,
-    this.faviconUrl,
+    this.mark,
     this.sortName,
     this.createdAt = 0,
     this.menu = const [],
@@ -103,10 +103,7 @@ class PresetSwitcherSelection {
   final bool Function(WidgetRef ref) isActive;
   final Widget Function(BuildContext context, WidgetRef ref) header;
 
-  const PresetSwitcherSelection({
-    required this.isActive,
-    required this.header,
-  });
+  const PresetSwitcherSelection({required this.isActive, required this.header});
 }
 
 /// The stored sort of the list being shown. Omit it for a list with no order of
@@ -264,7 +261,7 @@ class PresetSwitcher {
 }
 
 /// The 32 px leading tile of a switcher row: the entry's own glyph, a brand
-/// favicon when it has one, or the radio/check mark of the active state.
+/// letter when it has one, or the radio/check mark of the active state.
 class _SwitcherLeading extends StatelessWidget {
   final PresetSwitcherEntry entry;
 
@@ -277,7 +274,7 @@ class _SwitcherLeading extends StatelessWidget {
         (entry.isActive
             ? Icons.radio_button_checked_rounded
             : Icons.radio_button_unchecked_rounded);
-    final favicon = entry.faviconUrl;
+    final mark = entry.mark;
     return Container(
       width: 32,
       height: 32,
@@ -286,15 +283,16 @@ class _SwitcherLeading extends StatelessWidget {
         borderRadius: context.glazeBorderRadius(8),
       ),
       alignment: Alignment.center,
-      child: favicon != null && !entry.isActive
-          ? ClipRRect(
-              borderRadius: context.glazeBorderRadius(6),
-              child: Image.network(
-                favicon,
-                width: 20,
-                height: 20,
-                errorBuilder: (_, _, _) =>
-                    Icon(icon, size: 18, color: context.cs.primary),
+      child: mark != null && !entry.isActive
+          ? ExcludeSemantics(
+              child: Text(
+                mark,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: context.cs.primary,
+                ),
               ),
             )
           : Icon(icon, size: 18, color: context.cs.primary),

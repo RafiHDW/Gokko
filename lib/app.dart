@@ -16,6 +16,7 @@ import 'core/db/upgrade_safety_copy.dart';
 import 'core/services/credentials/secret_migration.dart';
 import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
+import 'core/platform/desktop_window.dart';
 import 'core/navigation/rewrite_review_navigation.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
@@ -104,6 +105,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         widget.skipStartup || const bool.fromEnvironment('FLUTTER_TEST');
     GlazeApp._restart = widget.restart;
     WidgetsBinding.instance.addObserver(this);
+    saveBeforeDesktopClose = _saveTheme;
     ref.read(llmRequestCaptureInstallationProvider);
     _initInBackground(loadActiveSelections(ref), 'active selections');
     _initInBackground(loadLorebookActivations(ref), 'lorebook activations');
@@ -171,6 +173,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (saveBeforeDesktopClose == _saveTheme) saveBeforeDesktopClose = null;
     _navSub?.cancel();
     _updateChecks?.dispose();
     for (final sub in _warmSubs) {
@@ -190,6 +193,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) unawaited(_saveTheme());
     if (!_startupReady) return;
     GenerationNotificationService.instance.updateLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
@@ -201,6 +205,16 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       }
     } else {
       _updateChecks?.pause();
+    }
+  }
+
+  /// Theme edits are written a moment after the last one. An app that is put
+  /// away or closed inside that moment would lose them.
+  Future<void> _saveTheme() async {
+    try {
+      await ref.read(themeProvider.notifier).flushPersistence();
+    } catch (error) {
+      debugPrint('Saving the theme failed: $error');
     }
   }
 

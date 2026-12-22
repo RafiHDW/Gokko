@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -210,7 +211,14 @@ void main() {
 
   group('what the reader is told', () {
     test('a Saucepan failure names the reason that accounts for it', () {
-      final message = extractionFinishedEmptyMessage(isSaucepan: true);
+      expect(
+        extractionFinishedEmptyMessage(isSaucepan: true),
+        'catalog_extraction_empty_saucepan',
+      );
+      final en =
+          jsonDecode(File('assets/translations/en.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final message = en['catalog_extraction_empty_saucepan'] as String;
       expect(message, contains('closed definition'));
       expect(message, contains('does not plan'));
       expect(message, isNot(contains('timed out')));
@@ -219,7 +227,7 @@ void main() {
     test('another host is not told about Saucepan', () {
       expect(
         extractionFinishedEmptyMessage(isSaucepan: false),
-        isNot(contains('Saucepan')),
+        'catalog_extraction_empty',
       );
     });
   });

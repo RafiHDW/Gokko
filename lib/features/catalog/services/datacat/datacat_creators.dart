@@ -1,4 +1,5 @@
 import '../../catalog_models.dart';
+import '../catalog_rows.dart';
 import 'datacat_client.dart';
 import 'datacat_discovery.dart';
 import 'datacat_models.dart';
@@ -86,7 +87,7 @@ CatalogSearchResult _characterPage(
   final rows = datacatMaps(data['characters']);
   return datacatApplyClientFilters(
     CatalogSearchResult(
-      characters: rows.map(datacatItemFromSummary).toList(),
+      characters: readCatalogRows(rows, datacatItemFromSummary),
       total: paging.total,
       hasMore: paging.hasMore,
       nextOffset: paging.nextOffset ?? paging.offset + rows.length,

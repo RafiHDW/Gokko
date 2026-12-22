@@ -9,7 +9,7 @@ import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
-import '../../../shared/widgets/glaze_toast.dart';
+import 'catalog_imported_toast.dart';
 import '../../character_list/widgets/library_message.dart';
 import '../../settings/app_settings_provider.dart';
 import '../catalog_embed_scope.dart';
@@ -273,9 +273,12 @@ class _CatalogGridState extends ConsumerState<CatalogGrid> {
     );
     if (!mounted || importedCharId == null || importedCharId.isEmpty) return;
 
-    GlazeToast.show(
+    showCatalogImported(
       context,
-      'catalog_imported'.tr(namedArgs: {'name': item.name}),
+      name: item.name,
+      withoutPicture: ref
+          .read(catalogProvider.notifier)
+          .cameWithoutPicture(importedCharId),
     );
 
     // Opened from onboarding: stay on the catalog; Back returns to setup.

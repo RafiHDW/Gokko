@@ -75,7 +75,7 @@ Future<void> _importCharacter(BuildContext context, WidgetRef ref) async {
         items: [
           BottomSheetItem(
             icon: Icons.photo_library,
-            label: 'From Gallery',
+            label: 'import_from_gallery'.tr(),
             onTap: () => Navigator.of(
               context,
               rootNavigator: true,
@@ -83,7 +83,7 @@ Future<void> _importCharacter(BuildContext context, WidgetRef ref) async {
           ),
           BottomSheetItem(
             icon: Icons.folder_open,
-            label: 'From Files',
+            label: 'import_from_files'.tr(),
             onTap: () => Navigator.of(
               context,
               rootNavigator: true,

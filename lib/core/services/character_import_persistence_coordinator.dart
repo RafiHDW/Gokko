@@ -48,12 +48,17 @@ class CharacterImportPersistenceCoordinator {
   final PersistImportedCharacter persistCharacter;
   final PersistImportedLorebook persistLorebook;
   final PersistImportedGalleryImage persistGalleryImage;
+
+  /// Takes a character back out when its lorebook could not be saved, so that
+  /// importing the card again does not leave two.
+  final Future<void> Function(String characterId)? removeCharacter;
   final ConvertImportedCharacterBook bookConverter;
 
   const CharacterImportPersistenceCoordinator({
     required this.persistCharacter,
     required this.persistLorebook,
     required this.persistGalleryImage,
+    this.removeCharacter,
     this.bookConverter = convertCharacterBook,
   });
 
@@ -86,6 +91,13 @@ class CharacterImportPersistenceCoordinator {
         galleryImageCount: galleryImageCount,
       );
     } catch (error, stackTrace) {
+      if (stage == CharacterImportPersistenceStage.lorebook) {
+        try {
+          await removeCharacter?.call(imported.character.id);
+        } catch (_) {
+          // The first error is the one worth reporting.
+        }
+      }
       return CharacterImportPersistenceFailure(
         stage: stage,
         error: error,
