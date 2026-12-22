@@ -76,6 +76,22 @@ class PersonaRepo implements SyncPersonaStore {
     );
   }
 
+  /// Applies [change] to the latest stored persona [id] and returns the result.
+  /// Returns null, and writes nothing, when the persona does not exist.
+  Future<Persona?> mutate(
+    String id,
+    Persona Function(Persona latest) change,
+  ) async {
+    await _ensureDisplayNameColumn();
+    return _db.transaction(() async {
+      final latest = await getById(id);
+      if (latest == null) return null;
+      final next = change(latest);
+      await put(next);
+      return next;
+    });
+  }
+
   @override
   Future<void> delete(String id) async {
     await (_db.delete(_db.personas)..where((t) => t.personaId.equals(id))).go();

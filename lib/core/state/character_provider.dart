@@ -480,10 +480,9 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
         }
       }
       if (survivor == null) continue;
-      final lorebook = await repo.getById(lorebookId);
-      if (lorebook == null) continue;
-      await repo.put(
-        lorebook.copyWith(
+      await repo.mutate(
+        lorebookId,
+        (book) => book.copyWith(
           activationScope: 'character',
           activationTargetId: survivor,
           updatedAt: currentTimestampSeconds(),

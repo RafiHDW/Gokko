@@ -57,6 +57,19 @@ class LorebookRepo implements SyncLorebookStore {
     });
   }
 
+  /// Applies [change] to the latest stored book [id] and returns the result.
+  /// Returns null, and writes nothing, when the book does not exist.
+  Future<Lorebook?> mutate(
+    String id,
+    Lorebook Function(Lorebook latest) change,
+  ) => _db.transaction(() async {
+    final latest = await getById(id);
+    if (latest == null) return null;
+    final next = change(latest);
+    await put(next);
+    return next;
+  });
+
   @override
   Future<void> delete(String id) async {
     await (_db.delete(

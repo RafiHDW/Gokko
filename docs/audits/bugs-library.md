@@ -22,7 +22,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | # | Finding | Impact | Size | Status |
 |---|---------|--------|------|--------|
 | 1 | Editing a preset erases its regex folders | Data loss | S | Fixed |
-| 2 | Editors overwrite newer data and bring back deleted items | Data loss | M | Test |
+| 2 | Editors overwrite newer data and bring back deleted items | Data loss | M | Fixed |
 | 3 | SillyTavern lorebooks fail to import | Feature broken | S | Fixed |
 | 4 | "AND ALL" and "NOT ALL" are swapped with SillyTavern | Wrong prompts | S/M | Fixed |
 | 5 | Lorebook entries with a cooldown never fire | Wrong prompts | M | Fixed |
@@ -36,7 +36,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 13 | A replaced avatar keeps showing the old picture | Stale display | S/M | Test |
 | 14 | Deleting a card leaves its gallery on disk | Wasted space, privacy | S | Test |
 | 15 | Presets and connections are deleted without asking | Data loss | S | Fixed |
-| 16 | Unreadable lorebook or regex data turns into an empty list | Data loss | S/M | Suspected |
+| 16 | Unreadable lorebook or regex data turns into an empty list | Data loss | S/M | Fixed |
 | 17 | Catalog import drops card fields | Lost data | M | Fixed |
 | 18 | Thumbnails are rebuilt on every launch | Slow startup | S | Test |
 | 19 | Pictures are decoded at full size | Jank, memory | S | Reading |
@@ -89,6 +89,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   is a good model.
 - **Size:** M. **Status:** confirmed (test) for characters: the favourite was
   lost, and a deleted character returned. The rest is confirmed by reading.
+- **Fixed** on 2026-12-22.
 
 ### 3. SillyTavern lorebooks fail to import
 
@@ -328,6 +329,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   over data that could not be read.
 - **Size:** S/M. **Status:** the fallback is confirmed by reading; real data that
   triggers it is suspected.
+- **Fixed** on 2026-12-22 (the lorebook part earlier, in PR 122).
 
 ### 17. Catalog import drops card fields
 
@@ -420,6 +422,7 @@ first one (`persona_resolution.dart:33`). While a *new* persona is being written
 every autosave makes it the active one again (`persona_editor.dart:190`), even
 after another was picked. Fix: activate it once, and decide what "no persona"
 means. S. Confirmed (reading).
+**Fixed** on 2026-12-22: no persona selected now means none.
 
 **26. Preset export is not lossless.** Exporting and importing loses reasoning
 tags, guided and summary prompts, regex ids and the cover. Author and

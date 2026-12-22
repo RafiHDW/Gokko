@@ -27,11 +27,12 @@ Persona? getEffectivePersona(
       if (p != null) return p;
     }
   }
-  if (globalPersonaId != null) {
-    final p = personas.where((p) => p.id == globalPersonaId).firstOrNull;
-    if (p != null) return p;
-  }
-  return personas.isNotEmpty ? personas.first : null;
+  // None selected means none: a message then asks for one, instead of speaking
+  // as a persona nobody picked.
+  if (globalPersonaId == null) return null;
+  // One that no longer exists falls back to the first.
+  return personas.where((p) => p.id == globalPersonaId).firstOrNull ??
+      personas.firstOrNull;
 }
 
 /// What [getEffectivePersona] picks out of all personas, read by id. Only when

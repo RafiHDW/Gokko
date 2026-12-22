@@ -9,10 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/character.dart';
+import '../../core/models/item_edits.dart';
 import '../../core/services/image_storage_service.dart';
 import '../../core/state/character_provider.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/lorebook_provider.dart';
+import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
@@ -21,6 +23,7 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/banner_crop.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../../shared/widgets/banner_crop_sheet.dart';
+import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/editor_actions.dart';
 import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
@@ -103,12 +106,17 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   bool _notFound = false;
   bool _saving = false;
   int _tabIndex = 0;
-  Character? _original;
   Map<String, dynamic> _item = {};
   BannerCrop _bannerCrop = BannerCrop.initial;
   List<String> _lorebookNames = [];
-  late final String _effectiveId = widget.isNew ? generateId() : widget.charId;
-  Future<bool> _saveChain = Future.value(true);
+
+  /// The card being edited. Changes when a deleted one is kept as a new copy.
+  late String _effectiveId = widget.isNew ? generateId() : widget.charId;
+  late final int _openedAt = currentTimestampSeconds();
+  EditSession<Character>? _session;
+
+  /// Outlives the editor, for a question that comes up while it is closing.
+  late BuildContext _rootContext;
   // GenericEditor can enqueue its final snapshot during disposal. Resolve
   // the keep-alive notifier before the widget loses access to ref.
   late final CharactersNotifier _characters;
@@ -120,11 +128,73 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     unawaited(_loadLorebookNames());
     if (widget.isNew) {
       _item = _blankItem();
+      _session = _openSession(null);
       _loading = false;
     } else {
       _loadCharacter();
     }
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rootContext = Navigator.of(context, rootNavigator: true).context;
+  }
+
+  EditSession<Character> _openSession(Character? stored) =>
+      EditSession<Character>(
+        stored: stored,
+        current: () => _snapshot(_item, _bannerCrop),
+        viewOf: (card) => _snapshot(
+          _itemOf(card),
+          BannerCrop.fromExtensions(card.extensions),
+        ),
+        show: _show,
+        isOpen: () => mounted,
+        apply: applyCharacterEdits,
+        create: (card) async {
+          final created = card.copyWith(id: _effectiveId);
+          await _characters.add(created);
+          return created;
+        },
+        change: (change) => _characters.mutate(
+          _effectiveId,
+          (latest) =>
+              change(latest).copyWith(updatedAt: currentTimestampSeconds()),
+        ),
+        onDeleted: _keepDeleted,
+      );
+
+  /// The card was deleted while it was being edited: its text can still be
+  /// kept, as a new character.
+  Future<Character?> _keepDeleted(Character edited) async {
+    final keep = await askKeepDeletedItem(
+      _rootContext,
+      name: characterDisplayName(edited),
+    );
+    if (!keep) return null;
+    final id = generateId();
+    final now = currentTimestampSeconds();
+    final copy = edited.copyWith(
+      id: id,
+      avatarPath: pictureStillThere(edited.avatarPath),
+      gallery: const [],
+      currentSessionIndex: 0,
+      variantGroupId: id,
+      variantName: null,
+      variantOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await _characters.add(copy);
+    _effectiveId = id;
+    return copy;
+  }
+
+  void _show(Character card) => setState(() {
+    _item = _itemOf(card);
+    _bannerCrop = BannerCrop.fromExtensions(card.extensions);
+  });
 
   Map<String, dynamic> _blankItem() => {
     'name': '',
@@ -197,29 +267,9 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     final chars = await ref.read(charactersProvider.future);
     final char = chars.where((c) => c.id == widget.charId).firstOrNull;
     if (char != null && mounted) {
-      _original = char;
+      _item = _itemOf(char);
       _bannerCrop = BannerCrop.fromExtensions(char.extensions);
-      _item = {
-        'name': char.name,
-        'display_name': char.displayName ?? '',
-        'description': char.description ?? '',
-        'personality': char.personality ?? '',
-        'scenario': char.scenario ?? '',
-        'appearance': char.appearance ?? '',
-        'first_mes': char.firstMes ?? '',
-        'alternate_greetings': List<String>.from(char.alternateGreetings),
-        'mes_example': char.mesExample ?? '',
-        'system_prompt': char.systemPrompt ?? '',
-        'post_history_instructions': char.postHistoryInstructions ?? '',
-        'creator': char.creator ?? '',
-        'creator_notes': char.creatorNotes ?? '',
-        'tags': List<String>.from(char.tags),
-        'avatarPath': char.avatarPath,
-        'depth_prompt': char.depthPrompt,
-        'depth_prompt_depth': char.depthPromptDepth,
-        'depth_prompt_role': char.depthPromptRole,
-        'world': char.world,
-      };
+      _session = _openSession(char);
       setState(() => _loading = false);
     } else if (mounted) {
       setState(() {
@@ -228,6 +278,28 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       });
     }
   }
+
+  static Map<String, dynamic> _itemOf(Character char) => {
+    'name': char.name,
+    'display_name': char.displayName ?? '',
+    'description': char.description ?? '',
+    'personality': char.personality ?? '',
+    'scenario': char.scenario ?? '',
+    'appearance': char.appearance ?? '',
+    'first_mes': char.firstMes ?? '',
+    'alternate_greetings': List<String>.from(char.alternateGreetings),
+    'mes_example': char.mesExample ?? '',
+    'system_prompt': char.systemPrompt ?? '',
+    'post_history_instructions': char.postHistoryInstructions ?? '',
+    'creator': char.creator ?? '',
+    'creator_notes': char.creatorNotes ?? '',
+    'tags': List<String>.from(char.tags),
+    'avatarPath': char.avatarPath,
+    'depth_prompt': char.depthPrompt,
+    'depth_prompt_depth': char.depthPromptDepth,
+    'depth_prompt_role': char.depthPromptRole,
+    'world': char.world,
+  };
 
   void _goBack() {
     // A desktop window: close it.
@@ -263,7 +335,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     }
     setState(() => _saving = true);
     final snapshot = _item;
-    final ok = await _save(snapshot);
+    final ok = await _save();
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok && identical(snapshot, _item)) _goBack();
@@ -279,8 +351,8 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   Future<void> _releaseDraftAvatar(ImageStorageService storage) async {
     // A route can disappear while either the image or the card is writing.
     await _picking;
-    await _saveChain;
-    if (_original?.avatarPath != null) return;
+    await _session?.settled;
+    if (_session?.stored?.avatarPath != null) return;
     try {
       await storage.deleteAvatar(_effectiveId);
     } on FileSystemException catch (error) {
@@ -329,7 +401,8 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
           _item = {..._item, 'avatarPath': savedPath};
         });
         if (!widget.isNew) {
-          unawaited(_save(_item));
+          // The new picture usually has the old one's file name.
+          unawaited(_save(force: true));
         }
       }
     } catch (e) {
@@ -351,68 +424,14 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   String? _body(Object? value) =>
       value is String && value.isNotEmpty ? value : null;
 
-  Future<bool> _save(Map<String, dynamic> snapshot) {
-    final copy = Map<String, dynamic>.from(snapshot);
-    final next = _saveChain.then((_) => _performSave(copy));
-    _saveChain = next.catchError((_) => false);
-    return next;
-  }
-
-  Future<bool> _performSave(Map<String, dynamic> item) async {
-    // Resolve inside the queue so a preceding rename has already committed.
-    final name = _trimOrNull(item['name']) ?? _original?.name;
-    if (name == null) return false;
-
+  /// Writes what changed in the editor; false when it was not kept.
+  Future<bool> _save({bool force = false}) async {
+    final session = _session;
+    if (session == null) return false;
+    // A new card without a name is not saved; an existing one keeps its name.
+    if (widget.isNew && _trimOrNull(_item['name']) == null) return false;
     try {
-      final tags =
-          (item['tags'] as List<dynamic>?)?.map((t) => t.toString()).toList() ??
-          [];
-      final alternateGreetings =
-          (item['alternate_greetings'] as List<dynamic>?)
-              ?.map((t) => t.toString())
-              .toList() ??
-          [];
-      final now = currentTimestampSeconds();
-      final base =
-          _original ??
-          Character(
-            id: _effectiveId,
-            name: name,
-            createdAt: now,
-            updatedAt: now,
-          );
-
-      final updated = base.copyWith(
-        name: name,
-        displayName: _trimOrNull(item['display_name']),
-        avatarPath: item['avatarPath'] as String?,
-        description: _body(item['description']),
-        personality: _body(item['personality']),
-        scenario: _body(item['scenario']),
-        appearance: _body(item['appearance']),
-        firstMes: _body(item['first_mes']),
-        mesExample: _body(item['mes_example']),
-        systemPrompt: _body(item['system_prompt']),
-        postHistoryInstructions: _body(item['post_history_instructions']),
-        creator: _trimOrNull(item['creator']),
-        creatorNotes: _body(item['creator_notes']),
-        tags: tags,
-        alternateGreetings: alternateGreetings,
-        updatedAt: now,
-        extensions: _extensionsFor(item, _original?.extensions),
-        depthPrompt: _body(item['depth_prompt']) ?? '',
-        depthPromptDepth: item['depth_prompt_depth'] as int? ?? 4,
-        depthPromptRole: item['depth_prompt_role'] as String? ?? 'system',
-        world: item['world'] as String?,
-      );
-
-      await _characters.save(updated);
-      _original = updated;
-      final avatarPath = item['avatarPath'] as String?;
-      if (avatarPath != null && avatarPath.isNotEmpty) {
-        await FileImage(File(avatarPath)).evict();
-      }
-      return true;
+      return await session.save(force: force);
     } catch (e) {
       if (mounted) {
         GlazeErrorDialog.show(
@@ -423,6 +442,40 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       }
       return false;
     }
+  }
+
+  /// The fields this editor shows, as a card. Whatever it does not edit, such
+  /// as the gallery or the favourite mark, is left out.
+  Character _snapshot(Map<String, dynamic> item, BannerCrop crop) {
+    List<String> texts(String key) => [
+      for (final text in item[key] as List<dynamic>? ?? const []) '$text',
+    ];
+    return Character(
+      // Not compared: a card kept as a new copy gets another id.
+      id: '',
+      name: _trimOrNull(item['name']) ?? _session?.synced?.name ?? '',
+      displayName: _trimOrNull(item['display_name']),
+      avatarPath: item['avatarPath'] as String?,
+      description: _body(item['description']),
+      personality: _body(item['personality']),
+      scenario: _body(item['scenario']),
+      appearance: _body(item['appearance']),
+      firstMes: _body(item['first_mes']),
+      mesExample: _body(item['mes_example']),
+      systemPrompt: _body(item['system_prompt']),
+      postHistoryInstructions: _body(item['post_history_instructions']),
+      creator: _trimOrNull(item['creator']),
+      creatorNotes: _body(item['creator_notes']),
+      tags: texts('tags'),
+      alternateGreetings: texts('alternate_greetings'),
+      createdAt: _openedAt,
+      updatedAt: _openedAt,
+      extensions: BannerCrop.writeToExtensions(const {}, crop),
+      depthPrompt: _body(item['depth_prompt']) ?? '',
+      depthPromptDepth: item['depth_prompt_depth'] as int? ?? 4,
+      depthPromptRole: item['depth_prompt_role'] as String? ?? 'system',
+      world: item['world'] as String?,
+    );
   }
 
   bool get _showNameError =>
@@ -451,26 +504,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       for (var i = 0; i <= 20; i++) i,
       if (current is int && current > 20) current,
     ];
-  }
-
-  /// The card extensions to save. The depth prompt and the linked lorebook
-  /// are stored there too (the repository writes the fields back into them),
-  /// so a value cleared in the editor has to leave the extensions as well.
-  Map<String, dynamic> _extensionsFor(
-    Map<String, dynamic> item,
-    Map<String, dynamic>? original,
-  ) {
-    final ext = BannerCrop.writeToExtensions(<String, dynamic>{
-      ...?original,
-    }, _bannerCrop);
-    if ((item['depth_prompt'] as String?)?.trim().isEmpty ?? true) {
-      ext.remove('depth_prompt');
-    }
-    if ((item['world'] as String?)?.isEmpty ?? true) ext.remove('world');
-    if ((item['appearance'] as String?)?.trim().isEmpty ?? true) {
-      ext.remove('appearance');
-    }
-    return ext;
   }
 
   String _getFieldLabel(String field) => switch (field) {
@@ -506,18 +539,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     );
     if (saved == null || !mounted) return;
     setState(() => _bannerCrop = saved);
-    if (!widget.isNew && _original != null) {
-      final updatedExt = await ref
-          .read(characterRepoProvider)
-          .updateExtensionsJson(
-            _original!.id,
-            (ext) => BannerCrop.writeToExtensions(ext, saved),
-          );
-      ref.invalidate(charactersProvider);
-      if (mounted) {
-        _original = _original!.copyWith(extensions: updatedExt);
-      }
-    }
+    if (!widget.isNew) await _save();
   }
 
   List<GenericEditorSection> _basicSections() => [
@@ -683,6 +705,13 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(charactersProvider, (_, _) {
+      unawaited(
+        _session?.refresh(
+          () => ref.read(characterRepoProvider).getById(_effectiveId),
+        ),
+      );
+    });
     if (_loading) {
       return SheetView(
         title: "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
@@ -776,25 +805,25 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
               avatarPlaceholder: avatarPlaceholder,
               onAvatarTap: _pickAvatar,
               onChanged: (values) => _mergeTabValues(_basicKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save(_item)),
+              onSave: widget.isNew ? null : (_) => unawaited(_save()),
             ),
             GenericEditor(
               item: _item,
               config: _characterSections(),
               onChanged: (values) => _mergeTabValues(_characterKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save(_item)),
+              onSave: widget.isNew ? null : (_) => unawaited(_save()),
             ),
             GenericEditor(
               item: _item,
               config: _greetingSections(),
               onChanged: (values) => _mergeTabValues(_greetingKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save(_item)),
+              onSave: widget.isNew ? null : (_) => unawaited(_save()),
             ),
             GenericEditor(
               item: _item,
               config: _promptSections(),
               onChanged: (values) => _mergeTabValues(_promptKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save(_item)),
+              onSave: widget.isNew ? null : (_) => unawaited(_save()),
             ),
           ],
         ),

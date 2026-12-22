@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/import/st_lorebook_importer.dart';
+import '../../core/models/item_edits.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/services/lorebook_updater.dart';
 import '../../core/state/db_provider.dart';
@@ -95,12 +96,29 @@ Future<Lorebook?> updateLorebookFromFile(
     // Saved after the embeddings are gone: a failure in between leaves entries
     // waiting to be indexed again, never a vector describing text that is no
     // longer there.
-    await ref.read(lorebooksProvider.notifier).updateLorebook(merged.lorebook);
+    // The file picker and the question above take time, so only what the file
+    // changes is written, over the book as it is now.
+    final saved = await ref
+        .read(lorebooksProvider.notifier)
+        .changeLorebook(
+          existing.id,
+          (latest) => applyLorebookEdits(
+            latest,
+            before: existing,
+            after: merged.lorebook,
+          ).copyWith(updatedAt: merged.lorebook.updatedAt),
+        );
+    if (saved == null) {
+      if (context.mounted) {
+        GlazeToast.show(context, 'lorebook_update_from_file_deleted'.tr());
+      }
+      return null;
+    }
 
     if (context.mounted) {
       GlazeToast.show(context, 'lorebook_update_from_file_done'.tr());
     }
-    return merged.lorebook;
+    return saved;
   } catch (e) {
     if (context.mounted) {
       GlazeErrorDialog.show(

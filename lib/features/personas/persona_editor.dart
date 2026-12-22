@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -5,13 +6,16 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/models/item_edits.dart';
 import '../../core/models/persona.dart';
 import '../../core/state/active_selection_provider.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/shared_prefs_provider.dart';
+import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
@@ -73,16 +77,21 @@ class PersonaEditorBody extends ConsumerStatefulWidget {
 
 class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
   late Map<String, dynamic> _item;
-  late final String _personaId;
-  late final int _createdAt;
+
+  /// Changes when a deleted persona is kept as a new copy.
+  late String _personaId;
+  late final EditSession<Persona> _session;
+
+  // GenericEditor flushes pending changes from dispose(), after this element
+  // has been deactivated. Both are captured while it is still active.
   late ProviderContainer _container;
+  late BuildContext _rootContext;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // GenericEditor flushes pending changes from dispose(), after this element
-    // has been deactivated. Keep a container captured while it is still active.
     _container = ProviderScope.containerOf(context);
+    _rootContext = Navigator.of(context, rootNavigator: true).context;
   }
 
   List<GenericEditorSection> get _config => [
@@ -116,13 +125,57 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
   void initState() {
     super.initState();
     _personaId = widget.existing?.id ?? generateId();
-    _createdAt = widget.existing?.createdAt ?? currentTimestampSeconds();
-    _item = {
-      'name': widget.existing?.name ?? '',
-      'display_name': widget.existing?.displayName ?? '',
-      'prompt': widget.existing?.prompt ?? '',
-      'avatarPath': widget.existing?.avatarPath,
-    };
+    _item = _itemOf(widget.existing);
+    _session = EditSession<Persona>(
+      stored: widget.existing,
+      current: () => _snapshot(_item),
+      viewOf: (persona) => _snapshot(_itemOf(persona)),
+      show: (persona) => setState(() => _item = _itemOf(persona)),
+      isOpen: () => mounted,
+      apply: applyPersonaEdits,
+      create: _create,
+      change: (change) => _personas.changePersona(_personaId, change),
+      onDeleted: _keepDeleted,
+    );
+  }
+
+  PersonaListNotifier get _personas =>
+      _container.read(personaListProvider.notifier);
+
+  static Map<String, dynamic> _itemOf(Persona? persona) => {
+    'name': persona?.name ?? '',
+    'display_name': persona?.displayName ?? '',
+    'prompt': persona?.prompt ?? '',
+    'avatarPath': persona?.avatarPath,
+  };
+
+  /// Stores a new persona and makes it the active one: only this once, so a
+  /// later save does not undo another choice.
+  Future<Persona> _create(Persona draft) async {
+    final persona = draft.copyWith(
+      id: _personaId,
+      createdAt: currentTimestampSeconds(),
+    );
+    await _personas.add(persona);
+    _container.read(activePersonaIdProvider.notifier).state = persona.id;
+    final prefs = await _container.read(sharedPreferencesProvider.future);
+    await prefs.setString('activePersonaId', persona.id);
+    return persona;
+  }
+
+  /// The persona was deleted while it was being edited: its text can still be
+  /// kept, as a new one.
+  Future<Persona?> _keepDeleted(Persona edited) async {
+    final keep = await askKeepDeletedItem(_rootContext, name: edited.name);
+    if (!keep) return null;
+    final copy = edited.copyWith(
+      id: generateId(),
+      avatarPath: pictureStillThere(edited.avatarPath),
+      createdAt: currentTimestampSeconds(),
+    );
+    await _personas.add(copy);
+    _personaId = copy.id;
+    return copy;
   }
 
   Future<void> _pickAvatar() async {
@@ -159,7 +212,7 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
       setState(() {
         _item = {..._item, 'avatarPath': savedPath};
       });
-      _save(_item);
+      unawaited(_save());
     } catch (e) {
       if (mounted) {
         GlazeErrorDialog.show(
@@ -171,32 +224,44 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
     }
   }
 
-  void _save(Map<String, dynamic> values) {
+  Future<void> _save() async {
+    try {
+      await _session.save();
+    } catch (e) {
+      if (mounted) {
+        GlazeErrorDialog.show(
+          context,
+          e,
+          prefix: 'error_save_failed_prefix'.tr(),
+        );
+      }
+    }
+  }
+
+  /// [values] as a persona. The id is not compared: a persona kept as a new
+  /// copy gets another one.
+  Persona _snapshot(Map<String, dynamic> values) {
     final name = (values['name'] as String?)?.trim() ?? '';
     final displayName = (values['display_name'] as String?)?.trim() ?? '';
-    final promptStr = (values['prompt'] as String?)?.trim() ?? '';
-
-    final persona = Persona(
-      id: _personaId,
+    final prompt = (values['prompt'] as String?)?.trim() ?? '';
+    return Persona(
+      id: '',
       name: name.isEmpty ? 'unnamed_entry'.tr().split(' ')[0] : name,
       displayName: displayName.isEmpty ? null : displayName,
-      prompt: promptStr.isEmpty ? null : promptStr,
+      prompt: prompt.isEmpty ? null : prompt,
       avatarPath: values['avatarPath'] as String?,
-      createdAt: _createdAt,
     );
-
-    _container.read(personaListProvider.notifier).updatePersona(persona);
-
-    if (widget.existing == null) {
-      _container.read(activePersonaIdProvider.notifier).state = _personaId;
-      _container.read(sharedPreferencesProvider.future).then((prefs) {
-        prefs.setString('activePersonaId', _personaId);
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(personaListProvider, (_, _) {
+      unawaited(
+        _session.refresh(
+          () => ref.read(personaRepoProvider).getById(_personaId),
+        ),
+      );
+    });
     final name = (_item['display_name']?.toString().trim().isNotEmpty ?? false)
         ? _item['display_name'].toString().trim()
         : (_item['name']?.toString().trim() ?? '');
@@ -211,7 +276,8 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
         _item = values;
       },
       onSave: (values) {
-        _save(values);
+        _item = values;
+        unawaited(_save());
       },
     );
   }

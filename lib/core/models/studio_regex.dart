@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 import 'preset.dart';
 
 const studioRegexStages = <String>[
@@ -36,6 +38,16 @@ final class StudioRegex {
           : const {},
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is StudioRegex &&
+      other.script == script &&
+      const SetEquality<String>().equals(other.stages, stages);
+
+  @override
+  int get hashCode =>
+      Object.hash(script, const SetEquality<String>().hash(stages));
 
   Map<String, dynamic> toJson() => {
     'script': script.toJson(),

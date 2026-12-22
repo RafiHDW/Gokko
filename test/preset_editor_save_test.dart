@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
-import 'package:glaze_flutter/core/models/preset_edits.dart';
+import 'package:glaze_flutter/core/models/item_edits.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/features/presets/preset_editor_screen.dart';
 import 'package:glaze_flutter/features/presets/preset_list_provider.dart';
@@ -123,6 +123,7 @@ void main() {
     await tester.runAsync(() => container.read(presetRepoProvider).delete('p1'));
     await toggleBlock(tester);
     expect(await tester.runAsync(stored), isNull);
+    expect(find.text('editor_item_deleted_title'), findsOneWidget);
     await close(tester);
   });
 

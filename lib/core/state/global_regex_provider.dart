@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/preset.dart';
+import '../models/unreadable_items.dart';
 import '../utils/id_generator.dart';
 import 'shared_prefs_provider.dart';
+import 'stored_regex_list.dart';
 
 const _globalRegexKey = 'gz_global_regex_scripts';
 
@@ -77,27 +79,32 @@ List<int> _migrateGlazePlacementIds(List<int> placement) {
 }
 
 class GlobalRegexNotifier extends AsyncNotifier<List<PresetRegex>> {
+  /// Stored scripts this build cannot read, as raw JSON. Every save writes
+  /// them back.
+  List<Object?> _unreadable = const [];
+
   @override
   Future<List<PresetRegex>> build() async {
     final prefs = await ref.read(sharedPreferencesProvider.future);
-    final raw = prefs.getString(_globalRegexKey);
-    if (raw == null || raw.isEmpty) return [];
-    try {
-      final list = jsonDecode(raw) as List;
-      final result = withUniqueRegexIds(
-        list.map((e) => PresetRegex.fromJson(normalizeJsGlobalRegex(e as Map<String, dynamic>))).toList(),
-      );
-      await _persist(result);
-      return result;
-    } catch (_) {
-      return [];
-    }
+    _unreadable = const [];
+    final list = await readStoredRegexList(prefs, _globalRegexKey);
+    if (list.isEmpty) return [];
+    final decoded = UnreadableItems.decode(
+      list,
+      (json) => PresetRegex.fromJson(normalizeJsGlobalRegex(json)),
+    );
+    _unreadable = decoded.unreadable;
+    final result = withUniqueRegexIds(decoded.items);
+    await _persist(result);
+    return result;
   }
 
   Future<void> _persist(List<PresetRegex> scripts) async {
     final prefs = await ref.read(sharedPreferencesProvider.future);
-    final json = scripts.map((e) => e.toJson()).toList();
-    await prefs.setString(_globalRegexKey, jsonEncode(json));
+    await prefs.setString(
+      _globalRegexKey,
+      jsonEncode([for (final e in scripts) e.toJson(), ..._unreadable]),
+    );
   }
 
   /// The list once [build] has read it. A write before that used to start
@@ -114,6 +121,22 @@ class GlobalRegexNotifier extends AsyncNotifier<List<PresetRegex>> {
     final updated = [...current, regex];
     state = AsyncData(updated);
     await _persist(updated);
+  }
+
+  /// Changes the latest version of script [id]. Null, with nothing written,
+  /// when it is gone.
+  Future<PresetRegex?> changeRegex(
+    String id,
+    PresetRegex Function(PresetRegex latest) change,
+  ) async {
+    final current = await _loaded();
+    final index = current.indexWhere((r) => r.id == id);
+    if (index == -1) return null;
+    final updated = [...current];
+    final changed = updated[index] = change(updated[index]);
+    state = AsyncData(updated);
+    await _persist(updated);
+    return changed;
   }
 
   Future<void> updateRegex(PresetRegex regex) async {

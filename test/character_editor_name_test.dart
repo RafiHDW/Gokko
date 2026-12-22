@@ -22,13 +22,16 @@ void main() {
       await tester.enterText(fields.first, '   ');
       await tester.pump();
       expect(find.text('Name is required.'), findsOneWidget);
+      // Twice: past the debounce, then until the save has left its transaction.
       await tester.enterText(fields.at(1), 'Countess');
+      await library.settle();
       await library.settle();
       final cards = await tester.runAsync(repo.getAll);
       expect(cards!.single.name, 'Ada');
       expect(cards.single.displayName, 'Countess');
 
       await tester.enterText(fields.first, 'Ada Lovelace');
+      await library.settle();
       await library.settle();
       expect(find.text('Name is required.'), findsNothing);
       final renamed = await tester.runAsync(repo.getAll);
