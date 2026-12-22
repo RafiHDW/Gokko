@@ -29,13 +29,12 @@ import 'backup_exporter.dart';
 import 'backup_helpers.dart';
 import 'backup_secrets.dart';
 import 'backup_sync_history.dart';
+import 'backup_table_pager.dart';
 import 'generated_pictures.dart';
 import 'library_replacement.dart';
 import 'picture_restorer.dart';
 
 class FlutterBackupImporter extends BackupHelpers {
-  static const int _batchSize = 500;
-
   /// Table entries larger than this are decompressed to a temp file and read
   /// back from disk instead of being materialised in memory.
   static const int _spillToDiskBytes = 8 * 1024 * 1024;
@@ -504,8 +503,9 @@ class FlutterBackupImporter extends BackupHelpers {
   /// single batch (plus a second copy in a buffer that was never read) — four
   /// simultaneous copies of a table that runs to hundreds of megabytes in a
   /// chat-heavy library, which is where a restore ran out of memory. Lines are
-  /// now streamed and written [_batchSize] at a time, so peak memory is one
-  /// chunk plus one batch no matter how big the table is.
+  /// now streamed and written a batch at a time (see [batchLines]), so peak
+  /// memory is one chunk plus one batch, or one row when a single chat is
+  /// larger than that, no matter how big the table is.
   Future<void> _importTableFromJsonl(
     ArchiveFile file,
     String tableName,
@@ -515,39 +515,21 @@ class FlutterBackupImporter extends BackupHelpers {
       await db.customStatement('DELETE FROM $tableName');
     } catch (_) {}
 
+    var lines = _tableLines(file);
     // This table is inserted in a specific order (variation rows first), so its
     // lines have to be buffered before anything can be written. It holds one
     // row per acceptance — nothing like the tables the streaming path exists
     // for.
     if (tableName == 'lorebook_use_acceptance_records') {
-      final lines = <String>[];
-      await for (final line in _tableLines(file)) {
-        lines.add(line);
-      }
-      lines.sort((a, b) => _acceptanceRank(a).compareTo(_acceptanceRank(b)));
-      var pending = <String>[];
-      for (final line in lines) {
-        pending.add(line);
-        if (pending.length >= _batchSize) {
-          _cancel.check();
-          await _insertJsonlRows(tableName, knownCols, pending);
-          pending = <String>[];
-        }
-      }
-      await _insertJsonlRows(tableName, knownCols, pending);
-      return;
+      final sorted = await lines.toList()
+        ..sort((a, b) => _acceptanceRank(a).compareTo(_acceptanceRank(b)));
+      lines = Stream.fromIterable(sorted);
     }
 
-    var pending = <String>[];
-    await for (final line in _tableLines(file)) {
-      pending.add(line);
-      if (pending.length >= _batchSize) {
-        _cancel.check();
-        await _insertJsonlRows(tableName, knownCols, pending);
-        pending = <String>[];
-      }
+    await for (final batch in batchLines(lines)) {
+      _cancel.check();
+      await _insertJsonlRows(tableName, knownCols, batch);
     }
-    await _insertJsonlRows(tableName, knownCols, pending);
   }
 
   /// Streams the non-empty lines of a `.jsonl` archive entry.
@@ -745,7 +727,7 @@ class FlutterBackupImporter extends BackupHelpers {
           await db.batch((batch) {
             var i = 0;
             for (final row in rows) {
-              if ((++i % _batchSize) == 0) _cancel.check();
+              if ((++i % BackupTablePager.maxRows) == 0) _cancel.check();
               final source = Map<String, dynamic>.from(row as Map);
               _stageLegacyStudioRuntimeRow(tableName, source);
               final canonical = _canonicalizeRow(tableName, source);

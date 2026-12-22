@@ -505,13 +505,19 @@ sync account was touched.
 - **Checked:** the journal mode was read from a test database opened with the
   same options. The rest was read, not measured. Indexes were reviewed and no
   missing one stood out.
-- **Fixed (export only):** `BackupTablePager` limits a page to 4 MB as well as 500 rows,
-  for every table. One larger chat is still read whole, alone.
+- **Fixed (backup and restore):** `BackupTablePager` limits a page to 4 MB as well as 500 rows,
+  for every table. One larger chat is still read whole, alone. Restoring a Gokko
+  backup writes its rows in batches with the same limits, inside the one restore
+  transaction. Test: `test/backup_restore_memory_test.dart`.
 - **Fixed (deletes and session list):** avatar use is checked with one query for the
   whole delete, and `chatSessionOpsProvider` reads session metadata. Counted, not
   timed: deleting 10 characters used to read the whole table 10 times more. Tests:
   `test/large_library_reads_test.dart`. Open: the work a sync does on the whole
   library. The journal mode was not changed.
+- **Left:** the Tavo importer reads the whole Tavo database into memory, and
+  the old Glaze importer the whole JSON file. Their formats have no smaller unit
+  to read, short of a new parser. Both then write chats in small groups.
+  The SillyTavern importer already reads and writes one chat at a time.
 
 ### D25. Dead code and outdated docs
 

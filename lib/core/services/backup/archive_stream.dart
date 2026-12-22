@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 
+import 'backup_table_pager.dart';
+
 /// Collects decoded strings from a chunked UTF-8 conversion.
 class _BufferSink implements Sink<String> {
   final StringBuffer buffer;
@@ -14,6 +16,29 @@ class _BufferSink implements Sink<String> {
 
   @override
   void close() {}
+}
+
+/// Groups the [lines] of a table into batches to write, with the limits the
+/// export reads its pages by (see [BackupTablePager]).
+///
+/// One line can be a whole chat, so the row count alone does not bound a batch.
+/// A single line over the size limit is a batch of its own. Sizes are counted
+/// in characters, which is close enough to bytes and costs nothing.
+Stream<List<String>> batchLines(Stream<String> lines) async* {
+  var batch = <String>[];
+  var size = 0;
+  await for (final line in lines) {
+    if (batch.isNotEmpty &&
+        (batch.length >= BackupTablePager.maxRows ||
+            size + line.length > BackupTablePager.maxBytes)) {
+      yield batch;
+      batch = <String>[];
+      size = 0;
+    }
+    batch.add(line);
+    size += line.length;
+  }
+  if (batch.isNotEmpty) yield batch;
 }
 
 /// Streamed read of an [ArchiveFile] as lines (JSONL-friendly).
