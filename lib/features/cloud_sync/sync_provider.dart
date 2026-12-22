@@ -12,7 +12,7 @@ import '../../../core/state/lorebook_provider.dart'
     show saveLorebookActivations;
 import '../../../core/state/preset_folder_provider.dart';
 import '../../../shared/theme/theme_preset_storage.dart';
-import 'adapters/ext_blocks_sync_stores.dart';
+import 'adapters/local_sync_stores.dart';
 import '../plugins/providers/plugin_library_provider.dart'
     show pluginStoreProvider;
 import 'adapters/folder_sync_store.dart';

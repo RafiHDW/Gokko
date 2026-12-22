@@ -339,7 +339,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   `bridge/chat_bridge_controller.js` and `bridge/interaction_dispatch.js`.
 - **Leftover Dart:** `requestFromJs` and `blockStatusByMessageId`
   (`lib/features/chat/bridge/chat_bridge_controller.dart:76` and `:203`).
-- **Keep:** `lib/features/cloud_sync/adapters/ext_blocks_sync_stores.dart`. Its
+- **Keep:** `lib/features/cloud_sync/adapters/local_sync_stores.dart`. Its
   name is stale, but cloud sync uses all eight stores in it. Rename it.
 - **Fix:** delete the unused files first, together with the tests that only read
   them; remove the still-loaded parts in a second change.

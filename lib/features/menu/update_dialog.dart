@@ -220,118 +220,118 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
         ? '${info.label} · ${_formatDate(info.createdAt)}'
         : _formatDate(info.createdAt);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+    const gutter = EdgeInsets.symmetric(horizontal: 20);
+    return QuietMenuGroups(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            meta,
-            style: TextStyle(
-              fontSize: 12,
-              color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+          Padding(
+            padding: gutter,
+            child: Text(
+              meta,
+              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
             ),
           ),
-          const SizedBox(height: 16),
-          if (article != null || info.notes.isNotEmpty)
-            Text(
-              'update_changes_header'.tr(),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: cs.onSurface,
-              ),
-            ),
-          const SizedBox(height: 10),
-          if (article != null) ...[
-            _ReleaseArticle(markdown: article),
-          ] else if (info.notes.isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerLow,
-                border: Border.all(color: cs.outlineVariant),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final note in info.notes) _CommitLine(text: note),
-                  if (info.extraNotes > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, left: 13),
-                      child: Text(
-                        'update_more_commits'.tr(
-                          namedArgs: {'count': '${info.extraNotes}'},
+          const SizedBox(height: 8),
+          MenuGroup(
+            header: 'update_changes_header'.tr(),
+            items: [
+              if (article != null)
+                _ReleaseArticle(markdown: article)
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (info.notes.isEmpty)
+                        _quietText('update_no_commit_list'.tr()),
+                      for (final note in info.notes) _CommitLine(text: note),
+                      if (info.extraNotes > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, left: 13),
+                          child: _quietText(
+                            'update_more_commits'.tr(
+                              namedArgs: {'count': '${info.extraNotes}'},
+                            ),
+                          ),
                         ),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          MenuGroup(
+            items: [
+              MenuSwitchItem(
+                label: 'update_dont_remind'.tr(),
+                value: _dontRemind,
+                onChanged: (v) => setState(() => _dontRemind = v),
               ),
-            ),
-          ] else
-            Text(
-              'update_no_commit_list'.tr(),
-              style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
-            ),
-          const SizedBox(height: 12),
-          _DontRemindToggle(
-            value: _dontRemind,
-            onChanged: (v) => setState(() => _dontRemind = v),
+            ],
           ),
           if (_canInstall) ...[
-            const SizedBox(height: 8),
-            Text(
-              Platform.isAndroid
-                  ? 'update_install_android_hint'.tr()
-                  : _installedBySetup
-                  ? 'update_install_restart_hint'.tr()
-                  : 'update_install_portable_hint'.tr(),
-              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+            Padding(
+              padding: gutter,
+              child: _quietText(
+                Platform.isAndroid
+                    ? 'update_install_android_hint'.tr()
+                    : _installedBySetup
+                    ? 'update_install_restart_hint'.tr()
+                    : 'update_install_portable_hint'.tr(),
+              ),
             ),
           ],
           const SizedBox(height: 16),
-          OverflowBar(
-            spacing: 12,
-            overflowSpacing: 8,
-            alignment: MainAxisAlignment.end,
-            overflowAlignment: OverflowBarAlignment.end,
-            children: [
-              GlazeActionButton(
-                icon: Icons.schedule_rounded,
-                label: 'update_later'.tr(),
-                onTap: () => _close(openedActions: false),
-              ),
-              _canInstall
-                  ? GlazeActionButton(
-                      icon: Icons.download_rounded,
-                      label: _installStatus ?? 'update_install'.tr(),
-                      tone: GlazeActionTone.primary,
-                      busy: _installStatus != null,
-                      onTap: _install,
-                    )
-                  : GlazeActionButton(
-                      icon: Icons.open_in_new_rounded,
-                      label: info.source == UpdateSource.ciBuild
-                          ? 'update_open_actions'.tr()
-                          : 'update_open_release'.tr(),
-                      tone: GlazeActionTone.primary,
-                      onTap: () {
-                        _openActions();
-                        _close(openedActions: true);
-                      },
-                    ),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: OverflowBar(
+              spacing: 12,
+              overflowSpacing: 8,
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: [
+                GlazeActionButton(
+                  icon: Icons.schedule_rounded,
+                  label: 'update_later'.tr(),
+                  onTap: () => _close(openedActions: false),
+                ),
+                _canInstall
+                    ? GlazeActionButton(
+                        icon: Icons.download_rounded,
+                        label: _installStatus ?? 'update_install'.tr(),
+                        tone: GlazeActionTone.primary,
+                        busy: _installStatus != null,
+                        onTap: _install,
+                      )
+                    : GlazeActionButton(
+                        icon: Icons.open_in_new_rounded,
+                        label: info.source == UpdateSource.ciBuild
+                            ? 'update_open_actions'.tr()
+                            : 'update_open_release'.tr(),
+                        tone: GlazeActionTone.primary,
+                        onTap: () {
+                          _openActions();
+                          _close(openedActions: true);
+                        },
+                      ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _quietText(String text) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 13,
+      height: 1.4,
+      color: context.cs.onSurfaceVariant,
+    ),
+  );
 }
 
 /// The release's AI-written article (what the site and the GitHub Release
@@ -349,13 +349,8 @@ class _ReleaseArticle extends StatelessWidget {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.45,
       ),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        border: Border.all(color: cs.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: GptMarkdown(
           markdown,
           style: TextStyle(
@@ -366,22 +361,6 @@ class _ReleaseArticle extends StatelessWidget {
           onLinkTap: (url, title) => openExternalLink(url),
         ),
       ),
-    );
-  }
-}
-
-class _DontRemindToggle extends StatelessWidget {
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _DontRemindToggle({required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuSwitchItem(
-      label: 'update_dont_remind'.tr(),
-      value: value,
-      onChanged: onChanged,
     );
   }
 }

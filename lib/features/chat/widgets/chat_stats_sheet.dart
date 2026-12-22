@@ -11,6 +11,7 @@ import '../../../core/state/shared_prefs_provider.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../../../shared/widgets/glaze_tab_bar.dart';
 import '../../../shared/widgets/swipe_tab_switcher.dart';
@@ -32,9 +33,10 @@ class ChatStatsSheet extends ConsumerStatefulWidget {
 }
 
 class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
-  static const _chatTab = 0, _characterTab = 1;
+  static const _generalTab = 0, _characterTab = 1, _chatTab = 2;
 
-  int _tab = _chatTab;
+  /// From a chat its own figures, from More the ones about everything.
+  late int _tab = widget.initialCharId.isEmpty ? _generalTab : _chatTab;
   String? _selectedCharId;
   String? _selectedSessionId;
   List<Character> _allCharacters = [];
@@ -303,9 +305,13 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
       return [MemoryEmptyState(message: 'stats_no_chats'.tr())];
     }
     return [
-      StatsSubjectRow(
-        subject: _chatSubject(session),
-        onTap: _allSessions.length > 1 ? _pickChat : null,
+      MenuGroup(
+        items: [
+          StatsSubjectRow(
+            subject: _chatSubject(session),
+            onTap: _allSessions.length > 1 ? _pickChat : null,
+          ),
+        ],
       ),
       StatsFigures(
         stats: _chatStats,
@@ -322,9 +328,13 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
       return [MemoryEmptyState(message: 'stats_no_characters'.tr())];
     }
     return [
-      StatsSubjectRow(
-        subject: _characterSubject(id),
-        onTap: _characterIds.length > 1 ? _pickCharacter : null,
+      MenuGroup(
+        items: [
+          StatsSubjectRow(
+            subject: _characterSubject(id),
+            onTap: _characterIds.length > 1 ? _pickCharacter : null,
+          ),
+        ],
       ),
       StatsFigures(
         stats: _charStats,
@@ -336,10 +346,14 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
 
   List<Widget> _generalPage() => [
     if (_devices.length > 1)
-      ChatStatsDevicePicker(
-        devices: _devices,
-        selectedId: _selectedDeviceId,
-        onChanged: _selectDevice,
+      MenuGroup(
+        items: [
+          ChatStatsDevicePicker(
+            devices: _devices,
+            selectedId: _selectedDeviceId,
+            onChanged: _selectDevice,
+          ),
+        ],
       ),
     StatsFigures(
       stats: _generalStats,
@@ -361,43 +375,45 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
         child: GlazeTabBar(
           style: GlazeTabBarStyle.underline,
           tabs: [
-            GlazeTabItem(label: 'stats_tab_chat'.tr()),
-            GlazeTabItem(label: 'stats_tab_character'.tr()),
             GlazeTabItem(label: 'stats_tab_general'.tr()),
+            GlazeTabItem(label: 'stats_tab_character'.tr()),
+            GlazeTabItem(label: 'stats_tab_chat'.tr()),
           ],
           activeIndex: _tab,
           onChanged: select,
         ),
       ),
       body: Builder(
-        builder: (context) => SwipeTabSwitcher(
-          index: _tab,
-          length: 3,
-          onChanged: select,
-          child: TabSlideSwitcher(
+        builder: (context) => QuietMenuGroups(
+          child: SwipeTabSwitcher(
             index: _tab,
-            child: ListView(
-              padding: EdgeInsets.only(
-                top: MediaQuery.paddingOf(context).top + 4,
-                bottom: MediaQuery.paddingOf(context).bottom + 24,
-              ),
-              children: _loading
-                  ? const [
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
-                        child: Center(
-                          child: SizedBox.square(
-                            dimension: 28,
-                            child: GlazeSpinner(),
+            length: 3,
+            onChanged: select,
+            child: TabSlideSwitcher(
+              index: _tab,
+              child: ListView(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 4,
+                  bottom: MediaQuery.paddingOf(context).bottom + 24,
+                ),
+                children: _loading
+                    ? const [
+                        Padding(
+                          padding: EdgeInsets.symmetric(vertical: 64),
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension: 28,
+                              child: GlazeSpinner(),
+                            ),
                           ),
                         ),
-                      ),
-                    ]
-                  : switch (_tab) {
-                      _chatTab => _chatPage(),
-                      _characterTab => _characterPage(),
-                      _ => _generalPage(),
-                    },
+                      ]
+                    : switch (_tab) {
+                        _chatTab => _chatPage(),
+                        _characterTab => _characterPage(),
+                        _ => _generalPage(),
+                      },
+              ),
             ),
           ),
         ),

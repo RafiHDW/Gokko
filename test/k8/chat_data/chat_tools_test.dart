@@ -180,7 +180,7 @@ void main() {
         ],
       ),
     );
-    expect(find.text('The road book · found by keyword'), findsOneWidget);
+    expect(find.text('The road book · found by a trigger word'), findsOneWidget);
     expect(find.text('Trims the text'), findsOneWidget);
     await preview('tools-triggered-412');
     await closeK8(tester);

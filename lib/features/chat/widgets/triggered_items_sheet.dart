@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../lorebooks/lorebook_editor_screen.dart';
 import 'memory/memory_books_controls.dart';
 
@@ -20,8 +21,7 @@ void showTriggeredItemsSheet(
   GlazeBottomSheet.show<void>(
     context,
     title: 'sheet_triggered_items'.tr(),
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    child: QuietMenuGroups(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -31,18 +31,21 @@ void showTriggeredItemsSheet(
             ('chat_memories'.tr(), memories),
             ('menu_regex'.tr(), regexes),
           ])
-            if (entries.isNotEmpty) ...[
-              MemoryListHeading(title),
-              for (final entry in entries)
-                _TriggeredRow(
-                  entry: entry,
-                  // Pop the modal sheet (root navigator), then open the
-                  // owning lorebook on the page navigator.
-                  onTap: entry.lorebookId.isEmpty
-                      ? null
-                      : () => _openLorebook(context, entry),
-                ),
-            ],
+            if (entries.isNotEmpty)
+              MenuGroup(
+                header: title,
+                items: [
+                  for (final entry in entries)
+                    _TriggeredRow(
+                      entry: entry,
+                      // Pop the modal sheet (root navigator), then open the
+                      // owning lorebook on the page navigator.
+                      onTap: entry.lorebookId.isEmpty
+                          ? null
+                          : () => _openLorebook(context, entry),
+                    ),
+                ],
+              ),
         ],
       ),
     ),
@@ -63,11 +66,14 @@ class _TriggeredRow extends StatelessWidget {
   /// Where the entry comes from and what set it off, in words.
   String get _meta => switch (entry.source) {
     'regex' =>
-      entry.pattern.isNotEmpty ? '/${entry.pattern}/' : 'triggered_trim'.tr(),
-    'memory' => '',
+      entry.pattern.isNotEmpty
+          ? 'triggered_pattern'.tr(namedArgs: {'pattern': entry.pattern})
+          : 'triggered_trim'.tr(),
+    'memory' => 'triggered_memory'.tr(),
     _ => [
       if (entry.lorebookName.isNotEmpty) entry.lorebookName,
       if (entry.source == 'keyword') 'triggered_by_keyword'.tr(),
+      if (entry.source == 'constant') 'triggered_always'.tr(),
       if (entry.source == 'vector') 'triggered_by_meaning'.tr(),
     ].join(' · '),
   };

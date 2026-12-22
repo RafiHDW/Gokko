@@ -32,7 +32,6 @@ import 'persona_editor.dart';
 import 'persona_list_controls.dart';
 import 'persona_list_provider.dart';
 
-export 'persona_editor.dart' show PersonaEditorWindow, openPersonaEditor;
 
 class PersonaListScreen extends ConsumerStatefulWidget {
   final bool startExpanded;

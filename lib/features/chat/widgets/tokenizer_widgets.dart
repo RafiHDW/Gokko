@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/llm/context_calculator.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
+import '../../../shared/widgets/menu_group.dart';
 import 'memory/memory_books_controls.dart';
 import 'requests/request_body_view.dart';
 
@@ -124,49 +125,57 @@ class TokenizerLayout extends StatelessWidget {
             ].join(' · '),
           ),
         ),
-        MemoryListHeading('context_what_fills'.tr()),
-        for (final source in sources)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+        const SizedBox(height: 12),
+        MenuGroup(
+          header: 'context_what_fills'.tr(),
+          items: [
+            for (final source in sources)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        source.label,
-                        style: TextStyle(fontSize: 14.5, color: cs.onSurface),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            source.label,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          InspectorBudget.format(source.tokens),
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Text(
-                      InspectorBudget.format(source.tokens),
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: cs.onSurfaceVariant,
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FractionallySizedBox(
+                        widthFactor: source.tokens / largest,
+                        child: Container(
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: FractionallySizedBox(
-                    widthFactor: source.tokens / largest,
-                    child: Container(
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: cs.primary.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+          ],
+        ),
       ],
     );
   }

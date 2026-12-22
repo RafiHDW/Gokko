@@ -550,7 +550,7 @@ Upstream's Studio Mode, reply cleaner, Studio Ledger and automated card
 evolution are not part of Gokko, and the code that ran them is gone. What stays:
 
 - **The data.** Their tables, repositories and sync stores
-  (`ext_blocks_sync_stores.dart`) are kept, so a library that came from Glaze
+  (`local_sync_stores.dart`) are kept, so a library that came from Glaze
   keeps its data through upgrades, backups and cloud sync. Studio presets and
   regular presets are separate domains with their own tables.
 - **Reading it.** Ledger state, character facts and applied canon changes that

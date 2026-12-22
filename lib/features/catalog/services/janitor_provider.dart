@@ -162,10 +162,6 @@ const _fallbackTagMap = <int, String>{
 /// in advance.
 List<String> _cachedTopCustomTags = [];
 
-/// Names in the order JanitorAI ranked them, which is the point: these are the
-/// popular ones, and sorting them alphabetically would throw that away.
-List<String> getCachedJanitorTopCustomTags() => _cachedTopCustomTags;
-
 /// Reads `top_custom_tags` out of a listing payload. Entries arrive as bare
 /// strings or as objects carrying a name; both are accepted rather than
 /// guessed at, and anything else is skipped instead of crashing a search.
@@ -398,11 +394,6 @@ bool janitorDefinitionPublic(Map<String, dynamic> meta) {
 /// and its closed lorebooks can never be captured. Absent field = allowed.
 bool janitorAllowsProxy(Map<String, dynamic>? meta) =>
     meta == null || meta['allow_proxy'] != false;
-
-Future<DownloadedCharacter> janitorFetchCharacter(String id) async {
-  final data = await janitorFetchCharacterMeta(id);
-  return _convertToGlaze(data);
-}
 
 String? resolveJanitorAvatar(String? url) {
   if (url == null) return null;

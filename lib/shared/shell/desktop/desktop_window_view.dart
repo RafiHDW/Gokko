@@ -14,7 +14,6 @@ import '../../../features/diagnostics/logs_screen.dart';
 import '../../../features/menu/about_screen.dart';
 import '../../../features/lorebooks/lorebook_editor_screen.dart';
 import '../../../features/menu/menu_screen.dart';
-import '../../../features/personas/persona_list_screen.dart';
 import '../../../features/presets/preset_editor_screen.dart';
 import '../../../features/regex/regex_sheet.dart';
 import '../../../features/settings/app_settings_screen.dart';
@@ -387,7 +386,6 @@ String desktopWindowTitle(String viewId) => switch (desktopViewName(viewId)) {
   'plugin-history' => 'plugins_history_title'.tr(),
   'character-editor' => 'action_edit_character'.tr(),
   'preset-block' => 'section_prompt_blocks'.tr(),
-  'persona-editor' => 'tab_personas'.tr(),
   'lorebook-editor' => 'menu_lorebooks'.tr(),
   'regex-editor' => 'regex_editor'.tr(),
   'about' => 'menu_about'.tr(),
@@ -409,7 +407,6 @@ IconData _windowIcon(String viewId) => switch (desktopViewName(viewId)) {
   'plugin-history' => Icons.history_rounded,
   'character-editor' => Icons.person_rounded,
   'preset-block' => Icons.notes_rounded,
-  'persona-editor' => Icons.badge_rounded,
   'lorebook-editor' => Icons.menu_book_rounded,
   'regex-editor' => Icons.code_rounded,
   'about' => Icons.info_outline_rounded,
@@ -447,9 +444,6 @@ Widget desktopWindowContent(String viewId) {
     'preset-block' => PresetBlockEditorWindow(
       presetId: view.queryParameters['preset'] ?? '',
       blockId: view.queryParameters['block'] ?? '',
-    ),
-    'persona-editor' => PersonaEditorWindow(
-      personaId: view.queryParameters['id'],
     ),
     'lorebook-editor' => LorebookEditorScreen(
       lorebookId: view.queryParameters['id'] ?? '',

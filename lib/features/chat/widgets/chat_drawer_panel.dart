@@ -78,7 +78,10 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final tab = ref.watch(chatDrawerTabProvider);
+    final order = widget.listLayout
+        ? const [ChatDrawerTab.tools, ChatDrawerTab.actions]
+        : const [ChatDrawerTab.actions, ChatDrawerTab.tools];
+    final tab = ref.watch(chatDrawerTabProvider) ?? order.first;
     // Edit mode spans both tabs *and* the composer's pinned row above them —
     // one pencil, one meaning — so it lives in a provider rather than here:
     // the row is a sibling of this panel, out of reach of local state.
@@ -98,12 +101,11 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
       header: rail
           ? null
           : _ChatDrawerHeader(
-              activeIndex: tab.index,
+              order: order,
+              active: tab,
               editing: editing,
-              onTabChanged: (index) {
-                ref.read(chatDrawerTabProvider.notifier).state =
-                    ChatDrawerTab.values[index];
-              },
+              onTabChanged: (tab) =>
+                  ref.read(chatDrawerTabProvider.notifier).state = tab,
               onToggleEditing: () =>
                   ref.read(chatDrawerEditingProvider.notifier).state = !editing,
             ),
@@ -148,13 +150,15 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
 /// beats one "Quick Access" they cannot, and it costs no extra height, which
 /// matters in a drawer only as tall as the keyboard it replaces.
 class _ChatDrawerHeader extends StatelessWidget {
-  final int activeIndex;
+  final List<ChatDrawerTab> order;
+  final ChatDrawerTab active;
   final bool editing;
-  final ValueChanged<int> onTabChanged;
+  final ValueChanged<ChatDrawerTab> onTabChanged;
   final VoidCallback onToggleEditing;
 
   const _ChatDrawerHeader({
-    required this.activeIndex,
+    required this.order,
+    required this.active,
     required this.editing,
     required this.onTabChanged,
     required this.onToggleEditing,
@@ -182,17 +186,19 @@ class _ChatDrawerHeader extends StatelessWidget {
                       // segment outweighed every card it was introducing.
                       style: GlazeTabBarStyle.underline,
                       tabs: [
-                        GlazeTabItem(
-                          label: 'drawer_tab_tools'.tr(),
-                          icon: Icons.auto_awesome,
-                        ),
-                        GlazeTabItem(
-                          label: 'drawer_tab_actions'.tr(),
-                          icon: Icons.bolt,
-                        ),
+                        for (final tab in order)
+                          tab == ChatDrawerTab.tools
+                              ? GlazeTabItem(
+                                  label: 'drawer_tab_tools'.tr(),
+                                  icon: Icons.auto_awesome,
+                                )
+                              : GlazeTabItem(
+                                  label: 'drawer_tab_actions'.tr(),
+                                  icon: Icons.bolt,
+                                ),
                       ],
-                      activeIndex: activeIndex,
-                      onChanged: onTabChanged,
+                      activeIndex: order.indexOf(active),
+                      onChanged: (i) => onTabChanged(order[i]),
                     ),
                   ),
                   const SizedBox(width: 10),

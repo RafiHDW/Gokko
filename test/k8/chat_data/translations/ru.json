@@ -150,13 +150,13 @@
   "session_name_hint": "Название чата",
   "session_no_messages": "Сообщений пока нет",
   "preset_blocks_n": {
-    "one": "{} блок",
-    "few": "{} блока",
-    "many": "{} блоков",
-    "other": "{} блока"
+    "one": "{} часть",
+    "few": "{} части",
+    "many": "{} частей",
+    "other": "{} части"
   },
   "triggered_trim": "Обрезает текст",
-  "triggered_by_keyword": "найдено по ключу",
+  "triggered_by_keyword": "найдено по ключевому слову",
   "triggered_by_meaning": "найдено по смыслу",
   "authors_note_send": "Отправлять заметку",
   "authors_note_send_hint": "Если выключить, текст останется, но заметка не попадёт в промпт ни в одном пресете",

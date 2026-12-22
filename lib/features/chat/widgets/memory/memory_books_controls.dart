@@ -7,12 +7,14 @@ import '../../../../core/platform/haptics.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/editor_actions.dart';
 import '../../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../../../shared/widgets/menu_group.dart';
 import '../../../../shared/widgets/sheet_view.dart';
 
 /// What the Summary and Memory Books tabs draw their lists from: one flat row
 /// with a rule under it, one line that says its state, labelled actions.
 
-/// One entry, draft or summary block in a list.
+/// One entry, draft or summary block in a list. Inside [QuietMenuGroups] it is
+/// a row of the group's block, without a rule of its own.
 ///
 /// A row, not a card: the page already frames the list, and a card per row
 /// put a border around everything. In selection the leading check says the
@@ -39,6 +41,8 @@ class MemoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final picked = selected;
+    // In a quiet block the fill groups the rows; a rule would do it twice.
+    final quiet = QuietMenuGroups.of(context);
     return Semantics(
       selected: picked,
       child: Material(
@@ -55,12 +59,21 @@ class MemoryRow extends StatelessWidget {
           onLongPress: onLongPress,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: context.cs.outlineVariant),
-              ),
+              border: quiet
+                  ? null
+                  : Border(
+                      bottom: BorderSide(color: context.cs.outlineVariant),
+                    ),
             ),
             child: Padding(
-              padding: padding,
+              padding: quiet
+                  ? EdgeInsets.fromLTRB(
+                      16,
+                      padding.top - 2,
+                      padding.right == 20 ? 16 : padding.right,
+                      padding.bottom - 2,
+                    )
+                  : padding,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

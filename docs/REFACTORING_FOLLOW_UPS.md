@@ -88,7 +88,7 @@ The `cleaner -> ExtBlocks -> Ledger` ordering is a behavioral contract.
 **ROI: medium-high.**
 
 `ReconciliationStateSyncStore` in
-`lib/features/cloud_sync/adapters/ext_blocks_sync_stores.dart` is a merge engine,
+`lib/features/cloud_sync/adapters/local_sync_stores.dart` is a merge engine,
 not a simple adapter. First split the unrelated stores physically. Then extract
 pure run normalization and chain-selection policy, followed by a snapshot reader
 and one top-level transactional merger. The transaction must remain atomic.

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/utils/time_formatter.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/rolling_number.dart';
 import 'chat_stats_data.dart';
 import 'memory/memory_books_controls.dart';
@@ -76,30 +77,34 @@ class StatsFigures extends StatelessWidget {
             ),
           ),
         ),
-        _Figure(
-          label: timeLabel,
-          note: timeNote,
-          value: formatDuration(seconds),
-        ),
-        _Figure(
-          label: 'stats_tokens'.tr(),
-          note: 'stats_tokens_note'.tr(),
-          value: _number(stats.tokens),
-        ),
-        _Figure(
-          label: 'stats_text_length'.tr(),
-          note: 'stats_text_length_note'.tr(),
-          value: _number(stats.characters),
-        ),
-        _Figure(
-          label: 'stats_regenerations'.tr(),
-          value: _number(stats.regenerations),
-        ),
-        _Figure(label: 'stats_deleted'.tr(), value: _number(stats.deleted)),
-        _Figure(
-          label: 'stats_first_msg'.tr(),
-          value: first == null ? '–' : _date(first),
-          rolls: false,
+        MenuGroup(
+          items: [
+            _Figure(
+              label: timeLabel,
+              note: timeNote,
+              value: formatDuration(seconds),
+            ),
+            _Figure(
+              label: 'stats_tokens'.tr(),
+              note: 'stats_tokens_note'.tr(),
+              value: _number(stats.tokens),
+            ),
+            _Figure(
+              label: 'stats_text_length'.tr(),
+              note: 'stats_text_length_note'.tr(),
+              value: _number(stats.characters),
+            ),
+            _Figure(
+              label: 'stats_regenerations'.tr(),
+              value: _number(stats.regenerations),
+            ),
+            _Figure(label: 'stats_deleted'.tr(), value: _number(stats.deleted)),
+            _Figure(
+              label: 'stats_first_msg'.tr(),
+              value: first == null ? '–' : _date(first),
+              rolls: false,
+            ),
+          ],
         ),
       ],
     );
@@ -187,19 +192,16 @@ class StatsTopModels extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final most = models.isEmpty ? 0 : models.first.value;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MemoryListHeading(
-          'stats_models'.tr(),
-          hint: models.isEmpty
-              ? 'stats_models_empty'.tr()
-              : 'stats_models_hint'.tr(),
-        ),
+    return MenuGroup(
+      header: 'stats_models'.tr(),
+      description: models.isEmpty
+          ? 'stats_models_empty'.tr()
+          : 'stats_models_hint'.tr(),
+      items: [
         for (final model in models)
           MergeSemantics(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
