@@ -661,6 +661,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     final pending = <Lorebook>[];
     STLorebookImportResult? firstImported;
     var importedCount = 0;
+    var skippedEntries = 0;
     Object? lastError;
 
     Future<void> flush() async {
@@ -690,6 +691,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
         pending.add(importResult.lorebook);
         firstImported ??= importResult;
         importedCount++;
+        skippedEntries += importResult.skippedCount;
         if (pending.length >= chunkSize) await flush();
       } catch (e) {
         lastError = e;
@@ -721,11 +723,14 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     // A single picked file keeps the original flow: toast + open the editor.
     if (result.files.length == 1) {
       final single = firstImported;
+      final message = 'lorebook_imported'.tr(
+        args: [single.lorebook.name, single.entryCount.toString()],
+      );
       GlazeToast.show(
         context,
-        'lorebook_imported'.tr(
-          args: [single.lorebook.name, single.entryCount.toString()],
-        ),
+        skippedEntries > 0
+            ? '$message — ${'lorebook_entries_skipped'.plural(skippedEntries)}'
+            : message,
       );
       _openEditor(single.lorebook.id);
       return;
@@ -740,6 +745,9 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       summary.write(
         ' — ${'import_failed_count'.tr(args: [failed.toString()])}',
       );
+    }
+    if (skippedEntries > 0) {
+      summary.write(' — ${'lorebook_entries_skipped'.plural(skippedEntries)}');
     }
     GlazeToast.show(context, summary.toString());
   }

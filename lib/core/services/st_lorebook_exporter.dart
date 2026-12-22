@@ -1,3 +1,4 @@
+import '../import/st_lorebook_values.dart';
 import '../models/lorebook.dart';
 
 /// Map a Glaze entry position to the SillyTavern integer convention
@@ -34,8 +35,8 @@ Map<String, dynamic> glazeLorebookToSTJson(Lorebook lb) {
       'comment': e.comment,
       'content': e.content,
       'constant': e.constant,
-      'selective': e.selectiveLogic != 4,
-      'selectiveLogic': e.selectiveLogic,
+      'selective': selectiveLogicUsesSecondaryKeys(e.selectiveLogic),
+      'selectiveLogic': selectiveLogicToST(e.selectiveLogic),
       'order': e.order,
       'position': glazePositionToST(e.position),
       'disable': !e.enabled,
@@ -61,6 +62,7 @@ Map<String, dynamic> glazeLorebookToSTJson(Lorebook lb) {
         },
       'glazeMetadata': {
         'position': e.position,
+        'selectiveLogic': e.selectiveLogic,
         'vectorSearch': e.vectorSearch,
         'useKeywordSearch': e.useKeywordSearch,
         'ignoreBudget': e.ignoreBudget,

@@ -23,10 +23,10 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 |---|---------|--------|------|--------|
 | 1 | Editing a preset erases its regex folders | Data loss | S | Fixed |
 | 2 | Editors overwrite newer data and bring back deleted items | Data loss | M | Test |
-| 3 | SillyTavern lorebooks fail to import | Feature broken | S | Test |
-| 4 | "AND ALL" and "NOT ALL" are swapped with SillyTavern | Wrong prompts | S/M | Test |
+| 3 | SillyTavern lorebooks fail to import | Feature broken | S | Fixed |
+| 4 | "AND ALL" and "NOT ALL" are swapped with SillyTavern | Wrong prompts | S/M | Fixed |
 | 5 | Lorebook entries with a cooldown never fire | Wrong prompts | M | Test |
-| 6 | Lorebooks inside cards import with stricter rules | Wrong prompts | M | Test |
+| 6 | Lorebooks inside cards import with stricter rules | Wrong prompts | M | Fixed |
 | 7 | Lorebook group, delay and scoring options do nothing | Wrong prompts | M | Test |
 | 8 | A connected preset's regexes are not used in the chat | Wrong display | S/M | Fixed |
 | 9 | Regex scripts share ids or vanish on import | Data loss | S | Fixed |
@@ -107,6 +107,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   `tavo_backup_importer.dart` does. Skip and report a bad entry instead of
   failing the file. Read the list form of `characterFilter`.
 - **Size:** S. **Status:** confirmed (test) for all three.
+- **Fixed** on 2026-12-22.
 
 ### 4. "AND ALL" and "NOT ALL" are swapped with SillyTavern
 
@@ -132,6 +133,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   ones, so do not migrate them silently. Mention it in the release notes.
 - **Size:** S/M. **Status:** confirmed (test) for import, export and
   `selective: false`.
+- **Fixed** on 2026-12-22. Books imported before that keep the logic they were
+  imported with; importing the file again corrects them.
 
 ### 5. Lorebook entries with a cooldown never fire
 
@@ -165,6 +168,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   finding 4, and add a round-trip test.
 - **Size:** M. **Status:** confirmed (test) for the logic default; the rest by
   reading.
+- **Fixed** on 2026-12-22. A SillyTavern at-depth entry goes after the character,
+  not into the lorebooks macro, because a preset without that macro would drop it.
 
 ### 7. Lorebook group, delay and scoring options do nothing
 
@@ -420,6 +425,7 @@ user, skip bad results. S/M.
 milliseconds in `character_provider.dart:488`. A book detached from a deleted
 character then looks newer than everything, which may upset sync (suspected).
 Fix: use `currentTimestampSeconds()`. S. Confirmed (reading).
+**Fixed** on 2026-12-22.
 
 **29. The API sheet asks Google for icons.** It loads favicons from google.com for
 each connection's host (`api_connections_sheet.dart:154-161`), which tells Google

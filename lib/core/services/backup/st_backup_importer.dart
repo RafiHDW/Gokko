@@ -257,6 +257,11 @@ class StBackupImporter {
         final r = importSTLorebook(json, nameOverride: fileName);
         pending.add(r.lorebook);
         result.lorebooks++;
+        if (r.skippedCount > 0) {
+          result.errors.add(
+            'Lorebook ${f.name}: ${r.skippedCount} unreadable entries skipped',
+          );
+        }
       } catch (e) {
         result.errors.add('Lorebook ${f.name}: $e');
       } finally {

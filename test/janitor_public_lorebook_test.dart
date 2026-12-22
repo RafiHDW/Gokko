@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/features/catalog/services/janitor_public_lorebook.dart';
 
 /// A JanitorAI `scripts` metadata block: one public lorebook, one private.
@@ -180,6 +181,56 @@ void main() {
       expect(js.accessible, isFalse);
       expect(downloadablePublicBooks([js]).map((b) => b.id), ['js']);
       expect(closedLorebooks([js]), isEmpty);
+    });
+  });
+
+  group('secondary key logic', () {
+    Map<String, dynamic> entry(Map<String, dynamic> logic) => {
+      'key': ['k'],
+      'keysecondary': ['a', 'b'],
+      'content': 'x',
+      ...logic,
+    };
+
+    test('is converted from the SillyTavern numbers', () {
+      final book = convertJanitorScript([
+        for (var logic = 0; logic <= 3; logic++)
+          entry({'selectiveLogic': logic}),
+        entry({'selectiveLogic': 3, 'selective': false}),
+      ], name: 'b');
+      expect(book.entries.map((e) => e.selectiveLogic), [0, 3, 2, 1, 4]);
+    });
+
+    test('is converted back when a Gokko book is exported', () {
+      final json = glazeLorebookToTavernJson(
+        Lorebook(
+          id: 'b',
+          name: 'b',
+          entries: [
+            for (var logic = 0; logic <= 5; logic++)
+              LorebookEntry(id: '$logic', content: 'x', selectiveLogic: logic),
+          ],
+        ),
+      );
+      expect(
+        (json['entries'] as Map).values.map(
+          (e) => ((e as Map)['selective'], e['selectiveLogic']),
+        ),
+        [(true, 0), (true, 3), (true, 2), (true, 1), (false, 0), (false, 0)],
+      );
+    });
+
+    test('a script exported as is keeps its numbers', () {
+      final json = janitorScriptToTavernJson([
+        entry({'selectiveLogic': 3}),
+        entry({'selectiveLogic': 3, 'selective': false}),
+      ]);
+      expect(
+        (json['entries'] as Map).values.map(
+          (e) => ((e as Map)['selective'], e['selectiveLogic']),
+        ),
+        [(true, 3), (false, 3)],
+      );
     });
   });
 

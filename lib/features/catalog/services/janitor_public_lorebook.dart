@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/import/st_lorebook_values.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/utils/time_helpers.dart';
@@ -440,8 +441,6 @@ LorebookEntry _toEntry(Map<String, dynamic> e, int index) {
   final probability = rawProb is num
       ? (rawProb <= 1 ? (rawProb * 100).round() : rawProb.round()).clamp(0, 100)
       : 100;
-  final selectiveLogic =
-      e['selectiveLogic'] is num ? (e['selectiveLogic'] as num).toInt() : 5;
   return LorebookEntry(
     id: 'jpl_${index}_${generateId()}',
     comment: comment,
@@ -452,7 +451,12 @@ LorebookEntry _toEntry(Map<String, dynamic> e, int index) {
     constant: e['constant'] == true,
     position: _mapPosition(e['position'] ?? _placementPosition(e)),
     order: _asOrder(e),
-    selectiveLogic: selectiveLogic,
+    selectiveLogic: e['selectiveLogic'] == null
+        ? 5
+        : selectiveLogicFromST(
+            e['selectiveLogic'],
+            selective: stBool(e['selective']) ?? true,
+          ),
     probability: probability,
     caseSensitive: e['case_sensitive'] is bool ? e['case_sensitive'] as bool : null,
     matchWholeWords:
@@ -530,7 +534,7 @@ Map<String, dynamic> _tavernEntry(Map<String, dynamic> e, int uid) {
     'comment': comment,
     'content': content,
     'constant': constant,
-    'selective': !constant,
+    'selective': !constant && stBool(e['selective']) != false,
     'order': _asOrder(e),
     'position': _tavernPosition(e['position'] ?? _placementPosition(e)),
     'disable': e['enabled'] == false || e['disable'] == true,
@@ -557,8 +561,7 @@ Map<String, dynamic> _tavernEntry(Map<String, dynamic> e, int uid) {
         e['match_whole_words'] is bool ? e['match_whole_words'] : null,
     'useGroupScoring': null,
     'automationId': '',
-    'selectiveLogic':
-        e['selectiveLogic'] is num ? (e['selectiveLogic'] as num).toInt() : 0,
+    'selectiveLogic': stInt(e['selectiveLogic']) ?? 0,
     'ignoreBudget': false,
     'characterFilter': {'isExclude': false, 'names': <String>[], 'tags': <String>[]},
   };
@@ -610,7 +613,8 @@ Map<String, dynamic> glazeLorebookToTavernJson(Lorebook book) {
       'comment': e.comment,
       'content': e.content,
       'constant': e.constant,
-      'selective': !e.constant,
+      'selective':
+          !e.constant && selectiveLogicUsesSecondaryKeys(e.selectiveLogic),
       'order': e.order,
       'position': _glazeTavernPosition(e.position),
       'disable': !e.enabled,
@@ -635,7 +639,7 @@ Map<String, dynamic> glazeLorebookToTavernJson(Lorebook book) {
       'matchWholeWords': e.matchWholeWords,
       'useGroupScoring': null,
       'automationId': '',
-      'selectiveLogic': e.selectiveLogic,
+      'selectiveLogic': selectiveLogicToST(e.selectiveLogic),
       'ignoreBudget': false,
       'characterFilter': {
         'isExclude': false,

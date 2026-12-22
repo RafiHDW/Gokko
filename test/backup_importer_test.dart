@@ -1679,6 +1679,40 @@ void main() {
       }
     });
 
+    test('reports the lorebook entries it had to skip', () async {
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.bytes(
+            'worlds/book.json',
+            utf8.encode(
+              jsonEncode({
+                'entries': {
+                  '0': {
+                    'uid': 0,
+                    'key': ['tide'],
+                    'content': 'x',
+                    'delayUntilRecursion': 0,
+                  },
+                  '1': null,
+                },
+              }),
+            ),
+          ),
+        );
+      final dir = Directory.systemTemp.createTempSync('st_skipped_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/backup.zip')
+        ..writeAsBytesSync(ZipEncoder().encode(archive));
+
+      final result = await StBackupImporter(
+        db,
+        imageStorage,
+      ).importFromFile(file.path);
+
+      expect(result.lorebooks, 1);
+      expect(result.errors.single, contains('1 unreadable'));
+    });
+
     test('writes every lorebook when the selection spans several write '
         'chunks', () async {
       // Entries are written in chunks of 20, so a run that does not end on a
