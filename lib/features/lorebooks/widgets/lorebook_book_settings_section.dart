@@ -1,25 +1,26 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/lorebook.dart';
 import '../../../core/state/lorebook_provider.dart';
 import '../../../shared/widgets/menu_group.dart';
-import 'lorebook_option_sheet.dart';
+import 'lorebook_number_item.dart';
+import '../../../shared/widgets/option_sheet.dart';
 
 /// One lorebook's own settings and actions, rendered as its own level inside
 /// the lorebook editor (adapted from hydall/Glaze #902 without vectors).
 ///
-/// [settings] null means the book follows the global settings; the rows then
-/// show the global values, and the first change turns them into the book's
-/// own copy. [onChanged] receives the new overrides, or null after a reset.
+/// [settings] null means the book follows the settings for all lorebooks; the
+/// rows then show those values, and the first change turns them into the
+/// book's own copy. [onChanged] receives the new settings, or null after a
+/// reset.
 class LorebookBookSettingsSection extends ConsumerStatefulWidget {
   final LorebookSettings? settings;
   final ValueChanged<LorebookSettings?> onChanged;
 
-  /// Book-level actions (rename, connections, test, update from file) rendered
-  /// in the first [MenuGroup].
+  /// Actions on the book (rename, where it is used, try, update from file),
+  /// in a group of their own above the settings.
   final List<Widget> actions;
 
   const LorebookBookSettingsSection({
@@ -70,8 +71,8 @@ class _LorebookBookSettingsSectionState
     sync(_maxEntriesCtrl, s.maxInjectedEntries?.toString() ?? '');
   }
 
-  /// What the rows show: the book's own overrides, or the global values it is
-  /// currently following.
+  /// What the rows show: the book's own settings, or the values for all
+  /// lorebooks it is following.
   LorebookSettings get _effective =>
       widget.settings ?? _fromGlobal(ref.read(lorebookSettingsProvider));
 
@@ -87,10 +88,20 @@ class _LorebookBookSettingsSectionState
 
   @override
   Widget build(BuildContext context) {
-    // Keeps the inherited values current while the book has no overrides.
-    ref.watch(lorebookSettingsProvider);
+    // Keeps the inherited values current while the book has none of its own.
+    final global = ref.watch(lorebookSettingsProvider);
     final s = _effective;
     final hasCustom = widget.settings != null;
+    final wholeWords = [
+      GlazeOption('', 'lore_same_as_all'.tr()),
+      GlazeOption('true', 'on'.tr()),
+      GlazeOption('false', 'off'.tr()),
+      GlazeOption(
+        'glaze',
+        'match_whole_words_glaze'.tr(),
+        hint: 'lore_gokko_words_desc'.tr(),
+      ),
+    ];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -98,14 +109,16 @@ class _LorebookBookSettingsSectionState
       children: [
         if (widget.actions.isNotEmpty) MenuGroup(items: widget.actions),
         MenuGroup(
-          header: 'section_scan_recursion'.tr(),
-          helpTerm: 'lorebook-recursion',
+          header: 'lore_adding'.tr(),
           description: hasCustom ? null : 'lorebook_using_global_defaults'.tr(),
           items: [
-            _NumberItem(
+            LorebookNumberItem(
               label: 'label_scan_depth_lore'.tr(),
+              description: 'lore_scan_depth_desc'.tr(),
               controller: _scanDepthCtrl,
-              placeholder: 'lorebook_global_default_hint'.tr(),
+              placeholder: 'lore_same_as_all_value'.tr(
+                args: ['${global.scanDepth}'],
+              ),
               onChanged: (v) {
                 final n = int.tryParse(v);
                 if (v.isEmpty || n == 0) {
@@ -115,11 +128,11 @@ class _LorebookBookSettingsSectionState
                 }
               },
             ),
-            _NumberItem(
+            LorebookNumberItem(
               label: 'label_max_injected_entries'.tr(),
               description: 'lorebook_book_entry_cap_hint'.tr(),
               controller: _maxEntriesCtrl,
-              placeholder: 'lorebook_global_default_hint'.tr(),
+              placeholder: 'lore_no_own_limit'.tr(),
               onChanged: (v) {
                 final n = int.tryParse(v);
                 if (v.isEmpty || n == 0) {
@@ -131,41 +144,44 @@ class _LorebookBookSettingsSectionState
             ),
           ],
         ),
-        MenuGroup(
-          header: 'lorebook_matching'.tr(),
-          helpTerm: 'lorebook-keys',
-          items: [
-            MenuSwitchItem(
-              label: 'label_recursive_scan'.tr(),
-              value: s.recursiveScan,
-              onChanged: (v) => _update(s.copyWith(recursiveScan: v)),
-            ),
-            MenuSwitchItem(
-              label: 'label_case_sensitive'.tr(),
-              value: s.caseSensitive,
-              onChanged: (v) => _update(s.copyWith(caseSensitive: v)),
-            ),
-            MenuSelectorItem(
-              label: 'label_match_whole_words'.tr(),
-              currentValue: switch (s.matchWholeWords) {
-                'false' => 'off'.tr(),
-                'true' => 'on'.tr(),
-                'glaze' => 'match_whole_words_glaze'.tr(),
-                _ => 'match_global'.tr(),
-              },
-              onTap: () => showLorebookOptionSheet<String>(
-                context,
-                title: 'label_match_whole_words'.tr(),
-                current: s.matchWholeWords ?? '',
-                options: [
-                  LorebookOption('', 'match_global'.tr()),
-                  LorebookOption('false', 'off'.tr()),
-                  LorebookOption('true', 'on'.tr()),
-                  LorebookOption('glaze', 'match_whole_words_glaze'.tr()),
-                ],
-                onSelect: (v) =>
-                    _update(s.copyWith(matchWholeWords: v.isEmpty ? null : v)),
-              ),
+        MenuCollapsibleSection(
+          label: 'section_advanced'.tr(),
+          children: [
+            MenuGroup(
+              items: [
+                MenuSwitchItem(
+                  label: 'label_recursive_scan'.tr(),
+                  description: 'lore_recursive_desc'.tr(),
+                  helpTerm: 'lorebook-recursion',
+                  value: s.recursiveScan,
+                  onChanged: (v) => _update(s.copyWith(recursiveScan: v)),
+                ),
+                MenuSelectorItem(
+                  label: 'label_match_whole_words'.tr(),
+                  description: 'lore_whole_words_desc'.tr(),
+                  currentValue: wholeWords
+                      .firstWhere(
+                        (o) => o.value == s.matchWholeWords,
+                        orElse: () => wholeWords.first,
+                      )
+                      .label,
+                  onTap: () => showOptionSheet<String>(
+                    context,
+                    title: 'label_match_whole_words'.tr(),
+                    current: s.matchWholeWords ?? '',
+                    options: wholeWords,
+                    onSelect: (v) => _update(
+                      s.copyWith(matchWholeWords: v.isEmpty ? null : v),
+                    ),
+                  ),
+                ),
+                MenuSwitchItem(
+                  label: 'label_case_sensitive'.tr(),
+                  description: 'lore_case_desc'.tr(),
+                  value: s.caseSensitive,
+                  onChanged: (v) => _update(s.copyWith(caseSensitive: v)),
+                ),
+              ],
             ),
           ],
         ),
@@ -180,36 +196,6 @@ class _LorebookBookSettingsSectionState
             ],
           ),
       ],
-    );
-  }
-}
-
-/// Number row matching [MenuFieldItem] layout but with numeric keyboard.
-class _NumberItem extends StatelessWidget {
-  final String label;
-  final String? description;
-  final String? placeholder;
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  const _NumberItem({
-    required this.label,
-    this.description,
-    this.placeholder,
-    required this.controller,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuFieldItem(
-      label: label,
-      description: description,
-      placeholder: placeholder,
-      controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      onChanged: onChanged,
     );
   }
 }

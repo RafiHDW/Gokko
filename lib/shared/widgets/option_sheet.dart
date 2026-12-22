@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../theme/app_colors.dart';
+import 'glaze_bottom_sheet.dart';
 
-/// A single choice in [showLorebookOptionSheet].
-class LorebookOption<T> {
+/// A single choice in [showOptionSheet].
+class GlazeOption<T> {
   final T value;
   final String label;
 
   /// Muted line under the label explaining what the choice does.
   final String? hint;
 
-  const LorebookOption(this.value, this.label, {this.hint});
+  const GlazeOption(this.value, this.label, {this.hint});
 }
 
 /// Port of Vue `openOptionSelector` — a bottom sheet of mutually exclusive
 /// options with a check mark on the currently selected one. On tap, the sheet
 /// closes and [onSelect] fires with the chosen value.
-Future<void> showLorebookOptionSheet<T>(
+Future<void> showOptionSheet<T>(
   BuildContext context, {
   required String title,
-  required List<LorebookOption<T>> options,
+  required List<GlazeOption<T>> options,
   required T current,
   required ValueChanged<T> onSelect,
 }) {

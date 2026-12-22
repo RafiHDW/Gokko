@@ -15,7 +15,6 @@ import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
-import 'package:glaze_flutter/features/lorebooks/widgets/lorebook_book_settings_card.dart';
 import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/features/regex/regex_sheet.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_sheet.dart';
@@ -87,7 +86,7 @@ void main() {
     });
 
     testWidgets(
-      'Lorebook #902 without vectors: settings card, header search and entry multi-select ($tag)',
+      'Lorebook #902 without vectors: header settings, header search and entry multi-select ($tag)',
       (tester) async {
         final container = await openApp(
           tester,
@@ -133,26 +132,25 @@ void main() {
         await pumpNavigation(tester);
         await pumpNavigation(tester);
 
-        // Settings card over entries, header search, no old vector/toolbar buttons.
-        expect(find.byType(LorebookBookSettingsCard), findsOneWidget);
-        expect(find.text('Lorebook Settings'), findsOneWidget);
+        // Settings and search in the header, no old vector/toolbar buttons.
+        expect(find.byTooltip('Lorebook settings'), findsOneWidget);
         expect(find.text('Capital city'), findsOneWidget);
         expect(find.byIcon(Icons.search), findsOneWidget);
         expect(find.text('Enable Vector All'), findsNothing);
         expect(find.text('Match Global'), findsNothing);
-        expect(find.text('Matching'), findsNothing);
+        expect(find.text('What gets added'), findsNothing);
         await _capturePreview('lorebook-editor-$tag');
 
         // Open book settings level and return via Back.
-        await tester.tap(find.text('Lorebook Settings'));
+        await tester.tap(find.byTooltip('Lorebook settings'));
         await pumpNavigation(tester);
         expect(find.text('Rename lorebook'), findsOneWidget);
-        expect(find.text('Matching'), findsOneWidget);
+        expect(find.text('What gets added'), findsOneWidget);
         expect(find.text('Capital city'), findsNothing);
 
         await tester.binding.handlePopRoute();
         await pumpNavigation(tester);
-        expect(find.text('Matching'), findsNothing);
+        expect(find.text('What gets added'), findsNothing);
         expect(find.text('Capital city'), findsOneWidget);
 
         // Header search filters entries.
@@ -177,7 +175,7 @@ void main() {
         await tester.tap(find.byIcon(Icons.more_horiz_rounded).last);
         await pumpNavigation(tester);
         expect(find.text('Disable entries'), findsOneWidget);
-        expect(find.text('Reset matching to global'), findsOneWidget);
+        expect(find.text('Follow the lorebook again'), findsOneWidget);
         expect(find.text('Delete'), findsOneWidget);
         expect(find.text('Index vectors'), findsNothing);
         expect(find.text('Delete Vector Indexes'), findsNothing);

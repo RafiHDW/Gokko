@@ -152,7 +152,7 @@ CoverageResult computeLorebookCoverage({
     lorebooks: lorebooks,
     globalSettings: globalSettings,
     activations: activations,
-    rolls: const _PreviewRolls(),
+    rolls: const PreviewLorebookScanRolls(),
     vectorHits: {
       for (final e in normalizedVector) lorebookEntryKey(e.lorebookId, e.id),
     },
@@ -359,24 +359,6 @@ CoverageEntry _toCoverage(_Candidate c) => CoverageEntry(
   lostGroup: c.scan.lostGroup,
   groupChance: c.scan.groupChance,
 );
-
-/// A preview that rolled dice would answer differently on every refresh, so a
-/// sub-100 % entry counts as passed and a group goes to its heaviest entry.
-class _PreviewRolls implements LorebookScanRolls {
-  const _PreviewRolls();
-
-  @override
-  bool passesProbability(int probability) => true;
-
-  @override
-  int pickWeighted(List<int> weights) {
-    var best = 0;
-    for (var i = 1; i < weights.length; i++) {
-      if (weights[i] > weights[best]) best = i;
-    }
-    return best;
-  }
-}
 
 class _Candidate {
   final LorebookCandidate scan;
