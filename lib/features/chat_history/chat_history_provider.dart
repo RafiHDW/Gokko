@@ -243,6 +243,11 @@ class ChatHistoryNotifier extends AsyncNotifier<List<ChatSessionInfo>> {
         .read(studioConfigRepoProvider)
         .getBySessionId(sessionId);
     final charId = _characterIdOf(sessionId);
+    if (charId != null && ref.exists(chatProvider(charId))) {
+      await ref
+          .read(chatProvider(charId).notifier)
+          .stopReply(sessionId: sessionId);
+    }
     await ref.read(sessionDeletionRepoProvider).deleteSession(sessionId);
     ChatSessionService.clearCache();
     // Session ids are reused, so a later chat would inherit these.
@@ -301,6 +306,10 @@ class ChatHistoryNotifier extends AsyncNotifier<List<ChatSessionInfo>> {
     );
     if (updated == null) return;
     ChatSessionService.updateCache(updated);
+    final openChat = chatProvider(updated.characterId);
+    if (ref.exists(openChat)) {
+      ref.read(openChat.notifier).adoptSessionDetails(updated);
+    }
     final durableName = updated.sessionVars['sessionName'];
     state = state.whenData(
       (sessions) => [

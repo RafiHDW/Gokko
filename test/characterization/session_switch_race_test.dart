@@ -67,6 +67,7 @@ final _testCtrlProvider =
     getState: () => box.value,
     invalidateHistory: () {},
     fixupSwipesWithImageResults: (s) => s,
+    stopReply: () async {},
   );
 });
 

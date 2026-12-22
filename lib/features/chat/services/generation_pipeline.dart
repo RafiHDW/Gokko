@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +14,7 @@ import '../../../core/llm/prompt/exact_lorebook_manifest.dart';
 import '../../../core/services/generation_notification_service.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/utils/time_helpers.dart';
+import '../../../shared/widgets/glaze_toast.dart';
 import '../../chat_history/chat_history_provider.dart';
 import '../abort_handler.dart';
 import '../chat_generation_service.dart';
@@ -55,7 +57,7 @@ class GenerationOutcome {
 ///   7. embed + auto-create drafts (parallel fire-and-forget)
 ///
 /// This class is a thin orchestrator — no business logic, no state ownership.
-/// Constructor-injected dependencies: the [Ref] (for repo/provider reads),
+/// Constructor-injected dependencies: the current [Ref] (for repo/provider reads),
 /// the [AbortHandler] (for genId + restoration tracking), and the [ChatState]
 /// at the moment the run started.
 class GenerationPipeline {
@@ -64,13 +66,13 @@ class GenerationPipeline {
   late final _postGenCoordinator = PostGenCoordinator(ctx);
 
   GenerationPipeline({
-    required Ref ref,
+    required Ref Function() currentRef,
     required String charId,
     required AbortHandler abortHandler,
     required void Function(AsyncValue<ChatState>) setState,
     required AsyncValue<ChatState> Function() getState,
-  }) : ctx = StageContext(
-         ref: ref,
+  }) : ctx = StageContext.live(
+         currentRef: currentRef,
          charId: charId,
          abortHandler: abortHandler,
          setState: setState,
@@ -205,6 +207,7 @@ class GenerationPipeline {
             result.mainModelContextSnapshot?.promptResult.exactLorebookManifest,
       );
       if (durableSession == null) {
+        await _settleRefusedCommit(session.id, genId);
         return null;
       }
       result = result.copyWith(session: durableSession);
@@ -218,10 +221,7 @@ class GenerationPipeline {
           regenTargetId == null &&
           _replyFailed(result.session!.messages.lastOrNull);
       if (generationErrored) {
-        _notifyPluginError(
-          genId,
-          _failureText(result.session!.messages.last),
-        );
+        _notifyPluginError(genId, _failureText(result.session!.messages.last));
         ctx.abortHandler.clearStreaming();
         ctx.abortHandler.restorationMessage = null;
         final settled = result.copyWith(
@@ -498,7 +498,10 @@ class GenerationPipeline {
       manifest:
           result.mainModelContextSnapshot?.promptResult.exactLorebookManifest,
     );
-    if (durableSession == null) return null;
+    if (durableSession == null) {
+      await _settleRefusedCommit(session.id, genId);
+      return null;
+    }
     if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return null;
     ChatSessionService.updateCache(durableSession);
     ctx.ref.invalidate(chatHistoryProvider);
@@ -625,6 +628,35 @@ class GenerationPipeline {
       );
     }
     return committed;
+  }
+
+  /// The reply had nowhere to go: the message it answers, or the variation it
+  /// replaces, changed or went away while it was written. Shows the chat as it
+  /// is stored and says so; the run is over either way.
+  Future<void> _settleRefusedCommit(String sessionId, int genId) async {
+    final stored = await ctx.ref.read(chatRepoProvider).getById(sessionId);
+    if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
+    ctx.abortHandler.clearStreaming();
+    ctx.abortHandler.restorationMessage = null;
+    if (stored != null) ChatSessionService.updateCache(stored);
+    final current = ctx.getState().value;
+    if (current == null || current.session?.id != sessionId) return;
+    ctx.setState(
+      AsyncData(
+        current.copyWith(
+          session: stored,
+          isGenerating: false,
+          isPostGenRunning: false,
+          regenTargetId: null,
+          continuationTargetId: null,
+        ),
+      ),
+    );
+    GlazeToast.showWithoutContext(
+      'reply_not_saved_chat_changed'.tr(),
+      isError: true,
+      duration: 5000,
+    );
   }
 
   static bool _sameGenerationAnchor(ChatMessage expected, ChatMessage current) {

@@ -13,6 +13,10 @@ class ChatSessionController {
   final void Function() _invalidateHistory;
   final ChatSession Function(ChatSession) _fixupSwipesWithImageResults;
 
+  /// Ends the reply of the chat on screen, keeping what arrived, before
+  /// another chat takes its place.
+  final Future<void> Function() _stopReply;
+
   int _switchEpoch = 0;
 
   ChatSessionController({
@@ -22,6 +26,7 @@ class ChatSessionController {
     required this._getState,
     required this._invalidateHistory,
     required this._fixupSwipesWithImageResults,
+    required this._stopReply,
   });
 
   ChatSessionService get _sessionSvc => ChatSessionService(_ref);
@@ -39,6 +44,8 @@ class ChatSessionController {
         if (!_ref.mounted || epoch != _switchEpoch) return;
         ChatSessionService.updateCache(session);
       }
+      await _stopReply();
+      if (!_ref.mounted || epoch != _switchEpoch) return;
       final start = session.messages.length > ChatState.initialPageSize
           ? session.messages.length - ChatState.initialPageSize
           : 0;
@@ -58,6 +65,8 @@ class ChatSessionController {
   Future<void> createNewSession() async {
     final epoch = ++_switchEpoch;
     final session = await _sessionSvc.createNewSession(_charId);
+    if (!_ref.mounted || epoch != _switchEpoch) return;
+    await _stopReply();
     if (!_ref.mounted || epoch != _switchEpoch) return;
     _invalidateHistory();
     _setState(AsyncData(ChatState(session: session)));

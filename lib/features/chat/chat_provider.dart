@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -124,8 +125,15 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   /// notifier, so a session switch can clear the stale entry.
   String? _registeredGeneratingSessionId;
 
+  /// The row was rewritten elsewhere while a reply was on its way; it is read
+  /// again once the chat is idle.
+  bool _rowStale = false;
+
+  static bool _isBusy(ChatState s) =>
+      s.isGenerating || s.isPostGenRunning || s.isSendPending;
+
   @override
-  Future<ChatState> build() async {
+  FutureOr<ChatState> build() {
     ref.keepAlive();
     _sessionCtrl = _createSessionController(ref);
     // These are built once and keep their state through a rebuild, so they
@@ -138,9 +146,22 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     // chat list can show a live "typing" indicator for the session without
     // building its full state. Generation outlives the chat screen
     // (`keepAlive`), so the entry persists until the reply actually finishes.
-    listenSelf(
-      (_, AsyncValue<ChatState> next) => _syncGeneratingRegistry(next),
-    );
+    listenSelf((_, AsyncValue<ChatState> next) {
+      _syncGeneratingRegistry(next);
+      _adoptRowOnceIdle(next.value);
+    });
+    // A rebuild while a reply is on its way (cloud sync, another chat deleted)
+    // must not take the reply off screen: the run goes on over the same state.
+    final live = state.value;
+    final liveId = live?.session?.id;
+    if (live != null && liveId != null && _isBusy(live)) {
+      unawaited(_checkLiveSession(liveId));
+      return live;
+    }
+    return _load();
+  }
+
+  Future<ChatState> _load() async {
     _buildComplete = false;
     final existing = await _sessionSvc.findExistingSession(arg);
     if (!ref.mounted) return const ChatState();
@@ -160,6 +181,103 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     if (!ref.mounted) return const ChatState();
     _buildComplete = true;
     return ChatState(session: session);
+  }
+
+  /// The other half of a rebuild that kept the live state: takes in the stored
+  /// row once the reply is over, or leaves the chat when it is no longer this
+  /// character's.
+  Future<void> _checkLiveSession(String sessionId) async {
+    try {
+      final row = await ref.read(chatRepoProvider).getById(sessionId);
+      if (!ref.mounted || state.value?.session?.id != sessionId) return;
+      if (row?.characterId == arg) {
+        _rowStale = true;
+        _adoptRowOnceIdle(state.value);
+        return;
+      }
+      await stopReply();
+      if (ref.mounted) ref.invalidateSelf();
+    } catch (e) {
+      debugPrint('[ChatNotifier] live session check failed: $e');
+    }
+  }
+
+  void _adoptRowOnceIdle(ChatState? shown) {
+    if (!_rowStale || shown == null || _isBusy(shown) || shown.isStopping) {
+      return;
+    }
+    _rowStale = false;
+    unawaited(_adoptRow(shown.session));
+  }
+
+  Future<void> _adoptRow(ChatSession? shown) async {
+    if (shown == null) return;
+    try {
+      await _sessionWrites.settle();
+      final row = await ref.read(chatRepoProvider).getById(shown.id);
+      final latest = state.value;
+      if (!ref.mounted || latest?.session?.id != shown.id || row == null) {
+        return;
+      }
+      if (_isBusy(latest!) || !identical(latest.session, shown)) {
+        _rowStale = true;
+        return;
+      }
+      ChatSessionService.updateCache(row);
+      state = AsyncData(latest.copyWith(session: row));
+    } catch (e) {
+      debugPrint('[ChatNotifier] session refresh failed: $e');
+    }
+  }
+
+  /// Takes the author's note and session variables (the chat's name among
+  /// them) from a [row] just saved, without rebuilding the chat.
+  void adoptSessionDetails(ChatSession row) {
+    final shown = state.value;
+    final session = shown?.session;
+    if (shown == null || session == null || session.id != row.id) return;
+    state = AsyncData(
+      shown.copyWith(
+        session: session.copyWith(
+          authorsNote: row.authorsNote,
+          sessionVars: row.sessionVars,
+        ),
+      ),
+    );
+  }
+
+  /// Ends a running reply the way Stop does: what arrived stays in its chat.
+  /// With [sessionId], only when that chat is the one on screen.
+  Future<void> stopReply({String? sessionId}) async {
+    final shown = state.value;
+    if (shown == null ||
+        (sessionId != null && shown.session?.id != sessionId)) {
+      return;
+    }
+    if (shown.isGenerating || shown.isPostGenRunning) {
+      await _abortHandler.abortGeneration();
+    } else {
+      await _abortHandler.settled;
+    }
+  }
+
+  /// What a run of [sessionId] may put on screen: nothing once another chat is
+  /// open, and never the scroll window it started with, which the reader may
+  /// have widened since.
+  void _publishRun(String sessionId, AsyncValue<ChatState> next) {
+    final shown = state.value;
+    if (shown?.session != null && shown!.session!.id != sessionId) return;
+    final value = next.value;
+    if (value == null || shown == null) {
+      state = next;
+      return;
+    }
+    // A chat cut shorter than the window opens on its last page again.
+    final count = value.messages.length;
+    final start = shown.visibleStartIndex < count
+        ? shown.visibleStartIndex
+        : math.max(0, count - ChatState.initialPageSize);
+    state = AsyncData(value.copyWith(visibleStartIndex: start));
   }
 
   /// Switches this chat's memories back on where an older build switched them
@@ -262,6 +380,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     getState: () => state,
     invalidateHistory: _invalidateHistory,
     writes: _sessionWrites,
+    stopSettled: () => _abortHandler.settled,
   );
 
   late final _swipeCtrl = ChatSwipeController(
@@ -287,6 +406,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         getState: () => state,
         invalidateHistory: _invalidateHistory,
         fixupSwipesWithImageResults: (s) => s,
+        stopReply: stopReply,
       );
 
   late final _draftCtrl = ChatDraftController(
@@ -363,7 +483,10 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   Future<void> hideTopMessages(int count) =>
       _messageOpsCtrl.hideTopMessages(count);
 
-  Future<void> clearChat() => _messageOpsCtrl.clearChat();
+  Future<void> clearChat() async {
+    await stopReply();
+    await _messageOpsCtrl.clearChat();
+  }
 
   Future<void> setSwipe(int messageIndex, int swipeId) =>
       _swipeCtrl.setSwipe(messageIndex, swipeId);
@@ -690,8 +813,11 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
                 );
       if (!ref.mounted) return;
       if (updatedSession == null) {
-        // The session row is gone — roll the optimistic append back.
-        state = AsyncData(current);
+        // The session row is gone — roll the optimistic append back, unless
+        // another chat was opened meanwhile.
+        if (state.value?.session?.id == current.session!.id) {
+          state = AsyncData(current);
+        }
         return;
       }
       // The append is now durable, so later setup work must not keep the
@@ -1174,12 +1300,10 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     // owns it; the pipeline resets to idle on the way out.
     setGenerationPhase(ref, arg, GenerationPhase.preparing);
     final pipeline = GenerationPipeline(
-      ref: ref,
+      currentRef: () => ref,
       charId: arg,
       abortHandler: _abortHandler,
-      setState: (s) {
-        state = s;
-      },
+      setState: (s) => _publishRun(session.id, s),
       getState: () => state,
     );
     return pipeline.run(

@@ -31,6 +31,7 @@ final _controllerProvider = Provider.family<ChatSessionController, String>((
     getState: () => box.value,
     invalidateHistory: () {},
     fixupSwipesWithImageResults: (session) => session,
+    stopReply: () async {},
   );
 });
 
