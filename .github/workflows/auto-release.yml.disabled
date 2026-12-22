@@ -134,7 +134,7 @@ jobs:
           set -euo pipefail
           sha="${{ steps.pick.outputs.sha }}"
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run build-release.yml --ref main -f commit="$sha"
+          gh workflow run build-release.yml --ref main -f commit="$sha" -f draft=false
 
           run_id=""
           for _ in $(seq 1 30); do

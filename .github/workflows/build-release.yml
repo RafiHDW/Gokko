@@ -21,6 +21,14 @@ on:
         required: false
         type: string
         default: ''
+      # A draft is visible only to people with write access and has no tag yet,
+      # so the builds can be tried before anyone else (or the in-app updater)
+      # sees them. Publishing it on GitHub creates the tag.
+      draft:
+        description: 'Draft (only you see it until you press Publish on GitHub)'
+        required: false
+        default: true
+        type: boolean
       # Platform selection. Each toggle gates its build job, the GitHub Release
       # asset and the Telegram post, so an unchecked platform is simply absent
       # from the release.
@@ -44,15 +52,15 @@ on:
       build_ios:
         description: 'iOS (IPA)'
         required: false
-        default: true
+        default: false
         type: boolean
       build_linux:
         description: 'Linux (pacman + tar.zst)'
         required: false
-        default: true
+        default: false
         type: boolean
       post_to_telegram:
-        description: 'Post build to Telegram'
+        description: 'Post build to Telegram (never for a draft)'
         required: false
         default: false
         type: boolean
@@ -764,7 +772,7 @@ jobs:
           target_commitish: ${{ needs.metadata.outputs.git_sha }}
           name: ${{ needs.metadata.outputs.tag_name }}
           body: ${{ steps.notes.outputs.notes }}
-          draft: false
+          draft: ${{ github.event.inputs.draft == 'true' }}
           prerelease: ${{ needs.metadata.outputs.build_channel != 'stable' }}
           files: release-assets/*
           fail_on_unmatched_files: false
@@ -778,7 +786,8 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       needs.release.result == 'success' &&
-      (github.event.inputs.post_to_telegram == 'true' ||
+      ((github.event.inputs.post_to_telegram == 'true' &&
+        github.event.inputs.draft != 'true') ||
        github.event.inputs.dm_developers == 'true') }}
     steps:
       - uses: actions/checkout@v4
@@ -828,7 +837,7 @@ jobs:
           } >> $GITHUB_OUTPUT
 
       - name: Send to Telegram
-        if: ${{ github.event.inputs.post_to_telegram == 'true' }}
+        if: ${{ github.event.inputs.post_to_telegram == 'true' && github.event.inputs.draft != 'true' }}
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           # Chat id of the public group the releases are announced in.
@@ -864,7 +873,7 @@ jobs:
           done
 
       - name: Advance build/last tag
-        if: ${{ github.event.inputs.post_to_telegram == 'true' }}
+        if: ${{ github.event.inputs.post_to_telegram == 'true' && github.event.inputs.draft != 'true' }}
         run: |
           # The built commit, which is not this checkout's when `commit` is set.
           SHA="${{ needs.metadata.outputs.git_sha }}"
