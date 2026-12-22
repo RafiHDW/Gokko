@@ -1,5 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-import { makeControl } from '../renderer/controls.js';
+﻿import { makeControl } from '../renderer/controls.js';
 import { ICON } from '../renderer/icon_library.js';
 import { refreshMessageLayout } from '../renderer/theme_layout.js';
 

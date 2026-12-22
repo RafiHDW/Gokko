@@ -131,7 +131,7 @@ The notice is `ReplyIssue`, stored per variation in
 error), `blocked` (content filter) or `incomplete` (the stream closed without a
 finish signal). `isError` stays false, so the message is sent to the model,
 continued and regenerated like any other. An `interrupted` reply skips the
-post-generation stages (INV-EG4) and commits no session variables (INV-C5).
+post-generation stages and commits no session variables (INV-C5).
 
 Transports report an error the provider sends inside a stream that began with
 status 200 through `onError`, as a `ProviderStreamError`. They must not retry
@@ -1431,7 +1431,7 @@ text) and `RegenResolver.resolve` (rollback branch) — the restored message
 takes its `isError` from `restoredVariationIsError(snapshot, swipesMeta)`, not
 a hard `false`. Clearing the flag there turned an errored variation into a
 normal-looking bubble whose text is an error message, and re-opened the
-post-gen chain gated on `isError` (INV-EG4). Partial text is a new, healthy
+post-gen chain gated on `isError`. Partial text is a new, healthy
 swipe and stays `isError: false`.
 
 ### INV-A2c: A regenerate over an error replaces it
@@ -1516,7 +1516,7 @@ ownership and persistence isolation contract as other chat entry points (INV-M3)
 
 `_resolveContinuation()` hands the merged message to `PostGenCoordinator.run()`,
 so the continue path runs the full post-SSE tail: sync + notification, POST-
-cleaner / Ledger (Studio ON), ExtBlocks, inline `[IMG:GEN]` processing, chat
+cleaner / Ledger (Studio ON), inline `[IMG:GEN]` processing, chat
 embedding, memory drafts and auto-summary — all bound to the merged message,
 which is the session's last message by then.
 
@@ -1635,143 +1635,16 @@ A continuation that produced no text keeps the previous boundary.
 
 ---
 
-## 9. Extension Post-Generation Invariants
+## 9. Script Invariants
 
-### INV-EG1: Extensions run only after a successful normal/regen chat completion
-
-After-assistant ExtBlocks dispatch through `ExtBlocksStage` under
-`PostGenCoordinator`: directly as background work for ordinary chat, or from
-`CleanerStage` after Studio selects and reloads the canonical swipe.
-`ExtBlocksStage` then calls `ExtensionPostGenService.processAfterGeneration()`.
-They do not run during SSE streaming. `continueMessage()` uses the same pipeline
-and post-generation coordinator, bound to the merged message (INV-CM2).
-After-user blocks use the separate
-`ExtensionPostGenService.runAfterUserBlocks()` entrypoint.
-
-### INV-EG2: Extension failures do not fail chat generation
-
-`ExtBlocksStage` catches errors and reports post-generation status; the
-assistant message and chat state remain committed.
-
-### INV-EG3: Extensions are gated by settings
-
-Processing is a no-op when `extensionsSettings.enabled` is false or
-`activePresetId` is null/empty. Info blocks are stored per `sessionId` via
-`infoBlocksProvider`.
-
-### INV-EG4: Block chain does not start if text generation was aborted or errored
-
-`PostGenCoordinator` is reached only after the generation result is committed.
-An aborted generation never reaches this dispatch. `ExtBlocksStage` and
-`ExtensionPostGenService.processAfterGeneration()` reject a trailing user or
-errored message, so the block chain cannot start for an error result either.
-The regen path additionally requires a non-error regenerated message. A reply
-an error cut off (INV-C9) counts as errored on every path.
-
-### INV-EG5: Extension cancel token is independent of the chat generation cancel token
-
-`ExtensionPostGenService` owns the plural `_blocksCancelTokens` set because
-after-user, after-assistant, manual, and periodic runs may overlap.
-`cancelBlocks()` cancels every token in that set; it does not touch the chat
-generation or image-generation tokens. Conversely, aborting chat generation
-does not cancel already-started ExtBlocks. Stopped persisted blocks are marked
-`BlockRunStatus.stopped` in the DB.
-
-### INV-EG6: `dependsOnPrevious = true` blocks run serially; output chaining is preserved
-
-When a `BlockConfig` has `dependsOnPrevious = true`, `ExtensionPostGenService` awaits
-the preceding block's future before starting the dependent block. The preceding block's
-`InfoBlock.content` is passed as `previousOutput` to the dependent block's prompt
-builder. Blocks with `dependsOnPrevious = false` (default) are launched without
-`await` and run concurrently.
-
-### INV-EG7: Image-gen block results are stored via `ImageStorageService`; content holds the path token
-
-After `ImageGenService.generateImage()` succeeds, the image bytes are saved to disk
-through `ImageStorageService`. `InfoBlock.content` is set to the stored image
-block — an `<img data-iig-…>` element whose `src` is relative to the Glaze data
-root, same format as inline img-gen (INV-IG9). The WebView bridge renders it
-with the panel's own image controls inside the ext-blocks panel, and still
-reads the `[IMG:RESULT:<path>]` of blocks written before that form.
-
-### INV-EG8: JS Runner / interactive panel code runs in a sandboxed iframe with null origin ✅ ENFORCED
-
-User-authored JS (`BlockType.jsRunner` and `BlockType.interactive` panel
-content) executes in a `<iframe sandbox="allow-scripts">` **without**
-`allow-same-origin`. The iframe has a null origin and therefore cannot
-reach `window.parent`, `window.flutter_inappwebview`, or any other
-parent-context object. API keys live in native Drift and are never
-serialised into the JS context.
-
-`glaze.*` calls are the only sanctioned way for the script to talk back to
-Dart. `JsBridgeService.dispatch` resolves the canonical method registry and
-enforces its capability before handler dispatch (see INV-JS1). The two paths
-share the same contract, not mutable process-wide chat authority:
-
-* `ChatBridgeController.runJsBlock()` — visual WebView, used while a
-  chat is open.
-* Sandboxed panels relay through that same Chat WebView and receive the host's
-  authoritative panel and message identifiers.
-
-`runSandboxedScript` is implemented in
-`assets/chat_webview/bridge/chat_bridge_controller.js`. It wires the iframe's
-`postMessage` channel to a Dart `glazeBridge` handler with a
-matching source-check (`e.source !== iframe.contentWindow` /
-`!== contentWindow`).
-
----
-
-## 10. JS Extension Bridge Invariants
-
-### INV-JS1: `glaze.*` calls are gated by per-preset capability permissions (default-deny) ✅ ENFORCED
-
-Every public bridge method is defined in the immutable
-`JsBridgeMethodRegistry`, including its capability resolver and host
-availability. `JsBridgeService.dispatch` rejects methods absent from that
-registry and enforces the resolved capability before invoking a handler.
-The production constructor requires a `PermissionCheck`; test compositions use
-an explicit harmless fake.
-Production wires `_bridgePermissionCheck` in `ChatWebViewWidget`, which reads
-`activePresetPermissionsProvider`. The `PresetPermissions` model has 19
-toggles; only `showToast` defaults to allow.
-
-| Method | Capability |
-|---|---|
-| `glaze.getVariables / setVariables / deleteVariable` (`scope: chat`) | `read_chat_vars` / `write_chat_vars` / `delete_chat_vars` |
-| same (`scope: character`) | `read_character_vars` / `write_character_vars` / `delete_character_vars` |
-| same (`scope: global`) | `read_global_vars` / `write_global_vars` / `delete_global_vars` |
-| same (`scope: message`) | `read_message_vars` / `write_message_vars` / `delete_message_vars` |
-| `glaze.generateText` | `generate_text` |
-| `glaze.triggerGeneration` | `trigger_generation` |
-| `glaze.injectPrompt / uninjectPrompt` | `inject_prompt` / `uninject_prompt` |
-| `glaze.playAudio` | `play_audio` |
-| `glaze.executeCommand` | `execute_command` |
-| `glaze.showToast` (default ALLOW) | `show_toast` |
-
-The Chat WebView is the sole registry-defined bridge host. Scope-sensitive
-variable methods resolve their capability from `params.scope`; fixed-capability
-methods carry a fixed resolver. Handler code does not maintain a second
-capability table.
-
-### INV-JS2: Variable writes are atomic; payload is JSON-validated and ≤ 64 KiB ✅ ENFORCED
-
-JS variable writes go through dedicated repo methods that wrap the
-read-modify-write in a Drift transaction:
-
-* `ChatRepo.updateSessionVarsJson(sessionId, mutator)` — `chat` scope
-* `CharacterRepo.updateExtensionsJson(charId, mutator)` — `character` scope
-* `GlobalVariablesRepo.update(mutator)` — `global` scope; serialized
-  writes (`_writeLock`) and 64 KiB cap
-* `MessageVariablesNotifier.update(sessionId, messageId, mutator)` — in-memory, not persisted
-
-`JsBridgeService._validateJsonValue` enforces JSON compatibility
-(no NaN, finite numbers, string keys, ≤ 64 KiB total per payload) and
-surfaces failures as `ArgumentError` → bridge `invalid_request` code.
+INV-EG1–8, INV-JS1, INV-JS2 and INV-JS4–6 described the ExtBlocks engine and
+went with it. Their numbers are not used again. What a plugin may do is in
+`docs/ARCHITECTURE.md` § 9.1.
 
 ### INV-JS3: `glaze.triggerGeneration` respects chat ownership (INV-C1) ✅ ENFORCED
 
 `GenerationDispatcher.dispatch(charId, rawMode, reason)` is the only
-entry point that touches the chat notifier from a JS call. The
+entry point that touches the chat notifier from a plugin's call. The
 dispatcher returns `TriggerResult`:
 
 * `TriggerNoSession` — no chat state for `charId`
@@ -1785,59 +1658,6 @@ An active memory draft does not make chat busy (INV-M3).
 the JS side decides whether to retry. See
 `test/trigger_generation_test.dart` for the full contract.
 
-### INV-JS4: `glaze.playAudio` does not leak the audio session ✅ ENFORCED
-
-`AudioBridgeService` keeps a single `AudioPlayer` per widget and
-`dispose()`s it on widget dispose. `routeSource` is the pure
-`@visibleForTesting` helper that maps the source string to the
-matching `audioplayers` `Source` subclass. Built-in cues
-(`click` / `alert` / `haptic`) bypass the audio player entirely
-(`SystemSound` / `HapticFeedback`).
-
-### INV-JS5: `executeCommand` routes `/trigger`, `/getvar`, `/setvar`, `/inject`, `/toast` to the same services as the dedicated bridge methods ✅ ENFORCED
-
-`buildWiredCommandRegistry(WiredCommandDeps)` is the production
-default. Each handler re-enters the same live `JsBridgeService` through
-canonical dispatch:
-
-* `/trigger` → `glaze.triggerGeneration`
-* `/getvar` / `/setvar` → `glaze.getVariables` / `setVariables`
-* `/inject` → `glaze.injectPrompt`
-* `/toast` → `glaze.showToast`
-
-The outer call must have `execute_command`; canonical dispatch then also
-requires the dedicated capability (`trigger_generation`, scope-specific
-variable access, `inject_prompt`, or `show_toast`). The command context is
-forwarded unchanged so session, character, message, and global routing match
-the dedicated method.
-
-Sandboxed panel requests relay only through their containing Chat WebView.
-Absent Chat WebView bridges produce the explicit unavailable outcome; they do
-not execute or retry in a headless runtime.
-
-`buildDefaultCommandRegistry` is retained for tests/CMS — its
-handlers echo arguments. The `CommandRegistry.run` contract catches
-all handler exceptions and returns `CommandResult.error`.
-
-### INV-JS6: Periodic scheduler pauses on app background, never produces catch-up ticks ✅ ENFORCED
-
-`SessionLifecycleTracker` bootstraps `periodicTriggerSchedulerProvider` while a
-visual chat is mounted and publishes its real `charId`/`sessionId` through
-`GenerationNotificationService.activeChatContext`. A tick requires that active
-authority and the matching registered Chat WebView bridge; authority changes
-cancel in-flight periodic execution. There is no headless fallback.
-
-`PeriodicTriggerScheduler` is a `WidgetsBindingObserver`. On
-`paused` / `inactive` / `hidden` / `detached` it cancels every timer.
-On `resumed` it rebuilds the timer set from the current active preset;
-the first tick after a long backgrounding period is **not** a catch-up
-firing — the timer is fresh.
-
-`_tick` is `unawaited` (fire-and-forget). `PeriodicJsBlockRunner` owns the
-per-tick cancel token and executes directly through the visual bridge without
-creating an `InfoBlock` row. The `debugLifecycleState` test seam in
-`periodic_lifecycle_test.dart` exercises the pause/resume contract.
-
 ### INV-JS7: The message-scripts toggle stops JS and nothing else ✅ ENFORCED
 
 Every message body goes through `sanitizeMessageTree` before insertion —
@@ -1850,9 +1670,8 @@ With execution **on** the formatted HTML is inserted verbatim. With execution
 `<iframe>` / `<object>` / `<embed>`, `on…=` attributes, `srcdoc`, and
 `javascript:` / `vbscript:` / non-image `data:` URLs — and touches nothing
 else. No element is dropped for how it looks, and `<style>` blocks and
-`style="…"` attributes reach the per-message shadow root byte-identical: the
-CSS policy in `css_sanitizer.js` belongs to the ExtBlock path, which lands in
-the light DOM, and is never applied to a message.
+`style="…"` attributes reach the per-message shadow root byte-identical: no
+policy is applied to a message's CSS beyond "Allow external media".
 
 `renderer/css_diagnostics.js` is the one other pass that looks at message CSS,
 and it only reads: it appends a `CSS ERROR` report next to a broken `<style>`
@@ -2023,7 +1842,6 @@ working. Whether an address is remote is decided on the parsed URL, and CSS is
 read by a tokenizer (`bridge/css_tokens.js`), never by matching its spelling.
 A `<style>` with no remote URL stays byte-identical. Switching the
 setting off takes back what was already hoisted and re-renders the chat.
-ExtBlock HTML follows the same setting.
 
 ### INV-MR6: `document.body` is the message's overlay layer
 
@@ -2100,11 +1918,10 @@ rendered exactly as written — markup and CSS are not a script policy.
 
 Message text may carry any class or `data-action`. What makes an element a
 control is its registration in `renderer/controls.js`: `makeControl` for
-elements the page's code creates, `controlAttributes` / `markControls` with
-`claimControls` for the ones written as HTML (image blocks, code headers, block
-pictures). `InteractionDispatch.handleClick` sends nothing to the app unless
+elements the page's code creates, `markControls` with `claimControls` for the
+ones written as HTML (image blocks, code headers). `InteractionDispatch.handleClick` sends nothing to the app unless
 `isPress` holds: a trusted event on a registered element. Links need a trusted
-click too, and so do swipes, the selection menu and panel messages.
+click too, and so do swipes and the selection menu.
 
 - A new button that calls the app must be registered; without that it is dead.
 - Keep elements when moving them. Rebuilding one from its HTML loses its
@@ -2137,24 +1954,13 @@ Before merging any structural PR:
 - [ ] Summary returns a string without affecting chat state
 - [x] Chat/memory concurrency keeps independent ownership and persistence (INV-M3, INV-M4)
 - [ ] Image generation completes after text generation (continue included — INV-CM2)
-  - [ ] Extensions post-gen runs after normal/regen/continue (INV-EG1, INV-CM2)
   - [ ] Continue injects one system turn after the extended reply (INV-CM3)
   - [ ] A continue that failed with no text leaves the message untouched and toasts (INV-CM4)
   - [ ] A reply cut off by an error keeps its text and shows the notice (INV-C9)
   - [ ] Continue reasoning lands in the reasoning block, not the reply (INV-CM5)
   - [ ] After Continue the token/time badge is back and counts both runs (INV-CM7)
   - [ ] The notification and chat-list row quote the continuation (INV-CM7)
-  - [ ] Block chain does not start on aborted or errored generation (INV-EG4)
-  - [ ] Extension cancel token is separate from chat cancel token (INV-EG5)
-  - [ ] `dependsOnPrevious` blocks await the preceding block; output is chained (INV-EG6)
-  - [ ] Image-gen block results stored via ImageStorageService; content = the `<img data-iig-…>` element (INV-EG7, INV-IG9)
-  - [ ] JS Runner / interactive panel code runs in null-origin iframe (INV-EG8)
-  - [ ] Bridge `glaze.*` calls gated by preset capabilities (INV-JS1)
-  - [ ] Variable writes are atomic + JSON-validated + ≤ 64 KiB (INV-JS2)
   - [ ] `glaze.triggerGeneration` respects generation mutexes (INV-JS3)
-  - [ ] `glaze.playAudio` does not leak the audio session (INV-JS4)
-  - [ ] `executeCommand` wired registry routes to the same services (INV-JS5)
-  - [ ] Periodic scheduler pauses on app background; no catch-up tick (INV-JS6)
   - [ ] A message's `:target` card still opens, closes and survives a search
         re-render (INV-JS8)
 - [ ] Context limit exceeded shows an error to the user

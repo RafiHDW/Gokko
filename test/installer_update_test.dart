@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/services/installer_update/installer_asset.dart';
 import 'package:glaze_flutter/core/services/installer_update/installer_updater.dart';
 import 'package:glaze_flutter/core/services/update_check_service.dart';
+import 'package:glaze_flutter/features/menu/update_dialog.dart';
 
 const _owner = 'hydall';
 const _repo = 'Glaze';
@@ -71,6 +72,27 @@ void main() {
         info.url,
         'https://github.com/RafiHDW/Gokko/releases/tag/v0.9.1',
       );
+    });
+
+    test("Gokko's own release brings its setup, ready to be checked", () {
+      const base = 'https://github.com/RafiHDW/Gokko/releases/download/v26.1.0';
+      final info = UpdateCheckService.releaseResult(
+        _release(
+          tag: 'v26.1.0',
+          assets: [
+            _asset(
+              'v26.1.0-windows-setup.exe',
+              size: 31000000,
+              digest: 'sha256:${'A' * 64}',
+              url: '$base/v26.1.0-windows-setup.exe',
+            ),
+          ],
+        ),
+        installedVersion: '26.0.0',
+      ).info!;
+      expect(info.installer!.url.toString(), '$base/v26.1.0-windows-setup.exe');
+      expect(info.installer!.size, 31000000);
+      expect(info.installer!.sha256, 'a' * 64);
     });
 
     test('0.10.0 is newer than 0.9.0', () {
@@ -304,6 +326,50 @@ void main() {
           ),
         ),
       );
+    });
+
+    // A folder in the way fails like a full disk or a locked file does, on
+    // every system.
+    for (final (what, blocked) in [
+      ('the finished file', 'v0.9.1-windows-setup.exe'),
+      ('the partial file', 'v0.9.1-windows-setup.exe.part'),
+    ]) {
+      test('$what cannot be written: said so, and nothing stays', () async {
+        final wall = Directory('${tmp.path}/$blocked/inside');
+        await wall.create(recursive: true);
+        await expectLater(
+          updater({
+            '/hydall/Glaze/releases/download/v0.9.1/v0.9.1-windows-setup.exe':
+                _payload,
+          }).download(asset()),
+          throwsA(
+            isA<InstallerUpdateException>().having(
+              (e) => e.error,
+              'error',
+              InstallerUpdateError.storage,
+            ),
+          ),
+        );
+        expect(tmp.listSync().whereType<File>(), isEmpty);
+      });
+    }
+
+    test('every failure has a message; closing the sheet has none', () {
+      final en =
+          jsonDecode(File('assets/translations/en.json').readAsStringSync())
+              as Map;
+      for (final error in <Object>[
+        const FileSystemException('disk full'),
+        for (final e in InstallerUpdateError.values)
+          InstallerUpdateException(e, ''),
+      ]) {
+        expect(
+          en[updateInstallErrorKey(error, cancelled: false)],
+          isNotEmpty,
+          reason: '$error',
+        );
+        expect(updateInstallErrorKey(error, cancelled: true), isNull);
+      }
     });
 
     test('refuses an asset pointing outside the release', () async {

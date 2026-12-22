@@ -484,18 +484,6 @@ Shared work starts with awaited cloud-sync and generation notifications. Raw
 message embeddings and empty MemoryBook draft planning are then launched as
 independent background tasks.
 
-**Studio OFF:** ExtBlocks run in the background. Inline `[IMG:GEN]` processing
-runs independently when image tags exist; neither task updates Studio Ledger.
-
-**Studio ON:** `CleanerStage` owns the ordered canonicalization path:
-
-1. Character & World audit (when POST-cleaner and prompt payload are available)
-2. POST-cleaner rewrite / canonical final-cleaned-partial swipe selection
-3. ExtBlocks bound to that selected `(swipeId, agentSwipeId)`
-4. Studio Ledger extraction from the same canonical text
-5. Inline image-tag processing after the cleaner/Ledger task, using the
-   reloaded canonical message
-
 **Continue:** `ChatNotifier.continueMessage()` runs this same pipeline with
 `continueTargetId` set. The prompt gains one system turn — *"Expand your latest
 message, continue."* — directly after the reply being extended, so the request
@@ -513,7 +501,7 @@ only. SillyTavern uses it in group chats; a one-to-one send always gets a reply.
 `PromptInputsCollector` and `PromptPayloadBuilder` do not import feature modules
 or declare Riverpod providers. Feature-owned adaptation lives in
 `features/chat/providers/prompt_build_providers.dart`: API-list initialization
-and active API lookup, ExtBlocks history injection, runtime prompt injection,
+and active API lookup, runtime prompt injection,
 and vector-search diagnostics. Adapters read current state when invoked rather
 than capturing it when the provider is built. Runtime injections are converted
 to a detached, immutable `List<RuntimePromptBlock>` before entering core prompt
@@ -1518,254 +1506,31 @@ Protocol and capability tables are ported from
 
 ---
 
-## 9. Extensions (Info Blocks + JS Bridge SDK)
+## 9. Chat WebView
 
-The extensions feature supports the Chat WebView bridge and sandboxed panels
-that relay through it. Each visual chat owns its fully wired `JsBridgeService`:
+The chat is one page, `assets/chat_webview/index.html`, driven from Dart by
+`ChatBridgeController` (`lib/features/chat/bridge/`). Scripts reach the app in
+one supported way: as a plugin (§ 9.1). The ExtBlocks engine that used to be
+described here (info blocks, script blocks, `window.glaze` in the page,
+interactive panels, the headless engine) is gone, code and page side both.
 
-1. **Post-generation block chain** — preset-driven infoblock / imageGen /
-   jsRunner / interactive blocks that run after the assistant message
-   is saved on the normal/regen path.
-2. **JS Bridge SDK** (`window.glaze`) — extension authors can call
-   `glaze.*` from the Chat WebView or sandboxed interactive panels.
-
-Formal invariants: `docs/INVARIANTS.md` INV-EG1–INV-EG8 and
-INV-JS1–INV-JS6.
-
-### Block chain (post-generation)
-
-Blocks within a preset are executed in `order` (ascending). Execution is **parallel by
-default**; a block with `dependsOnPrevious = true` waits for the preceding block to
-finish and receives its output as context (see INV-EG6).
-
-| `dependsOnPrevious` | Behaviour |
-|---|---|
-| `false` (default) | Launched as a `Future`, not awaited — runs in parallel with adjacent blocks |
-| `true` | `await`-ed; preceding block's `content` passed as `previousOutput` |
-
-Each block result is stored as an `InfoBlock` row with its own primary-key `id`.
-`(sessionId, messageId, swipeId, agentSwipeId)` are indexed coordinates used to
-select the results for the visible message variant.
-`BlockRunStatus` (`pending → running → done / error / stopped`) is updated atomically
-per block via `InfoBlocksRepository.updateStatus()`.
-
-### Block types
-
-| `BlockType` | Handler | Notes |
-|---|---|---|
-| `infoblock` | `blocks/infoblock_handler.dart` | Calls `InfoBlockService`; injects last N results into prompt context |
-| `imageGen` | `blocks/image_gen_block_handler.dart` | Reads `[img gen:…]` tag, calls `ImageGenService`, saves via `ImageStorageService`; result stored as an `<img data-iig-…>` element whose `src` is relative to the data root (INV-IG9) |
-| `jsRunner` | `blocks/js_runner_block_handler.dart` | Runs JS through the Chat WebView via `JsBlockExecutor`; absent bridges produce a bounded unavailable error. |
-| `interactive` | `blocks/interactive_block_handler.dart` | LLM → strip code-fence → sandboxed iframe island under the assistant message. JS inside the panel has access to `window.glaze.*` |
-
-### Block triggers
-
-| `BlockTrigger` | When it runs | What it can do |
-|---|---|---|
-| `afterAssistant` | `PostGenCoordinator`: background when Studio is off; `CleanerStage` after canonical swipe selection when Studio is on | all block types |
-| `afterUser` | `ChatNotifier.sendMessage` (fire-and-forget `unawaited(_dispatchAfterUserBlocks(...))`) | all block types |
-| `periodic` | `PeriodicTriggerScheduler` (`Timer.periodic(block.periodicIntervalSeconds)`) | `jsRunner` only — no supported bridge runtime is available without the Chat WebView |
-
-The chain filter is enforced by `BlockProcessor` and `SingleBlockRunner`, with
-`ExtensionPostGenService` kept as the public entrypoint. The same chain is reused
-for `afterAssistant` (`runBlocksForMessage`) and `afterUser`
-(`runAfterUserBlocks`). The periodic scheduler calls `runJsBlock()` directly —
-no chain, no `InfoBlock` row, just a side-effect tick.
-
-`afterUser` is fire-and-forget and races the main reply; that reply does not
-await or consume its result. Under Studio, `afterAssistant` runs after
-final/cleaned/partial selection and before Ledger, so persisted block rows bind
-to the canonical `(swipeId, agentSwipeId)`.
-
-### Periodic scheduler
-
-`SessionLifecycleTracker` bootstraps `periodicTriggerSchedulerProvider` whenever
-a visual chat is active. `PeriodicTriggerScheduler` watches
-`extensionPresetsProvider` and `extensionsSettingsProvider`, and obtains the
-real `charId` and `sessionId` from
-`GenerationNotificationService.activeChatContext` for every tick. Execution is
-authorized only while that same active-chat context remains current.
-
-Periodic scripts require the active visual Chat WebView and its registered
-bridge. If no active chat context or bridge exists, the tick is skipped; there
-is no headless execution or headless fallback. Lifecycle pause/resume cancels
-and recreates timers without catch-up ticks (INV-JS6).
-
-### Cancellation
-
-`ExtensionPostGenService` owns a `Set<CancelToken>` because `afterUser` and
-`afterAssistant` chains may overlap. `cancelBlocks()` cancels every active
-chain; `SingleBlockRunner` and each concrete handler check their token before
-and after async work. Cancelled blocks are marked `stopped`. These tokens are
-independent of the chat text-generation token (INV-EG5).
-
-### Key configuration fields (`BlockConfig`)
-
-| Field | Default | Meaning |
-|---|---|---|
-| `order` | 0 | Execution order (ascending) |
-| `dependsOnPrevious` | false | Serial/parallel mode |
-| `injectLastN` | 1 | Number of recent assistant messages eligible for injection; explicit 0 disables it |
-| `inject` | false | Append stored block output to eligible assistant-message content in future prompts |
-| `trigger` | `afterAssistant` | `afterAssistant` / `afterUser` / `periodic` |
-| `periodicIntervalSeconds` | 60 | Tick interval when `trigger == periodic` |
-
-### Capability permissions
-
-Each extension preset carries a `PresetPermissions` freezed model with
-19 capability toggles (default-deny except `showToast`). The immutable
-`JsBridgeMethodRegistry` is the canonical public method set and records each
-method's capability resolver plus Chat WebView host availability.
-`JsBridgeService.dispatch` rejects unregistered methods, enforces the registered
-capability through the injected `PermissionCheck`, and then selects the
-registered operation. Supported-profile tests consume the registry's host sets. Production
-wiring in `ChatWebViewWidget` reads `activePresetPermissionsProvider`.
-
-| Capability | Bridge method |
-|---|---|
-| `read_chat_vars` / `write_chat_vars` / `delete_chat_vars` | `glaze.getVariables / setVariables / deleteVariable` (`scope: 'chat'`) |
-| `read_character_vars` / `write_character_vars` / `delete_character_vars` | same (`scope: 'character'`) |
-| `read_global_vars` / `write_global_vars` / `delete_global_vars` | same (`scope: 'global'`) |
-| `read_message_vars` / `write_message_vars` / `delete_message_vars` | same (`scope: 'message'`) |
-| `generate_text` | `glaze.generateText(prompt, { preset })` |
-| `trigger_generation` | `glaze.triggerGeneration({ mode })` |
-| `inject_prompt` / `uninject_prompt` | `glaze.injectPrompt / uninjectPrompt` |
-| `play_audio` | `glaze.playAudio(source, options)` |
-| `execute_command` | `glaze.executeCommand(command, args)` |
-| `show_toast` (default ALLOW) | `glaze.showToast(message, { severity })` |
-
-### Connection profiles
-
-`ExtensionPreset.connectionProfiles` is a freezed record with three
-`apiConfigId` slots: `big` / `medium` / `small`. `glaze.generateText({
-preset })` reads the matching slot and resolves it via
-`ConnectionProfileResolver` (falls through to the active API config
-when the slot is empty or stale). The UI picker in
-`preset_editor_screen.dart` lists every `ApiConfig` plus an
-"Использовать основной" default.
-
-### Prompt injection and swipe scope
-
-Stored-output injection is opt-in (`inject=false` by default). When enabled,
-`InfoBlockInjector` appends output to the content of the last N eligible
-assistant messages; it does not create a separate system message. Selection is
-aware of top-level `swipeId` but not `agentSwipeId`, so it is less strict than
-the visible panel lookup when multiple Studio sub-swipes have stored outputs.
-
-`glaze.injectPrompt` is separate: it creates an in-memory
-`RuntimePromptBlock` with role/depth and capability checks. Runtime injections
-are not persisted and disappear on restart.
-
-### Variable scopes
-
-JS variables use four scopes, each persisted or in-memory:
-
-| Scope | Storage | Atomic repo |
-|---|---|---|
-| `chat` | `ChatSession.sessionVars['__glaze_variables']` (JSON string) | `ChatRepo.updateSessionVarsJson` |
-| `character` | `Character.extensions['glaze_variables']` (Map) | `CharacterRepo.updateExtensionsJson` |
-| `global` | `SharedPreferences['glaze.global_variables']` (JSON) | `GlobalVariablesRepo` (64 KiB cap, serialized writes) |
-| `message` | in-memory `MessageVariablesNotifier` (per `sessionId` + `messageId`) | n/a |
-
-JSON payload is validated (`_validateJsonValue` in `JsBridgeService`)
-for type compatibility and ≤ 64 KiB total.
-
-### Real audio backend
-
-`AudioBridgeService` routes `glaze.playAudio(source, options)` to:
-
-* `click` / `alert` / `haptic` — `SystemSound` / `HapticFeedback`
-  (built-in cues; no audio player)
-* `file://` / `http(s)://` URLs / absolute paths / `data:audio/…;base64,…` —
-  `audioplayers` with the matching `Source` subclass
-* `volume` (clamped 0..1) and `loop` options map to the player
-
-`routeSource(source)` is a `@visibleForTesting` static helper that
-returns the `Source` subclass (or `null` for built-in cues).
-
-### JS execution
-
-User-authored JS runs in a `<iframe sandbox="allow-scripts">` (without
-`allow-same-origin`) — null origin, no access to `window.parent`,
-`window.flutter_inappwebview`, or any API keys. The supported execution path is:
-
-* **Visual WebView** — `ChatBridgeController.runJsBlock()` is used
-  when the chat is open; the script is forwarded into the chat
-  WebView's `assets/chat_webview/bridge/chat_bridge_controller.js`
-  `runSandboxedScript()` path.
-The retained headless engine assets are not a supported bridge profile or
-fallback runtime. JS block runners never retry a script in another runtime;
-when the Chat WebView is absent they return an explicit unavailable outcome.
-
-### Dart files
-
-* `extension_post_gen_service.dart` — public orchestrator entrypoint; owns the active cancel-token set; exposes `runBlocksForMessage`, `runAfterUserBlocks`, `runJsBlock`, `rerunBlock`, `rerunImageOnly`
-* `blocks/block_processor.dart` — order/filter/`dependsOnPrevious` orchestration
-* `blocks/single_block_runner.dart` — placeholder prep, context construction, handler dispatch, per-block error wrapping
-* `blocks/block_status_tracker.dart` — placeholder/status/error/dedupe lifecycle
-* `blocks/block_panel_updater.dart` — shared panel update/throttling plumbing
-* `blocks/image_pixel_renderer.dart` — image bytes → persisted file/result token
-* `blocks/js_block_executor.dart` — message-bound `jsRunner` execution through the Chat WebView
-* `blocks/periodic_js_block_runner.dart` — active-chat-authorized periodic JS execution through the visual bridge
-* `blocks/image_only_rerunner.dart` — manual image-only rerun validation/status update flow
-* `blocks/*_block_handler.dart` — concrete `infoblock`, `imageGen`, `jsRunner`, `interactive` handlers
-* `info_block_service.dart` — LLM call + prompt assembly for `infoblock` type
-* `info_block_injector.dart` — inserts stored `InfoBlock` outputs into the prompt context
-* `js_bridge_service.dart` — compatibility export for `js_bridge/js_bridge_service.dart`
-* `js_bridge/js_bridge_service.dart` — pure dispatcher: `{ method, params, context }` → `{ ok, result/error }`; no Riverpod
-* `js_bridge/js_bridge_method_registry.dart` — immutable canonical method set with operation, capability resolver, and supported-host metadata
-* `js_bridge/handlers/*_handler.dart` — variables, generation, prompt injection, audio, commands, toast
-* `js_bridge/capability_resolver.dart` + `permission_gate.dart` — method/scope capability mapping and default-deny enforcement
-* `js_engine_service.dart` — retained unused headless-engine compatibility implementation
-* `panel_host_service.dart` — singleton panel registry + resize/event broadcast streams
-* `audio_bridge_service.dart` — `SystemSound` + `audioplayers` routing
-* `command_registry.dart` — `/trigger` / `/getvar` / `/setvar` / `/inject` / `/toast` registry; `buildWiredCommandRegistry(WiredCommandDeps)` is the production default
-* `js_bridge_toast_controller.dart` — severity-aware toast surface
-* `periodic_trigger_scheduler.dart` — `WidgetsBindingObserver` + `Timer.periodic` for periodic blocks
-* `connection_profile_resolver.dart` — `big` / `medium` / `small` → `ApiConfig` mapping
-* `runtime_prompt_injection_service.dart` — session-scoped depth blocks separate from `InfoBlock`
-* `state/message_variables_notifier.dart` — in-memory per-message variables
-* `models/block_config.dart` — `BlockType` (`infoblock`/`imageGen`/`jsRunner`/`interactive`), `BlockTrigger` (`afterUser`/`afterAssistant`/`periodic`)
-* `models/extension_preset.dart` — `blocks`, `permissions`, `connectionProfiles`
-* `models/preset_permissions.dart` — `PresetPermissions` + `GlazeCapability` (19 values)
-* `models/connection_profiles.dart` — `big` / `medium` / `small` mapping
-* `models/trigger_mode.dart` — `continueGeneration` / `regenerate` / `auto`
-* `models/trigger_result.dart` — sealed `TriggerResult`
-* `core/db/repositories/global_variables_repo.dart` — SharedPreferences-backed
-* DB: `ExtensionPresets`, `InfoBlocks` tables (v20; v22 adds `status` + `order` columns)
+What the page may do with message HTML and scripts: `docs/INVARIANTS.md`
+INV-MR1–INV-MR10, INV-JS7 and INV-JS8.
 
 ### WebView asset modules
 
-Active chat WebView JS is loaded as ES modules from `assets/chat_webview/index.html`:
+The page loads ES modules only. `test/webview_assets_test.dart` checks that
+every script and page in the folder is loaded by something, and that the app
+has a handler for every call the page makes.
 
-* `assets/chat_webview/glaze_sdk.js` — `window.glaze` SDK loaded before bridge bootstrap
 * `assets/chat_webview/formatter/index.js` — exports/exposes `Formatter`; implementation in `formatter/formatter.js`, marker rendering in `formatter/text_format.js`
 * `assets/chat_webview/renderer/index.js` — exports/exposes `Renderer`; message DOM in `renderer/message_renderer.js`, Shadow DOM CSS in `renderer/shadow_style.js`
 * `assets/chat_webview/renderer/css_diagnostics.js` — reads the `<style>` blocks a settled message carries and appends a short `CSS ERROR` report (unclosed brace, unterminated comment/string, rules the engine ignored). Read-only: the CSS itself is still inserted verbatim
 * `assets/chat_webview/renderer/target_toggle.js` — re-keys `:target` in a message's `<style>` on `[data-glaze-target]`, the attribute `InteractionDispatch._toggleFragmentTarget` stamps when a fragment link is tapped. A URL fragment only resolves against the document tree, so an id inside the per-message shadow root can never be the target element and an ST-style card would draw a dead button; the re-key is the one pass that rewrites message CSS, and it runs the same way with message scripts on or off
 * `assets/chat_webview/bridge/index.js` — imports `Formatter` and `Renderer`, creates `window.bridge`, registers scaled wheel handling and `onWebViewReady`
-* `assets/chat_webview/bridge/chat_bridge_controller.js` — main JS bridge facade, Flutter transport, message list API, ext-block panel, sandbox runner
-* `assets/chat_webview/bridge/panel_host.js` — sandboxed interactive iframe lifecycle and `glaze:*` relay
-* `assets/chat_webview/bridge/html_sanitizer.js` — two policies: message HTML is filtered for *code* only (`<script>`/`<iframe>`/`<object>`/`<embed>`, `on…=`, `srcdoc`, `javascript:` and non-image `data:` URLs) while its markup and CSS reach the shadow root verbatim, so a card renders the same with message scripts on and off; ExtBlock HTML keeps the strict element/attribute policy
-* `assets/chat_webview/bridge/css_sanitizer.js` — CSS policy for **ExtBlock** HTML only (message CSS never goes through it; the `:target` re-key in `renderer/target_toggle.js` is the only pass that touches it): `<style>` blocks and `style="…"` keep working, minus `url()`/`@import`/`expression()`/`position: fixed`; ExtBlock rules are scoped to `.ext-block-content` because they land in the light DOM, message rules are already scoped by the per-message shadow root
-* `assets/chat_webview/headless.html` — retained unused headless-engine asset
-
-Legacy single-file paths (`bridge.js`, `renderer.js`, `formatter.js`) are
-compatibility markers only; `bridge.legacy.js` is the retained pre-module bridge
-snapshot.
-
-### Bridge integration
-
-`ChatBridgeController` exposes:
-- `updateBlockStatus(messageId, status?)` — pushes `⬡` badge update to WebView
-- `showExtBlocksPanel(messageId, blocks)` — renders/removes inline block panel
-- `runJsBlock(...)` — runs a user script in the sandboxed iframe
-- `openInteractivePanel / closeInteractivePanel / postToInteractivePanel` — `BlockType.interactive` panel lifecycle
-- Callbacks: `onExtBlocksClick`, `onExtBlockStop`, `onExtBlockRegen`, `onExtBlockRegenImage`, `onExtBlockEdit`, `onExtBlockDelete`, `onPanelResize`, `onPanelEvent`
-
-`ChatMessageMapper` adds `blockStatus` (`'running' | 'done' | 'error' | null`) from
-`ChatMessageMapperContext.blockStatusByMessageId`; the WebView renders a `⬡` badge in
-the message header.
+* `assets/chat_webview/bridge/chat_bridge_controller.js` — main JS bridge facade, Flutter transport, message list API
+* `assets/chat_webview/bridge/html_sanitizer.js` — message HTML, filtered for *code* only (`<script>`/`<iframe>`/`<object>`/`<embed>`, `on…=`, `srcdoc`, `javascript:` and non-image `data:` URLs) while its markup and CSS reach the shadow root verbatim, so a card renders the same with message scripts on and off
+* `assets/chat_webview/bridge/css_parser.js` — reads message CSS the way the browser does, without applying it, for the "Allow external media" filter, the CSS diagnostics and the hoisted rules
 
 ---
 
@@ -1939,7 +1704,14 @@ pause after a no.
 
 **Storage.** Packages are unpacked to `<data>/plugins/<id>/`; `registry.json`
 in that folder holds install order, the enabled flag, saved settings and
-grants. Plugin-owned data (the `localStorage` shim, `glaze.files.*` with
+grants. `PluginRegistryFile` writes a copy, `.registry-backup.json`, before the
+file itself and reads it when the registry is missing or damaged; an unreadable
+registry is kept as `.registry-unreadable.json`. `PluginPackageSwap` puts an
+update in place: the old package waits in `.old-<id>` until the registry names
+the new one, and an install the app was closed in the middle of goes back to
+the old version the next time plugins are read, so a new version never runs
+with the old one's permission record. Entries starting with a dot never travel
+in a backup or a sync. Plugin-owned data (the `localStorage` shim, `glaze.files.*` with
 `chat`, `global` and `tmp` scopes) lives in `<data>/plugin_data/<id>/`;
 changes to the shim that come close together are written once
 (`PluginStorageBuffer`, 250 ms; flushed when the chat closes, the app goes to
@@ -1959,8 +1731,7 @@ in `plugin_data/<id>/variables.json`; the `shared` scope
 (`plugin_data/_shared_variables.json`) is the one plugins use together. Only
 the owner's frames get its values pushed, and only with `variables`; the
 `shared` scope needs `variables.shared`. An
-uninstall drops its chat variables (`PluginVariableStore.forgetPlugin`). All
-are separate from block variables.
+uninstall drops its chat variables (`PluginVariableStore.forgetPlugin`).
 
 **Backup and sync.** `PluginSnapshot` carries the installed plugins: packages,
 the registry, and every plugin's data (`localStorage`, global and shared
@@ -2006,10 +1777,9 @@ its `<head>`. The chat WebView exposes the app bridge to
 the main frame only (`javaScriptBridgeForMainFrameOnly`,
 `javaScriptHandlersForMainFrameOnly`): on Android the injected Java object is
 visible in every frame, and before this a subframe could call any handler
-with any plugin id. Message HTML and panels therefore reach the app through the
-page's `glaze:request` relays. `plugin_host.js` listens for messages in the
+with any plugin id. `plugin_host.js` listens for messages in the
 capture phase before the page's other listeners and stops everything a plugin
-frame, or a frame nested in one, posts, so plugins cannot use those relays.
+frame, or a frame nested in one, posts, so nothing else in the page sees it.
 Replies to hooks, actions and file runs carry random ids and are accepted only
 from the frame that was asked. `PluginBridgeService` rejects disabled
 plugins and methods whose permission is missing or switched off;
@@ -2071,23 +1841,6 @@ strip stays reachable. The app's header and composer may be overlapped. A box
 taller or wider than that band keeps the off edge on screen; only a panel
 covering the whole viewport is left alone, to within a pixel: `innerWidth` is
 rounded, the layout on a fractional screen width is not.
-
-**The ExtBlocks page** (`extensions/services/page/ext_blocks_page.dart`).
-With the active ExtBlocks preset's `chat_page` permission, `PluginChatHost`
-also runs a plugin of the app's own, `_extblocks` (a manifest id cannot start
-with `_`): one chat panel with the `extblocks` compat layer
-(`compat/extblocks_page.js`), which swaps the plugin `glaze` for the script
-API of `glaze_sdk.js` carried over the plugin method `extblocks.bridge` to the
-chat's `JsBridgeService`. `ChatBridgeController.runJsBlock` sends scripts of
-the original ExtBlocks there (`extBlocksPageRun`) instead of its one-shot
-sandbox; they run as the action `action:extblocks:run`, whose handler's return
-value an action reply now carries (`PluginActionResult.value`). The page keeps
-a hidden mirror of the chat in SillyTavern's markup, sent as the
-`extblocks:mirror` emit (`PluginChatRuntime.emitTo`). Its network is the
-"Allow external media" setting; `mediaOrigins` in a payload entry adds the
-app's loopback file server to `img-src`/`media-src` only. Hit boxes and the
-floating-window rescue walk from `<html>`, so boxes a script hangs next to
-`<body>` take touches as well. See EXTBLOCKS_OVERVIEW.md.
 
 **Hooks.** `PluginChatHost` (wraps the chat screen) starts the runtime once the
 chat bridge is published and registers a `PluginHookRunner` in

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:glaze_flutter/core/llm/prompt_worker.dart';
 import 'package:glaze_flutter/core/llm/tokenizer.dart';
 
+import 'core/constants/build_channel.dart' show hasUpdateFeed;
 import 'core/db/database_file.dart';
 import 'core/db/upgrade_safety_copy.dart';
 import 'core/services/credentials/secret_migration.dart';
@@ -289,7 +290,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         await offerPluginPermissionReview(root, ref);
       }
     });
-    if (!mounted) return;
+    if (!mounted || !hasUpdateFeed) return;
     _updateChecks = AutomaticUpdateCheckController(
       check: (presentedUpdateIds) =>
           checkAndShowUpdateOnStartup(presentedUpdateIds: presentedUpdateIds),

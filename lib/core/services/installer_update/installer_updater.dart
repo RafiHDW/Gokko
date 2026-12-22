@@ -16,6 +16,10 @@ enum InstallerUpdateError {
   /// run.
   verification,
 
+  /// The file could not be written, read or replaced: a full disk, or an
+  /// earlier download still in use.
+  storage,
+
   /// Windows refused to start the installer.
   launch,
 }
@@ -73,9 +77,9 @@ class InstallerUpdater {
   /// unpacked from the zip is not, and an update would land in the setup's
   /// folder instead and leave this one as it is, so such copies get the
   /// setup's own window to install from.
-  bool get isInstalledBySetup =>
-      File(p.join(p.dirname(_executablePath), 'uninstall', 'GokkoSetup.exe'))
-          .existsSync();
+  bool get isInstalledBySetup => File(
+    p.join(p.dirname(_executablePath), 'uninstall', 'GokkoSetup.exe'),
+  ).existsSync();
 
   /// Fetches [asset] into a temporary folder and verifies it. Returns the
   /// checked file; anything that fails the check is deleted first.
@@ -95,13 +99,14 @@ class InstallerUpdater {
     final dir =
         downloadDir ??
         Directory(p.join(Directory.systemTemp.path, 'Gokko-update'));
-    await dir.create(recursive: true);
     // The asset name came from the API; only its last segment is used, so it
     // cannot point the file anywhere outside [dir].
     final file = File(p.join(dir.path, p.basename(asset.url.path)));
     final partial = File('${file.path}.part');
 
+    var done = false;
     try {
+      await dir.create(recursive: true);
       final res = await _dio.downloadUri(
         asset.url,
         partial.path,
@@ -122,18 +127,25 @@ class InstallerUpdater {
           'redirected off HTTPS',
         );
       }
+      await verify(partial, size: asset.size, sha256: expectedSha);
+      if (await file.exists()) await file.delete();
+      final ready = await partial.rename(file.path);
+      done = true;
+      return ready;
     } on DioException catch (e) {
-      await _deleteQuietly(partial);
       if (CancelToken.isCancel(e)) rethrow;
-      throw InstallerUpdateException(InstallerUpdateError.download, '$e');
-    } on InstallerUpdateException {
-      await _deleteQuietly(partial);
-      rethrow;
+      throw InstallerUpdateException(
+        // Dio wraps an error of the file it writes to as well.
+        e.error is FileSystemException
+            ? InstallerUpdateError.storage
+            : InstallerUpdateError.download,
+        '$e',
+      );
+    } on FileSystemException catch (e) {
+      throw InstallerUpdateException(InstallerUpdateError.storage, '$e');
+    } finally {
+      if (!done) await _deleteQuietly(partial);
     }
-
-    await verify(partial, size: asset.size, sha256: expectedSha);
-    if (await file.exists()) await file.delete();
-    return partial.rename(file.path);
   }
 
   /// Throws [InstallerUpdateError.verification] (and deletes [file]) unless it

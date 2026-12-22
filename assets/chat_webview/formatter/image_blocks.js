@@ -269,8 +269,7 @@ function renderResult(block, at) {
   // viewport around the input bar. A lazy image there can be evaluated
   // while the row is still off-screen and never come back for it, and
   // the picture the user just waited for shows as a broken tag. These
-  // are local files, so eager loading costs nothing — same reasoning as
-  // _renderExtBlockImageHtml in the bridge controller.
+  // are local files, so eager loading costs nothing.
   return `<span class="${wrapperClass}"${variantAttrs}><img src="${src}" class="${imgClass}"${imgExtra} loading="eager" decoding="async" data-action="image-click" data-src="${src}"><button class="imggen-options-btn" type="button" data-action="img-options" data-src="${src}" data-instruction="${encInstr}" data-img-index="${at}" title="Options">${OPTIONS_SVG}</button>${switcher}</span>`;
 }
 

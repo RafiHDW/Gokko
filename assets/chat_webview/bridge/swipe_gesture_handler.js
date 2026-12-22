@@ -1,6 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-
-import { applyControlLabel, controlLabel } from '../renderer/control_labels.js';
+﻿import { applyControlLabel, controlLabel } from '../renderer/control_labels.js';
 import { ICON } from '../renderer/icon_library.js';
 
 /* Everything inside `.msg-content-stack` that belongs to the variation being

@@ -3130,6 +3130,8 @@
   "update_install_android_hint": "Android will ask you to confirm the update (the first time, also to allow installs from Gokko). Your characters, chats and settings stay.",
   "update_install_failed_download": "Couldn't download the update",
   "update_install_failed_verify": "The downloaded file didn't pass the check and was deleted",
+  "update_install_failed": "Couldn't install the update",
+  "update_install_failed_storage": "Couldn't save the update. Check that there is enough free space, then try again.",
   "update_install_failed_launch": "Couldn't start the installer",
   "menu_test_update_dialog": "Test update dialog (CI build)",
   "menu_test_update_dialog_release": "Test update dialog (release)",

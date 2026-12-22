@@ -53,11 +53,6 @@ export function claimControls(root) {
   return root;
 }
 
-/** The attributes of a control written as HTML by the app's own code. */
-export function controlAttributes(action) {
-  return `data-action="${action}" ${MARK}`;
-}
-
 /** The message [path] (a click's composed path) goes through, or null. */
 export function messageInPath(path) {
   // The outermost one: a card can write the class inside its own content.

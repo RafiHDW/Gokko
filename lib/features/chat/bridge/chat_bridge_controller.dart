@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -35,7 +34,6 @@ import 'chat_overlay_blur_region.dart';
 /// properties on the host and registered via [setupHandlers].
 class ChatBridgeController {
   final InAppWebViewController _controller;
-  final Map<String, Completer<dynamic>> _pendingRequests = {};
 
   String? currentCharName;
   String? currentCharColor;
@@ -73,7 +71,6 @@ class ChatBridgeController {
   final Set<String> _coveredMemoryIds = {};
   final Set<String> _pendingMemoryIds = {};
   final Set<String> _draftMemoryIds = {};
-  final Map<String, String> _blockStatusByMessageId = {};
   final Map<String, List<TriggeredEntry>> _triggeredRegexesByMessageId = {};
 
   List<PresetRegex> _displayRegexes = [];
@@ -106,7 +103,6 @@ class ChatBridgeController {
   Set<String> get coveredMemoryIds => _coveredMemoryIds;
   Set<String> get pendingMemoryIds => _pendingMemoryIds;
   Set<String> get draftMemoryIds => _draftMemoryIds;
-  Map<String, String> get blockStatusByMessageId => _blockStatusByMessageId;
   List<PresetRegex> get displayRegexes => _displayRegexes;
   Character? get regexCharacter => _regexCharacter;
   Persona? get regexPersona => _regexPersona;
@@ -151,7 +147,6 @@ class ChatBridgeController {
     pendingMemoryIds: _pendingMemoryIds,
     draftMemoryIds: _draftMemoryIds,
     greetingTotal: currentGreetingTotal,
-    blockStatusByMessageId: Map.unmodifiable(_blockStatusByMessageId),
     continuationTargetId: continuationTargetId,
   );
 
@@ -188,27 +183,6 @@ class ChatBridgeController {
     // every variable macro to an empty string.
     _regexSessionVars = sessionVars;
     _regexGlobalVars = globalVars;
-  }
-
-  void resolveRequest(String requestId, dynamic result) {
-    final completer = _pendingRequests.remove(requestId);
-    completer?.complete(result);
-  }
-
-  void rejectRequest(String requestId, String error) {
-    final completer = _pendingRequests.remove(requestId);
-    completer?.completeError(Exception(error));
-  }
-
-  Future<dynamic> requestFromJs(String requestId, Duration timeout) {
-    final completer = Completer<dynamic>();
-    _pendingRequests[requestId] = completer;
-    Future.delayed(timeout, () {
-      if (_pendingRequests.remove(requestId) != null) {
-        completer.completeError(TimeoutException('Bridge request timed out'));
-      }
-    });
-    return completer.future;
   }
 
   // ── Helpers used by command groups. Exposed as instance methods so

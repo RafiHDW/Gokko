@@ -181,15 +181,3 @@ test('CSS references are read as the browser reads them', async ({ page }) => {
   expect(out.nested).toEqual([`data:image/svg+xml,<svg fill='url(#g)'/>`]);
   expect(out.big).toBe(12e6);
 });
-
-test('off: ExtBlock HTML drops external images too', async ({ page }) => {
-  const html = await page.evaluate(async () => {
-    const { sanitizeExtBlockHtml } = await import('/assets/chat_webview/bridge/html_sanitizer.js');
-    return sanitizeExtBlockHtml(
-      '<img class="a" src="https://cdn.example/x.png"><img class="b" src="data:image/png;base64,AAAA">',
-      { allowExternalMedia: false },
-    );
-  });
-  expect(html).not.toContain('cdn.example');
-  expect(html).toContain('data:image/png');
-});

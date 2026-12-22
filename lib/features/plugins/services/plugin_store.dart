@@ -14,6 +14,8 @@ import '../runtime/plugin_storage_buffer.dart';
 import 'kept_plugin_data.dart';
 import 'plugin_manifest_parser.dart';
 import 'plugin_package_reader.dart';
+import 'plugin_package_swap.dart';
+import 'plugin_registry_file.dart';
 
 /// On-disk home of installed plugins.
 ///
@@ -33,8 +35,6 @@ class PluginStore {
 
   final String root;
   final String dataRoot;
-
-  File get _registryFile => File(p.join(root, 'registry.json'));
 
   String packageDir(String id) => p.join(root, id);
   String dataDir(String id) => p.join(dataRoot, id);
@@ -71,37 +71,28 @@ class PluginStore {
   Future<PluginManifest> readManifest(String dir) async =>
       parsePluginManifest(await _manifestJson(dir));
 
-  Future<List<Map<String, dynamic>>> _readRecords() async {
-    final file = _registryFile;
-    if (!await file.exists()) return [];
-    try {
-      final json = jsonDecode(await file.readAsString());
-      final list = json is Map ? json['plugins'] : null;
-      if (list is! List) return [];
-      return [
-        for (final r in list)
-          if (r is Map && r['id'] is String) Map<String, dynamic>.from(r),
-      ];
-    } catch (e) {
-      debugPrint('[PluginStore] registry unreadable: $e');
-      return [];
-    }
-  }
+  late final PluginRegistryFile _registry = PluginRegistryFile(root);
 
-  Future<void> _writeRecords(List<Map<String, Object?>> records) async {
-    await Directory(root).create(recursive: true);
-    final tmp = File('${_registryFile.path}.tmp');
-    await tmp.writeAsString(
-      jsonEncode({'version': 1, 'plugins': records}),
-      flush: true,
-    );
-    await tmp.rename(_registryFile.path);
+  Future<List<Map<String, dynamic>>> _readRecords() => _registry.read();
+
+  Future<void> _writeRecords(List<Map<String, Object?>> records) =>
+      _registry.write(records);
+
+  bool _recovered = false;
+
+  /// Once per run, before anything is read: an install the last run did not
+  /// finish.
+  Future<void> _recover() async {
+    if (_recovered) return;
+    _recovered = true;
+    await PluginPackageSwap.recover(root: root, dataRoot: dataRoot);
   }
 
   /// Every installed plugin whose package still parses, in install order.
   Future<List<InstalledPlugin>> loadAll() => _inTurn(_loadAll);
 
   Future<List<InstalledPlugin>> _loadAll() async {
+    await _recover();
     final out = <InstalledPlugin>[];
     final records = await _readRecords();
     var changed = false;
@@ -397,7 +388,9 @@ class PluginStore {
     String? hubSlug,
   ) async {
     final id = package.manifest.id;
-    final staging = Directory(p.join(root, '.staging-$id'));
+    await _recover();
+    final swap = PluginPackageSwap(root: root, dataRoot: dataRoot, id: id);
+    final staging = swap.staging;
     if (await staging.exists()) await staging.delete(recursive: true);
     for (final e in package.files.entries) {
       final file = File(p.joinAll([staging.path, ...e.key.split('/')]));
@@ -417,18 +410,37 @@ class PluginStore {
         // An unreadable old manifest counts as asking for nothing.
       }
     }
-    if (existing != null && !isSamePluginAuthor(previous, package.manifest)) {
+    final otherAuthor =
+        existing != null && !isSamePluginAuthor(previous, package.manifest);
+    if (otherAuthor) {
       records.remove(existing);
       existing = null;
       previous = null;
-      await PluginStorageBuffer.flush(dataDir(id));
-      final data = Directory(dataDir(id));
-      if (await data.exists()) await data.delete(recursive: true);
     }
-    final before = previous?.permissions ?? const <String>[];
-    if (await target.exists()) await target.delete(recursive: true);
-    await staging.rename(target.path);
+    await PluginStorageBuffer.flush(dataDir(id));
+    await swap.begin(replaceData: otherAuthor);
+    final Map<String, dynamic> record;
+    try {
+      record = await _register(package, records, existing, previous, hubSlug);
+    } catch (_) {
+      await swap.rollback();
+      rethrow;
+    }
+    await swap.commit();
+    return _load(id, record);
+  }
 
+  /// Writes the record of the just unpacked [package] into [records]:
+  /// [existing] brought up to date, or a new one.
+  Future<Map<String, dynamic>> _register(
+    PluginPackage package,
+    List<Map<String, dynamic>> records,
+    Map<String, dynamic>? existing,
+    PluginManifest? previous,
+    String? hubSlug,
+  ) async {
+    final id = package.manifest.id;
+    final before = previous?.permissions ?? const <String>[];
     final kept = existing == null
         ? await KeptPluginData(this).bringBack(id, package.manifest)
         : null;
@@ -489,7 +501,7 @@ class PluginStore {
       records[records.indexOf(existing)] = record;
     }
     await _writeRecords(records);
-    return _load(id, record);
+    return record;
   }
 
   /// Hosts [next] lists that [previous], allowed what [record] says, neither

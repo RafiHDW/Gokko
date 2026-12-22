@@ -38,21 +38,18 @@ void main() {
   late String editControllerJs;
   late String genTimerJs;
   late String interactionDispatchJs;
-  late String panelHostJs;
   late String htmlSanitizerJs;
   late String cssDiagnosticsJs;
   late String targetToggleJs;
   late String markdownJs;
   late String messageDocumentJs;
-  late String cssSanitizerJs;
+  late String cssParserJs;
   late String imgGenPlaceholderJs;
   late String imgGenTimerJs;
   late String selectionManagerJs;
   late String typingPhaseJs;
   late String swipeHandlerJs;
-  late String glazeSdkJs;
   late String indexHtml;
-  late String headlessHtml;
   late String stylessCss;
 
   setUpAll(() {
@@ -82,7 +79,6 @@ void main() {
     editControllerJs = _bridgeAsset('edit_controller.js');
     genTimerJs = _bridgeAsset('gen_timer.js');
     interactionDispatchJs = _bridgeAsset('interaction_dispatch.js');
-    panelHostJs = _bridgeAsset('panel_host.js');
     htmlSanitizerJs = _bridgeAsset('html_sanitizer.js');
     imgGenPlaceholderJs = _rendererAsset('imggen_placeholder.js');
     imgGenTimerJs = _bridgeAsset('imggen_timer.js');
@@ -90,13 +86,11 @@ void main() {
     targetToggleJs = _rendererAsset('target_toggle.js');
     markdownJs = _rendererAsset('markdown.js');
     messageDocumentJs = _rendererAsset('message_document.js');
-    cssSanitizerJs = _bridgeAsset('css_sanitizer.js');
+    cssParserJs = _bridgeAsset('css_parser.js');
     selectionManagerJs = _bridgeAsset('selection_manager.js');
     typingPhaseJs = _rendererAsset('typing_phase.js');
     swipeHandlerJs = _bridgeAsset('swipe_gesture_handler.js');
-    glazeSdkJs = _asset('glaze_sdk.js');
     indexHtml = _asset('index.html');
-    headlessHtml = _asset('headless.html');
     stylessCss = _asset('styles.css').replaceAll('\r\n', '\n');
   });
 
@@ -282,45 +276,6 @@ void main() {
     });
   });
 
-  group('window.glaze SDK', () {
-    test('index.html loads glaze_sdk before bridge/index.js', () {
-      expect(glazeSdkJs.trim(), isNotEmpty);
-      final sdkIdx = indexHtml.indexOf('glaze_sdk.js');
-      final bridgeIdx = indexHtml.indexOf('bridge/index.js');
-      expect(sdkIdx, isNonNegative);
-      expect(bridgeIdx, isNonNegative);
-      expect(sdkIdx < bridgeIdx, isTrue);
-      expect(indexHtml, contains('type="module"'));
-    });
-
-    test(
-      'sandboxed runner relays glaze requests and ignores relay messages as final output',
-      () {
-        expect(bridgeControllerJs, contains("data.type !== 'glaze:request'"));
-        expect(bridgeControllerJs, contains("type: 'glaze:response'"));
-        expect(
-          bridgeControllerJs,
-          contains('if (e.data && e.data.type) return;'),
-        );
-      },
-    );
-
-    test(
-      'panel relay preserves authoritative context and bridge error codes',
-      () {
-        expect(panelHostJs, contains('panelId: panel.panelId'));
-        expect(panelHostJs, contains('messageId: panel.messageId'));
-        expect(panelHostJs, contains('code: error && error.code'));
-        expect(
-          panelHostJs,
-          contains('_buildSrcdoc(html, options, panelId, messageId)'),
-        );
-        expect(panelHostJs, contains("sandbox = 'allow-scripts'"));
-        expect(panelHostJs, isNot(contains('allow-same-origin')));
-      },
-    );
-  });
-
   group('message script execution policy', () {
     test('renderer defaults message scripts to disabled', () {
       expect(rendererMessageJs, contains('this.allowMessageScripts = false'));
@@ -459,7 +414,6 @@ void main() {
         bridgeControllerJs,
         contains('this.renderer.allowMessageScripts = enabled === true'),
       );
-      expect(headlessHtml, contains('runSandboxedScript'));
     });
 
     test('blocked scripts are detected before the sanitizer strips them', () {
@@ -529,71 +483,6 @@ void main() {
     });
   });
 
-  group('ordinary ExtBlocks HTML sanitizer', () {
-    test('controller sanitizes every ExtBlock innerHTML insertion', () {
-      expect(
-        bridgeControllerJs,
-        contains("import { sanitizeExtBlockHtml } from './html_sanitizer.js'"),
-      );
-      expect(
-        RegExp(
-          r'\.innerHTML\s*=(?!\s*(?:sanitizeExtBlockHtml|this\._extBlockHtml))',
-        ).allMatches(
-          _extractBlockBody(
-            bridgeControllerJs,
-            bridgeControllerJs.indexOf('_fillExtBlockBody(body, block) {'),
-          ),
-        ),
-        isEmpty,
-      );
-    });
-
-    test('ExtBlock HTML follows the external media setting', () {
-      final body = _extractBlockBody(
-        bridgeControllerJs,
-        bridgeControllerJs.indexOf('_extBlockHtml(html) {'),
-      );
-      expect(body, contains('sanitizeExtBlockHtml(html, {'));
-      expect(
-        body,
-        contains('allowExternalMedia: this.renderer.allowExternalMedia'),
-      );
-    });
-
-    test('sanitizer blocks active content and dangerous attributes', () {
-      for (final token in [
-        "'script'",
-        "'iframe'",
-        "'object'",
-        "'embed'",
-        "'form'",
-        "'math'",
-        "'foreignobject'",
-        "'animate'",
-        "'use'",
-        "'feimage'",
-        "'meta'",
-        "'link'",
-        "'base'",
-        "name.startsWith('on')",
-        "name === 'srcdoc'",
-        "compact.startsWith('javascript:')",
-        'SAFE_IMAGE_DATA_URL',
-        'isSafeDataUrl',
-        'sanitizeStyleDeclaration',
-      ]) {
-        expect(htmlSanitizerJs, contains(token));
-      }
-    });
-
-    test('generated image result markup remains supported', () {
-      expect(bridgeControllerJs, contains('_renderExtBlockImageHtml'));
-      expect(bridgeControllerJs, contains("controlAttributes('image-click')"));
-      expect(bridgeControllerJs, contains("controlAttributes('img-download')"));
-      expect(htmlSanitizerJs, contains('SAFE_IMAGE_DATA_URL'));
-    });
-  });
-
   group('message CSS diagnostics', () {
     test('a render reports broken message CSS after the body is in place', () {
       expect(
@@ -637,7 +526,7 @@ void main() {
       expect(cssDiagnosticsJs, isNot(contains('innerHTML')));
       expect(cssDiagnosticsJs, contains('item.textContent = problem;'));
       expect(
-        cssSanitizerJs,
+        cssParserJs,
         contains('export function withParsedSheet(css, read)'),
       );
     });
@@ -684,38 +573,6 @@ void main() {
       expect(body, isNot(contains('style')));
     });
 
-    test('ExtBlock sanitizer keeps <style> and delegates CSS to its policy', () {
-      expect(
-        htmlSanitizerJs,
-        contains(
-          "import { sanitizeCssText, sanitizeStyleDeclaration } "
-          "from './css_sanitizer.js'",
-        ),
-      );
-      final blocked = _extractBlockBody(
-        htmlSanitizerJs,
-        htmlSanitizerJs.indexOf('const BLOCKED_ELEMENTS'),
-        open: '[',
-        close: ']',
-      );
-      expect(blocked, contains("'script'"));
-      expect(blocked, isNot(contains("'style'")));
-      expect(htmlSanitizerJs, contains('sanitizeCssText(element.textContent'));
-      // Message HTML is written into a per-message shadow root (already
-      // scoped); ExtBlock HTML lands in the light DOM and must stay pinned to
-      // the block body.
-      expect(
-        htmlSanitizerJs,
-        contains("const EXT_BLOCK_CSS_SCOPE = '.ext-block-content'"),
-      );
-      expect(
-        htmlSanitizerJs,
-        contains(
-          'return sanitizeHtml(html, EXT_BLOCK_CSS_SCOPE, allowExternalMedia)',
-        ),
-      );
-    });
-
     test('message HTML is filtered for code only, never for markup', () {
       expect(
         htmlSanitizerJs,
@@ -734,9 +591,8 @@ void main() {
         htmlSanitizerJs,
         contains('if (!allowScripts) stripMessageCode(template.content);'),
       );
-      // Scripts off: only the things that run code are removed. The strict
-      // element / CSS policy is the ExtBlock path's, and must not be reached
-      // from here — a card renders the same with execution on and off.
+      // Scripts off: only the things that run code are removed — a card
+      // renders the same with execution on and off.
       final body = _extractBlockBody(
         htmlSanitizerJs,
         htmlSanitizerJs.indexOf('function stripMessageCode('),
@@ -751,19 +607,7 @@ void main() {
       expect(body, contains('MESSAGE_CODE_ELEMENTS.has('));
       expect(body, contains("name.startsWith('on') || name === 'srcdoc'"));
       expect(body, contains('isMessageCodeUrl(compact)'));
-      for (final forbidden in [
-        'BLOCKED_ELEMENTS',
-        'sanitizeStyleElement',
-        'sanitizeStyleAttribute',
-        'sanitizeCssText',
-        'sanitizeStyleDeclaration',
-      ]) {
-        expect(
-          body,
-          isNot(contains(forbidden)),
-          reason: 'message HTML/CSS must reach the shadow root untouched',
-        );
-      }
+      expect(body, isNot(contains('style')));
     });
 
     test('a message may not run code while execution is off', () {
@@ -779,81 +623,16 @@ void main() {
       expect(body, contains("!compact.startsWith('data:image/')"));
     });
 
-    test('inline styles are filtered by policy, not an allowlist', () {
-      expect(cssSanitizerJs, isNot(contains('EXT_BLOCK_STYLE_PROPERTIES')));
-      final body = _extractBlockBody(
-        htmlSanitizerJs,
-        htmlSanitizerJs.indexOf('function sanitizeStyleAttribute'),
-      );
-      expect(body, contains('sanitizeStyleDeclaration(element.style)'));
-    });
-
-    test('CSS policy parses without applying or fetching anything', () {
+    test('CSS is parsed without applying or fetching anything', () {
       // A constructed stylesheet is never attached to a document and drops
       // @import by spec; the inert-document fallback has no browsing context.
-      expect(cssSanitizerJs, contains('new CSSStyleSheet()'));
-      expect(cssSanitizerJs, contains('sheet.replaceSync(css)'));
+      expect(cssParserJs, contains('new CSSStyleSheet()'));
+      expect(cssParserJs, contains('sheet.replaceSync(css)'));
       expect(
-        cssSanitizerJs,
+        cssParserJs,
         contains("document.implementation.createHTMLDocument('glaze-css')"),
       );
-      expect(cssSanitizerJs, contains('holder.remove()'));
-    });
-
-    test('CSS policy rejects network, script and overlay primitives', () {
-      final allowed = _extractBlockBody(
-        cssSanitizerJs,
-        cssSanitizerJs.indexOf('function isAllowedDeclaration'),
-      );
-      expect(allowed, contains('BLOCKED_PROPERTIES.has(name)'));
-      expect(allowed, contains('isUnsafeValue(text)'));
-      expect(allowed, contains("name === 'position'"));
-      expect(allowed, contains(r'/\bfixed\b/i.test(text)'));
-      expect(allowed, contains("name.startsWith('--')"));
-      for (final token in [
-        'url',
-        'image-set',
-        'expression',
-        'javascript',
-        'vbscript',
-      ]) {
-        expect(cssSanitizerJs, contains(token));
-      }
-      for (final property in ['behavior', '-moz-binding']) {
-        expect(
-          _extractBlockBody(
-            cssSanitizerJs,
-            cssSanitizerJs.indexOf('const BLOCKED_PROPERTIES'),
-            open: '[',
-            close: ']',
-          ),
-          contains("'$property'"),
-        );
-      }
-    });
-
-    test('only style, keyframe and grouping rules are re-emitted', () {
-      final body = _extractBlockBody(
-        cssSanitizerJs,
-        cssSanitizerJs.indexOf('function serializeRule('),
-      );
-      expect(body, contains("isInstanceOf(rule, 'CSSStyleRule')"));
-      expect(body, contains("isInstanceOf(rule, 'CSSKeyframesRule')"));
-      expect(body, contains("isInstanceOf(rule, 'CSSGroupingRule')"));
-      // Everything else (@import, @font-face, @page, @namespace) is dropped.
-      expect(
-        body.replaceAll('\r\n', '\n').trimRight(),
-        endsWith("return '';\n}"),
-      );
-    });
-
-    test('ExtBlock selectors are scoped, selector lists stay intact', () {
-      final body = _extractBlockBody(
-        cssSanitizerJs,
-        cssSanitizerJs.indexOf('function scopeSelector'),
-      );
-      expect(body, contains(r'`${scope} ${selector}`'));
-      expect(cssSanitizerJs, contains('function splitSelectorList'));
+      expect(cssParserJs, contains('holder.remove()'));
     });
   });
 
@@ -874,6 +653,62 @@ void main() {
 
     test('an update without sourceText clears a stale one', () {
       expect(bridgeControllerJs, contains('delete section.dataset.sourceText'));
+    });
+  });
+
+  group('nothing left over', () {
+    const root = 'assets/chat_webview';
+
+    test('every shipped script and page is loaded by something', () {
+      final reached = <String>{};
+      void visit(String path) {
+        if (!reached.add(path)) return;
+        final file = File('$root/$path');
+        expect(file.existsSync(), isTrue, reason: '$path is loaded but gone');
+        final source = file.readAsStringSync();
+        final base = Uri.parse(path);
+        for (final m in RegExp(
+          r'''(?:\bfrom|\bimport|\bimport\(|<script[^>]*\bsrc=)\s*['"]([^'"\s]+\.js)['"]''',
+        ).allMatches(source)) {
+          final target = m[1]!;
+          if (target.contains(':')) continue;
+          visit(base.resolve(target).path);
+        }
+      }
+
+      // The pages the app opens, and what it hands to plugin frames itself.
+      for (final page in [
+        'index.html',
+        'theme_preview.html',
+        'plugin_layer.html',
+        'plugins/plugin_sdk.js',
+        'plugins/compat/tavo_compat.js',
+      ]) {
+        visit(page);
+      }
+      final shipped = {
+        for (final f in Directory(root).listSync(recursive: true))
+          if (f is File && RegExp(r'\.(js|html)$').hasMatch(f.path))
+            f.path.replaceAll(r'\', '/').substring(root.length + 1),
+      };
+      expect(shipped.difference(reached), isEmpty);
+    });
+
+    test('the app listens to every call the page makes', () {
+      final called = {
+        for (final f in Directory(root).listSync(recursive: true))
+          if (f is File && f.path.endsWith('.js'))
+            for (final m in RegExp(
+              r'''(?:_sendToFlutter|callHandler)\(\s*'(\w+)'(?=\W)''',
+            ).allMatches(f.readAsStringSync()))
+              m[1]!,
+      };
+      expect(called, contains('onWebViewReady'));
+      final dart = [
+        for (final f in Directory('lib/features').listSync(recursive: true))
+          if (f is File && f.path.endsWith('.dart')) f.readAsStringSync(),
+      ].join();
+      expect(called.where((name) => !dart.contains("'$name'")), isEmpty);
     });
   });
 
@@ -906,33 +741,24 @@ void main() {
         'edit_controller.js',
         'swipe_gesture_handler.js',
         'interaction_dispatch.js',
-        'panel_host.js',
       ]) {
         expect(bridgeControllerJs, contains("'./$module'"));
       }
-    });
-
-    test('legacy fallback snapshot is retained outside active entrypoint', () {
-      final legacyJs = _asset('bridge.legacy.js');
-      expect(legacyJs, contains('class Bridge'));
-      expect(_asset('bridge.js'), contains('bridge.legacy.js'));
     });
 
     // Every user message wears the active persona: an identity push repaints
     // the name and avatar of each user section from the active identity, with
     // no per-message persona that could hold it back.
     test('identity refresh re-faces every user message', () {
-      for (final source in [bridgeControllerJs, _asset('bridge.legacy.js')]) {
-        expect(source, contains("? (this._personaName || 'You')"));
-        expect(
-          source,
-          contains(
-            'const newAvatarUrl = isUser ? this._personaAvatarUrl '
-            ': this._charAvatarUrl;',
-          ),
-        );
-        expect(source, isNot(contains('avatarPinned')));
-      }
+      expect(bridgeControllerJs, contains("? (this._personaName || 'You')"));
+      expect(
+        bridgeControllerJs,
+        contains(
+          'const newAvatarUrl = isUser ? this._personaAvatarUrl '
+          ': this._charAvatarUrl;',
+        ),
+      );
+      expect(bridgeControllerJs, isNot(contains('avatarPinned')));
     });
   });
 
@@ -964,10 +790,6 @@ void main() {
       ]) {
         expect(rendererMessageJs, contains("'./$module'"));
       }
-    });
-
-    test('legacy renderer shim points at active module entrypoint', () {
-      expect(_asset('renderer.js'), contains('renderer/index.js'));
     });
   });
 
@@ -1005,10 +827,6 @@ void main() {
       expect(formatterDomFormatJs, contains("'./inline_syntax.js'"));
       expect(formatterInlineSyntaxJs, contains("'./text_format.js'"));
       expect(formatterInlineSyntaxJs, contains('renderStyledSegment('));
-    });
-
-    test('legacy formatter shim points at active module entrypoint', () {
-      expect(_asset('formatter.js'), contains('formatter/index.js'));
     });
 
     test('a style marker is rendered by an inline-only pass', () {
@@ -1346,20 +1164,6 @@ void main() {
       );
     });
 
-    test('an ext block renders the stored element with its own controls', () {
-      expect(
-        bridgeControllerJs,
-        contains('_extBlockLegacyImageTokens(block.content)'),
-      );
-      expect(
-        bridgeControllerJs,
-        contains(
-          'import { parseImageResultElement, parseImagePendingPayload, '
-          "parseImageResultPayload } from '../formatter/formatter.js';",
-        ),
-      );
-    });
-
     test('paging a block swaps the picture in the page', () {
       expect(interactionDispatchJs, contains('_stepImageVariant('));
       expect(interactionDispatchJs, contains("'img-variant-prev'"));
@@ -1580,7 +1384,7 @@ void main() {
 
     test('a failed local image re-requests itself', () {
       // One bounded retry serves every locally served picture, not just the
-      // generated one — an ext-block card or an avatar has no renderer to
+      // generated one — an avatar has no renderer to
       // rebuild it, so a single lost loopback fetch would stay broken.
       expect(
         _rendererAsset('local_image_retry.js'),
@@ -1592,13 +1396,12 @@ void main() {
       expect(rendererJs, contains('__glaze_retry='));
     });
 
-    test('avatars, attachments and ext-block cards are covered too', () {
+    test('avatars and attachments are covered too', () {
       // The message body pass only sees the shadow root, so the light-DOM
       // pictures are wired where they are inserted.
       expect(rendererMessageJs, contains('retryFailedLocalImages(section)'));
-      expect(bridgeControllerJs, contains('retryFailedLocalImages(body)'));
       // An attachment at the viewport edge is evaluated while off-screen like
-      // the generated and ext-block images, so it loads eagerly as well.
+      // the generated images, so it loads eagerly as well.
       expect(
         _rendererAsset('image_embed.js'),
         contains("img.loading = 'eager'"),
@@ -1663,156 +1466,6 @@ void main() {
       expect(btnBlock, contains('position: absolute'));
       expect(btnBlock, contains('top: 8px'));
       expect(btnBlock, contains('right: 8px'));
-    });
-  });
-
-  // ─── Headless engine (Phase 6.1) ────────────────────────────────────────────
-  group('headless engine (headless.html)', () {
-    test('loads glaze_sdk.js', () {
-      expect(headlessHtml, contains('glaze_sdk.js'));
-    });
-
-    test('exposes window.headlessBridge.runSandboxedScript', () {
-      expect(headlessHtml, contains('window.headlessBridge'));
-      expect(headlessHtml, contains('runSandboxedScript'));
-    });
-
-    test('sandbox uses allow-scripts iframe', () {
-      expect(headlessHtml, contains("sandbox"));
-      expect(headlessHtml, contains('allow-scripts'));
-      // Must not opt into same-origin execution.
-      expect(headlessHtml, isNot(contains('allow-same-origin')));
-    });
-  });
-
-  // ─── Interactive panels (Phase 6.2) ─────────────────────────────────────
-  group('interactive panels (PanelHost in bridge.js)', () {
-    test('PanelHost class is defined', () {
-      expect(panelHostJs, contains('class PanelHost'));
-    });
-
-    test('Bridge exposes openPanel/closePanel/postToPanel helpers', () {
-      expect(
-        bridgeControllerJs,
-        contains('openPanel(messageId, html, optionsJson)'),
-      );
-      expect(bridgeControllerJs, contains('closePanel(panelId)'));
-      expect(
-        bridgeControllerJs,
-        contains('postToPanel(panelId, method, paramsJson)'),
-      );
-    });
-
-    test(
-      'panel iframe uses sandbox=allow-scripts without allow-same-origin',
-      () {
-        // The construction site inside PanelHost.open() must set the strict
-        // sandbox so the panel's null-origin cannot reach window.parent or
-        // window.flutter_inappwebview directly.
-        final marker = "iframe.sandbox = 'allow-scripts'";
-        final idx = panelHostJs.indexOf(marker);
-        expect(
-          idx,
-          isNot(-1),
-          reason: 'panel iframe must use sandbox="allow-scripts"',
-        );
-        final block = _extractBlockBody(panelHostJs, idx);
-        expect(
-          block,
-          isNot(contains('allow-same-origin')),
-          reason: 'panel iframe must NOT enable allow-same-origin',
-        );
-      },
-    );
-
-    test('parent->panel iframe is appended inside the message section', () {
-      expect(
-        panelHostJs,
-        contains("section.querySelector('.msg-content') || section"),
-        reason: 'panel must be attached to the message section, not the body',
-      );
-    });
-
-    test('clearAll() also closes all panels', () {
-      final marker = 'clearAll(keepPlaceholder = true) {';
-      final idx = bridgeControllerJs.indexOf(marker);
-      expect(idx, isNot(-1));
-      final body = _extractBlockBody(bridgeControllerJs, idx);
-      expect(
-        body,
-        contains('_panelHost?.closeAll()'),
-        reason:
-            'Bridge.clearAll must close all panels before clearing messages',
-      );
-    });
-
-    test('setMessages() closes panels before rendering a new batch', () {
-      final marker = 'setMessages(messagesJson';
-      final idx = bridgeControllerJs.indexOf(marker);
-      expect(idx, isNot(-1));
-      final body = _extractBlockBody(bridgeControllerJs, idx);
-      expect(
-        body,
-        contains('_panelHost?.closeAll()'),
-        reason: 'setMessages must drop all panels before mounting the new list',
-      );
-    });
-
-    test('removeMessage() closes panels attached to that message', () {
-      final marker = 'removeMessage(messageId) {';
-      final idx = bridgeControllerJs.indexOf(marker);
-      expect(idx, isNot(-1));
-      final body = _extractBlockBody(bridgeControllerJs, idx);
-      expect(
-        body,
-        contains('_panelHost.close(panelId)'),
-        reason: 'removeMessage must close panels of the removed message',
-      );
-    });
-
-    test('panel relays glaze:request back through the bridge', () {
-      expect(panelHostJs, contains("_relayGlazeRequest(panel, data)"));
-      // The PanelHost listener branches on `glaze:request` and forwards
-      // to _relayGlazeRequest. We don't extract a sub-block here because
-      // the call site is nested inside a for-of loop, which makes
-      // brace-matching fragile.
-      expect(
-        panelHostJs,
-        contains("data.type === 'glaze:request'"),
-        reason: 'panel listener must branch on glaze:request type',
-      );
-    });
-
-    test('panel iframe receives a glaze SDK copy via __glazeSdkSource', () {
-      expect(
-        panelHostJs,
-        contains("JSON.stringify(window.__glazeSdkSource || '')"),
-      );
-    });
-
-    test('panel iframe cannot impersonate the parent (source check)', () {
-      final marker = '_setupListener() {';
-      final idx = panelHostJs.indexOf(marker);
-      expect(idx, isNot(-1));
-      final body = _extractBlockBody(panelHostJs, idx);
-      expect(
-        body,
-        contains('e.source !== panel.iframe.contentWindow'),
-        reason:
-            'PanelHost message listener must verify e.source to prevent spoofing',
-      );
-    });
-
-    test('panel resize observer pushes glaze:panel-resize events', () {
-      expect(panelHostJs, contains('ResizeObserver'));
-      expect(panelHostJs, contains("'onPanelResize'"));
-      expect(panelHostJs, contains("'glaze:panel-resize'"));
-    });
-
-    test('panel exposes window.glazePanel helpers to user code', () {
-      expect(panelHostJs, contains('window.glazePanel'));
-      expect(panelHostJs, contains('reportHeight'));
-      expect(panelHostJs, contains('sendAction'));
     });
   });
 
@@ -2287,8 +1940,6 @@ void main() {
         'img-find',
         'img-regen',
         'img-stop',
-        'ext-block-edit',
-        'ext-block-delete',
       ];
       for (final action in requiredActions) {
         expect(
@@ -2297,15 +1948,6 @@ void main() {
           reason: 'InteractionDispatch._actionMap must contain key "$action"',
         );
       }
-    });
-
-    test('ExtBlock placeholders do not expose edit or delete buttons', () {
-      // Nor does a running block: Delete would slide under a second tap on
-      // the redraw button (issue #839).
-      expect(
-        bridgeControllerJs,
-        contains("if (block.id && block.status !== 'running')"),
-      );
     });
 
     test('Bridge creates InteractionDispatch instance', () {
@@ -2559,15 +2201,6 @@ void main() {
         contains('export function inspectBlockedAtRules('),
       );
       expect(cssDiagnosticsJs, contains('@(page|namespace)'));
-      expect(
-        cssSanitizerJs,
-        contains(
-          '// @import, @font-face, @page, @namespace, @charset and anything unknown.',
-        ),
-        reason:
-            'the sanitizer still strips the rule from message CSS itself; '
-            'the hoist reads the source before it runs',
-      );
     });
 
     test('a @font-face is hoisted, and only from data: or https', () {

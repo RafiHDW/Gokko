@@ -35,18 +35,18 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | 7 | One plugin's setting change restarts all plugins | M | Fixed |
 | 8 | A new plugin panel starts with old data | S | Fixed |
 | 9 | Date separators land in the wrong place | S | Fixed |
-| 10 | "Check for updates" cannot work on Gokko Dev | S | Confirmed by reading |
-| 11 | The Windows in-app update is never offered | S | Confirmed by reading |
-| 12 | A failed update download can end with no message | S | Confirmed by reading |
+| 10 | "Check for updates" cannot work on Gokko Dev | S | Fixed |
+| 11 | The Windows in-app update is never offered | S | Fixed, needs one try by hand |
+| 12 | A failed update download can end with no message | S | Fixed |
 | 13 | Plugin images do not refresh after being saved again | S | Fixed |
 | 14 | Reasoning edited by a plugin comes back after a swipe | S | Fixed |
 | 15 | Plugins ask for an image permission that never works | S | Fixed |
 | 16 | A stuck plugin can hold up sending | M | Fixed |
-| 17 | An interrupted plugin update can lose the plugin | S | Suspected |
+| 17 | An interrupted plugin update can lose the plugin | S | Fixed |
 | 18 | Plugins with much stored data slow the chat | M | Fixed |
 | 19 | The chat page is inspectable in release builds | S | Fixed |
-| 20 | ExtBlocks leftovers and `bridge.legacy.js` still ship | M | Confirmed by reading |
-| 21 | Docs describe code that is gone | S | Confirmed by reading |
+| 20 | ExtBlocks leftovers and `bridge.legacy.js` still ship | M | Fixed |
+| 21 | Docs describe code that is gone | S | Fixed |
 
 ## Findings
 
@@ -211,7 +211,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   `nightly-build` release is not produced either.
 - **Fix:** hide the check on dev builds, or point it at something that is built.
 - **Size:** S.
-- **Status:** confirmed by reading; GitHub lists no such workflow for the repository.
+- **Status:** fixed. Dev builds have no published updates while `build-branch.yml` is switched off, so they no longer check or show the update section (`hasUpdateFeed`).
 
 ### 11. The Windows in-app update is never offered
 
@@ -224,8 +224,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** confirm that the setup installs Gokko correctly, then pass the asset; or
   change the notes until then.
 - **Size:** S, plus one manual install test.
-- **Status:** confirmed by reading. The repository had no releases on the audit
-  date, so no user has met this yet.
+- **Status:** fixed. A stable release now carries its setup file into the update sheet. Tested against made-up releases only: there is no published release yet, so one real install and update has to be tried by hand before the first one goes out.
 
 ### 12. A failed update download can end with no message
 
@@ -237,7 +236,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   partial file may stay behind.
 - **Fix:** show a message for file errors too, and delete the partial file.
 - **Size:** S.
-- **Status:** confirmed by reading.
+- **Status:** fixed. Every failed download or start of the setup ends with a message, and the partial file is deleted.
 
 ### 13. Plugin images do not refresh after being saved again
 
@@ -300,7 +299,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** rename the old folder aside, move the new one in, then delete the old
   one; recover leftovers at start. Keep a copy of an unreadable registry.
 - **Size:** S.
-- **Status:** suspected; found by reading.
+- **Status:** confirmed by a test and fixed. An interrupted update goes back to the old version the next time plugins are read, and a damaged or missing registry is read from its copy.
 
 ### 18. Plugins with much stored data slow the chat
 
@@ -345,7 +344,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** delete the unused files first, together with the tests that only read
   them; remove the still-loaded parts in a second change.
 - **Size:** M.
-- **Status:** confirmed by searching all of `lib/`, `assets/`, `test/` and `docs/`.
+- **Status:** fixed. No bundled theme, plugin or Tavo layer used the leftovers. A test now fails when a shipped page file is loaded by nothing, or the page calls something the app has no handler for.
 
 ### 21. Docs describe code that is gone
 
@@ -356,7 +355,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   release workflows that are switched off.
 - **Fix:** remove or rewrite those sections together with finding 20.
 - **Size:** S.
-- **Status:** confirmed by reading.
+- **Status:** fixed. The sections were removed or rewritten; `docs/STUDIO_OVERVIEW.md` and `README.ru.md` still describe other removed features.
 
 ## Fix batches
 
