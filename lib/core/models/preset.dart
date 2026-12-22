@@ -155,15 +155,18 @@ abstract class Preset with _$Preset {
     @Default(0) int createdAt,
   }) = _Preset;
 
-  factory Preset.fromJson(Map<String, dynamic> json) {
-    final preset = _$PresetFromJson(_normalizePreset(json));
-    // Older imports could store several scripts under one id.
-    final stored = preset.regexes;
-    final regexes = withUniqueRegexIds(stored);
-    return identical(regexes, stored)
-        ? preset
-        : preset.copyWith(regexes: regexes);
-  }
+  // Has to stay an arrow: freezed generates no JSON code for a block body.
+  factory Preset.fromJson(Map<String, dynamic> json) =>
+      _repairRegexIds(_$PresetFromJson(_normalizePreset(json)));
+}
+
+/// Older imports could store several scripts under one id.
+Preset _repairRegexIds(Preset preset) {
+  final stored = preset.regexes;
+  final regexes = withUniqueRegexIds(stored);
+  return identical(regexes, stored)
+      ? preset
+      : preset.copyWith(regexes: regexes);
 }
 
 /// [scripts] with a new id for each one whose id is in [taken] or already used
