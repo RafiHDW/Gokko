@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -18,6 +19,7 @@ import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/summary_providers.dart';
+import '../../memory/state/auto_run_backoff_provider.dart';
 import '../../settings/api_list_provider.dart';
 import '../state/cached_token_breakdown.dart';
 
@@ -36,9 +38,14 @@ class SummaryCompactionResult {
   final int historyTokens;
   final int tailTokens;
 
+  /// Blocks that were written and paid for, then thrown away because their
+  /// messages changed meanwhile.
+  final int discarded;
+
   const SummaryCompactionResult({
     this.created = 0,
     this.merged = 0,
+    this.discarded = 0,
     this.historyTokens = 0,
     this.tailTokens = 0,
   });
@@ -240,6 +247,7 @@ class SummaryGenerationService {
       var created = 0;
       var merged = 0;
       var idle = 0;
+      var discarded = 0;
       int? firstHistory;
       int? firstTail;
 
@@ -363,6 +371,7 @@ class SummaryGenerationService {
           }
           return SummaryChain.commitSource(blocks, current, block);
         })) {
+          discarded++;
           if (++idle >= _maxIdleSteps) break;
           continue;
         }
@@ -372,11 +381,24 @@ class SummaryGenerationService {
       return SummaryCompactionResult(
         created: created,
         merged: merged,
+        discarded: discarded,
         historyTokens: firstHistory ?? 0,
         tailTokens: firstTail ?? 0,
       );
     });
   }
+
+  /// Everything the outcome of a run in [sessionId] depends on besides the
+  /// chat, as a short id: automatic runs that keep failing start afresh when
+  /// the reader changes any of it ([AutoRunBackoffNotifier]).
+  Future<String> setupId(String sessionId) async => memorySetupId(_ref, [
+    jsonEncode(
+      (await _ref.read(summaryCompactionSettingsProvider.future)).toJson(),
+    ),
+    await _retellTemplate(sessionId),
+    await _mergeTemplate(),
+    await _shortenTemplate(),
+  ]);
 
   /// Merges the reader's selection — adjacent live blocks of one level.
   Future<void> mergeSelected({

@@ -185,7 +185,7 @@ class _LorebookConnectionsSheetState
   }
 
   Future<String> _charName(String id) async {
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
     final direct = chars.where((c) => c.id == id).firstOrNull;
     if (direct != null && !_isCharacterGroupId(chars, id)) return direct.name;
     final group = chars.where((c) => _characterGroupId(chars, c.id) == id);
@@ -241,10 +241,10 @@ class _LorebookConnectionsSheetState
   }
 
   Future<String> _chatLabel(String sessionId) async {
-    final sessions = ref.read(chatSessionOpsProvider).value ?? [];
+    final sessions = await ref.read(chatSessionOpsProvider.future);
     final s = sessions.where((s) => s.id == sessionId).firstOrNull;
     if (s == null) return sessionId;
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
     final char = chars.where((c) => c.id == s.characterId).firstOrNull;
     return '${char?.name ?? s.characterId} #${s.sessionIndex}';
   }
@@ -282,7 +282,8 @@ class _LorebookConnectionsSheetState
       );
 
   void _addCharacterConnection(Lorebook lb) async {
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
+    if (!mounted) return;
     final activations = ref.read(lorebookActivationsProvider);
     final existingGroupIds = activations.character.entries
         .where((e) => e.value.contains(lb.id))
@@ -313,7 +314,8 @@ class _LorebookConnectionsSheetState
   }
 
   void _addChatConnection(Lorebook lb) async {
-    final sessions = ref.read(chatSessionOpsProvider).value ?? [];
+    final sessions = await ref.read(chatSessionOpsProvider.future);
+    if (!mounted) return;
     final activations = ref.read(lorebookActivationsProvider);
     final existingIds = activations.chat.entries
         .where((e) => e.value.contains(lb.id))

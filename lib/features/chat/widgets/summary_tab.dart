@@ -14,10 +14,13 @@ import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_expansion_tile.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../memory/state/auto_run_backoff_provider.dart';
 import '../chat_provider.dart';
+import '../services/summary_error_text.dart';
 import '../services/summary_generation_service.dart';
 import '../state/summary_compaction_provider.dart';
 import '../state/summary_regeneration_provider.dart';
+import 'auto_run_failed_note.dart';
 import 'memory/memory_books_controls.dart';
 import 'summary_block_card.dart';
 import 'summary_block_editor_sheet.dart';
@@ -64,7 +67,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
   });
   bool _loading = true;
   bool _busy = false;
-  Object? _error;
+  String? _error;
 
   /// The last manual run found nothing to retell. Not an error: shown as a
   /// note with the numbers, and the way to retell more.
@@ -107,7 +110,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
       await action(session);
       return true;
     } catch (e) {
-      if (mounted) setState(() => _error = _describe(e));
+      if (mounted) setState(() => _error = summaryErrorText(e));
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -121,23 +124,6 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
     if (ok && mounted) GlazeToast.show(context, message.tr());
   }
 
-  Object _describe(Object error) {
-    if (error is! SummaryChainException) return error;
-    return switch (error.reason) {
-      'busy' => 'summary_error_busy'.tr(),
-      'not_shorter' => 'summary_error_not_shorter'.tr(),
-      'not_shortened' => 'summary_error_not_shortened'.tr(),
-      'not_adjacent' => 'summary_error_not_adjacent'.tr(),
-      'mixed_levels' => 'summary_error_mixed_levels'.tr(),
-      'select_two' => 'summary_error_select_two'.tr(),
-      'stale_merge' => 'summary_error_stale_merge'.tr(),
-      'stale' => 'summary_block_stale'.tr(),
-      'sources_gone' => 'summary_error_sources_gone'.tr(),
-      'nothing_to_compact' => 'summary_nothing_to_compact'.tr(),
-      _ => 'summary_error_changed'.tr(),
-    };
-  }
-
   SummaryGenerationService get _generator =>
       ref.read(summaryGenerationServiceProvider);
 
@@ -149,7 +135,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
   /// landing and the progress keeps counting whether or not the sheet stays
   /// open. Each block written bumps `summaryRevisionProvider`, and the list
   /// follows.
-  void _compact({bool newestOnly = false}) {
+  void _compact({bool newestOnly = false, bool automatic = false}) {
     final session = _session;
     if (session == null) return;
     setState(() {
@@ -161,6 +147,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
         charId: widget.charId,
         session: session,
         newestOnly: newestOnly,
+        automatic: automatic,
       ),
     );
   }
@@ -356,7 +343,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
       failure,
     ) {
       if (failure == null || failure.sessionId != _session?.id) return;
-      setState(() => _error = _describe(failure.error));
+      setState(() => _error = summaryErrorText(failure.error));
     });
     ref.listen(summaryCompactionProvider.select((s) => s.lastFailure), (
       _,
@@ -370,7 +357,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
           _error = null;
         } else {
           _nothing = null;
-          _error = _describe(error);
+          _error = summaryErrorText(error);
         }
       });
     });
@@ -378,10 +365,19 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
     final messages = session?.messages ?? const <ChatMessage>[];
     final regeneration = ref.watch(summaryRegenerationProvider);
     final regenerating = session != null && regeneration.isBusy(session.id);
-    final blockTarget = ref
-        .watch(summaryCompactionSettingsProvider)
-        .value
-        ?.blockTargetTokens;
+    final settings = ref.watch(summaryCompactionSettingsProvider).value;
+    final blockTarget = settings?.blockTargetTokens;
+    final autoRun = session == null || settings?.autoEnabled != true
+        ? null
+        : ref.watch(
+            autoRunBackoffProvider.select(
+              (records) =>
+                  records.value?[AutoRunBackoffNotifier.key(
+                    AutoRunKind.summary,
+                    session.id,
+                  )],
+            ),
+          );
     final compacting = session == null
         ? null
         : ref.watch(summaryCompactionProvider.select((s) => s.run(session.id)));
@@ -507,6 +503,7 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
           context,
           regenerating: regenerating,
           compacting: compacting,
+          autoRun: autoRun,
         ),
       ],
     );
@@ -516,10 +513,12 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
   /// summarizer for this chat — compaction and merging wait for it.
   /// [compacting]: the compaction under way, if any; the bar then shows where
   /// it stands and offers Stop in place of Compact.
+  /// [autoRun]: what is known of failed automatic runs, when those are on.
   Widget _buildActionBar(
     BuildContext context, {
     required bool regenerating,
     required SummaryCompactionRun? compacting,
+    required AutoRunBackoff? autoRun,
   }) {
     final error = _error;
     final nothing = compacting == null ? _nothing : null;
@@ -603,9 +602,23 @@ class _SummaryTabState extends ConsumerState<SummaryTab> {
               onDismiss: () => setState(() => _nothing = null),
             ),
           ],
+          // An error of the reader's own run says the same thing, fresher.
+          if (autoRun != null &&
+              autoRun.failing &&
+              compacting == null &&
+              error == null) ...[
+            const SizedBox(height: 12),
+            AutoRunFailedNote(
+              kind: AutoRunKind.summary,
+              record: autoRun,
+              onRetry: regenerating || _busy
+                  ? null
+                  : () => _compact(automatic: true),
+            ),
+          ],
           if (error != null) ...[
             const SizedBox(height: 12),
-            GlazeErrorBlock.fromError(error),
+            GlazeErrorBlock(message: error),
           ],
         ],
       ),

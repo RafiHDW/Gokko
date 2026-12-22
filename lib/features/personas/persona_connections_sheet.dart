@@ -140,22 +140,23 @@ class _PersonaConnectionsSheetState
   }
 
   Future<String> _charName(String id) async {
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
     final c = chars.where((c) => c.id == id).firstOrNull;
     return c?.name ?? id;
   }
 
   Future<String> _chatLabel(String sessionId) async {
-    final sessions = ref.read(chatSessionOpsProvider).value ?? [];
+    final sessions = await ref.read(chatSessionOpsProvider.future);
     final s = sessions.where((s) => s.id == sessionId).firstOrNull;
     if (s == null) return sessionId;
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
     final char = chars.where((c) => c.id == s.characterId).firstOrNull;
     return '${char?.name ?? s.characterId} #${s.sessionIndex}';
   }
 
   void _addCharacterConnection() async {
-    final chars = ref.read(charactersProvider).value ?? [];
+    final chars = await ref.read(charactersProvider.future);
+    if (!mounted) return;
     final connections = ref.read(personaConnectionsProvider);
     final existingIds = connections.character.entries
         .where((e) => e.value == widget.personaId)
@@ -185,7 +186,8 @@ class _PersonaConnectionsSheetState
   }
 
   void _addChatConnection() async {
-    final sessions = ref.read(chatSessionOpsProvider).value ?? [];
+    final sessions = await ref.read(chatSessionOpsProvider.future);
+    if (!mounted) return;
     final connections = ref.read(personaConnectionsProvider);
     final existingIds = connections.chat.entries
         .where((e) => e.value == widget.personaId)

@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../../core/utils/error_format.dart';
 import '../../core/llm/generation_phase.dart';
 import '../../core/llm/tokenizer.dart';
 import '../../core/models/chat_message.dart';
@@ -26,6 +28,7 @@ import 'controllers/chat_message_ops_controller.dart';
 import 'controllers/chat_swipe_controller.dart';
 import 'controllers/chat_session_controller.dart';
 import 'controllers/chat_draft_controller.dart';
+import 'services/chat_failure_toast.dart';
 import 'services/generation_pipeline.dart';
 import 'services/impersonation_service.dart';
 import 'services/variation_error_state.dart';
@@ -795,22 +798,35 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         return;
       }
 
-      final updatedSession = expectedAcceptedVariation == null
-          ? await ref
-                .read(chatRepoProvider)
-                .appendUserMessageAndClearDraft(
-                  sessionId: current.session!.id,
-                  message: userMsg,
-                  updatedAt: currentTimestampSeconds(),
-                )
-          : await ref
-                .read(chatRepoProvider)
-                .appendUserMessageAndAcceptCurrentVariation(
-                  sessionId: current.session!.id,
-                  message: userMsg,
-                  expectedPrecedingAssistant: expectedAcceptedVariation,
-                  updatedAt: currentTimestampSeconds(),
-                );
+      final ChatSession? updatedSession;
+      try {
+        updatedSession = expectedAcceptedVariation == null
+            ? await ref
+                  .read(chatRepoProvider)
+                  .appendUserMessageAndClearDraft(
+                    sessionId: current.session!.id,
+                    message: userMsg,
+                    updatedAt: currentTimestampSeconds(),
+                  )
+            : await ref
+                  .read(chatRepoProvider)
+                  .appendUserMessageAndAcceptCurrentVariation(
+                    sessionId: current.session!.id,
+                    message: userMsg,
+                    expectedPrecedingAssistant: expectedAcceptedVariation,
+                    updatedAt: currentTimestampSeconds(),
+                  );
+      } catch (e, st) {
+        debugPrint('[ChatNotifier] user message not saved: $e\n$st');
+        if (!ref.mounted) return;
+        // Nothing was written: the bubble goes, and the refused acceptance
+        // gives the text back to the composer.
+        if (state.value?.session?.id == current.session!.id) {
+          state = AsyncData(current);
+        }
+        toastChatFailure('send_not_saved'.tr());
+        return;
+      }
       if (!ref.mounted) return;
       if (updatedSession == null) {
         // The session row is gone — roll the optimistic append back, unless
@@ -1232,6 +1248,13 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       current.copyWith(isGenerating: true, generationStartTime: DateTime.now()),
     );
 
+    void fail(String reason) {
+      if (!ref.mounted || !_abortHandler.isCurrentGen(genId)) return;
+      toastChatFailure(
+        'impersonation_failed'.tr(namedArgs: {'reason': reason}),
+      );
+    }
+
     try {
       await service.run(
         session: session,
@@ -1244,9 +1267,11 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
           ref.read(impersonationStateProvider(arg).notifier).state =
               ImpersonationState(active: true, text: text);
         },
+        onFailure: fail,
       );
     } catch (e, st) {
       debugPrint('[ChatNotifier] impersonation failed: $e\n$st');
+      fail(formatError(e));
     } finally {
       if (ref.mounted) {
         // Settle the impersonation state (keep whatever text streamed so far so

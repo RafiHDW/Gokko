@@ -38,6 +38,7 @@ class MemoryCatalogMatcher {
   ///   locations, topics, title) and computes a catalog score.
   Future<CatalogMatchResult> match({
     required MemoryBook book,
+    required MemoryBookSettings settings,
     required List<MemoryEntry> activeEntries,
     required List<ChatMessage> history,
     required String currentText,
@@ -60,9 +61,9 @@ class MemoryCatalogMatcher {
       final scanText = RetrievalQueryBuilder.build(
         currentText: currentText,
         history: history,
-        includeAssistant: book.settings.queryIncludeAssistant,
-        recentTurns: book.settings.queryRecentTurns,
-        maxChars: book.settings.queryMaxChars,
+        includeAssistant: settings.queryIncludeAssistant,
+        recentTurns: settings.queryRecentTurns,
+        maxChars: settings.queryMaxChars,
       ).toLowerCase();
       if (scanText.isEmpty) return const CatalogMatchResult();
 

@@ -236,7 +236,7 @@ void main() {
         ),
       ),
       overrides: fx.overrides,
-      size: const Size(412, 2600),
+      size: const Size(412, 2700),
     );
     for (final section in [
       'Prompt and connection',

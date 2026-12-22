@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/models/summary_block.dart';
 import '../../../../core/state/summary_providers.dart';
+import '../../../memory/state/auto_run_backoff_provider.dart';
+import '../summary_error_text.dart';
 import '../summary_generation_service.dart';
+import 'auto_run_stopped_toast.dart';
 import 'stage_context.dart';
 
 /// Compacts the chat summary on its own once the prompt is full enough.
@@ -18,7 +21,9 @@ import 'stage_context.dart';
 /// below the trigger it returns without a request.
 ///
 /// Background, fire-and-forget: a failed or slow summary must not hold up the
-/// chat, and the error surfaces in the Memory sheet on the next manual run.
+/// chat. A run that fails costs requests all the same, so the next one waits
+/// ([autoRunBackoffProvider]); the Memory sheet says why, and a toast tells the
+/// reader once when the runs stop.
 class AutoSummaryStage {
   final StageContext ctx;
 
@@ -43,21 +48,55 @@ class AutoSummaryStage {
     );
     if (!settings.autoEnabled || !ctx.ref.mounted) return;
 
-    try {
-      final summaryService = ctx.ref.read(summaryServiceProvider);
-      // A disabled summary is not injected into the prompt, so spending a
-      // request on it would be pure waste.
-      if (!await summaryService.isSummaryEnabled(session.id)) return;
-      if (!ctx.ref.mounted) return;
-      if (SummaryGenerationService.isRunning(session.id)) return;
+    final summaryService = ctx.ref.read(summaryServiceProvider);
+    final generator = ctx.ref.read(summaryGenerationServiceProvider);
+    final backoff = ctx.ref.read(autoRunBackoffProvider.notifier);
+    final sessionId = session.id;
+    final messageCount = session.messages.length;
+    // A disabled summary is not injected into the prompt, so spending a
+    // request on it would be pure waste.
+    if (!await summaryService.isSummaryEnabled(sessionId)) return;
+    if (!await backoff.mayRun(
+      AutoRunKind.summary,
+      sessionId,
+      messageCount: messageCount,
+      setup: () => generator.setupId(sessionId),
+    )) {
+      return;
+    }
+    if (!ctx.ref.mounted) return;
+    if (SummaryGenerationService.isRunning(sessionId)) return;
 
-      await ctx.ref
-          .read(summaryGenerationServiceProvider)
-          .compact(charId: ctx.charId, session: session);
-    } on SummaryChainException catch (e) {
-      debugPrint('[AutoSummaryStage] skipped: ${e.reason}');
+    // Whether this run wrote anything: one that got somewhere before it failed
+    // is not one more failure in a row.
+    var wrote = false;
+    try {
+      final result = await generator.compact(
+        charId: ctx.charId,
+        session: session,
+        onProgress: (progress) =>
+            wrote = progress.created > 0 || progress.merged > 0,
+      );
+      if (result.changed) {
+        await backoff.succeeded(AutoRunKind.summary, sessionId);
+        return;
+      }
+      if (result.discarded == 0) return;
+      throw const SummaryChainException('changed');
     } catch (e) {
+      if (e is SummaryChainException && e.reason == 'busy') return;
       debugPrint('[AutoSummaryStage] auto-summary failed: $e');
+      final record = await backoff.failed(
+        AutoRunKind.summary,
+        sessionId,
+        messageCount: messageCount,
+        setup: await generator.setupId(sessionId),
+        reason: summaryErrorText(e),
+        startOver: wrote,
+      );
+      if (record.failures == AutoRunBackoff.maxFailures) {
+        toastAutoRunStopped('summary_auto_stopped_toast', record);
+      }
     }
   }
 }

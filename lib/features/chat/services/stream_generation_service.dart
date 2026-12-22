@@ -14,6 +14,10 @@ import '../../../core/llm/prompt_isolate.dart';
 import '../../../core/llm/prompt/runtime_prompt_block.dart';
 import '../../../core/llm/prompt/main_model_context_snapshot.dart';
 import '../../../core/llm/prompt/prompt_build_stale_exception.dart';
+import '../../../core/llm/generation_context_inputs.dart';
+import '../../../core/llm/prompt/prompt_payload.dart';
+import '../../../core/llm/prompt_payload_builder.dart';
+import '../../../core/llm/prompt/prompt_result.dart';
 import '../../../core/llm/context_calculator.dart';
 import '../../../core/llm/stream_accumulator.dart';
 import '../../../core/llm/beauty_state_parser.dart';
@@ -45,6 +49,12 @@ import 'memory_agent_recorder.dart';
 import 'reply_issue.dart';
 import 'saved_message_writer.dart';
 import '../../../core/plugins/plugin_hooks.dart';
+
+typedef _PreparedPrompt = ({
+  GenerationContextInputs inputs,
+  PromptPayload payload,
+  PromptResult promptResult,
+});
 
 /// A reply with the reasoning tags and beauty-state blocks taken out, and the
 /// session variables those blocks set.
@@ -114,6 +124,47 @@ class StreamGenerationService {
     return (session: session.copyWith(messages: messages), contexts: contexts);
   }
 
+  /// Collects the inputs, builds the prompt and checks that the memories in it
+  /// are still what is stored. Null when the run was stopped on the way.
+  Future<_PreparedPrompt?> _buildPrompt(
+    PromptPayloadBuilder builder, {
+    required ChatSession session,
+    required String? guidanceText,
+    required bool isContinue,
+    required String? regenTargetId,
+    required CancelToken cancelToken,
+    required List<RuntimePromptBlock> contexts,
+  }) async {
+    final inputs = await builder.collectGenerationContext(
+      charId: _charId,
+      session: session,
+      guidanceText: guidanceText,
+      continueInstruction: isContinue ? kContinueInstruction : null,
+      includeEffectiveCanon: false,
+      excludeSnapshotMessageId: regenTargetId,
+      shouldAbort: _isAborted,
+      cancelToken: cancelToken,
+      onPhase: _phase,
+      logRetrievalTiming: true,
+      extraRuntimePromptBlocks: contexts,
+    );
+    if (_isAborted()) return null;
+
+    _phase(GenerationPhase.prompt);
+    final payload = await builder.buildOrdinaryFromGenerationContext(
+      inputs,
+      shouldAbort: _isAborted,
+    );
+    final promptResult = await buildPromptInIsolate(payload);
+    await builder.ensureMemoryEntriesCurrent(
+      sessionId: session.id,
+      selection: inputs.memorySelection,
+      triggered: promptResult.triggeredMemories,
+    );
+    if (_isAborted()) return null;
+    return (inputs: inputs, payload: payload, promptResult: promptResult);
+  }
+
   Future<ChatState> run({
     required ChatSession session,
     ChatSession? saveSession,
@@ -175,41 +226,35 @@ class StreamGenerationService {
         );
       }
       final builder = _ref.read(promptPayloadBuilderProvider);
-      final inputs = await builder.collectGenerationContext(
-        charId: _charId,
+      Future<_PreparedPrompt?> build() => _buildPrompt(
+        builder,
         session: promptSession,
         guidanceText: guidanceText,
-        continueInstruction: continueTargetId == null
-            ? null
-            : kContinueInstruction,
-        includeEffectiveCanon: false,
-        excludeSnapshotMessageId: regenTargetId,
-        shouldAbort: _isAborted,
+        isContinue: continueTargetId != null,
+        regenTargetId: regenTargetId,
         cancelToken: cancelToken,
-        onPhase: _phase,
-        logRetrievalTiming: true,
-        extraRuntimePromptBlocks: prepared.contexts,
+        contexts: prepared.contexts,
       );
-      if (_isAborted()) {
+      _PreparedPrompt? built;
+      try {
+        built = await build();
+      } on PromptBuildStaleException catch (e) {
+        // Memory changed while the prompt was put together (an approved draft,
+        // an edit in an open panel). One silent rebuild takes the change in;
+        // a second change in a row is reported.
+        if (_isAborted()) rethrow;
+        _log('prompt rebuilt char=$_charId session=${session.id}: $e');
+        built = await build();
+      }
+      if (built == null) {
         return ChatState(
           session: saveSession ?? session,
           isGenerating: false,
           visibleStartIndex: vsi,
         );
       }
+      final (:inputs, :payload, :promptResult) = built;
       final apiConfig = inputs.apiConfig;
-
-      _phase(GenerationPhase.prompt);
-      final payload = await builder.buildOrdinaryFromGenerationContext(
-        inputs,
-        shouldAbort: _isAborted,
-      );
-      final promptResult = await buildPromptInIsolate(payload);
-      await builder.ensureMemoryEntriesCurrent(
-        sessionId: session.id,
-        selection: inputs.memorySelection,
-        triggered: promptResult.triggeredMemories,
-      );
       if (_isAborted()) {
         return ChatState(
           session: saveSession ?? session,
@@ -342,15 +387,6 @@ class StreamGenerationService {
         if (next == reportedPhase) return;
         reportedPhase = next;
         _phase(next);
-      }
-
-      await builder.ensureMemoryEntriesCurrent(
-        sessionId: session.id,
-        selection: inputs.memorySelection,
-        triggered: promptResult.triggeredMemories,
-      );
-      if (_isAborted()) {
-        throw const PromptBuildStaleException('Generation cancelled.');
       }
 
       // What every field of this is for is documented on the factory. The

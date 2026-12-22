@@ -10,6 +10,7 @@ import '../../core/models/tracker_snapshot.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/db/repositories/lorebook_use_manifest_repo.dart';
+import '../memory/state/memory_book_revision_provider.dart';
 import 'chat_session_service.dart';
 import 'services/variation_error_state.dart';
 
@@ -303,6 +304,7 @@ class ChatMessageService {
 
     final durable = await chatRepo.getById(session.id) ?? updated;
     ChatSessionService.updateCache(durable);
+    _memoriesChanged(session.id);
     return durable;
   }
 
@@ -818,8 +820,16 @@ class ChatMessageService {
     }
 
     ChatSessionService.updateCache(updatedSession);
-    _ref.invalidate(memoryBookProvider(session.id));
+    _memoriesChanged(session.id);
     return updatedSession;
+  }
+
+  /// Deleting a message or a variation also changed the memory book: an open
+  /// Memory panel has to read it again.
+  void _memoriesChanged(String sessionId) {
+    if (!_ref.mounted) return;
+    _ref.invalidate(memoryBookProvider(sessionId));
+    _ref.read(memoryBookRevisionProvider.notifier).state++;
   }
 
   /// Removes every immutable manifest anchor represented by [message].

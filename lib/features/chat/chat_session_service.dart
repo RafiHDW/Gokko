@@ -12,6 +12,7 @@ import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/utils/sync_deletion_tracker.dart';
 import '../../core/state/db_provider.dart';
+import '../memory/state/memory_book_revision_provider.dart';
 import 'initial_message_builder.dart';
 
 class ChatSessionService {
@@ -523,6 +524,7 @@ class ChatSessionService {
     if (clearedSession == null) return session;
     updateCache(clearedSession);
     _ref.invalidate(memoryBookProvider(session.id));
+    _ref.read(memoryBookRevisionProvider.notifier).state++;
     await SyncDeletionTracker.recordSessionRuntimeClear(session.id);
     return clearedSession;
   }

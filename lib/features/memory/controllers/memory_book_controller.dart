@@ -1,17 +1,17 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/db/repositories/memory_book_repo.dart';
+import '../../../core/llm/memory/memory_settings_mapper.dart';
 import '../../../core/llm/memory_draft_planner.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/models/memory_entry_revisions.dart';
 import '../../../core/models/pipeline_settings.dart';
-import '../../../core/state/memory_book_ops_provider.dart';
+import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
-import '../../../core/state/pipeline_settings_provider.dart';
 import '../../chat/chat_provider.dart';
 import '../state/memory_draft_jobs_provider.dart';
 import 'memory_book_write_queue.dart';
-import 'memory_settings_mapper.dart';
 
 /// Controller for memory book operations, separating business logic from UI.
 ///
@@ -28,10 +28,7 @@ class MemoryBookController {
   MemoryBook? _book;
   bool _loading = true;
   final MemorySettingsMapper _settingsMapper = const MemorySettingsMapper();
-  late final MemoryBookWriteQueue _bookWrites = MemoryBookWriteQueue(
-    readLatest: () => _book,
-    persist: (book) => _ref.read(memoryBookOpsProvider).saveMemoryBook(book),
-  );
+  final MemoryBookWriteQueue _bookWrites = MemoryBookWriteQueue();
 
   MemoryBookController(this._ref, this._sessionId, this._charId);
 
@@ -53,14 +50,28 @@ class MemoryBookController {
   /// is just [pipelineSettings].
   PipelineSettings globalPipelineAsPipeline() => pipelineSettings;
 
-  Future<void> load() async {
-    _book = await _ref.read(memoryBookOpsProvider).ensureForSession(_sessionId);
-    _loading = false;
+  Future<void> load() {
+    final repo = _ref.read(memoryBookRepoProvider);
+    return _bookWrites.run(() async {
+      _book = await repo.ensureForSession(_sessionId);
+      _loading = false;
+    });
   }
 
-  Future<void> save() async {
-    if (_book == null) return;
-    await _bookWrites.saveLatest();
+  /// Applies one change to the stored book and shows the book that came out.
+  ///
+  /// Never the whole copy this controller holds: a message deleted while the
+  /// panel is open takes memories out of the stored book, and saving the copy
+  /// would bring them back.
+  Future<void> _change(Future<void> Function(MemoryBookRepo repo) change) {
+    final repo = _ref.read(memoryBookRepoProvider);
+    return _bookWrites.run(() async {
+      try {
+        await change(repo);
+      } finally {
+        _book = await repo.getBySessionId(_sessionId) ?? _book;
+      }
+    });
   }
 
   MemoryBookSettings globalSettingsAsBookSettings() =>
@@ -167,6 +178,7 @@ class MemoryBookController {
     final chatState = _ref.read(chatProvider(_charId));
     final session = chatState.value?.session;
     if (session == null) return null;
+    await load();
 
     final plan = MemoryDraftPlanner.plan(
       book: _book!,
@@ -191,10 +203,7 @@ class MemoryBookController {
       return 'memory_books_need_more_uncovered'.tr();
     }
 
-    _book = _book!.copyWith(
-      pendingDrafts: [..._book!.pendingDrafts, ...plan.drafts],
-    );
-    await save();
+    await _change((repo) => repo.appendDrafts(_sessionId, plan.drafts));
     return 'memory_books_drafts_created'.tr(args: ['${plan.drafts.length}']);
   }
 
@@ -225,55 +234,29 @@ class MemoryBookController {
     if (draftIndex < 0) return;
     final draft = _book!.pendingDrafts[draftIndex];
     if (draft.content.isEmpty) return;
-    MemoryEntry? entry;
-    await _bookWrites.runDurableOperation(() async {
-      final approved = await _ref
-          .read(memoryBookOpsProvider)
-          .approveDraft(_sessionId, draftId, draft);
-      if (approved == null) return;
-      entry = approved.entries
-          .where((e) => e.id == draft.id.replaceAll('draft_', 'mem_'))
-          .firstOrNull;
-      final latest = _book;
-      if (latest == null || entry == null) return;
-      _book = latest.copyWith(
-        entries: [...latest.entries.where((e) => e.id != entry!.id), entry!],
-        pendingDrafts: latest.pendingDrafts
-            .where((d) => d.id != draftId)
-            .toList(),
-      );
-    });
+    await _change((repo) => repo.approveDraft(_sessionId, draftId, draft));
   }
 
-  Future<void> deleteDraft(String draftId) async {
+  Future<void> deleteDraft(String draftId) => _deleteDrafts({draftId});
+
+  Future<void> deleteAllDrafts() =>
+      _deleteDrafts({...?_book?.pendingDrafts.map((draft) => draft.id)});
+
+  Future<void> _deleteDrafts(Set<String> draftIds) async {
     if (_book == null) return;
     // Invalidate an in-flight request before removing the draft so a late
     // completion cannot publish it back into the book.
-    cancelDraftGeneration(draftId);
-    _book = _book!.copyWith(
-      pendingDrafts: _book!.pendingDrafts
-          .where((d) => d.id != draftId)
-          .toList(),
-    );
-    await save();
-  }
-
-  Future<void> deleteAllDrafts() async {
-    if (_book == null) return;
-    for (final draft in _book!.pendingDrafts) {
-      cancelDraftGeneration(draft.id);
-    }
-    _book = _book!.copyWith(pendingDrafts: []);
-    await save();
+    draftIds.forEach(cancelDraftGeneration);
+    await _change((repo) => repo.deleteDrafts(_sessionId, draftIds));
   }
 
   Future<void> deleteEntry(String entryId) async {
     if (_book == null) return;
-    _book = _book!.copyWith(
-      entries: _book!.entries.where((e) => e.id != entryId).toList(),
+    final embeddings = _ref.read(embeddingRepoProvider);
+    await _change(
+      (repo) => repo.deleteEntry(sessionId: _sessionId, entryId: entryId),
     );
-    await save();
-    await _ref.read(memoryBookOpsProvider).deleteEmbeddingEntry(entryId);
+    await embeddings.deleteByEntryId(entryId);
   }
 
   Future<MemoryGlobalSettings?> updateSettings(
@@ -290,12 +273,13 @@ class MemoryBookController {
     );
     await _ref.read(memoryGlobalSettingsProvider.notifier).save(newGlobal);
     if (_book != null) {
-      _book = _book!.copyWith(settings: newSettings);
-      await _ref
-          .read(memoryBookOpsProvider)
-          .updateSettings(_sessionId, newSettings);
+      await _change((repo) async {
+        await repo.updateSettings(_sessionId, newSettings);
+        if (newSettings.enabled != currentGlobal.enabled) {
+          await repo.setEnabledEverywhere(newSettings.enabled);
+        }
+      });
       if (enabledAutoApprove) {
-        await load();
         final draftsToApprove = _book!.pendingDrafts
             .where(
               (d) =>
@@ -319,30 +303,18 @@ class MemoryBookController {
 
   Future<MemoryEntry?> editEntry(MemoryEntry entry, MemoryEntry result) async {
     if (_book == null) return null;
+    final embeddings = _ref.read(embeddingRepoProvider);
     MemoryEntry? revised;
-    await _bookWrites.runDurableOperation(() async {
-      revised = await _ref
-          .read(memoryBookOpsProvider)
-          .reviseEntry(
-            sessionId: _sessionId,
-            expected: entry,
-            proposed: result,
-          );
-      _publishRevision(revised);
+    await _change((repo) async {
+      revised = await repo.reviseEntry(
+        sessionId: _sessionId,
+        expected: entry,
+        proposed: result,
+      );
     });
     if (revised == null) return null;
-    await _ref.read(memoryBookOpsProvider).deleteEmbeddingEntry(revised!.id);
+    await embeddings.deleteByEntryId(revised!.id);
     return revised;
-  }
-
-  void _publishRevision(MemoryEntry? revised) {
-    final latest = _book;
-    if (latest == null || revised == null) return;
-    _book = latest.copyWith(
-      entries: latest.entries
-          .map((current) => current.id == revised.id ? revised : current)
-          .toList(),
-    );
   }
 
   Future<MemoryEntry?> addEntry(MemoryEntry result) async {
@@ -353,8 +325,7 @@ class MemoryBookController {
       reason: 'manual_create',
       reviewer: 'user',
     );
-    _book = _book!.copyWith(entries: [..._book!.entries, result]);
-    await save();
+    await _change((repo) => repo.appendApprovedEntries(_sessionId, [result]));
     return result;
   }
 
@@ -363,19 +334,17 @@ class MemoryBookController {
     String revisionId,
   ) async {
     if (_book == null) return null;
+    final embeddings = _ref.read(embeddingRepoProvider);
     MemoryEntry? restored;
-    await _bookWrites.runDurableOperation(() async {
-      restored = await _ref
-          .read(memoryBookOpsProvider)
-          .restoreEntryRevision(
-            sessionId: _sessionId,
-            expected: entry,
-            revisionId: revisionId,
-          );
-      _publishRevision(restored);
+    await _change((repo) async {
+      restored = await repo.restoreEntryRevision(
+        sessionId: _sessionId,
+        expected: entry,
+        revisionId: revisionId,
+      );
     });
     if (restored == null) return null;
-    await _ref.read(memoryBookOpsProvider).deleteEmbeddingEntry(restored!.id);
+    await embeddings.deleteByEntryId(restored!.id);
     return restored;
   }
 
@@ -384,25 +353,20 @@ class MemoryBookController {
     // Editing a draft that has an active generation would create ambiguous
     // last-writer-wins semantics. Delete remains intentionally allowed.
     if (isDraftGenerating(draft.id)) return;
-    final drafts = [..._book!.pendingDrafts];
-    final idx = drafts.indexWhere((d) => d.id == draft.id);
-    if (idx >= 0) {
-      drafts[idx] = drafts[idx].copyWith(
-        title: result.title,
-        content: result.content,
-        keys: result.keys,
-        keyParagraphs: result.keyParagraphs,
-        ledgerRange: result.ledgerRange,
-        updatedAt: DateTime.now().millisecondsSinceEpoch,
-      );
-    }
-    _book = _book!.copyWith(pendingDrafts: drafts);
-    await save();
-  }
-
-  /// Updates the book state (called from UI when state changes).
-  void updateBook(MemoryBook newBook) {
-    _book = newBook;
+    await _change(
+      (repo) => repo.mutateDraft(
+        sessionId: _sessionId,
+        draftId: draft.id,
+        mutate: (current) => current.copyWith(
+          title: result.title,
+          content: result.content,
+          keys: result.keys,
+          keyParagraphs: result.keyParagraphs,
+          ledgerRange: result.ledgerRange,
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      ),
+    );
   }
 
   /// Drafts with nothing in them yet that no request is already covering.

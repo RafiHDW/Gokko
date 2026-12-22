@@ -23,6 +23,7 @@ import '../state/memory_settings_provider.dart';
 import '../state/summary_providers.dart';
 import 'generation_phase.dart';
 import 'lorebook_timed_state.dart';
+import 'memory/memory_settings_mapper.dart';
 import 'memory_injection_service.dart';
 import 'memory_retrieval_mode.dart';
 import 'game_time.dart';
@@ -271,23 +272,14 @@ class PromptPayloadBuilder {
     List<RecalledMessageChunk> recalledMessageChunks = const [];
     final g = _ref.read(memoryGlobalSettingsProvider);
     MemoryBook? memoryBook;
-    var memoryGraphEnabled = g.enabled;
-    if (memoryGraphEnabled && sessionId != null) {
+    if (g.enabled && sessionId != null) {
       memoryBook = await _ref
           .read(memoryBookRepoProvider)
           .getBySessionId(sessionId);
       throwIfAborted();
-      memoryGraphEnabled = memoryBook?.settings.enabled ?? true;
     }
-    var memorySettings = MemoryBookSettings(
-      enabled: g.enabled,
-      memoryExcerptingEnabled: g.memoryExcerptingEnabled,
-      memoryPackingMode: g.memoryPackingMode,
-      memoryExcerptTokensPerChunk: g.memoryExcerptTokensPerChunk,
-      memoryExcerptChunksPerEntry: g.memoryExcerptChunksPerEntry,
-      chunkFirstTopEntries: g.chunkFirstTopEntries,
-      chunkFirstTopChunks: g.chunkFirstTopChunks,
-    );
+    var memorySettings = const MemorySettingsMapper().effective(g, memoryBook);
+    final memoryGraphEnabled = memorySettings.enabled;
 
     if (session != null) {
       history = await _injectHistory(sessionId: session.id, messages: history);
@@ -335,7 +327,7 @@ class PromptPayloadBuilder {
               MemoryCandidateBuildResult(
                 selection: const MemorySelection(),
                 diagnostics: null,
-                settings: memoryBook?.settings,
+                settings: memorySettings,
               ),
             );
       final memoryFuture =
@@ -635,13 +627,16 @@ class PromptPayloadBuilder {
 
     final memSettings = _ref.read(memoryGlobalSettingsProvider);
     MemoryBook? memoryBook;
-    var memoryGraphEnabled = memSettings.enabled;
-    if (memoryGraphEnabled && session != null) {
+    if (memSettings.enabled && session != null) {
       memoryBook = await _ref
           .read(memoryBookRepoProvider)
           .getBySessionId(session.id);
-      memoryGraphEnabled = memoryBook?.settings.enabled ?? true;
     }
+    final bookSettings = const MemorySettingsMapper().effective(
+      memSettings,
+      memoryBook,
+    );
+    final memoryGraphEnabled = bookSettings.enabled;
     const policy = disabledLedgerPromptInjectionPolicy;
     final materialized = projection == null || session == null
         ? null
@@ -671,7 +666,7 @@ class PromptPayloadBuilder {
     String? entitiesContent;
     if (memoryGraphEnabled &&
         MemoryRetrievalMode.fromValue(
-          memoryBook?.settings.memoryMode ?? memSettings.memoryMode,
+          bookSettings.memoryMode,
         ).supports(MemoryRetrievalCapability.extendedPromptContext) &&
         session != null) {
       try {
