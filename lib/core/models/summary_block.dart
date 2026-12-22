@@ -634,12 +634,13 @@ class SummaryChain {
   }
 
   /// Oldest run of adjacent live blocks sharing the lowest level that has a
-  /// run of two or more, capped at [maxInputTokens] (always at least two).
-  /// Empty when nothing can be merged.
+  /// run of two or more, capped at [maxInputTokens] and [maxBlocks] (always at
+  /// least two). Empty when nothing can be merged.
   static List<SummaryBlock> mergeCandidate(
     List<SummaryBlock> blocks,
     List<ChatMessage> messages, {
     required int maxInputTokens,
+    int? maxBlocks,
   }) {
     final chain = live(blocks, messages).where((b) => !b.isNote).toList();
     final levels = chain.map((b) => b.level).toSet().toList()..sort();
@@ -657,7 +658,9 @@ class SummaryChain {
       final capped = <SummaryBlock>[];
       var tokens = 0;
       for (final block in run) {
-        if (capped.length >= 2 && tokens + block.tokens > maxInputTokens) {
+        if (capped.length >= 2 &&
+            (tokens + block.tokens > maxInputTokens ||
+                capped.length >= (maxBlocks ?? run.length))) {
           break;
         }
         capped.add(block);

@@ -18,10 +18,11 @@ import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_session_service.dart';
 import 'package:glaze_flutter/features/chat/state/summary_regeneration_provider.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
-import 'package:glaze_flutter/features/chat/widgets/summary_settings_sheet.dart';
+import 'package:glaze_flutter/features/chat/widgets/summary_settings_form.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_action_button.dart';
+import 'package:glaze_flutter/shared/widgets/menu_group.dart';
 
 /// The Summary tab used to be the text plus every setting the summary has, with
 /// the master switch promoted into the sheet header as a bare `Switch`. It is
@@ -196,11 +197,13 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
     200,
     scrollable: find
         .descendant(
-          of: find.byType(SummarySettingsSheet),
+          of: find.byType(SummarySettingsForm),
           matching: find.byType(Scrollable),
         )
         .first,
   );
+  // Clear of the header, which lies over the top of the list.
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
   await tester.pump();
 }
 
@@ -355,16 +358,24 @@ void main() {
 
     await _openSettings(tester);
 
-    expect(find.byType(SummarySettingsSheet), findsOneWidget);
+    expect(find.byType(SummarySettingsForm), findsOneWidget);
     expect(find.text('summary_use'.tr()), findsOneWidget);
     // It saves itself: no check mark, nothing to forget.
     expect(find.byIcon(Icons.check_rounded), findsNothing);
-    // Auto compaction is off by default, so only its switch shows; its lines
-    // appear once it is on.
+    // Auto compaction is on by default; its lines show only while it is.
     expect(find.text('summary_auto_label'.tr()), findsOneWidget);
+    expect(find.text('summary_recommended_note'.tr()), findsOneWidget);
+    expect(find.text('summary_trigger_label'.tr()), findsOneWidget);
+    final auto = find.descendant(
+      of: find.widgetWithText(MenuSwitchItem, 'summary_auto_label'.tr()),
+      matching: find.byType(Switch),
+    );
+    // The page opens at full height, so the switch is in reach right away.
+    await tester.tap(auto);
+    await _settle(tester);
     expect(find.text('summary_trigger_label'.tr()), findsNothing);
-    await tester.tap(find.byType(Switch).last);
-    await tester.pump();
+    await tester.tap(auto);
+    await _settle(tester);
     expect(find.text('summary_trigger_label'.tr()), findsOneWidget);
     expect(find.text('summary_manual_section'.tr()), findsNothing);
 
@@ -403,6 +414,43 @@ void main() {
     expect(find.text('Recap (recommended)'), findsOneWidget);
     expect(find.text('Keep continuity (recommended)'), findsOneWidget);
     expect(find.text('Keep facts (recommended)'), findsOneWidget);
+  });
+
+  testWidgets('a reset puts compaction back on the recommended values', (
+    tester,
+  ) async {
+    final container = await _seed();
+    await tester.runAsync(
+      () => container
+          .read(summaryCompactionSettingsProvider.notifier)
+          .save(
+            const SummaryCompactionSettings(
+              autoEnabled: false,
+              triggerPercent: 90,
+              compactToPercent: 90,
+            ),
+          ),
+    );
+    await _openSheet(tester, container);
+    await _openSettings(tester);
+    final row = find.descendant(
+      of: find.byKey(const Key('summary_reset_recommended')),
+      matching: find.text('recommended_reset'.tr()),
+    );
+    await _scrollTo(tester, row);
+    await tester.ensureVisible(row);
+    await tester.pump();
+    await tester.tap(row);
+    await _settle(tester);
+    await tester.tap(find.text('btn_reset'.tr()));
+    await tester.pump(const Duration(milliseconds: 500));
+    await _settle(tester);
+
+    expect(
+      container.read(summaryCompactionSettingsProvider).value,
+      const SummaryCompactionSettings(),
+    );
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('the refusal instruction is a switch over its text', (
@@ -462,7 +510,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
-    expect(find.byType(SummarySettingsSheet), findsNothing);
+    expect(find.byType(SummarySettingsForm), findsNothing);
     await tester.runAsync(() async {
       expect(
         await container
@@ -489,7 +537,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await _settle(tester);
 
-    expect(find.byType(SummarySettingsSheet), findsOneWidget);
+    expect(find.byType(SummarySettingsForm), findsOneWidget);
     await tester.runAsync(() async {
       expect(
         await container

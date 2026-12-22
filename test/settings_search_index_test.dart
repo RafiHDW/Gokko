@@ -39,6 +39,7 @@ void main() {
       'swipe_regeneration',
       'stream_auto_scroll',
       'confirm_message_delete',
+      'delete_following_messages',
       'allow_message_scripts',
       'allow_external_media',
       'virtual_keyboard_send',

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/llm/converters/prompt_post_processing.dart';
 import '../../../shared/widgets/extra_request_parameters_editor.dart';
 import '../../../shared/widgets/menu_group.dart';
+import '../../../shared/widgets/recommended_settings.dart';
 import 'api_choice_sheet.dart';
 import 'api_context_group.dart';
 import 'api_protocol_support.dart';
@@ -22,6 +23,7 @@ class ApiAdvancedSection extends StatelessWidget {
     return MenuCollapsibleSection(
       label: 'section_advanced'.tr(),
       children: [
+        RecommendedSettingsNote('api_recommended_note'.tr()),
         _timeouts(),
         ApiContextAdvancedGroup(form: form),
         if (values.supportsPromptPostProcessing) _postProcessing(context),
@@ -39,6 +41,18 @@ class ApiAdvancedSection extends StatelessWidget {
           onChanged: (parameters) =>
               form.edit((v) => v.copyWith(extraRequestParameters: parameters)),
         ),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            form.firstChunkTimeout,
+            form.reasoningHistoryCount,
+          ]),
+          builder: (context, _) => ResetToRecommendedRow(
+            key: const Key('api_reset_recommended'),
+            description: 'api_recommended_reset_hint'.tr(),
+            isRecommended: form.advancedIsRecommended,
+            onReset: form.resetAdvanced,
+          ),
+        ),
       ],
     );
   }
@@ -51,7 +65,7 @@ class ApiAdvancedSection extends StatelessWidget {
         helpTerm: 'first-chunk-timeout',
         description: 'desc_first_chunk_timeout'.tr(),
         controller: form.firstChunkTimeout,
-        placeholder: '60',
+        placeholder: '${apiDefaults.firstChunkTimeoutMs ~/ 1000}',
         keyboardType: TextInputType.number,
       ),
       MenuSwitchItem(
@@ -106,6 +120,7 @@ class ApiAdvancedSection extends StatelessWidget {
   }
 
   static String _ttlLabel(String ttl) => switch (ttl) {
+    'auto' => 'prompt_cache_ttl_auto'.tr(),
     '5min' => 'prompt_cache_ttl_5min'.tr(),
     '1h' => 'prompt_cache_ttl_1h'.tr(),
     _ => 'prompt_cache_ttl_off'.tr(),
@@ -132,8 +147,14 @@ class ApiAdvancedSection extends StatelessWidget {
               title: 'label_prompt_cache_ttl'.tr(),
               current: values.cacheControlTtl,
               choices: [
-                for (final ttl in const ['off', '5min', '1h'])
-                  (value: ttl, label: _ttlLabel(ttl), hint: null),
+                for (final ttl in const ['auto', 'off', '5min', '1h'])
+                  (
+                    value: ttl,
+                    label: _ttlLabel(ttl),
+                    hint: ttl == 'auto'
+                        ? 'prompt_cache_ttl_auto_hint'.tr()
+                        : null,
+                  ),
               ],
               onPicked: (ttl) =>
                   form.edit((v) => v.copyWith(cacheControlTtl: ttl)),
@@ -147,7 +168,7 @@ class ApiAdvancedSection extends StatelessWidget {
               title: 'label_prompt_cache_breakpoint'.tr(),
               current: values.cacheBreakpointMode,
               choices: [
-                for (final mode in const ['depth', 'stable_prefix'])
+                for (final mode in const ['stable_prefix', 'depth'])
                   (value: mode, label: _breakpointLabel(mode), hint: null),
               ],
               onPicked: (mode) =>

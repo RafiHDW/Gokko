@@ -46,7 +46,7 @@ import 'summary_nothing_to_compact_note.dart';
 ///
 /// Everything else — the master switch, the template, when compaction runs,
 /// the injection point — is behind the header's settings button, in
-/// `SummarySettingsSheet`.
+/// `SummarySettingsForm`.
 class SummaryTab extends ConsumerStatefulWidget {
   final String charId;
 

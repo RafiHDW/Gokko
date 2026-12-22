@@ -237,6 +237,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// The page still owns the cards, scroll buttons and session busy overlay.
   final ChatChromeChannel _chrome = ChatChromeChannel();
 
+  /// The header sits in one place while the chat loads and in another once it
+  /// has. The key moves it there whole: rebuilt instead, a menu opened during
+  /// the load lost its button, and with it the entry picked from it.
+  final GlobalKey _headerKey = GlobalKey();
+
   /// The UI font file last sent to the chrome. Compared by identity: it is a
   /// whole font as a data URL.
   String? _sentFontData;
@@ -547,6 +552,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final nativeHeader = externalHeader
         ? null
         : ChatPageHeader(
+            key: _headerKey,
             desktop: desktop,
             blurViaWebView: blurChrome && !desktop,
             onBack: _handleBack,

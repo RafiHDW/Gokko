@@ -5,18 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/glaze_spinner.dart';
-import '../../../shared/widgets/glaze_tab_bar.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../chat_provider.dart';
 import 'memory/memory_books_toolbar.dart';
+import 'memory/memory_tab_bar.dart';
 import 'memory/memory_tab_store.dart';
 import 'memory_books_tab.dart';
-import 'summary_settings_sheet.dart';
+import 'memory_settings_page.dart';
 import 'summary_tab.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 
-/// Tabs of the Memory sheet, in display order.
-enum MemoryTab { summary, books }
+export 'memory/memory_tab_bar.dart' show MemoryTab;
 
 /// Single home for everything session memory: the chat summary and the memory
 /// books, behind one segmented control. Replaces the two separate Quick Access
@@ -49,9 +48,8 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
   final Set<MemoryTab> _visited = {};
 
   /// Published by [MemoryBooksTab] once it is mounted. The books tab owns the
-  /// controller, so the sheet's own chrome — the header settings button and
-  /// the FAB — is driven from what the tab hands out rather than from the
-  /// sheet reaching into it.
+  /// controller, so the FAB in the sheet's own chrome is driven from what the
+  /// tab hands out rather than from the sheet reaching into it.
   MemoryBooksActions? _booksActions;
 
   bool _routeSettled = false;
@@ -122,30 +120,25 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
     return SheetView(
       title: 'memory_sheet_title'.tr(),
       showBack: true,
-      headerBottom: GlazeTabBar(
-        tabs: [
-          GlazeTabItem(
-            label: 'magic_summary'.tr(),
-            icon: Icons.subject_rounded,
-          ),
-          GlazeTabItem(
-            label: 'magic_memory_books'.tr(),
-            icon: Icons.auto_stories_outlined,
-          ),
-        ],
-        // Before the stored tab resolves the strip still has to show a
-        // selection; it is replaced a frame later if the remembered tab differs.
-        activeIndex: (tab ?? MemoryTab.summary).index,
-        onChanged: (index) => _select(MemoryTab.values[index]),
+      // Before the stored tab resolves the strip still has to show a selection;
+      // it is replaced a frame later if the remembered tab differs.
+      headerBottom: MemoryTabBar(
+        active: tab ?? MemoryTab.summary,
+        onChanged: _select,
       ),
       actions: [
-        if (tab == MemoryTab.summary && session != null)
-          _summarySettingsAction(session.id),
-        if (tab == MemoryTab.books && _booksActions != null)
+        if (tab != null && session != null)
           SheetViewAction(
             icon: const Icon(Icons.tune_rounded),
             tooltip: 'memory_books_settings_title'.tr(),
-            onPressed: _booksActions!.openSettings,
+            onPressed: () => unawaited(
+              showMemorySettingsPage(
+                context,
+                charId: widget.charId,
+                sessionId: session.id,
+                tab: tab,
+              ),
+            ),
           ),
       ],
       floatingActionButton:
@@ -178,29 +171,6 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
                     : const SizedBox.shrink(),
               ],
             ),
-    );
-  }
-
-  /// The Summary tab's settings, in the same place the Books tab keeps its
-  /// own: one button in the header.
-  ///
-  /// This used to be a bare `Switch` for summary injection — one setting of
-  /// the several the tab carried, promoted to the chrome because it was the
-  /// one worth reaching quickly. It is in the sheet with the rest of them now
-  /// ([SummarySettingsSheet]), which leaves the tab as the summary and the
-  /// button that rewrites it.
-  SheetViewAction _summarySettingsAction(String sessionId) {
-    void open() => unawaited(
-      SummarySettingsSheet.show(
-        context,
-        charId: widget.charId,
-        sessionId: sessionId,
-      ),
-    );
-    return SheetViewAction(
-      icon: const Icon(Icons.tune_rounded),
-      tooltip: 'summary_settings_title'.tr(),
-      onPressed: open,
     );
   }
 }

@@ -22,52 +22,36 @@ import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/list_controls.dart';
 import '../../../shared/widgets/menu_group.dart';
-import '../../../shared/widgets/sheet_view.dart';
+import '../../../shared/widgets/recommended_settings.dart';
 import '../../presets/preset_list_provider.dart';
 import '../../settings/api_settings_screen.dart';
 import '../chat_provider.dart';
 import '../services/summary_generation_service.dart';
 import 'custom_prompt_manager_sheet.dart';
 import 'summary_outlook_card.dart';
-import '../../../shared/widgets/glaze_sheet.dart';
 
-/// Everything about the summary except the summary itself.
+/// The Summary half of the memory settings: everything about the summary
+/// except the summary itself.
 ///
-/// A change is saved as it is made, as in `MemoryGenerationSettingsSheet`.
-class SummarySettingsSheet extends ConsumerStatefulWidget {
+/// A change is saved as it is made, as in `MemoryBooksSettingsForm`.
+class SummarySettingsForm extends ConsumerStatefulWidget {
   final String charId;
   final String sessionId;
+  final ScrollController? scrollController;
 
-  const SummarySettingsSheet({
+  const SummarySettingsForm({
     super.key,
     required this.charId,
     required this.sessionId,
+    this.scrollController,
   });
 
-  static Future<void> show(
-    BuildContext context, {
-    required String charId,
-    required String sessionId,
-  }) {
-    return showGlazeSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (_) =>
-          SummarySettingsSheet(charId: charId, sessionId: sessionId),
-    );
-  }
-
   @override
-  ConsumerState<SummarySettingsSheet> createState() =>
-      _SummarySettingsSheetState();
+  ConsumerState<SummarySettingsForm> createState() =>
+      SummarySettingsFormState();
 }
 
-class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
-  final ScrollController _scrollController = ScrollController();
-
+class SummarySettingsFormState extends ConsumerState<SummarySettingsForm> {
   bool _loading = true;
   bool _enabled = true;
   SummaryCompactionSettings _compaction = const SummaryCompactionSettings();
@@ -138,7 +122,6 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
   @override
   void dispose() {
     _autosave.dispose();
-    _scrollController.dispose();
     _preambleText.dispose();
     _tailTokens.dispose();
     _floorTokens.dispose();
@@ -386,112 +369,106 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     _autosave.changed();
   }
 
-  Future<bool> _mayLeave() async {
-    await _autosave.flush();
-    return true;
-  }
+  /// The numbers and the automatic switch; prompts, the connection and the
+  /// summary itself stay as they are.
+  void _resetToRecommended() => _edit(() {
+    _compaction = const SummaryCompactionSettings();
+    _tailTokens.text = '${_compaction.manualTailTokens}';
+    _floorTokens.text = '${_compaction.autoTailFloorTokens}';
+  });
 
-  Future<void> _back() async {
-    await _autosave.flush();
-    if (mounted) Navigator.pop(context);
-  }
+  /// Stores what is still waiting. The page calls it before it closes.
+  Future<void> flush() => _autosave.flush();
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) return const Center(child: GlazeSpinner());
     return QuietMenuGroups(
-      child: SheetView(
-        title: 'summary_settings_title'.tr(),
-        showBack: true,
-        canPop: false,
-        onBack: _back,
-        confirmDismiss: _mayLeave,
-        scrollController: _scrollController,
-        // Builder, not this build's `context`: SheetView reports its measured
-        // header height as MediaQuery padding to its body subtree only.
-        body: _loading
-            ? const Center(child: GlazeSpinner())
-            : Builder(
-                builder: (bodyContext) => ListView(
-                  controller: _scrollController,
-                  padding: EdgeInsets.only(
-                    top: MediaQuery.paddingOf(bodyContext).top + 12,
-                    bottom: MediaQuery.paddingOf(bodyContext).bottom + 24,
-                  ),
-                  children: [
-                    MenuGroup(
-                      items: [
-                        MenuSwitchItem(
-                          label: 'summary_use'.tr(),
-                          helpTerm: 'summary',
-                          description: 'summary_enabled_hint'.tr(),
-                          value: _enabled,
-                          onChanged: (v) => _edit(() => _enabled = v),
-                        ),
-                        MenuSwitchItem(
-                          label: 'summary_auto_label'.tr(),
-                          description: 'summary_auto_hint'.tr(),
-                          value: _compaction.autoEnabled,
-                          onChanged: (v) => _edit(
-                            () => _compaction = _compaction.copyWith(
-                              autoEnabled: v,
-                            ),
-                          ),
-                        ),
-                        if (_compaction.autoEnabled)
-                          MenuRangeItem(
-                            label: 'summary_trigger_label'.tr(),
-                            helpTerm: 'summary-auto',
-                            unit: '%',
-                            description: 'summary_trigger_hint'.tr(),
-                            value: _compaction.triggerPercent.toDouble(),
-                            min: SummaryCompactionSettings.minTriggerPercent
-                                .toDouble(),
-                            max: SummaryCompactionSettings.maxTriggerPercent
-                                .toDouble(),
-                            divisions:
-                                SummaryCompactionSettings.maxTriggerPercent -
-                                SummaryCompactionSettings.minTriggerPercent,
-                            decimalPlaces: 0,
-                            editableValue: true,
-                            onChanged: (v) => _edit(
-                              () => _compaction = _compaction.copyWith(
-                                triggerPercent: v.round(),
-                                // The line a run compacts to never sits above
-                                // the trigger.
-                                compactToPercent: math.min(
-                                  _compaction.compactToPercent,
-                                  v.round(),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    _outlookGroup(),
-                    MenuCollapsibleSection(
-                      key: const Key('summary_advanced'),
-                      label: 'section_advanced'.tr(),
-                      children: [
-                        MenuGroup(
-                          items: [
-                            MenuItem(
-                              icon: Icons.cable_rounded,
-                              label: 'memory_books_generation_connection'.tr(),
-                              subtitle: 'summary_connection_hint'.tr(),
-                              onTap: _openApiSettings,
-                            ),
-                          ],
-                        ),
-                        _manualGroup(),
-                        if (_compaction.autoEnabled) _autoLimitsGroup(),
-                        _blocksGroup(),
-                        _promptsGroup(),
-                        if (_presetId != null) _injectionGroup(),
-                      ],
-                    ),
-                  ],
+      child: ListView(
+        controller: widget.scrollController,
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 12,
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
+        children: [
+          RecommendedSettingsNote(
+            'summary_recommended_note'.tr(),
+            footnote: 'summary_recommended_footnote'.tr(),
+          ),
+          MenuGroup(
+            items: [
+              MenuSwitchItem(
+                label: 'summary_use'.tr(),
+                helpTerm: 'summary',
+                description: 'summary_enabled_hint'.tr(),
+                value: _enabled,
+                onChanged: (v) => _edit(() => _enabled = v),
+              ),
+              MenuSwitchItem(
+                label: 'summary_auto_label'.tr(),
+                description: 'summary_auto_hint'.tr(),
+                value: _compaction.autoEnabled,
+                onChanged: (v) => _edit(
+                  () => _compaction = _compaction.copyWith(autoEnabled: v),
                 ),
               ),
+              if (_compaction.autoEnabled)
+                MenuRangeItem(
+                  label: 'summary_trigger_label'.tr(),
+                  helpTerm: 'summary-auto',
+                  unit: '%',
+                  description: 'summary_trigger_hint'.tr(),
+                  value: _compaction.triggerPercent.toDouble(),
+                  min: SummaryCompactionSettings.minTriggerPercent.toDouble(),
+                  max: SummaryCompactionSettings.maxTriggerPercent.toDouble(),
+                  divisions:
+                      SummaryCompactionSettings.maxTriggerPercent -
+                      SummaryCompactionSettings.minTriggerPercent,
+                  decimalPlaces: 0,
+                  editableValue: true,
+                  onChanged: (v) => _edit(
+                    () => _compaction = _compaction.copyWith(
+                      triggerPercent: v.round(),
+                      // The line a run compacts to never sits above
+                      // the trigger.
+                      compactToPercent: math.min(
+                        _compaction.compactToPercent,
+                        v.round(),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          _outlookGroup(),
+          MenuCollapsibleSection(
+            key: const Key('summary_advanced'),
+            label: 'section_advanced'.tr(),
+            children: [
+              MenuGroup(
+                items: [
+                  MenuItem(
+                    icon: Icons.cable_rounded,
+                    label: 'memory_books_generation_connection'.tr(),
+                    subtitle: 'summary_connection_hint'.tr(),
+                    onTap: _openApiSettings,
+                  ),
+                ],
+              ),
+              _manualGroup(),
+              if (_compaction.autoEnabled) _autoLimitsGroup(),
+              _blocksGroup(),
+              _promptsGroup(),
+              if (_presetId != null) _injectionGroup(),
+            ],
+          ),
+          ResetToRecommendedRow(
+            key: const Key('summary_reset_recommended'),
+            description: 'summary_recommended_reset_hint'.tr(),
+            isRecommended: _compaction == const SummaryCompactionSettings(),
+            onReset: _resetToRecommended,
+          ),
+        ],
       ),
     );
   }

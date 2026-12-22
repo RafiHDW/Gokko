@@ -67,6 +67,15 @@ class ChatGroup extends SettingsGroup {
               notifierOf(ref).change((s) => s.copyWith(confirmMessageDelete: v)),
         ),
         toggle(
+          id: 'delete_following_messages',
+          label: 'menu_delete_following_messages'.tr(),
+          description: 'desc_delete_following_messages'.tr(),
+          value: settings.deleteFollowingMessages,
+          onChanged: (v) => notifierOf(
+            ref,
+          ).change((s) => s.copyWith(deleteFollowingMessages: v)),
+        ),
+        toggle(
           id: 'allow_external_media',
           label: 'menu_allow_external_media'.tr(),
           description: 'desc_allow_external_media'.tr(),

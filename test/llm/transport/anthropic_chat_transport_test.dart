@@ -267,6 +267,15 @@ void main() {
       },
     );
 
+    test('auto is the five-minute cache', () {
+      final sys =
+          AnthropicChatTransport.buildRequest(
+                _req(cacheControlTtl: 'auto'),
+              ).body['system']
+              as List;
+      expect(sys.last['cache_control'], {'type': 'ephemeral', 'ttl': '5m'});
+    });
+
     test('1h ttl', () {
       final built = AnthropicChatTransport.buildRequest(
         _req(cacheControlTtl: '1h'),

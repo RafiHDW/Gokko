@@ -23,6 +23,7 @@ void main() {
       'allowMessageScripts': bool,
       'allowExternalMedia': bool,
       'confirmMessageDelete': bool,
+      'deleteFollowingMessages': bool,
       'language': String,
       'virtualKeyboardSend': bool,
       'showOurPicks': bool,
@@ -334,6 +335,8 @@ bool _getBoolDefault(AppSettings s, String key) {
       return s.disableStreamAutoScroll;
     case 'followComposerResize':
       return s.followComposerResize;
+    case 'deleteFollowingMessages':
+      return s.deleteFollowingMessages;
     case 'confirmMessageDelete':
       return s.confirmMessageDelete;
     case 'allowExternalMedia':

@@ -162,6 +162,38 @@ void orderContinuityContextBlocks(List<PromptMessage> messages) {
   );
 }
 
+/// Moves the recalled memory from in front of the history to right before the
+/// newest user message.
+///
+/// Which memories fit changes with nearly every reply. In front of the history
+/// that change came before the whole chat, so a provider's prompt cache lost
+/// all of it each time; here only the newest exchange follows it. Runs after
+/// the summary is placed, which stays in front of the memory: it changes only
+/// when a compaction runs.
+///
+/// Leaves a Studio prompt alone, where these blocks are read in a fixed order
+/// with the canon blocks after them ([orderContinuityContextBlocks]).
+void placeRecalledContextNearNewest(List<PromptMessage> messages) {
+  final hasCanon = messages.any(
+    (m) =>
+        m.blockId == 'current_character_state' ||
+        m.blockId == 'studio_session_state',
+  );
+  if (hasCanon) return;
+  final blocks = [
+    for (final m in messages)
+      if (recalledContextBlockIds.contains(m.blockId)) m,
+  ];
+  if (blocks.isEmpty || !messages.any((m) => m.isHistory && m.role == 'user')) {
+    return;
+  }
+  messages.removeWhere((m) => recalledContextBlockIds.contains(m.blockId));
+  messages.insertAll(
+    messages.lastIndexWhere((m) => m.isHistory && m.role == 'user'),
+    blocks,
+  );
+}
+
 bool replaceDeferredMemoryPlaceholders(
   List<PromptMessage> messages,
   String memoryContent,

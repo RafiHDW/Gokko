@@ -161,6 +161,14 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
       groupKey: 'settings_group_chat',
     ),
     row(
+      'delete_following_messages',
+      'menu_delete_following_messages',
+      'desc_delete_following_messages',
+      Icons.delete_sweep_outlined,
+      const ['delete', 'after', 'following', 'удаление', 'следующие'],
+      groupKey: 'settings_group_chat',
+    ),
+    row(
       'allow_external_media',
       'menu_allow_external_media',
       'desc_allow_external_media',

@@ -55,11 +55,36 @@ Future<void> deleteMessageWithConfirmation(
 }) async {
   final state = ref.read(chatProvider(charId)).value;
   if (state == null || state.isGenerating) return;
-  if (!await confirmMessageDeletion(context, ref, sessionId: sessionId)) {
+  final messages = state.messages;
+  if (messageIndex < 0 || messageIndex >= messages.length) return;
+  final withFollowing =
+      ref.read(appSettingsProvider).value?.deleteFollowingMessages ?? false;
+  // By id: the chat may move on while the question is up, and only what the
+  // question named may go.
+  final ids = {
+    for (final m in messages.sublist(
+      messageIndex,
+      withFollowing ? messages.length : messageIndex + 1,
+    ))
+      m.id,
+  };
+  if (!await confirmMessageDeletion(
+    context,
+    ref,
+    sessionId: sessionId,
+    following: ids.length - 1,
+  )) {
     return;
   }
   if (!context.mounted) return;
-  await ref.read(chatProvider(charId).notifier).deleteMessage(messageIndex);
+  final current = ref.read(chatProvider(charId)).value;
+  if (current == null || current.session?.id != state.session?.id) return;
+  final indices = {
+    for (final (index, m) in current.messages.indexed)
+      if (ids.contains(m.id)) index,
+  };
+  if (indices.isEmpty) return;
+  await ref.read(chatProvider(charId).notifier).deleteMessages(indices);
 }
 
 /// Asks, then deletes the version of a reply that is on screen. The setting

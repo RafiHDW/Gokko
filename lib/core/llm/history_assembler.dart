@@ -227,6 +227,55 @@ List<String> _imagePathsFromJson(Map<String, dynamic> json) {
   return single is String && single.isNotEmpty ? [single] : const [];
 }
 
+/// Blocks picked anew for every reply: [foldRecalledContext] folds them, and
+/// the prompt builder places them next to the newest user message.
+const recalledContextBlockIds = {'memory', 'recalled_messages'};
+
+/// Puts recalled memory that sits inside the chat into the user message right
+/// after it.
+///
+/// Several local servers refuse a system message anywhere but at the start of
+/// the conversation, and others two user messages in a row; one message suits
+/// all of them. Memory in front of the chat is left as it is.
+List<PromptMessage> foldRecalledContext(List<PromptMessage> messages) {
+  final result = <PromptMessage>[];
+  final held = <PromptMessage>[];
+  var insideChat = false;
+  for (final message in messages) {
+    if (insideChat && recalledContextBlockIds.contains(message.blockId)) {
+      held.add(message);
+      continue;
+    }
+    if (held.isEmpty || message.role != 'user' || !message.isHistory) {
+      result
+        ..addAll(held)
+        ..add(message);
+    } else {
+      final context = held
+          .map((m) => m.content.trim())
+          .where((text) => text.isNotEmpty)
+          .map(
+            (text) =>
+                text.startsWith('<') ? text : '<memory>\n$text\n</memory>',
+          );
+      result.add(
+        PromptMessage(
+          role: message.role,
+          content: [...context, message.content].join('\n\n'),
+          isHistory: true,
+          blockName: message.blockName,
+          sourceMessageId: message.sourceMessageId,
+          reasoningContent: message.reasoningContent,
+          imagePaths: message.imagePaths,
+        ),
+      );
+    }
+    held.clear();
+    insideChat = insideChat || message.isHistory;
+  }
+  return result..addAll(held);
+}
+
 /// The provider-bound message list for a built prompt.
 ///
 /// [noAssistant] — `NoAssistantOptions.of(apiConfig)` — reshapes the prompt
@@ -238,7 +287,9 @@ List<Map<String, dynamic>> buildApiMessages(
   int reasoningHistoryCount = 0,
   NoAssistantOptions? noAssistant,
 }) {
-  if (noAssistant != null) messages = applyNoAssistant(messages, noAssistant);
+  messages = noAssistant != null
+      ? applyNoAssistant(messages, noAssistant)
+      : foldRecalledContext(messages);
   final included = messages
       .where(
         (message) =>

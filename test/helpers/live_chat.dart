@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -14,6 +15,7 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_session_service.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
@@ -35,13 +37,19 @@ class LiveChat {
     List<Override> overrides = const [],
   }) async {
     HttpOverrides.global = null;
-    SharedPreferences.setMockInitialValues({});
+    // The model below answers whatever comes last. Memory and summary requests
+    // after a reply would be taken for the next one.
+    SharedPreferences.setMockInitialValues({
+      'memorySettings': jsonEncode({'autoGenerateEnabled': false}),
+      'summaryCompaction': jsonEncode({'autoEnabled': false}),
+    });
     ChatSessionService.clearCache();
     final model = await FakeModelServer.start();
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final container = ProviderContainer(
       overrides: [appDbProvider.overrideWithValue(db), ...overrides],
     );
+    await container.read(memoryGlobalSettingsProvider.notifier).load();
     await container
         .read(characterRepoProvider)
         .put(const Character(id: 'c', name: 'Mirelle', currentSessionIndex: 0));

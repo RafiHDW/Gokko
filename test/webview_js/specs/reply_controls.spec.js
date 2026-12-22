@@ -42,16 +42,26 @@ const shown = (page, id) => section(page, id).evaluate((el) =>
     .map((b) => b.dataset.action));
 
 for (const layout of ['bubble', 'default', 'janitor']) {
-  test(`${layout}: the newest reply has its whole row, on desktop with Copy and Delete`, async ({ page }) => {
+  test(`${layout}: the newest reply has its whole row, on desktop with Copy`, async ({ page }) => {
     await open(page, chat(), { layout });
     expect(await shown(page, 'r')).toEqual([
       'swipe-left', 'open-variants', 'swipe-right', 'regenerate',
-      'edit-message', 'copy-message', 'delete-message', 'open-actions',
+      'edit-message', 'delete-message', 'copy-message', 'open-actions',
     ]);
     await expect(section(page, 'r').locator('.msg-switcher-count')).toHaveText('1/1');
     await expect(section(page, 'g').locator('.msg-switcher, .msg-regenerate')).toHaveCount(0);
   });
 }
+
+test('Delete is red beside Edit, and only the newest reply shows it', async ({ page }) => {
+  await open(page, chat(), { layout: 'default' });
+  const colour = (cls) => section(page, 'r').locator(cls).evaluate((el) => getComputedStyle(el).color);
+  expect(await colour('.msg-delete-btn')).toBe('rgb(229, 72, 77)');
+  expect(await colour('.msg-edit-btn')).not.toBe('rgb(229, 72, 77)');
+  await expect(section(page, 'u').locator('.msg-delete-btn')).toBeHidden();
+  await section(page, 'r').locator('.msg-delete-btn').click();
+  expect(await sent(page, 'onDeleteMessage')).toEqual([['onDeleteMessage', 'r']]);
+});
 
 test.describe('on a phone', () => {
   test.use(PHONE);
@@ -62,7 +72,7 @@ test.describe('on a phone', () => {
     test(`${layout}: the row is one line with room for a thumb`, async ({ page }) => {
       await open(page, chat({ swipeIndex: 127, swipeTotal: 128 }), { layout, settings: russian });
       expect(await shown(page, 'r')).toEqual([
-        'swipe-left', 'open-variants', 'swipe-right', 'regenerate', 'edit-message', 'open-actions',
+        'swipe-left', 'open-variants', 'swipe-right', 'regenerate', 'edit-message', 'delete-message', 'open-actions',
       ]);
       await expect(pill(page, 'r')).toHaveText('Заново');
       const row = await section(page, 'r').evaluate((el) => {

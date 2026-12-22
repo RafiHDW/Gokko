@@ -5,10 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/chat_message.dart';
-import '../../../core/models/item_edits.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/utils/error_format.dart';
-import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
 import '../../../shared/state/preset_sort.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
@@ -29,7 +27,6 @@ import 'memory/memory_draft_card.dart';
 import 'memory/memory_entry_card.dart';
 import 'memory/memory_list.dart';
 import 'memory_entry_editor_sheet.dart';
-import 'memory_generation_settings_sheet.dart';
 
 /// What the list can be narrowed to. [problems] is a memory whose messages
 /// changed or a suggestion that failed; it is offered only while there is one.
@@ -40,7 +37,6 @@ enum _Filter { all, waiting, remembered, problems }
 /// it hands these out once it is mounted rather than the sheet reaching into
 /// it.
 class MemoryBooksActions {
-  final VoidCallback openSettings;
   final VoidCallback scanChat;
   final VoidCallback addEntry;
 
@@ -48,7 +44,6 @@ class MemoryBooksActions {
   final bool selecting;
 
   const MemoryBooksActions({
-    required this.openSettings,
     required this.scanChat,
     required this.addEntry,
     required this.selecting,
@@ -226,7 +221,6 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     final publish = widget.onActions;
     if (publish == null) return;
     final actions = MemoryBooksActions(
-      openSettings: _openSettings,
       scanChat: _scanChat,
       addEntry: _addEntry,
       selecting: _selected != null,
@@ -732,39 +726,6 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     if (!confirmed || !mounted) return;
     await _ctrl.deleteEntry(entry.id);
     if (mounted) setState(() {});
-  }
-
-  void _openSettings() async {
-    await MemoryGenerationSettingsSheet.show(
-      context,
-      settings: _ctrl.globalSettingsAsBookSettings(),
-      sessionId: widget.sessionId,
-      onSave: _saveSettings,
-    );
-    if (mounted) setState(() {});
-  }
-
-  /// Writes what changed over the settings as they are now, so a change that
-  /// arrived meanwhile (from sync, say) is kept.
-  Future<void> _saveSettings(MemorySettingsEdit edit) async {
-    final (:before, :after) = edit;
-    if (before.settings != after.settings ||
-        before.vectorThreshold != after.vectorThreshold) {
-      final settings = MemoryBookSettings.fromJson(
-        mergeJsonEdits(
-          _ctrl.globalSettingsAsBookSettings().toJson(),
-          before.settings.toJson(),
-          after.settings.toJson(),
-        ),
-      );
-      await _ctrl.updateSettings(settings, after.vectorThreshold);
-    }
-    if (before.memoryBookApi != after.memoryBookApi) {
-      final pipeline = ref.read(pipelineSettingsProvider);
-      await ref
-          .read(pipelineSettingsProvider.notifier)
-          .save(pipeline.copyWith(memoryBookApi: after.memoryBookApi));
-    }
   }
 
   void _editEntry(MemoryEntry entry) async {

@@ -34,9 +34,11 @@ class SummaryCompactionSettings {
   /// Where an automatic run brings the prompt, in percent of what it may
   /// use: it retells the oldest messages until the prompt is under this
   /// line, so the fresh tail sent as is is what fits under it next to the
-  /// rest of the prompt. Equal to [triggerPercent] (the default) a run takes
-  /// the prompt just under the trigger; lower, it frees room for the chat to
-  /// grow before the next run, and the provider's cache holds until then.
+  /// rest of the prompt. Equal to [triggerPercent] a run takes the prompt
+  /// just under the trigger, and the next one follows a few replies later;
+  /// lower (the default), it frees room for the chat to grow before the next
+  /// run, and the provider's cache holds until then: every run rewrites the
+  /// start of the history, so each one costs a full-price request.
   /// Never above the trigger: see [compactToTokens].
   final int compactToPercent;
 
@@ -77,9 +79,9 @@ class SummaryCompactionSettings {
   final int manualTailTokens;
 
   const SummaryCompactionSettings({
-    this.autoEnabled = false,
+    this.autoEnabled = true,
     this.triggerPercent = 75,
-    this.compactToPercent = 75,
+    this.compactToPercent = 50,
     this.autoTailFloorUnit = SummaryManualTailUnit.percent,
     this.autoTailFloorPercent = 10,
     this.autoTailFloorTokens = 8000,
@@ -272,7 +274,7 @@ class SummaryCompactionSettingsNotifier
   static const prefsKey = 'summaryCompaction';
 
   /// The "every N messages" setting it replaces. Read once so a reader who
-  /// had auto-summary on keeps it on.
+  /// had auto-summary on or off keeps it that way.
   static const legacyIntervalKey = 'summaryAutoInterval';
 
   @override
@@ -294,7 +296,9 @@ class SummaryCompactionSettingsNotifier
     final legacyOn =
         (legacy is int && legacy > 0) ||
         (legacy is String && (int.tryParse(legacy) ?? 0) > 0);
-    return SummaryCompactionSettings(autoEnabled: legacyOn);
+    return legacy == null
+        ? const SummaryCompactionSettings()
+        : SummaryCompactionSettings(autoEnabled: legacyOn);
   }
 
   Future<void> save(SummaryCompactionSettings settings) async {

@@ -16,7 +16,7 @@ import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
-import 'package:glaze_flutter/features/chat/widgets/memory_generation_settings_sheet.dart';
+import 'package:glaze_flutter/features/chat/widgets/memory_books_settings_form.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 
@@ -219,10 +219,9 @@ void main() {
     addTearDown(db.close);
     await _pump(
       tester,
-      MemoryGenerationSettingsSheet(
+      MemoryBooksSettingsForm(
         onSave: (_) async {},
         settings: const MemoryBookSettings(),
-        sessionId: _sessionId,
       ),
       overrides: [
         appDbProvider.overrideWithValue(db),
@@ -262,10 +261,9 @@ void main() {
     addTearDown(db.close);
     await _pump(
       tester,
-      MemoryGenerationSettingsSheet(
+      MemoryBooksSettingsForm(
         onSave: (_) async {},
         settings: const MemoryBookSettings(vectorSearchEnabled: true),
-        sessionId: _sessionId,
       ),
       overrides: [
         appDbProvider.overrideWithValue(db),

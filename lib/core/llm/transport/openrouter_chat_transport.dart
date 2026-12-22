@@ -155,6 +155,7 @@ class OpenRouterChatTransport implements ChatTransport {
 
   static String? _resolveTtl(String cacheControlTtl) {
     switch (cacheControlTtl) {
+      case 'auto':
       case '5min':
         return '5m';
       case '1h':
