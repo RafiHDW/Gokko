@@ -225,7 +225,7 @@ void main() {
     await preview('tools-quick-reply-412');
 
     // Leaving with text in the form asks; staying keeps it.
-    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
     await settle(tester);
     expect(find.text('Listen in'), findsOneWidget);
     expect(find.textContaining('iscard'), findsWidgets);

@@ -136,7 +136,7 @@ void main() {
     await preview('memory-editor-412');
     await tester.enterText(find.byType(TextField).last, 'New text.  ');
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     expect(find.text('Discard changes?'), findsOneWidget);
     await tapText(tester, 'Cancel');
@@ -238,12 +238,12 @@ void main() {
     expect(find.text('Choose memory prompt'), findsNothing);
     await tester.tap(find.byType(Switch).first);
     await settle(tester);
-    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     expect(find.text('Discard changes?'), findsOneWidget);
     await tapText(tester, 'Cancel');
     expect(find.text('Memory Book Settings'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     await tapText(tester, 'Discard changes');
     expect(find.text('Memory Book Settings'), findsNothing);
@@ -256,7 +256,7 @@ void main() {
     await tester.tap(find.byTooltip('Summary Settings'));
     await settle(tester);
     await preview('summary-settings-412');
-    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     expect(find.text('Discard changes?'), findsNothing);
     expect(find.text('Summary Settings'), findsNothing);

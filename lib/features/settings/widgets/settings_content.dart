@@ -35,15 +35,6 @@ class SettingsContent extends StatelessWidget {
               errorBorder: border(context.cs.error),
               focusedErrorBorder: border(context.cs.error),
             ),
-            switchTheme: theme.switchTheme.copyWith(
-              trackColor: WidgetStateProperty.resolveWith(
-                (states) =>
-                    states.contains(WidgetState.selected) ||
-                        states.contains(WidgetState.disabled)
-                    ? null
-                    : context.surfaces.glassPillBg,
-              ),
-            ),
           ),
           child: QuietMenuGroups(
             child: Material(type: MaterialType.transparency, child: child),

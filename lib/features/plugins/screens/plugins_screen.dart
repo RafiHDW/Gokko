@@ -12,6 +12,7 @@ import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_scaffold.dart';
+import '../../../shared/widgets/content_width.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -57,6 +58,7 @@ class PluginsScreen extends ConsumerWidget {
     return GlazeScaffold(
       title: 'plugins_title'.tr(),
       extendBodyBehindHeader: true,
+      maxBodyWidth: kContentMaxWidth,
       onBack: () => Navigator.of(context).pop(),
       actions: [
         IconButton(

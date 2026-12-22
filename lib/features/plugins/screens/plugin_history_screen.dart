@@ -6,6 +6,7 @@ import '../../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/widgets/glaze_filter_chip_bar.dart';
 import '../../../shared/widgets/glaze_scaffold.dart';
+import '../../../shared/widgets/content_width.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../models/plugin_manifest.dart';
 import '../providers/plugin_history_provider.dart';
@@ -99,6 +100,7 @@ class _PluginHistoryScreenState extends ConsumerState<PluginHistoryScreen> {
 
     return GlazeScaffold(
       title: 'plugins_history_title'.tr(),
+      maxBodyWidth: kContentMaxWidth,
       extendBodyBehindHeader: true,
       onBack: () => Navigator.of(context).pop(),
       body: QuietMenuGroups(

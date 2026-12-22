@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/platform/desktop_window.dart';
 import '../theme/app_colors.dart';
+import '../theme/surface_colors.dart';
 import '../theme/theme_preset.dart';
 import '../theme/theme_provider.dart';
 import '../theme/ui_scale.dart';
@@ -14,6 +15,7 @@ import '../shell/title_bar_header.dart';
 import '../../features/settings/app_settings_provider.dart';
 import 'back_pop_scope.dart';
 import 'card_backdrop.dart';
+import 'content_width.dart';
 import 'glass_surface.dart';
 import 'glaze_background.dart';
 import 'glaze_scaffold.dart';
@@ -72,6 +74,11 @@ class SheetView extends ConsumerStatefulWidget {
   final Widget? floatingActionButton;
   final bool showHandle;
   final EdgeInsetsGeometry? bodyPadding;
+
+  /// The widest the body gets on a page or in a desktop window; the header
+  /// runs the full width. A body with a layout of its own for wide screens
+  /// passes [double.infinity].
+  final double maxBodyWidth;
   final bool startExpanded;
   final ScrollController? scrollController;
 
@@ -108,8 +115,9 @@ class SheetView extends ConsumerStatefulWidget {
   /// [confirmDismiss] says otherwise.
   final bool canPop;
 
-  /// As a phone page, draws a plain app bar like the shell's tabs instead of
-  /// the floating rounded one.
+  /// Draws the plain app bar of the shell's tabs on a page even under an
+  /// imported glass theme, which otherwise floats a rounded one. The app's own
+  /// themes always get the plain one.
   final bool flatHeader;
 
   /// Asked before a drag-down dismisses the sheet; false keeps it open. For a
@@ -134,6 +142,7 @@ class SheetView extends ConsumerStatefulWidget {
     this.floatingActionButton,
     this.showHandle = true,
     this.bodyPadding,
+    this.maxBodyWidth = kContentMaxWidth,
     this.startExpanded = false,
     this.scrollController,
     this.collapsedFraction,
@@ -197,6 +206,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// sidebar, where the inset pill of the phone layout left a floating bar
   /// adrift in a fixed column.
   bool _flushHeader = false;
+
+  /// The plain app bar on the page's background: always with the app's own
+  /// themes, on request under an imported glass theme.
+  bool _flat = false;
 
   /// Whether the app-bar row belongs to this sheet's own header.
   bool get _ownsAppBar => !_hostDrawsChrome;
@@ -503,10 +516,11 @@ class _SheetViewState extends ConsumerState<SheetView>
     // a sheet floating over a phone screen. Its header runs edge to edge with
     // square corners there, the way the desktop shell paints a tab's header —
     // the inset pill was left over from the phone layout.
+    _flat = widget.flatHeader || context.surfaces.usesGlazePalette;
     _flushHeader =
         !_inModalSheet &&
         !_hostDrawsChrome &&
-        (widget.flatHeader || DetachedShellHost.of(context));
+        (_flat || DetachedShellHost.of(context));
     _syncHeaderSuppression();
     _publishChromeHeader();
     if (!_heightInit) {
@@ -796,6 +810,13 @@ class _SheetViewState extends ConsumerState<SheetView>
   Color _headerScrimColor(BuildContext context) =>
       _inWindow ? context.cs.surfaceContainerHighest : glazeSheetFill(context);
 
+  static Widget _headerBackdrop(
+    BuildContext context, {
+    required bool opaque,
+    required Widget child,
+  }) =>
+      opaque ? ColoredBox(color: context.surfaces.canvas, child: child) : child;
+
   bool get _hasHeader =>
       _hasAppBarRow ||
       widget.tabs.isNotEmpty ||
@@ -864,6 +885,10 @@ class _SheetViewState extends ConsumerState<SheetView>
       // to avoid double-counting the inset on screens outside the Shell.
       final navHeight = ref.watch(navHeightProvider);
 
+      // The flat header has no surface of its own, so without a fill the body
+      // scrolling behind it would show through the title.
+      final opaqueHeader = _flat && panel == null && !_inWindow;
+
       final routeScaffold = Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: false,
@@ -895,19 +920,25 @@ class _SheetViewState extends ConsumerState<SheetView>
                       ),
                       child: _centerBody
                           ? Center(child: widget.body)
-                          : widget.body,
+                          : ContentWidth(
+                              maxWidth: widget.maxBodyWidth,
+                              child: widget.body,
+                            ),
                     ),
                   );
 
                   return TopEdgeBlur(
                     enabled:
-                        _hasHeader && !disableHeaderBlur && !_routeAnimating,
+                        _hasHeader &&
+                        !opaqueHeader &&
+                        !disableHeaderBlur &&
+                        !_routeAnimating,
                     height: _hasHeader ? extraTop + 8 : 0,
                     sigma: 24,
                     // A chrome-drawing host (a floating window) renders the
                     // title row in its own title bar, leaving this sheet with no
                     // header to back — so it must not paint the scrim band.
-                    tintColor: _hasHeader
+                    tintColor: _hasHeader && !opaqueHeader
                         ? _headerScrimColor(context).withValues(alpha: 0.88)
                         : null,
                     child: MediaQuery(
@@ -928,101 +959,123 @@ class _SheetViewState extends ConsumerState<SheetView>
                 top: 0,
                 left: 0,
                 right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: _flushHeader
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: KeyedSubtree(
-                      key: _headerKey,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_hasAppBarRow)
-                            GlazeAppBar(
-                              flat: widget.flatHeader && panel == null,
-                              title: widget.title,
-                              titleWidget: widget.titleWidget,
-                              // A panel's back button is the strip's.
-                              showBack: widget.showBack && panel == null,
-                              showLeading: panel == null,
-                              onBack: widget.onBack,
-                              borderRadius: _flushHeader
-                                  ? BorderRadius.zero
-                                  : const BorderRadius.all(Radius.circular(20)),
-                              // Flush in a sidebar under the app's title bar,
-                              // the bar's edge, the sidebar's divider and the
-                              // window's edge already frame three sides.
-                              border: _flushHeader && usesCustomAppTitleBar
-                                  ? Border(
-                                      bottom: BorderSide(
-                                        color: context.cs.outlineVariant,
-                                      ),
-                                    )
-                                  : null,
-                              actions: widget.actions.map((action) {
-                                return _HeaderIconButton(
-                                  onPressed: action.onPressed,
-                                  tooltip: action.tooltip,
-                                  foregroundColor:
-                                      action.color ??
-                                      (widget.flatHeader && panel == null
-                                          ? context.cs.onSurface
-                                          : context.cs.primary),
-                                  child: action.icon,
-                                );
-                              }).toList(),
-                            ),
-                          if (widget.tabs.isNotEmpty)
-                            Padding(
-                              // The outer gutter is dropped when flush, so the
-                              // rows below the app bar carry their own.
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
-                              ),
-                              child: Row(
-                                children: widget.tabs
-                                    .map(
-                                      (tab) => Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
+                child: _headerBackdrop(
+                  context,
+                  opaque: opaqueHeader,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: _flushHeader
+                          ? EdgeInsets.zero
+                          : const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: KeyedSubtree(
+                        key: _headerKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_hasAppBarRow)
+                              Padding(
+                                // Where [GlazeScaffold] draws its own, so a
+                                // sheet's arrow and title line up with a page's.
+                                padding: _flat && panel == null
+                                    ? EdgeInsetsDirectional.only(
+                                        start: widget.showBack ? 4 : 16,
+                                        end: 4,
+                                      )
+                                    : EdgeInsets.zero,
+                                child: GlazeAppBar(
+                                  flat: _flat && panel == null,
+                                  title: widget.title,
+                                  titleWidget: widget.titleWidget,
+                                  // A panel's back button is the strip's.
+                                  showBack: widget.showBack && panel == null,
+                                  showLeading: panel == null,
+                                  onBack: widget.onBack,
+                                  borderRadius: _flushHeader
+                                      ? BorderRadius.zero
+                                      : const BorderRadius.all(
+                                          Radius.circular(20),
+                                        ),
+                                  // Flush in a sidebar under the app's title bar,
+                                  // the bar's edge, the sidebar's divider and the
+                                  // window's edge already frame three sides.
+                                  border: _flushHeader && usesCustomAppTitleBar
+                                      ? Border(
+                                          bottom: BorderSide(
+                                            color: context.cs.outlineVariant,
                                           ),
-                                          child: _SheetTabButton(
-                                            tab: tab,
-                                            active:
-                                                widget.activeTabId == tab.id,
-                                            onTap: widget.onTabSelected == null
-                                                ? null
-                                                : () => widget.onTabSelected!(
-                                                    tab.id,
-                                                  ),
+                                        )
+                                      : null,
+                                  actions: widget.actions.map((action) {
+                                    return _HeaderIconButton(
+                                      onPressed: action.onPressed,
+                                      tooltip: action.tooltip,
+                                      foregroundColor:
+                                          action.color ?? context.cs.onSurface,
+                                      child: action.icon,
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            if (widget.tabs.isNotEmpty)
+                              Padding(
+                                // The outer gutter is dropped when flush, so the
+                                // rows below the app bar carry their own.
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _flushHeader ? 16 : 0,
+                                  right: _flushHeader ? 16 : 0,
+                                ),
+                                child: Row(
+                                  children: widget.tabs
+                                      .map(
+                                        (tab) => Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                            child: _SheetTabButton(
+                                              tab: tab,
+                                              active:
+                                                  widget.activeTabId == tab.id,
+                                              onTap:
+                                                  widget.onTabSelected == null
+                                                  ? null
+                                                  : () => widget.onTabSelected!(
+                                                      tab.id,
+                                                    ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    )
-                                    .toList(),
+                                      )
+                                      .toList(),
+                                ),
                               ),
-                            ),
-                          if (widget.headerBottom != null)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
+                            if (widget.headerBottom != null)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _flushHeader ? 16 : 0,
+                                  right: _flushHeader ? 16 : 0,
+                                ),
+                                child: Center(
+                                  heightFactor: 1,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: widget.maxBodyWidth,
+                                    ),
+                                    child: widget.headerBottom!,
+                                  ),
+                                ),
                               ),
-                              child: widget.headerBottom!,
-                            ),
-                          // Flush, the body starts right under the header, so
-                          // the rows below the app bar keep their gap from it.
-                          if (_flushHeader &&
-                              (widget.tabs.isNotEmpty ||
-                                  widget.headerBottom != null))
-                            const SizedBox(height: 12),
-                        ],
+                            // Flush, the body starts right under the header, so
+                            // the rows below the app bar keep their gap from it.
+                            if (_flushHeader &&
+                                (widget.tabs.isNotEmpty ||
+                                    widget.headerBottom != null))
+                              const SizedBox(height: 12),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1343,7 +1396,10 @@ class _SheetViewState extends ConsumerState<SheetView>
                 alignment: Alignment.topCenter,
                 heightFactor: widget.fitContent ? 1.0 : null,
                 child: RepaintBoundary(
-                  child: SizedBox(width: double.infinity, child: widget.body),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: widget.maxBodyWidth),
+                    child: SizedBox(width: double.infinity, child: widget.body),
+                  ),
                 ),
               ),
             ),
@@ -1466,7 +1522,14 @@ class _SheetViewHeader extends StatelessWidget {
           ),
         if (showAppBar)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            // The arrow and the actions are icon buttons with room of their
+            // own, so the glyphs line up with the gutter.
+            padding: EdgeInsets.fromLTRB(
+              showBack ? 4 : 16,
+              0,
+              actions.isEmpty ? 16 : 4,
+              12,
+            ),
             child: Row(
               children: [
                 // No reserved slot when there is no back button: the title is
@@ -1478,13 +1541,9 @@ class _SheetViewHeader extends StatelessWidget {
                       context,
                     ).backButtonTooltip,
                     onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                    child: Icon(
-                      Icons.arrow_back,
-                      size: 20,
-                      color: context.cs.primary,
-                    ),
+                    child: const Icon(Icons.arrow_back_rounded),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                 ],
                 Expanded(
                   child:
@@ -1507,14 +1566,11 @@ class _SheetViewHeader extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: actions
                       .map(
-                        (action) => Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: _HeaderIconButton(
-                            tooltip: action.tooltip,
-                            onPressed: action.onPressed,
-                            foregroundColor: action.color ?? context.cs.primary,
-                            child: action.icon,
-                          ),
+                        (action) => _HeaderIconButton(
+                          tooltip: action.tooltip,
+                          onPressed: action.onPressed,
+                          foregroundColor: action.color,
+                          child: action.icon,
                         ),
                       )
                       .toList(),
@@ -1577,7 +1633,7 @@ class _ChromeHeaderAction extends StatelessWidget {
         final current = owner.widget.actions;
         if (index < current.length) current[index].onPressed();
       },
-      foregroundColor: action.color ?? context.cs.primary,
+      foregroundColor: action.color,
       child: action.icon,
     );
   }
@@ -1598,7 +1654,7 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = foregroundColor ?? context.cs.primary;
+    final fg = foregroundColor ?? context.cs.onSurface;
     final minSize = DesktopScope.isDesktopOf(context) ? 40.0 : 44.0;
     final button = Material(
       color: Colors.transparent,
