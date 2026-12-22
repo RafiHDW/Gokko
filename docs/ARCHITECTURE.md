@@ -1330,6 +1330,8 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `sync_conflict.dart` — the conflict shown to the user, and the check used without a base
 - `sync_queue.dart` — serial queue preventing duplicate uploads
 - `sync_binary_asset_syncer.dart` / `sync_image_hashes.dart` — pictures up and down, and their cached hashes
+- `sync_chat_pictures.dart` / `sync_chat_picture_codec.dart` — chat pictures as cloud files of their own, and their clean-up
+- `sync_deleted_pictures.dart` — pictures of deleted characters and personas, in the cloud and here
 - `sync_profile_puller.dart` — applies pulled characters and personas with their pictures
 - `sync_merged_parts.dart` — galleries (`sync_gallery_merge.dart`) and lorebook links (`sync_lorebook_links.dart`), which merge instead of conflicting
 - `sync_manifest_parts.dart` — the cloud file with the version 18 hashes, and the upgrade to them
@@ -1340,6 +1342,7 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `shared/application/sync_theme_store.dart` — neutral theme store port
 - `features/cloud_sync/sync_repo_interfaces.dart` — feature-owned extension and manifest ports
 - `cloud_adapter.dart` — abstract adapter interface for cloud providers
+- `retrying_cloud_adapter.dart` / `cloud_retry_policy.dart` — repeats failed requests, for both providers
 - `dropbox/dropbox_adapter.dart` + `dropbox_auth.dart` — OAuth2 PKCE + API v2
 - `gdrive/gdrive_adapter.dart` + `gdrive_auth.dart` + `gdrive_files.dart` + `gdrive_folders.dart`
 - `oauth_local_server.dart` — desktop OAuth loopback (local HTTP server)
@@ -1372,6 +1375,20 @@ the merged parts is in the local manifest's `localState`, which is never uploade
 Pictures go up before the entry that names them, and a failed one fails the push.
 On a pull they are fetched before the entry is stored. A chat fetches its
 character's avatar only when the file is missing here.
+
+**Chat pictures.** The database keeps an attachment as a data URL in the message.
+In the cloud each picture is a file, `chat_pictures/<sha256>.<type>`. The chat file
+lists a message's attachments in `cloudPictures` and leaves `imagePath` empty, so an
+older version shows no picture instead of sending a model a reference; a picture
+inside text becomes a reference there, and files under `generated/` are listed in
+`cloudPictureFiles`. The entry's `merged` hash covers which picture is where. When it
+moved and the chat did not, only pictures are folded in. A message that has pictures
+here keeps them whatever the cloud says, and the chat is then sent again. A picture
+the cloud lacks stays in the message as a `MissingPicture` reference:
+`ChatMessage.attachments` leaves it out, `storedAttachments` does not, and the bridge
+shows a note in its place. What this device knows of each chat's pictures is in
+`localState`. Unused files are moved to the trash after a day, only while every chat's
+pictures are known and no other push is pending.
 
 Usage statistics (time spent per character, generations per model) travel as
 the merge-only `usage_stats` singleton (`core/services/usage_stats_ledger.dart`).
