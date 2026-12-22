@@ -12,9 +12,7 @@ import 'profile_resolver.dart';
 import 'service_prefs_writer.dart';
 
 class JsApiConfigImporter extends BackupHelpers {
-  @override
   final AppDatabase db;
-  @override
   final ImageStorageService imageStorage;
 
   JsApiConfigImporter(this.db, this.imageStorage);

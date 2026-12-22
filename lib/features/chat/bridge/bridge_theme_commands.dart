@@ -97,8 +97,4 @@ class ThemeBridgeCommands {
       () => _host.callJs('setThemeLayout', value),
     );
   }
-
-  Future<void> setPerformanceMode(bool enabled) {
-    return _host.evalJs('window.bridge?.setPerformanceMode($enabled)');
-  }
 }

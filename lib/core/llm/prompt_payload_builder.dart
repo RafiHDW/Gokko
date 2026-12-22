@@ -41,10 +41,6 @@ import 'prompt/selective_ledger_projection_filter.dart';
 import '../services/card_rewriter/effective_canon_context_loader.dart';
 import 'prompt/prompt_build_stale_exception.dart';
 
-// Re-export for backward compat — tests import this from here.
-export 'prompt/studio_session_state_compiler.dart'
-    show kCompileStudioSessionStateForTest;
-
 class PromptPayloadBuilder {
   final Ref _ref;
   final PromptInputsCollector _inputsCollector;
@@ -701,7 +697,10 @@ class PromptPayloadBuilder {
       lorebookActivations: lorebookActivations,
       lorebookTimedState: session == null
           ? null
-          : LorebookTimedState.fromMessages(session.messages, effectiveLorebooks),
+          : LorebookTimedState.fromMessages(
+              session.messages,
+              effectiveLorebooks,
+            ),
       vectorEntries: vectorEntries,
       summaryContent: summaryContent,
       memoryContent: memoryContent,

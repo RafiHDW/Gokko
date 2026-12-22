@@ -140,39 +140,6 @@ Future<DatacatAccountStatus> awaitDatacatLink(
   );
 }
 
-/// Where this installation stands: linked or not, and under which rate tier.
-///
-/// Reads the server rather than the stored token, so a token revoked from the
-/// website shows up as unlinked here instead of as a mystery 401 on the next
-/// kudos. The granted scopes are not part of this answer — only the token
-/// exchange reports them — so the stored set is carried through. A failed read
-/// reports what is stored rather than claiming nothing is linked: a network
-/// blip is not a logout.
-Future<DatacatAccountStatus> datacatAccountStatus() async {
-  final token = await datacatUserToken();
-  final scopes = await datacatGrantedScopes();
-  try {
-    final data = await datacatGet(
-      '/account/status',
-      auth: DatacatAuth(userToken: token, withInstallationId: true),
-    );
-    final status = DatacatAccountStatus.fromJson(data, scopes: scopes);
-    if (token != null && !status.linked) await _clearLink();
-    return status;
-  } on DatacatApiException catch (e) {
-    if (e.isUnauthorized) {
-      await _clearLink();
-      return const DatacatAccountStatus();
-    }
-    return DatacatAccountStatus(
-      // Unreachable, not unlinked: keep showing what is stored.
-      accountState: token == null ? 'unlinked' : 'logged_in',
-      displayName: await datacatLinkedName(),
-      scopes: scopes,
-    );
-  }
-}
-
 /// Revokes the linked token server-side and forgets it locally.
 ///
 /// The local half runs whatever the server says: a token the server has already

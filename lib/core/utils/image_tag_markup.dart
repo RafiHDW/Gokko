@@ -643,23 +643,6 @@ class ImageTagMarkup {
     );
   }
 
-  /// Resolves every pending image tag to a retryable disabled-state error.
-  /// Keeping the original instruction lets the UI enable image generation and
-  /// immediately retry the same message without asking the model again.
-  static String replaceAllImageGenTagsWithDisabled(String text) {
-    var result = text;
-    while (hasImageGenTags(result)) {
-      final replaced = replaceTagWithError(
-        result,
-        0,
-        'Image generation disabled',
-      );
-      if (replaced == result) break;
-      result = replaced;
-    }
-    return result;
-  }
-
   static String resetErrorTags(String text) =>
       resetResultTags(resetImageErrorTags(text));
 
@@ -842,87 +825,6 @@ class ImageTagMarkup {
         block.start,
         block.end,
         pendingTag(ImageBlockPayload(instruction: block.instruction)),
-      );
-    }
-    return result;
-  }
-
-  /// [text] with every image a pending block carries and [keep] rejects
-  /// dropped, the instruction and the surviving images left in place.
-  ///
-  /// A block keeps its earlier images through a regeneration so the reader can
-  /// page back through them, which only holds for images that are still on
-  /// disk. One that is not — a file the user deleted, or a path that never
-  /// named a file at all — can do nothing but render as a broken picture and
-  /// pad the block's switcher, so a regeneration is where it is dropped.
-  static String dropCarriedImages(String text, bool Function(String) keep) {
-    final tags = scanPendingTags(text);
-    if (tags.isEmpty) return text;
-    var result = text;
-    // Right to left: rewriting one tag must not move the spans of the rest.
-    for (final tag in tags.reversed) {
-      final payload = ImageBlockPayload.parsePending(tag.payload);
-      if (payload.paths.isEmpty) continue;
-      final kept = <String>[];
-      var active = 0;
-      for (var i = 0; i < payload.paths.length; i++) {
-        if (!keep(payload.paths[i])) continue;
-        if (i == payload.activeIndex) active = kept.length;
-        kept.add(payload.paths[i]);
-      }
-      if (kept.length == payload.paths.length) continue;
-      result = result.replaceRange(
-        tag.start,
-        tag.end,
-        pendingTag(
-          payload
-              .withPresentation(tag.presentation)
-              .withPaths(kept, activeIndex: active),
-        ),
-      );
-    }
-    return result;
-  }
-
-  /// [fresh] with the images of [previous] handed to its pending blocks, the
-  /// [i]-th image block of one to the [i]-th of the other.
-  ///
-  /// A block regenerated as a whole gets new content from the model, which
-  /// knows nothing of the pictures the old content had. Without this every
-  /// earlier file stays on disk with nothing pointing at it; with it the new
-  /// picture is added to the block's switcher next to them, the way redrawing
-  /// a single picture does (issue #839).
-  static String carryImagesFrom(String fresh, String previous) {
-    if (previous.isEmpty) return fresh;
-    final old = scanImageBlocks(previous);
-    if (old.isEmpty) return fresh;
-    final current = scanImageBlocks(fresh);
-    var result = fresh;
-    // Right to left: rewriting one block must not move the spans of the rest.
-    for (var i = current.length - 1; i >= 0; i--) {
-      if (i >= old.length) continue;
-      final block = current[i];
-      if (block.kind != ImageBlockKind.pending) continue;
-      final carried = old[i].paths;
-      if (carried.isEmpty) continue;
-      final paths = [
-        ...carried,
-        for (final path in block.paths)
-          if (!carried.contains(path)) path,
-      ];
-      final source = fresh.substring(block.start, block.end);
-      result = result.replaceRange(
-        block.start,
-        block.end,
-        pendingTag(
-          ImageBlockPayload(
-            paths: paths,
-            activeIndex: paths.length - 1,
-            instruction: block.instruction,
-            presentation: block.presentation,
-          ),
-          asElement: source.startsWith('<'),
-        ),
       );
     }
     return result;
@@ -1131,55 +1033,5 @@ class ImageTagMarkup {
     }
     if (resolved.isEmpty) return null;
     return payload.withPaths(resolved, activeIndex: active);
-  }
-
-  /// The image an `[IMG:RESULT:…]` payload shows — instruction suffix and the
-  /// block's other variants stripped.
-  static String normalizeImageResultPayload(String payload) =>
-      ImageBlockPayload.parseResult(payload).activePath;
-
-  /// [contentsNewestFirst] — text blobs ordered newest → oldest (e.g. ext-block bodies).
-  static List<String> collectRecentImageResultPaths(
-    Iterable<String> contentsNewestFirst, {
-    int maxPaths = 3,
-  }) {
-    final collected = <String>[];
-    for (final content in contentsNewestFirst) {
-      if (collected.length >= maxPaths) break;
-      for (final path in extractImageResultPaths(content)) {
-        if (collected.length >= maxPaths) break;
-        collected.add(path);
-      }
-    }
-    return collected.reversed.toList();
-  }
-
-  /// Reads image instructions from pending [IMG:GEN] tags or finished
-  /// [IMG:RESULT:path|json] tokens inside ext-block HTML.
-  static List<Map<String, dynamic>> extractInstructionsFromImageContent(
-    String text,
-  ) {
-    final fromGen = extractImageGenInstructions(text);
-    if (fromGen.isNotEmpty) return fromGen;
-
-    final fromResult = <Map<String, dynamic>>[];
-    for (final element in scanResultElements(text)) {
-      final instruction = element.payload.instruction;
-      if (instruction.isEmpty) continue;
-      try {
-        fromResult.add(jsonDecode(instruction) as Map<String, dynamic>);
-      } catch (_) {}
-    }
-    for (final match in ImgGenPatterns.imgResultRegex.allMatches(text)) {
-      final raw = match.group(1) ?? '';
-      final pipeIdx = raw.indexOf('|');
-      if (pipeIdx < 0 || pipeIdx >= raw.length - 1) continue;
-      try {
-        fromResult.add(
-          jsonDecode(raw.substring(pipeIdx + 1)) as Map<String, dynamic>,
-        );
-      } catch (_) {}
-    }
-    return fromResult;
   }
 }

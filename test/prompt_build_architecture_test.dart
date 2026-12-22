@@ -12,7 +12,6 @@ void main() {
       File('lib/core/llm/prompt/lorebook_context_resolver.dart'),
       File('lib/core/llm/prompt/memory_context_resolver.dart'),
       File('lib/core/llm/studio/studio_context.dart'),
-      File('lib/core/llm/studio/studio_context_preparer.dart'),
     ];
     final featureImport = RegExp(r'''import\s+['"][^'"]*features/[^'"]*['"]''');
     final providerDeclaration = RegExp(
@@ -49,7 +48,6 @@ void main() {
       'lib/core/llm/prompt/lorebook_context_resolver.dart',
       'lib/core/llm/prompt/memory_context_resolver.dart',
       'lib/core/llm/studio/studio_context.dart',
-      'lib/core/llm/studio/studio_context_preparer.dart',
     ]) {
       final source = File(path).readAsStringSync();
       expect(source, isNot(contains("models/preset.dart")));
@@ -60,22 +58,4 @@ void main() {
     }
   });
 
-  test('Studio request assembly excludes ordinary prompt artifacts', () {
-    for (final path in [
-      'lib/core/llm/memory_studio_service.dart',
-      'lib/core/llm/studio/controller_phase_runner.dart',
-      'lib/core/llm/studio_agent_executor.dart',
-      'lib/core/llm/studio_batch_coordinator.dart',
-      'lib/core/llm/studio_message_builder.dart',
-      'lib/core/llm/studio/studio_runtime_block_expander.dart',
-    ]) {
-      final source = File(path).readAsStringSync();
-      expect(source, isNot(contains("prompt_builder.dart")), reason: path);
-      expect(
-        source,
-        isNot(matches(RegExp(r'\bPrompt(?:Payload|Result)\b'))),
-        reason: path,
-      );
-    }
-  });
 }

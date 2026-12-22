@@ -18,20 +18,4 @@ class CharacterFolder {
     this.createdAt = 0,
     this.updatedAt = 0,
   });
-
-  CharacterFolder copyWith({
-    String? id,
-    String? name,
-    String? color,
-    int? sortOrder,
-    int? createdAt,
-    int? updatedAt,
-  }) => CharacterFolder(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    color: color ?? this.color,
-    sortOrder: sortOrder ?? this.sortOrder,
-    createdAt: createdAt ?? this.createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
-  );
 }

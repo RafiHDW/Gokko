@@ -207,7 +207,7 @@ in `layout.settings` — the declaration itself, or the path of a JSON file in
 the archive. A declaration replaces the built-in Chat screen as a whole: its
 tabs (picked from the dropdown under the editor's header), the groups in each
 tab and the rows in each group. A theme without one gets the built-in screen,
-which is itself such a declaration (`lib/shared/theme/default_chat_settings.dart`).
+which is written in Dart.
 
 ```json
 {

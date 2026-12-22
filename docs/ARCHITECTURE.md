@@ -61,9 +61,6 @@ lib/
 │   │       ├── character_folder_repo.dart
 │   │       ├── chat_repo.dart
 │   │       ├── embedding_repo.dart
-│   │       ├── extension_presets_repository.dart
-│   │       ├── global_variables_repo.dart
-│   │       ├── info_blocks_repository.dart
 │   │       ├── lorebook_repo.dart
 │   │       ├── memory_book_repo.dart
 │   │       ├── memory_catalog_repo.dart
@@ -88,7 +85,6 @@ lib/
 │   │   ├── prompt_regex_applicator.dart # Pure: applies preset+global regex scripts to final messages
 │   │   ├── prompt_inputs.dart         # Freezed value object: inputs for isolate build
 │   │   ├── prompt_inputs_collector.dart # Core collector with injected feature adapters
-│   │   ├── prompt_payload_assembler.dart # Pure: PromptInputs → PromptPayload (no Riverpod)
 │   │   ├── prompt_payload_builder.dart # Assembles PromptPayload (vector/memory async)
 │   │   ├── prompt_isolate.dart        # Spawns isolate; delegates to prompt_worker
 │   │   ├── prompt_worker.dart         # Top-level entry: buildPrompt() inside isolate
@@ -102,27 +98,18 @@ lib/
 │   │   ├── lorebook_timed_state.dart  # Sticky/cooldown/delay, read from the replies
 │   │   ├── lorebook_merger.dart       # Merges keyword + vector results, deduplicates
 │   │   ├── lorebook_coverage.dart     # Diagnostic: full coverage report per entry/key
-│   │   ├── lorebook_vector_search.dart # Cosine search + hybrid boost
-│   │   ├── lorebook_embedding_service.dart # Indexes lorebook entries into embedding store
-│   │   ├── retrieval_hints.dart       # Retrieval hint extraction from lorebook entries
-│   │   ├── embedding_service.dart     # Calls embedding API, handles chunking + rate limits
-│   │   ├── embedding_types.dart       # Shared embedding type definitions
-│   │   ├── embedding_error_labels.dart # Error classification for embedding status
-│   │   ├── memory_embedding_service.dart   # Indexes memory entries into embedding store
 │   │   ├── memory_injection_service.dart   # Scores + selects memory entries for injection
 │   │   ├── memory_budget.dart         # INV-PS4 token cap for memory injection
 │   │   ├── glaze_matcher.dart         # Pure regex keyword matching (3 whole-word modes, ST `/pattern/flags` keys)
 │   │   ├── regex_service.dart         # Applies PresetRegex scripts to a string
 │   │   ├── preset_macro_attribution.dart # Preset macro source attribution (debug)
-│   │   ├── sse_client.dart           # SSE + non-streaming completions via Dio
 │   │   ├── stream_accumulator.dart   # Parses inline <think…> tags from stream
-│   │   ├── response_normalizer.dart  # Extracts content from non-streaming response body
 │   │   ├── summary_service.dart      # Summary blocks: storage, prompt view, retell/merge calls
 │   │   ├── tokenizer.dart            # estimateTokens() with LRU cache, base64 stripping
 │   │   ├── request_tokens.dart       # countRequestTokens(): one rule for the inspector's next and captured requests
 │   │   ├── macro_engine.dart         # SillyTavern-compatible macro replacement engine
 │   │   ├── memory_formatting.dart    # Shared formatMemoryItems / formatMemoryRange helpers
-│   │   ├── vector_math.dart          # cosineSimilarity, findTopK, findTopKMulti, BLOB helpers
+│   │   ├── vector_math.dart          # Reads and writes stored vectors (backups)
 │   │   ├── aux_llm_client.dart       # Shared helper for non-streaming LLM calls (no Ref, const ctor)
 │   │   ├── model_fetcher.dart        # Shared ModelFetcher.fetchModelIds() (dedup fetchModels parsing)
 │   │   ├── prompt/                   # Prompt builder specialists (extracted Phases 1-3)
@@ -135,44 +122,17 @@ lib/
 │   │   │   ├── memory_block_injector.dart    # DeferredMemoryResult + memory block injection
 │   │   │   ├── arc_state_builder.dart       # Arc state computation
 │   │   │   ├── ledger_tracker_loader.dart   # Effective ledger tracker loading
-│   │   │   ├── lorebook_vector_searcher.dart # Vector search within prompt building
 │   │   │   └── studio_session_state_compiler.dart # Studio session state → prompt block
-│   │   ├── cleaner/                  # POST-cleaner specialists (extracted Phase 4)
-│   │   │   ├── cleaner_prompt_builder.dart  # Cleaner system prompt builder
-│   │   │   ├── audit_prompt_builder.dart    # Audit prompt builder + JSON parser
-│   │   │   └── cleaner_text_guard.dart      # Text rewrite protection guards
 │   │   ├── studio/                   # Studio pipeline specialists (extracted Phases 5, 7-9)
-│   │   │   ├── controller_phase_runner.dart # Pre-gen controller phase owner
-│   │   │   ├── controller_result_mapper.dart # Controller result → brief mapper
-│   │   │   ├── studio_history_limiter.dart  # History truncation for agents
-│   │   │   ├── studio_brief_macro_renderer.dart # Studio brief macro rendering
-│   │   │   ├── studio_runtime_block_expander.dart # Runtime block content expansion
-│   │   │   ├── studio_stream_interceptor.dart # Studio stream intercept (pure static)
-│   │   │   └── agent_config_resolver.dart   # Per-agent API config resolution
 │   │   ├── memory/                   # Memory injection specialists (extracted Phase 6)
-│   │   │   ├── memory_vector_searcher.dart  # Vector search for memory injection
 │   │   │   ├── memory_catalog_matcher.dart  # Catalog/keyword matching
 │   │   │   ├── memory_chunker.dart          # Text chunking + sentence splitting
 │   │   │   └── excerpt_scorer.dart          # Excerpt scoring helpers
-│   │   ├── ledger/                   # Studio Ledger execution and commit specialists
-│   │   │   ├── ledger_canon_authority.dart  # Canon/currentness authority
-│   │   │   ├── ledger_in_flight_registry.dart # Shared in-flight operation registry
-│   │   │   ├── ledger_output_recovery.dart  # Parse/recovery policy
-│   │   │   ├── ledger_prompt_factory.dart   # Turn prompt construction
-│   │   │   ├── ledger_run_diagnostics.dart  # Attempt and outcome diagnostics
-│   │   │   ├── ledger_turn_runner.dart / ledger_turn_committer.dart
-│   │   │   ├── ledger_reconciliation_runner.dart / ledger_reconciliation_committer.dart
-│   │   │   ├── ledger_replacement_basis_resolver.dart
-│   │   │   └── ledger_op_applier.dart / ledger_provenance.dart / ledger_run_result.dart
-│   │   └── shared/                   # Shared utilities across services
-│   │       └── message_range_formatter.dart # Unified message range formatting
 │   ├── llm/converters/               # Protocol-specific message converters (pure)
 │   │   ├── claude_messages.dart      # Anthropic /v1/messages shape
 │   │   ├── gemini_messages.dart      # Google Gemini shape
 │   │   ├── openrouter_messages.dart  # OpenRouter (Anthropic/OpenAI passthrough)
-│   │   ├── message_merger.dart       # Consecutive same-role message merging
 │   │   ├── prompt_post_processing.dart # SillyTavern prompt post-processing modes (merge/semi/strict/single)
-│   │   ├── attachment_encoder.dart   # Image/file → provider attachment payload
 │   │   ├── cache_breakpoint_marker.dart # Anthropic/OpenRouter cache_control placement
 │   │   ├── thinking_budget.dart      # Extended-thinking budget mapping per protocol
 │   │   └── reasoning_effort.dart     # Effort step → per-protocol wire value
@@ -236,13 +196,6 @@ lib/
 │   │   │   ├── type_converters.dart          # ST→Glaze type conversions
 │   │   │   └── service_prefs_writer.dart     # Writes imported prefs to SharedPreferences
 │   │   ├── card_rewriter/             # Manual rewrite + Automated Card Evolution
-│   │   │   ├── automated_card_evolution_service.dart # Compatibility facade
-│   │   │   ├── card_evolution_collector_coordinator.dart
-│   │   │   ├── card_evolution_writer_coordinator.dart
-│   │   │   ├── observation_response_parser.dart
-│   │   │   ├── card_evolution_diagnostics.dart
-│   │   │   ├── durable_writer_call_runner.dart
-│   │   │   └── writer_context_consolidator.dart
 │   │   ├── preset_defaults.dart      # Ensures mandatory blocks exist in imported presets
 │   │   ├── preset_seeder.dart        # Seeds built-in "Glaze Default" preset on first launch
 │   │   ├── png_text_extractor.dart   # Reads tEXt chunks from PNG byte stream
@@ -266,14 +219,12 @@ lib/
 │   │   ├── think_tags.dart           # Reasoning tag parsing helpers
 │   │   └── html_to_markdown.dart     # HTML → Markdown converter (ST card fields)
 │   ├── events/
-│   │   └── event_hub.dart            # Lightweight pub/sub bus (broadcast StreamControllers)
 │   └── state/                        # Global Riverpod providers
 │       ├── db_provider.dart          # AppDatabase + all repo providers
 │       ├── shared_prefs_provider.dart # SharedPreferences FutureProvider
 │       ├── active_selection_provider.dart # Active preset/persona/globalVars/regexes
 │       ├── active_regex_provider.dart     # Regex scripts in effect in a chat
 │       ├── character_provider.dart   # CharactersNotifier (watchAll reactive stream)
-│       ├── lorebook_embedding_provider.dart # Vector search/embedding composition
 │       ├── lorebook_provider.dart    # LorebooksNotifier + settings/activations
 │       ├── global_regex_provider.dart # GlobalRegexNotifier
 │       ├── memory_settings_provider.dart # MemoryGlobalSettings + notifier
@@ -297,7 +248,6 @@ lib/
 │   │   ├── chat_actions_service.dart     # Branch/clear/rename/delete session
 │   │   ├── initial_message_builder.dart  # Selects greeting, runs macros, returns first msg
 │   │   ├── memory_draft_generator.dart   # LLM-based memory auto-generation (called by controller)
-│   │   ├── image_recovery_service.dart   # Recovers failed inline image gen results
 │   │   ├── abort_handler.dart        # genId + cancel tokens + restoration snapshot
 │   │   ├── controllers/              # Extracted ChatNotifier responsibilities
 │   │   │   ├── chat_session_controller.dart
@@ -305,12 +255,10 @@ lib/
 │   │   │   ├── chat_message_ops_controller.dart
 │   │   │   ├── chat_message_selection_controller.dart
 │   │   │   ├── chat_draft_controller.dart
-│   │   │   └── chat_image_recovery_controller.dart
 │   │   ├── services/
 │   │   │   ├── generation_pipeline.dart  # Post-SSE: persist, rollback, image tags, extensions, sync
 │   │   │   ├── saved_message_writer.dart # Pure builders for assistant/error/regen messages
 │   │   │   ├── stream_generation_service.dart # SSE + prompt build + stream accumulate + save
-│   │   │   ├── image_gen_processor.dart
 │   │   │   ├── magic_drawer_layout_service.dart
 │   │   │   ├── magic_drawer_stats_service.dart
 │   │   │   └── drawer_item_launcher.dart # Opens a Tools card's sheet by id (drawer)
@@ -326,7 +274,6 @@ lib/
 │   │   │   ├── chat_webview_keep_alive.dart # Keep-alive key provider
 │   │   │   └── chat_webview_settings.dart   # WebView performance/config flags
 │   │   ├── models/
-│   │   │   └── message_dto.dart
 │   │   ├── state/
 │   │   │   ├── chat_body_selectors.dart # batteryAware dual-read helper
 │   │   │   ├── chat_drawer_editing_provider.dart # Drawer edit mode; also arms the send button as a drop target
@@ -345,11 +292,8 @@ lib/
 │   │   ├── screens/                    # extensions_screen, preset_editor_screen export
 │   │   │   └── preset_editor/          # scaffold, sections, block editor widgets
 │   │   ├── services/
-│   │   │   ├── extension_post_gen_service.dart # Thin orchestrator for block chain entrypoints
 │   │   │   ├── blocks/                 # BlockProcessor, handlers, status/panel/image helpers
 │   │   │   ├── js_bridge/              # JsBridgeService dispatcher + capability-gated handlers
-│   │   │   ├── info_block_service.dart         # LLM call for infoblock type
-│   │   │   └── info_block_injector.dart        # Injects stored outputs into prompt context
 │   │   └── widgets/
 │   ├── chat_history/
 │   │   ├── chat_history_provider.dart    # All sessions across all characters
@@ -397,8 +341,6 @@ lib/
 │   │   │   └── gdrive/                 # gdrive_adapter, gdrive_auth, gdrive_files, gdrive_folders
 │   │   └── widgets/                    # sync_sheet, sync_sheet_widgets, sync_icons
 │   ├── image_gen/                    # Image generation UI, provider, services
-│   │   ├── image_gen_provider.dart
-│   │   ├── image_gen_models.dart
 │   │   ├── services/                    # image_gen_service, http, provider adapters
 │   │   └── widgets/                     # sheet, rows, connection_fields, model_fields, renderer
 │   ├── glossary/
@@ -457,21 +399,19 @@ GoRouter lives in `router.dart`, not `app.dart`. Shell tabs and overlay routes:
 | 1 | `chat_provider.dart` | Owns `ChatState`; starts gen, delegates to `ChatGenerationService` |
 | 2 | `chat_generation_service.dart` | Thin facade → `StreamGenerationService.run()` |
 | 3 | `stream_generation_service.dart` | Payload build, isolate, SSE, `SavedMessageWriter` on success/error |
-| 4 | `prompt_payload_builder.dart` | Reads Riverpod state; async vector lore + memory scoring |
+| 4 | `prompt_payload_builder.dart` | Reads Riverpod state; async memory scoring |
 | 5 | `prompt_isolate.dart` + `prompt_worker.dart` | Runs `buildPrompt()` off UI thread |
 | 6 | `prompt_builder.dart` | Block ordering inside isolate |
 | 7 | `prompt_block_resolver.dart` | Resolves each block ID → text |
-| 8 | `lorebook_vector_search.dart` | Vector scan (async, before isolate, in payload builder) |
 | 9 | `lorebook_scanner.dart` | Keyword scan (sync, inside isolate) |
-| 10 | `lorebook_merger.dart` | Merges keyword + vector, deduplicates |
+| 10 | `lorebook_merger.dart` | Orders and deduplicates the entries |
 | 11 | `memory_injection_service.dart` + `memory_budget.dart` | Scores entries, applies INV-PS4 token cap |
 | 12 | `history_assembler.dart` | Assembles history blocks with depth inserts |
 | 13 | `context_calculator.dart` | Trims history from oldest end |
 | 14 | `regex_service.dart` | Applies regex scripts per block |
 | 15 | `macro_engine.dart` | Expands `{{macro}}` tokens |
-| 16 | `sse_client.dart` | Sends request, streams SSE deltas |
+| 16 | `transport/` (one per protocol) | Sends request, streams SSE deltas |
 | 17 | `stream_accumulator.dart` | Splits text from inline `<think…>` reasoning |
-| 18 | `response_normalizer.dart` | Non-streaming response extraction |
 
 ### Phase B — Post-SSE (`generation_pipeline.dart` + `stages/post_gen_coordinator.dart`)
 
@@ -480,9 +420,8 @@ After `StreamGenerationService` returns, `ChatNotifier._runGeneration()` runs
 persists the assistant result (or follows the regen/error rollback path), then
 delegates successful post-generation work to `PostGenCoordinator`.
 
-Shared work starts with awaited cloud-sync and generation notifications. Raw
-message embeddings and empty MemoryBook draft planning are then launched as
-independent background tasks.
+Shared work starts with awaited cloud-sync and generation notifications. Empty
+MemoryBook draft planning is then launched as an independent background task.
 
 **Continue:** `ChatNotifier.continueMessage()` runs this same pipeline with
 `continueTargetId` set. The prompt gains one system turn — *"Expand your latest
@@ -593,7 +532,7 @@ the result to recover which blocks landed where.
 `ApiConfig.requestReasoning` controls whether Glaze asks the provider for
 provider-native reasoning. `ApiConfig.omitReasoning` suppresses app-side
 reasoning request fields such as OpenAI `reasoning_effort`, Anthropic/Gemini
-thinking configs, and Studio final-agent reasoning persistence. It does **not**
+and thinking configs. It does **not**
 guarantee that a provider/model disables its internal thinking.
 
 Gemini 3.x models can think by default. For example, Gemini 3.1 Pro exposes
@@ -604,204 +543,23 @@ provider-specific `reasoning: { exclude: true }` or similar body fields unless
 the target provider documents the exact field and we intentionally support that
 contract.
 
-Studio Mode follows the same policy for its final agent: trackers force
-reasoning off/omitted; the final generator inherits the resolved `ApiConfig`
-reasoning settings. Studio also strips prompt-level hidden-reasoning directives
-from final-generator instructions when reasoning is disabled/omitted, but
-cannot disable model-internal thinking if the upstream model always performs
-it.
 
-### Studio Mode Pipeline
+### What is left of Studio, Ledger and the card rewriter
 
-Studio Mode separates analysis, prose generation, and post-generation editing.
-Pre-generation trackers create compact briefs; one FINAL agent writes the
-visible reply. Optional `StudioAgent.phase == 'post_processing'` agents then run
-sequentially after FINAL and may replace the current response. These agents are
-part of the Studio cycle and are distinct from the later POST-cleaner.
+Upstream's Studio Mode, reply cleaner, Studio Ledger and automated card
+evolution are not part of Gokko, and the code that ran them is gone. What stays:
 
-Studio has two separate persisted layers:
-
-- `studio_config_rows` stores per-session Studio activation (`enabled` flag);
-- `studio_preset_rows` stores user-owned prompt presets as JSON block lists,
-  per-controller toggles, an explicit `executionMode`, and nested
-  `StudioRuntimeSettings` (broadcast blocks, Ledger prompt-injection mode,
-  reasoning tags, and this preset's own Post Clean / Ledger / Card Rewriter
-  settings).
-
-The three post-processing lanes are configured **per preset**:
-`StudioRuntimeSettings.cleaner` / `.ledger` / `.cardRewriter` each hold that
-preset's copy of the settings object otherwise found in the global
-`PipelineSettings`. Null means the lane is unconfigured on this preset and the
-global value applies, which is what an install carries until someone edits a
-lane. `applyStudioPresetOverrides` (`core/models/studio_pipeline_overrides.dart`)
-is the single fold; `StudioTurnConfigSnapshot` applies it to the whole turn and
-`cardRewriterSettingsProvider` to the Card Rewriter lane, so no consumer reads
-either source directly. The pre-generation controller and final-writer model
-overrides, and MemoryBook generation, stay global.
-
-The active Studio preset is a global selection (`activeStudioPresetId` in
-SharedPreferences, synced via `local_storage`). Session rows carry only the
-on/off toggle — they do not bind to a specific preset.
-
-Studio prompt presets are imported, copied, edited, and exported by the user.
-The application does not expose a public default-seed reset and does not ship
-the maintainer's working Loom presets as repository assets. Updating the app
-therefore cannot silently replace a user's calibrated preset. Old seed block
-data remains private to historical DB migrations only, so upgrades from older
-schemas continue to work.
-
-At the start of a normal generation,
-`StudioTurnConfigResolver.resolve(sessionId)` captures one immutable
-`StudioTurnConfigSnapshot`: topology-gated agents, the selected Studio preset,
-pipeline settings, an immutable API-config list, and the active API fallback.
-The same snapshot is passed through prompt construction, tracker/final-agent
-execution, POST-cleaner, and Ledger. Changes made while a turn is running apply
-to later turns only. A separate manual action may resolve a fresh snapshot.
-
-#### Agent topology
-
-Studio no longer has Direct, Assisted, or Legacy execution modes. The active
-preset's agent toggles are the sole topology control. `StudioActivationGate`
-splits enabled agents into pre-generation controllers, the required Main
-Writer, and post-processing agents; declared dependencies are applied before a
-turn starts. Main Writer is locked on, while Meta-Weaver / OOC Policy is off by
-default.
-
-At generation time `MemoryStudioService` delegates the shared pre-generation
-controller phase to `ControllerPhaseRunner`, which runs:
-
-1. **Cache probe** (`_probeCache`): each due tracker is checked against
-   `_briefCache` keyed by refresh policy (`turn` / `scene` / `static`).
-   Cache hits are excluded from the LLM round-trip.
-2. **Batching** (`ControllerBatcher.groupAgents`): trackers with the same
-   `(provider, model, phase)` are packed into one LLM request
-   via `<agents><agent_task>` XML with a single system prompt that orders shared
-   context first (`<role>` + `<lore>` = static + dynamic + trimmed history) and
-   per-agent instructions last (`<agents>`) — a prompt-cache-friendly layout
-   (Phase 6.1). Heavy trackers whose names match `expression`, `illustrator`, or
-   `lorebook` are pulled out of the batch and run as their own request.
-3. **Run phase** (`ControllerBatcher.runPhase`, concurrency limit 4): batch groups
-   + individual agents fire in parallel, subject to the concurrency cap. Each
-   batch is one LLM call → `parseBatchResponse` (`<result agent="id">` with
-   missing-close-tag tolerance + `<result_ID>` legacy fallback).
-4. **Batch retry**: if any agent in the batch comes back failed or missing,
-   re-request the whole batch twice. If it still cannot be parsed, Studio
-   returns a hard error asking the user to restart generation.
-5. **Final generator** (`_runFinalGenerator`): runs after all pre-generation
-    trackers settle, using a stable history window with
-    `maxFinalHistoryMessages` (default 50) and a 70K-token high-water mark;
-    trackers receive their own `contextSize` (default 5, hard-cap 200) via
-    `StudioHistoryLimiter.limitTrackerHistory`
-   (head 40% + tail 60%) + `stripHtmlTags`.
-6. **Studio post-processing agents:** agents run in `order` every turn. Each
-   receives the current `mainResponse`; a non-empty result replaces it before
-   the cycle returns. Historical per-agent cadence and keyword gates no longer
-   live on `StudioAgent`.
-
-`ControllerPhaseRunner` owns the tracker phase and converts exhausted failures
-into a hard Studio result. `StudioBatchCoordinator` and `StudioAgentExecutor`
-own the initial attempt plus two retries for batched and individual trackers,
-respectively. Studio aborts before the final generator instead of running with
-partial tracker output. The generator's own failure aborts the turn.
-
-Per-controller model and parameter resolution comes from its immutable
-`StudioControllerSpec`, the Studio slot settings, and the chat connection
-fallback; those settings no longer live on `StudioAgent`. Concurrency cap:
-`_maxConcurrentGroups = 4` (Phase 5.7.2, conservative default for desktop).
-
-Per-slot parameter overrides (Agents tab → *Parameter overrides*) are gated on
-`<field>Override` booleans in `StudioAgentSettings` / `CleanerSettings`. A flag
-that is off makes `AgentConfigResolver` pass `null` for that parameter, so
-`copyWithSampling` / `copyWithReasoning` keep whatever the slot's `ApiConfig`
-resolved to — that is what the sheet shows as the inherited value. Temperature,
-max tokens and the idle timeout carry no flag: they already encode "not
-overridden" as a sentinel (negative / `0`) and fall back to the **per-agent
-spec**, not to the API preset, which is why the sheet labels those as the agent
-default. All flags default to `true` so an upgrade keeps applying the values it
-applied before they existed.
-
-POST-processing (Phase 1.3) stays separate from the tracker pipeline: the
-POST-cleaner runs after the full reply and writes a blue `'cleaned'` agent
-sub-swipe (`post_cleaner_service.dart`, `generation_pipeline.dart`),
-preserving the original `'final'` as the parent. Hold mode (Marinara) is not
-implemented. See INV-ST4.
-
-Beauty is cleaner-owned rather than a separate pre-generation controller.
-`CleanerStage` can derive styling guidance during its audit and passes it to the
-cleaner together with the persisted `glaze_beauty_state` session variable. The
-POST-cleaner enable switch controls automatic cleaner/audit calls, not the
-independent Studio agent topology.
-
-#### POST-cleaner swipe lifecycle (UX phase, "swipe-first streaming")
-
-Every automatic or manual cleaner run first acquires a `CleanerRunLease` from
-`CleanerRunRegistry`, keyed by `(sessionId, messageId)`. A newer same-key run
-cancels the previous lease and waits for its cleanup before it may mutate the
-message; superseded queued runs do not start. Different keys may run
-concurrently. Only the globally latest lease may publish shared cleaner UI,
-streaming, and cancel-token state.
-
-The cleaned swipe is **pre-created at cleaner start** (empty content, tracker
-snapshot cloned from the parent `'final'`) so the blue sub-swipe switcher is
-visible immediately while the rewrite streams into the chat bubble for live
-preview (`CleanerStage`). The cleaner's `onCleanedChunk` callback tracks the
-latest accumulated chunk in `CleanerStage._lastStreamedText` —
-`SidecarCallOutcome.text` is null on failure, so partial text the user saw live
-is only reachable via the callback.
-
-On cleaner completion (`stages/cleaner_stage.dart`):
-- `wasCleaned==true` → `ChatRepo.updateAgentSwipeContent` fills the pre-created
-  swipe with the cleaned text + per-swipe `genTime` (cleaner's own elapsed)
-  + `tokens` (estimateTokens of the cleaned text) — keeps the badge visible on
-  the blue sub-swipe.
-- `wasCleaned==false` AND partial text was streamed → keep the complete latest
-  streamed partial in the swipe so the user doesn't lose what they saw live
-  (ops log summary marks `partialSaved (N chars)`).
-- `wasCleaned==false` AND nothing streamed → `ChatRepo.removeAgentSwipe`
-  deletes the pre-created empty swipe and reverts active to the parent
-  `'final'`.
-- Abort mid-cleaner → remove the pre-created empty swipe (no partial save on
-  abort by default).
-- Hard pipeline failure → preserve the latest streamed partial when non-empty;
-  otherwise best-effort remove the empty swipe and revert in the catch block.
-- Pre-create failed earlier → fall back to the legacy
-  `applyCleanedText` (append) path so the user still gets a `'cleaned'` swipe.
-
-`ChatRepo.updateAgentSwipeContent` / `removeAgentSwipe` are the atomic
-(transaction-wrapped) methods for in-place swipe edits; `appendAgentSwipe`
-remains the legacy append path. `PipelineSettings.cleaner.postCleanerAuditModel` exists,
-but the current `CleanerStage` passes the resolved cleaner config to both the
-character/world audit and rewrite; a separate audit-model override is not yet
-wired into this runtime path.
-
-The manual rerun action is available for the settled last character message
-whenever it has an agent swipe, including when automatic POST-cleaner is off.
-Both WebView render paths must enforce this invariant: the full footer builder
-in `message_renderer.js` and incremental `_syncMessageControls` in
-`chat_bridge_controller.js` create `.msg-rerun-cleaner` under the same
-`isChar && isLast && !isGenerating && !isEditing && agentSwipeTotal >= 1`
-condition. Otherwise the button appears only after reopening the session and
-forcing a full render.
-
-### Studio agents and block routing
-
-Studio agents are defined directly in `StudioPreset.agents`, each with an
-explicit `controllerId` (continuity / agency / narrative / dialogue / guard /
-world / meta / beauty / final). The last enabled pre-generation agent is the
-generator; all earlier agents are trackers. `StudioMessageBuilder` routes
-preset blocks to agents by `targetAgentId` and expands chat-time macros
-(`{{char}}`, `{{user}}`, `{{studio_*_brief}}`). Broadcast rules for the
-POST-cleaner live in `StudioPreset.runtime.broadcastBlocks`.
-
-Manual editing is split across two surfaces. The agentic preset editor
-(`StudioPresetEditorBody`) owns the pipeline: the blocks, the agent switches,
-and — under the Ledger whose reconciliation commits feed it — the Card Rewriter
-lane's switch and its own settings. The Agents tab of the API sheet
-(`StudioSlotsTab`) owns every stage's connection and model, plus the per-slot
-parameter dialog (temperature, topP, reasoning, timeouts). Post Clean, Ledger
-and Card Rewriter rows there read and write the active preset's
-`StudioRuntimeSettings`; the pre-generation, final and MemoryBook rows write
-global `PipelineSettings`.
+- **The data.** Their tables, repositories and sync stores
+  (`ext_blocks_sync_stores.dart`) are kept, so a library that came from Glaze
+  keeps its data through upgrades, backups and cloud sync. Studio presets and
+  regular presets are separate domains with their own tables.
+- **Reading it.** Ledger state, character facts and applied canon changes that
+  such a library already holds still reach the prompt
+  (`prompt/studio_session_state_compiler.dart`,
+  `prompt/selective_ledger_projection_filter.dart`,
+  `services/card_rewriter/effective_canon_*`). Nothing writes new ones.
+- **Rolling back.** Deleting a message still removes what was anchored to it
+  (`ChatMessageService.commitDeleteMessages`).
 
 ### Nested swipes (agentSwipes)
 
@@ -819,32 +577,11 @@ granularity `(messageId, swipeId, agentSwipeId)` — so swiping between blue
 sub-swipes also restores the matching tracker state (the read path returns
 the snapshot for the current anchor).
 
-### Live Studio status card (Phase 11)
-
-While the Studio tracker-cycle runs, a floating `StudioStatusCard` appears
-at the top of the chat (below the POST-cleaner status card — they never
-overlap in time: Studio runs during generation, POST-cleaner after). Like the
-other status cards and the context coverage card, it is drawn by the chat page
-(`assets/chat_webview/chrome/cards.js`): the Dart widget keeps the logic and
-hands the page the resolved card through `ChatStatusCardShell` (a chrome
-section per card; its button comes back as the `statusAction` intent). It is
-driven by `studioCycleStateProvider` through phases:
-
-  idle → running → writingFinal → done | error
-
-`StreamGenerationService` sets `running` when Studio intercepts, transitions
-to `writingFinal` on the first `onFinalResponseUpdate` callback (trackers
-done, final generator now streaming), and the terminal phase after
-`runTrackerCycle` returns. The card auto-dismisses 2.5s after the cycle
-finishes.
-
 ### Prompt Ordering (invariant — do not reorder)
 
-1. Vector lorebook scan (async, in `PromptPayloadBuilder`, before isolate)
-2. Keyword lorebook scan (synchronous in `PromptBuilder`, inside isolate)
-3. Merge: keyword + vector, deduplicate vector against keyword
-4. Memory injection (with optional token budget — see INV-PS4)
-5. Context cutoff — trims oldest messages first
+1. Lorebook scan (synchronous in `PromptBuilder`, inside isolate)
+2. Memory injection (with optional token budget — see INV-PS4)
+3. Context cutoff — trims oldest messages first
 
 ---
 
@@ -929,55 +666,13 @@ INV-C5.
 ## 3. Lorebook System
 
 ### Files
-- `lorebook_scan_engine.dart` — the scan both the prompt and the coverage preview run: character filter, timers, keys, inclusion groups, probability, recursion passes. Vector hits take part in it, so timers and groups apply to them too
+- `lorebook_scan_engine.dart` — the scan both the prompt and the coverage preview run: character filter, timers, keys, inclusion groups, probability, recursion passes
 - `lorebook_timed_state.dart` — sticky, cooldown and delay, read from the replies already in the chat (INV-PS8a)
 - `lorebook_groups.dart` — picks one entry per inclusion group: sticky, then scoring, then a weighted draw
 - `lorebook_scanner.dart` — turns the scan into prompt entries and applies the per-book caps
 - `lorebook_merger.dart` — merges keyword + vector results, deduplicates by entry ID
-- `core/state/lorebook_embedding_provider.dart` — Riverpod composition for vector search and embedding. `embeddingConfigProvider` reads the preset selected on the API screen's **Embeddings** tab (`activeEmbeddingConfigProvider`, over the tab's own `embeddingPresetListProvider` list), independent of the chat presets; only the preset's "Use LLM API" toggle borrows an LLM endpoint, from the preset its *Endpoint from* row names (INV-PS2c)
 - `lorebook_coverage.dart` — diagnostic full coverage report
-- `lorebook_vector_search.dart` — cosine similarity, hybrid boost (name/key/hint overlap)
-- `lorebook_embedding_service.dart` — indexes lorebook entries (hash-based dirty check)
-- `retrieval_hints.dart` — extracts retrieval hints from lorebook entries
-- `embedding_service.dart` — calls embedding API, auto-chunking, rate-limit handling
-- `embedding_types.dart` — shared embedding type definitions
-- `embedding_error_labels.dart` — error classification for embedding status UI
-- `vector_math.dart` — `cosineSimilarity`, `findTopK`, `findTopKMulti` (MaxSim)
-- `lorebook_provider.dart` — CRUD + activations + settings (SharedPreferences); every save hands the book to `lorebook_auto_index_provider.dart`, which embeds new and changed entries in the background while the global "Auto-index vectors" switch is on
-
-### Search Type System
-- `searchType`: `'keyword'` | `'vector'` | `'both'`
-- `'keyword'` — keyword-only (default)
-- `'vector'` — vector-only semantic search
-- `'both'` — combined (keyword results deduplicated from vector budget)
-
-### What is embedded
-
-`lorebook_embedding_text.dart` owns both halves of this and every caller goes
-through it — the indexer, the session-overlay worker and the search-time
-fingerprint check. A second implementation of either half makes the stored hash
-disagree with the recomputed one, and the entry drops out of the vector pass
-with no error to show for it.
-
-- **Text.** The book's `embeddingTarget` picks the field: `content` (the entry
-  body, the default), `comment` (the title), `keys` (primary keys joined), or
-  `both` (title and body). A target whose field is empty on a given entry falls
-  back to the body, so one book-wide setting cannot make an untitled or keyless
-  entry unindexable. SillyTavern only ever embeds `content`
-  (`activateWorldInfo` inserts `{ text: x.content }`), so the default matches it
-  and the other targets are Glaze additions.
-- **Pools.** `lorebookVectorPoolFor` sorts each entry into the *main* pool
-  (its own `vectorSearch` flag, or every entry when the book sets
-  `vectorizeAllEntries` — SillyTavern's `enabled_for_all`), the *keyless
-  fallback* pool (no keys and no secondaryKeys, so the keyword scan can never
-  reach it), or neither. Disabled, `constant` and `excludeFromVectorization`
-  entries are in no pool, and the indexer purges any embedding an excluded
-  entry still carries.
-- **Query.** The chat text, never the keys: a focused query (current text plus
-  the recent *user* messages within `vectorScanDepth`) and a wider one (the
-  same window, both roles), each stripped of HTML tags, `(OOC: …)` and base64
-  images. Keys re-enter only as the hybrid boost on top of the cosine score —
-  entry title in the query, key overlap, retrieval-hint token overlap.
+- `lorebook_provider.dart` — CRUD + activations + settings (SharedPreferences)
 
 ### Recursive Scan Bounds
 - Max passes: 10 when `recursiveScan == true`, else 1; entries matched on one pass feed the next
@@ -992,7 +687,6 @@ with no error to show for it.
 - `features/memory/state/memory_active_drafts_provider.dart` — cross-feature mutex with chat gen
 - `memory_draft_generator.dart` — LLM-based draft generation, batching, progress
 - `memory_injection_service.dart` + `memory_budget.dart` + `memory_excerpt_selector.dart` — scoring, packing, INV-PS4 token cap
-- `memory_embedding_service.dart` — indexes/reindexes memory entries
 - `memory_book_repo.dart` — DB persistence for `MemoryBook` rows
 - `core/state/memory_settings_provider.dart` — global settings (SharedPreferences)
 
@@ -1170,9 +864,7 @@ sent, and what came back (`PromptCaptureView.responseText`, read from the call
 events the request recorded). The next-request preview has no response tab — a
 request that has not been sent has no response of its own, and the one that used
 to sit there showed the last run's reply. The first two rows are about the *next* request —
-the live preview (`PromptPreviewScreen`), or the agent catalog
-(`StudioPromptPreviewTab`) on an agentic preset, which is why there is no
-separate Agents tab, and its coverage dry-run (`NextTurnCoverageView`).
+the live preview (`PromptPreviewScreen`) and its coverage dry-run (`NextTurnCoverageView`).
 
 Coverage of a request that already ran is not a view of its own: it is a
 collapsed block at the top of the opened request (`RequestCoverageBlock`),
@@ -1193,8 +885,7 @@ not sit on 50 MB.
 
 **LLM request dump** (`core/llm/transport/llm_request_dump.dart`): a debug-only
 diagnostics aid for inspecting every outgoing LLM request made while answering a
-single chat turn — studio shards, the main model, the post-cleaner audit +
-cleaner passes, and the agentic-memory writer. `transport_factory.dart` wraps
+single chat turn. `transport_factory.dart` wraps
 every transport from `pickChatTransport` in a `LoggingChatTransport` decorator
 (itself wrapped in `PostProcessingChatTransport`, so the dump records the
 post-processed conversation that actually goes out);
@@ -1205,53 +896,6 @@ off, the decorator delegates with zero overhead. Flip `enabled = true` to
 capture full prompts for debugging; it is NOT a production logging facility (the
 dump contains full prompt text). `LlmRequestDump.filePath` overrides the output
 location.
-
-### Raw recall and canonical state
-
-Raw recall is independent from MemoryBook. `ChatMessageEmbeddingService`
-indexes source-message chunks after a turn; `MessageRecallService` performs
-single-session semantic retrieval and injects selected source text through
-`<recalled_messages>`. It uses the same any-overlap source-window exclusion and
-requires a configured embedding endpoint. Embedding/search failures degrade to
-an empty best-effort result rather than failing chat generation.
-
-MemoryBook, Raw Recall, character knowledge, and Studio Ledger are separate
-continuity layers:
-
-1. MemoryBook: user-approved episodic summaries.
-2. Raw Recall: near-verbatim source-message chunks.
-3. Character knowledge facts: scoped, provenance-backed character state and
-   epistemic facts.
-4. Studio Ledger: compact current scene/world/relationship/arc canon.
-
-Prompt continuity blocks are ordered MemoryBook → Raw Recall → current
-character state → current Studio session state. Studio OFF stops new Ledger
-writes but does not suppress previously committed Ledger/fact projections.
-
-Nothing runs for the memory graph after a reply. Heuristic graph, salience, and consolidation writes remain disabled
-because the extractor is unreliable for non-English roleplay. Their tables
-remain for forward compatibility; Studio Ledger is the sole automatic writer of
-canonical tracker state.
-
-`StudioLedgerService` is the compatibility facade over the specialists in
-`core/llm/ledger/`: canon authority, in-flight registry, output recovery,
-prompt factory, diagnostics, turn runner/committer, reconciliation
-runner/committer, replacement-basis resolver, operation applier, provenance,
-and run-result contracts. Durable writes belong to the two committers; the
-facade preserves the established entrypoints and dependency wiring.
-
-### Automated Card Evolution
-
-`AutomatedCardEvolutionService` is likewise a compatibility facade. It owns
-public entrypoints and per-session in-flight deduplication, while
-`CardEvolutionCollectorCoordinator` owns collector claims, observation state,
-evidence validation, effects, and promotion, and
-`CardEvolutionWriterCoordinator` owns writer claims, cancellation, card/repair/
-lorebook execution, and finalization. Supporting ownership is split among
-`ObservationResponseParser` (typed collector parsing),
-`CardEvolutionDiagnostics` (parser/model/selection outcomes),
-`DurableWriterCallRunner` (checkpointed prepare/replay/execute/complete), and
-`WriterContextConsolidator` (bounded history chunks and cumulative handoff).
 
 ---
 
@@ -1324,7 +968,6 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `sync_config.dart` / `sync_models.dart` — configuration and data models
 - `sync_provider.dart` — Riverpod composition root for sync state and stores
 - `core/application/sync_repo_interfaces.dart` — neutral core-entity store ports
-- `core/application/*_deletion_store.dart` — neutral lifecycle deletion ports
 - `shared/application/sync_theme_store.dart` — neutral theme store port
 - `features/cloud_sync/sync_repo_interfaces.dart` — feature-owned extension and manifest ports
 - `cloud_adapter.dart` — abstract adapter interface for cloud providers
@@ -1460,19 +1103,7 @@ Appearance and More search open the same saved theme library. Generic folder mem
 ## 8. Image Generation
 
 ### Files
-- `image_gen_service.dart` — orchestrates: builds the prompt, collects references, saves images
-- `image_gen_dispatcher.dart` — routes a prepared request to the provider adapter of the active API type
-- `image_prompt_builder.dart` — `[STYLE: …]` block, reference descriptions, reference instruction
-- `reference_matcher.dart` — alias / word-boundary matching of the reference library against a prompt
-- `image_reference_collector.dart` — avatars + matched references + context images, clipped per model
 - `image_tag_markup.dart` — pure image-block text transforms (extracted from ImageGenService): the stored `<img data-iig-…>` element of a finished block (INV-IG9), the `[IMG:GEN]`/`[IMG:ERROR]` tags of one that has no picture yet, the `[IMG:RESULT]` of older messages, and `ImageBlockPayload`: the images one block carries, which of them is visible, and the instruction that produced them (INV-IG8)
-- `image_gen_provider.dart` — manages settings + generation state
-- `image_gen_models.dart` — Freezed data models for image generation
-- `image_gen_constants.dart` — per-provider model / ratio / resolution tables (re-exported by the models file)
-- `image_gen_capabilities.dart` — model classification: reference limits, allowed ratios and sizes, quality spelling
-- `image_gen_settings_codec.dart` — settings JSON + migration off the per-provider reference lists
-- `image_style_io.dart` — style-library JSON export / import
-- `image_gen_http.dart` — HTTP client for image generation APIs
 - Provider adapters: `routmy_image_provider.dart`, `openai_image_provider.dart` (also serves Electron Hub),
   `gemini_image_provider.dart`, `naistera_image_provider.dart`, `openrouter_image_provider.dart`,
   `a1111_image_provider.dart`, `novelai_image_provider.dart`, `comfyui_image_provider.dart`
@@ -1961,9 +1592,6 @@ Open issues:
    stoplist (~25 words) and preposition guards are insufficient compared
    to Lumiverse's ~150-word stoplist + adjective-follower filter + sentence
    -start position index + preposition attachment guard.
-   Studio Ledger (LLM-based, writes `npc:Name.field`, `world:location`,
-   etc. into `tracker_rows`) covers the same use case with much higher
-   quality and is the canonical entity tracker going forward.
    The 4 graph tables (`memory_entity_rows`, `memory_salience_rows`,
    `memory_cadence_rows`, `memory_consolidation_rows`) remain in the DB
    for forward compatibility.
@@ -1976,7 +1604,6 @@ Resolved (kept for history; details in git / PR notes):
 - **magic_drawer_stats_service** — moved to `features/chat/services/`.
 - **prompt_payload_builder split** — `prompt_inputs_collector` + `prompt_payload_assembler`.
 - **chat_provider decomposition** — controllers + `generation_pipeline` + `saved_message_writer` (~420 lines; further splits possible).
-- **lorebook_vector_search providers** — moved to `core/state/lorebook_embedding_provider.dart`.
 - **Chat ↔ memory draft isolation** — independent request ownership plus targeted persistence; `memory_active_drafts_provider` now coordinates memory workflows only (INV-M3/INV-M4).
 - **Session vars on abort/error** — only a successful guarded commit applies the
   isolate variable delta (INV-C5).
@@ -1988,13 +1615,3 @@ Resolved (kept for history; details in git / PR notes):
 - **`memory_injection_service.dart` arch fix** — removed `Ref` dependency; `MemoryGlobalSettings` injected via callback.
 - **`prompt_worker.dart` decomposition** — isolate-boundary JSON codec extracted to `prompt_worker_codec.dart`.
 - **Triplicated memory formatting helpers** — `_formatMemoryItems` / `_formatMemoryRange` deduplicated to `memory_formatting.dart`.
-- **Studio decomposition (Phases 1-11)** — data classes and specialists were
-  extracted from the large Studio/chat services into `prompt/`, `cleaner/`,
-  `studio/`, `memory/`, `ledger/`, and `shared/` subdirectories. `AgentRunner`,
-  `ControllerBatcher`, summary, embedding rebuild, and turn-config composition now
-  live behind state/provider boundaries. `MemoryStudioService`,
-  `PromptInputsCollector`, and `PromptPayloadBuilder` still receive `Ref` for
-  core provider access, while feature adapters are injected. `AuxLlmClient` has
-  a `const` constructor, and `StudioFinalRunResult` was merged into
-  `AgentRunResult`. UI decomposition follows `CODE_STYLE.md`: extract business
-  logic and distinct screens, not arbitrary private widgets.

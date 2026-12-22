@@ -44,14 +44,16 @@ class BackupService {
   );
 
   BackupService(this._db, ImageStorageService _imageStorage)
-      : _imageStorage = _imageStorage;
+    : _imageStorage = _imageStorage;
 
   /// Writes a backup and returns where, or '' when the reader cancelled.
   /// [includeApiKeys] has no default: without it the file is safe to share,
   /// with it anyone who has the file can use the keys.
-  Future<String> exportBackup({required bool includeApiKeys}) =>
-      BackupExporter(_db, _imageStorage, includeApiKeys: includeApiKeys)
-          .export();
+  Future<String> exportBackup({required bool includeApiKeys}) => BackupExporter(
+    _db,
+    _imageStorage,
+    includeApiKeys: includeApiKeys,
+  ).export();
 
   /// Connections the last restore left without the key they need.
   List<ApiConfig> get missingKeys => _missingKeys;
@@ -60,10 +62,6 @@ class BackupService {
   /// Cancels an in-flight import. The importer checks the flag at every
   /// major stage (before each table wipe and between batches).
   void cancelImport() => _cancelFlag.cancel();
-
-  /// Token shared with importers. They call [ImportCancellationToken.check]
-  /// at safe points and bail out with [ImportCancelledException].
-  ImportCancellationToken get cancelToken => _cancel;
 
   /// Imports a backup from a file path. Streamed — the file is never read
   /// fully into memory.
@@ -232,7 +230,8 @@ class BackupService {
         return BackupFormat.sillyTavernZip;
       }
       throw const FormatException(
-          'ZIP is neither a SillyTavern nor a Gokko or Glaze backup');
+        'ZIP is neither a SillyTavern nor a Gokko or Glaze backup',
+      );
     } finally {
       await input.close();
     }
@@ -267,21 +266,27 @@ class BackupService {
     final jsonString = utf8.decode(bytes, allowMalformed: true);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     onProgress?.call('Importing legacy backup...');
-    final isGlazeBackup = data['_isGlazeBackup'] == true ||
+    final isGlazeBackup =
+        data['_isGlazeBackup'] == true ||
         data.containsKey('tables') ||
         data.containsKey('characters');
     if (!isGlazeBackup) {
       throw const FormatException(
-          'Legacy backup is not a valid Gokko or Glaze file. Please re-export from the source app.');
+        'Legacy backup is not a valid Gokko or Glaze file. Please re-export from the source app.',
+      );
     }
     if (data['_source'] == 'flutter') {
       // Old Glaze Flutter v1 monolith. Refused by policy — tell the user
       // to re-export from a v2 build.
       throw const FormatException(
-          'Old Glaze backup format detected. Please re-export from the source app to continue.');
+        'Old Glaze backup format detected. Please re-export from the source app to continue.',
+      );
     }
-    final skipped = await JsBackupImporter(_db, _imageStorage, _cancel)
-        .import(data, onProgress: onProgress, onReplaced: onReplaced);
+    final skipped = await JsBackupImporter(
+      _db,
+      _imageStorage,
+      _cancel,
+    ).import(data, onProgress: onProgress, onReplaced: onReplaced);
     await _deleteOrphanedSessions();
     await _applyPreferences(data);
     return skipped;
@@ -292,7 +297,8 @@ class BackupService {
     final prefsData = data['preferences'] as Map<String, dynamic>?;
     if (prefsData != null) {
       final themeKeys = prefs.getKeys().where(
-          (k) => k.startsWith('gz_theme_') || k.startsWith('glaze_theme_'));
+        (k) => k.startsWith('gz_theme_') || k.startsWith('glaze_theme_'),
+      );
       for (final k in themeKeys) {
         await prefs.remove(k);
       }
@@ -342,8 +348,9 @@ class BackupService {
   }
 
   Future<void> _deleteOrphanedSessions() async {
-    final charIds =
-        (await _db.select(_db.characters).get()).map((r) => r.charId).toSet();
+    final charIds = (await _db.select(_db.characters).get())
+        .map((r) => r.charId)
+        .toSet();
     if (charIds.isEmpty) return;
 
     final sessions = await _db.select(_db.chatSessions).get();
@@ -355,9 +362,15 @@ class BackupService {
 
     await _db.transaction(() async {
       for (final sid in orphanIds) {
-        await (_db.delete(_db.chatSessions)..where((t) => t.sessionId.equals(sid))).go();
-        await (_db.delete(_db.memoryBookRows)..where((t) => t.sessionId.equals(sid))).go();
-        await (_db.delete(_db.chatSummaries)..where((t) => t.sessionId.equals(sid))).go();
+        await (_db.delete(
+          _db.chatSessions,
+        )..where((t) => t.sessionId.equals(sid))).go();
+        await (_db.delete(
+          _db.memoryBookRows,
+        )..where((t) => t.sessionId.equals(sid))).go();
+        await (_db.delete(
+          _db.chatSummaries,
+        )..where((t) => t.sessionId.equals(sid))).go();
       }
     });
   }

@@ -99,13 +99,14 @@ class PromptFields {
   }
 
   String operator [](InjectionField field) => switch (field) {
-        InjectionField.persona => persona,
-        InjectionField.scenario => scenario,
-        InjectionField.example => example,
-        InjectionField.firstMessage => firstMessage,
-      };
+    InjectionField.persona => persona,
+    InjectionField.scenario => scenario,
+    InjectionField.example => example,
+    InjectionField.firstMessage => firstMessage,
+  };
 
-  bool get isEmpty => InjectionField.values.every((f) => this[f].trim().isEmpty);
+  bool get isEmpty =>
+      InjectionField.values.every((f) => this[f].trim().isEmpty);
 }
 
 /// One block of lorebook text recovered from [field].
@@ -123,7 +124,6 @@ class InjectionScan {
   static const none = InjectionScan([]);
 
   bool get isEmpty => blocks.isEmpty;
-  bool get isNotEmpty => blocks.isNotEmpty;
   int get length => blocks.length;
 
   /// The recovered text, blank-line separated and **unlabelled**. The build

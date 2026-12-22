@@ -77,12 +77,3 @@ class DatacatSort {
     return filters.copyWith(sort: legacy.field, window: legacy.window.key);
   }
 }
-
-/// Sort fields the creator endpoints accept. A creator's own listing is a
-/// different set — no score, and a name sort the main feed has no use for.
-const datacatCreatorSortFields = <String>[
-  'creation_date',
-  'chat_count',
-  'message_count',
-  'name',
-];

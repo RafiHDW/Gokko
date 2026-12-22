@@ -30,7 +30,6 @@ class DeepLinkService {
   final Map<String, Uri> _earlyCallbacks = {};
 
   AppLinks? _appLinks;
-  StreamSubscription<Uri>? _subscription;
 
   /// Opens a web link the app handles itself (a plugin page); false when
   /// the link is not one. Set once the UI is up.
@@ -61,7 +60,7 @@ class DeepLinkService {
       if (initialLink != null) handleDeepLink(initialLink);
     } catch (_) {}
 
-    _subscription = _appLinks!.uriLinkStream.listen(
+    _appLinks!.uriLinkStream.listen(
       handleDeepLink,
       onError: (Object e) => debugPrint('DeepLinkService: error: $e'),
     );
@@ -197,26 +196,6 @@ class DeepLinkService {
     if (_earlyCallbacks[provider]?.queryParameters['state'] == state) {
       _earlyCallbacks.remove(provider);
     }
-  }
-
-  /// Abandons whatever is in flight for [provider] and fails its waiter.
-  void cancelOAuth(String provider) {
-    final attempt = _pendingOAuth.remove(provider);
-    if (attempt != null && !attempt.completer.isCompleted) {
-      attempt.completer.completeError(StateError('OAuth cancelled'));
-    }
-    _earlyCallbacks.remove(provider);
-  }
-
-  void dispose() {
-    _subscription?.cancel();
-    for (final attempt in _pendingOAuth.values) {
-      if (!attempt.completer.isCompleted) {
-        attempt.completer.completeError(StateError('Service disposed'));
-      }
-    }
-    _pendingOAuth.clear();
-    _earlyCallbacks.clear();
   }
 
   /// Drops every attempt and every held callback without completing anything.

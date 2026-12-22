@@ -335,18 +335,6 @@ class PluginChatRuntime implements PluginHookRunner {
     );
   }
 
-  /// Delivers [event] to [pluginId]'s frames as if one of them had emitted
-  /// it, in the page its main script is in.
-  void emitTo(String pluginId, String event, Object? detail) {
-    if (!isReady) return;
-    unawaited(
-      _mainPage(pluginId)(
-        'window.glazePlugins.relayEmit(pluginId, event, detail); return true;',
-        arguments: {'pluginId': pluginId, 'event': event, 'detail': detail},
-      ).catchError((Object _) => null),
-    );
-  }
-
   /// Runs [body] in the chat page only.
   void _fire(String body, Map<String, dynamic> arguments) {
     if (!isReady) return;

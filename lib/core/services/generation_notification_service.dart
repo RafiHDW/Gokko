@@ -24,20 +24,6 @@ class NotificationNavigationData {
   });
 }
 
-/// Immutable authority for work that may only target the chat currently
-/// visible to the user. [revision] invalidates snapshots on context changes.
-class ActiveChatContext {
-  const ActiveChatContext({
-    required this.charId,
-    required this.sessionId,
-    required this.revision,
-  });
-
-  final String charId;
-  final String sessionId;
-  final int revision;
-}
-
 class GenerationForegroundLease {
   GenerationForegroundLease._(this._service, this._foregroundAcquired);
 
@@ -105,8 +91,6 @@ class GenerationNotificationService {
   MessageNotificationPresenter _presenter = MessageNotificationPresenter();
   final StreamController<NotificationNavigationData> _navigationController =
       StreamController<NotificationNavigationData>.broadcast();
-  final StreamController<void> _activeContextChanges =
-      StreamController<void>.broadcast();
 
   int _foregroundHoldCount = 0;
   int _generationLeaseCount = 0;
@@ -115,13 +99,9 @@ class GenerationNotificationService {
   NotificationNavigationData? _pendingNotificationData;
   String? _activeCharId;
   String? _activeSessionId;
-  int _activeContextRevision = 0;
 
   Stream<NotificationNavigationData> get navigationStream =>
       _navigationController.stream;
-
-  /// Emits whenever an active-chat authority snapshot becomes stale.
-  Stream<void> get activeChatContextChanges => _activeContextChanges.stream;
 
   bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -187,7 +167,6 @@ class GenerationNotificationService {
           allowWifiLock: true,
         ),
       );
-
     } catch (e, st) {
       debugPrint('NOTIF: foreground task init failed: $e\n$st');
     }
@@ -196,38 +175,10 @@ class GenerationNotificationService {
   void updateLifecycleState(AppLifecycleState state) {
     if (_lifecycleState == state) return;
     _lifecycleState = state;
-    _activeContextRevision++;
-    _activeContextChanges.add(null);
   }
 
   /// Whether the app is on screen, where the OS can show a dialog.
   bool get isAppResumed => _lifecycleState == AppLifecycleState.resumed;
-
-  /// Read-only authority snapshot for user-visible chat work.
-  ActiveChatContext? get activeChatContext {
-    final charId = _activeCharId;
-    final sessionId = _activeSessionId;
-    if (_lifecycleState != AppLifecycleState.resumed ||
-        charId == null ||
-        charId.isEmpty ||
-        sessionId == null ||
-        sessionId.isEmpty) {
-      return null;
-    }
-    return ActiveChatContext(
-      charId: charId,
-      sessionId: sessionId,
-      revision: _activeContextRevision,
-    );
-  }
-
-  bool isCurrentActiveChatContext(ActiveChatContext context) {
-    final current = activeChatContext;
-    return current != null &&
-        current.charId == context.charId &&
-        current.sessionId == context.sessionId &&
-        current.revision == context.revision;
-  }
 
   /// True when the given character+session is the one the user currently has
   /// open and focused (app resumed). Mirrors the suppression check used for
@@ -249,8 +200,6 @@ class GenerationNotificationService {
     if (_activeCharId == charId && _activeSessionId == sessionId) return;
     _activeCharId = charId;
     _activeSessionId = sessionId;
-    _activeContextRevision++;
-    _activeContextChanges.add(null);
     if (charId != null && charId.isNotEmpty) {
       unawaited(clearMessageNotifications(charId));
     }
@@ -415,7 +364,8 @@ class GenerationNotificationService {
   /// Whether this platform asks the user before it will post notifications —
   /// i.e. whether [FirstReplyNotificationAsk] has anything to ask.
   bool get notificationsNeedPermission =>
-      _presenter.isSupported && MessageNotificationPresenter.promptsForPermission;
+      _presenter.isSupported &&
+      MessageNotificationPresenter.promptsForPermission;
 
   /// Shows the OS permission dialog. Called once the first reply is in, never
   /// at startup (see [MessageNotificationPresenter.requestPermission]).
@@ -548,11 +498,6 @@ class GenerationNotificationService {
 
   String _buildPayload(String charId, String? sessionId, String? msgId) =>
       'chat:$charId:${sessionId ?? ''}:${msgId ?? ''}';
-
-  void dispose() {
-    _navigationController.close();
-    _activeContextChanges.close();
-  }
 }
 
 @pragma('vm:entry-point')

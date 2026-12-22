@@ -56,7 +56,6 @@ class SyncService {
 
   SyncProvider _provider = SyncProvider.dropbox;
   SyncStatus _status = SyncStatus.idle;
-  String? _lastError;
   int? _lastSyncTime;
   final List<SyncConflict> _conflicts = [];
   final List<String> _resolvedAsCloud = [];
@@ -64,7 +63,6 @@ class SyncService {
   Map<String, dynamic>? _accountInfo;
   bool _autoSyncEnabled = false;
   int _autoSyncMessageCount = 5;
-  int _messageCounter = 0;
   bool _operationInProgress = false;
   bool _leftToUpload = false;
   int _cloudNewerCount = 0;
@@ -74,7 +72,6 @@ class SyncService {
 
   SyncProvider get provider => _provider;
   SyncStatus get status => _status;
-  String? get lastError => _lastError;
   int? get lastSyncTime => _lastSyncTime;
   List<SyncConflict> get conflicts => _conflicts;
   Map<String, dynamic>? get accountInfo => _accountInfo;
@@ -232,13 +229,6 @@ class SyncService {
     _accountInfo = await _adapter.getAccountInfo();
   }
 
-  Future<void> setProvider(SyncProvider p) async {
-    _provider = p;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('gz_sync_provider', p.name);
-    _accountInfo = await _adapter.getAccountInfo();
-  }
-
   Future<void> fullPush({
     void Function(SyncProgress)? onProgress,
     bool? includeApiKeys,
@@ -250,7 +240,6 @@ class SyncService {
     try {
       await _withSyncForeground(() async {
         _status = SyncStatus.syncing;
-        _lastError = null;
 
         try {
           final engine = _engine;
@@ -264,7 +253,6 @@ class SyncService {
           await prefs.setInt('gz_sync_last', _lastSyncTime!);
           _status = SyncStatus.idle;
         } catch (e) {
-          _lastError = e.toString();
           _status = SyncStatus.error;
           rethrow;
         }
@@ -282,7 +270,6 @@ class SyncService {
     try {
       await _withSyncForeground(() async {
         _status = SyncStatus.syncing;
-        _lastError = null;
         _conflicts.clear();
         _resolvedAsCloud.clear();
         _resolvedAsLocal = false;
@@ -309,7 +296,6 @@ class SyncService {
             _status = SyncStatus.idle;
           }
         } catch (e) {
-          _lastError = e.toString();
           _status = SyncStatus.error;
           rethrow;
         }
@@ -342,7 +328,6 @@ class SyncService {
     try {
       await _withSyncForeground(() async {
         _status = SyncStatus.syncing;
-        _lastError = null;
 
         try {
           final engine = _engine;
@@ -354,34 +339,12 @@ class SyncService {
           _resolvedAsLocal = false;
           _status = SyncStatus.idle;
         } catch (e) {
-          _lastError = e.toString();
           _status = SyncStatus.error;
           rethrow;
         }
       });
     } finally {
       _operationInProgress = false;
-    }
-  }
-
-  Future<void> resolveAllConflicts(String choice) async {
-    if (_conflicts.isEmpty) return;
-    final conflicts = List<SyncConflict>.from(_conflicts);
-    try {
-      if (choice == 'cloud') {
-        _resolvedAsCloud.addAll(
-          conflicts
-              .map((conflict) => conflict.key)
-              .where((key) => !_resolvedAsCloud.contains(key)),
-        );
-      } else {
-        _resolvedAsLocal = true;
-      }
-      _conflicts.clear();
-    } catch (e) {
-      _lastError = e.toString();
-      _status = SyncStatus.error;
-      rethrow;
     }
   }
 
@@ -396,7 +359,6 @@ class SyncService {
     try {
       await _withSyncForeground(() async {
         _status = SyncStatus.syncing;
-        _lastError = null;
         final conflicts = List<SyncConflict>.from(_conflicts);
         if (choice == 'cloud') {
           _resolvedAsCloud.addAll(
@@ -424,7 +386,6 @@ class SyncService {
           await prefs.setInt('gz_sync_last', _lastSyncTime!);
           _status = SyncStatus.idle;
         } catch (e) {
-          _lastError = e.toString();
           _status = SyncStatus.error;
           rethrow;
         }
@@ -451,7 +412,6 @@ class SyncService {
       }
       _conflicts.removeWhere((c) => c.key == conflict.key);
     } catch (e) {
-      _lastError = e.toString();
       _status = SyncStatus.error;
       rethrow;
     } finally {
@@ -486,7 +446,6 @@ class SyncService {
           await prefs.setInt('gz_sync_last', _lastSyncTime!);
           _status = SyncStatus.idle;
         } catch (e) {
-          _lastError = e.toString();
           _status = SyncStatus.error;
           rethrow;
         }
@@ -552,15 +511,6 @@ class SyncService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('gz_sync_auto', enabled);
     await prefs.setInt('gz_sync_auto_count', messageCount);
-  }
-
-  Future<void> incrementMessageCounter() async {
-    if (!_autoSyncEnabled) return;
-    _messageCounter++;
-    if (_messageCounter >= _autoSyncMessageCount) {
-      _messageCounter = 0;
-      await fullPush();
-    }
   }
 
   Future<bool> tryAutoPush() async {

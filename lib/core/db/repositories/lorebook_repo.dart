@@ -17,7 +17,6 @@ class LorebookRepo implements SyncLorebookStore {
     return rows.map(_toModel).toList();
   }
 
-  @override
   Future<Lorebook?> getById(String id) async {
     final row = await (_db.select(
       _db.lorebooks,
@@ -25,7 +24,6 @@ class LorebookRepo implements SyncLorebookStore {
     return row != null ? _toModel(row) : null;
   }
 
-  @override
   Future<void> put(Lorebook lorebook) => putAll([lorebook]);
 
   /// Writes [lorebooks] in a single batch — one reactive emission instead of
@@ -45,9 +43,9 @@ class LorebookRepo implements SyncLorebookStore {
       final stored = {
         if (keepUnreadable)
           for (final row in await (_db.select(
-          _db.lorebooks,
-        )..where((t) => t.lorebookId.isIn(lorebooks.map((l) => l.id)))).get())
-          row.lorebookId: row,
+            _db.lorebooks,
+          )..where((t) => t.lorebookId.isIn(lorebooks.map((l) => l.id)))).get())
+            row.lorebookId: row,
       };
       await _db.batch((b) {
         b.insertAllOnConflictUpdate(_db.lorebooks, [

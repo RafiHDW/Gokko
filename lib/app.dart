@@ -17,7 +17,6 @@ import 'core/services/credentials/secret_migration.dart';
 import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
 import 'core/platform/desktop_window.dart';
-import 'core/navigation/rewrite_review_navigation.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
 import 'features/chat/bridge/chat_webview_environment.dart';
@@ -431,21 +430,6 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         );
       }
     });
-
-    ref.listen<RewriteReviewNavigationIntent?>(
-      rewriteReviewNavigationIntentProvider,
-      (previous, next) {
-        if (next == null || next.sequence == previous?.sequence) return;
-        final authority =
-            GenerationNotificationService.instance.activeChatContext;
-        if (authority?.charId != next.charId ||
-            authority?.sessionId != next.sessionId ||
-            authority?.revision != next.authorityRevision) {
-          return;
-        }
-        ref.read(routerProvider).push(next.location);
-      },
-    );
 
     final router = ref.watch(routerProvider);
     final themeSettings = ref.watch(themeProvider);

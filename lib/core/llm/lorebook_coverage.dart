@@ -75,10 +75,6 @@ class CoverageEntry {
     this.groupChance,
   });
 
-  /// Activated but not injected, for whatever reason. Kept as the name the
-  /// filters and badges have always used; [cutOff] says which cap did it.
-  bool get cutOffByBudget => cutOff != null;
-
   bool get viaRecursion => recursionPass > 1;
 }
 

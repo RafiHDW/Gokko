@@ -55,17 +55,6 @@ final activeApiConfigProvider = Provider<ApiConfig?>((ref) {
   return list.firstWhere((c) => c.id == id, orElse: () => list.first);
 });
 
-/// The preset every embedding request reads its settings from. Mirrors
-/// [activeApiConfigProvider] over [embeddingPresetListProvider], so the two
-/// selections move independently and over separate lists.
-final activeEmbeddingConfigProvider = Provider<ApiConfig?>((ref) {
-  final list = ref.watch(embeddingPresetListProvider).value;
-  final id = ref.watch(activeEmbeddingPresetIdProvider);
-  if (list == null || list.isEmpty) return null;
-  if (id == null) return list.first;
-  return list.firstWhere((c) => c.id == id, orElse: () => list.first);
-});
-
 /// The chat presets — everything the LLM tab, Studio slots and the model
 /// pickers work with. Embedding presets are filtered out here and served by
 /// [embeddingPresetListProvider] instead.
@@ -83,11 +72,7 @@ final embeddingPresetListProvider =
 /// What the API screen needs from either list to save or delete a preset. The
 /// two lists are separate notifiers over the same table, so the screen picks
 /// one by the tab it is on and writes through this.
-abstract interface class ApiPresetWriter {
-  Future<void> put(ApiConfig config);
-
-  Future<void> remove(String id);
-}
+abstract interface class ApiPresetWriter {}
 
 class ApiListNotifier extends AsyncNotifier<List<ApiConfig>>
     implements ApiPresetWriter {
@@ -109,13 +94,11 @@ class ApiListNotifier extends AsyncNotifier<List<ApiConfig>>
     return chatConfigs;
   }
 
-  @override
   Future<void> put(ApiConfig config) async {
     await ref.read(apiConfigRepoProvider).put(config);
     ref.invalidateSelf();
   }
 
-  @override
   Future<void> remove(String id) async {
     await ref.read(apiConfigRepoProvider).delete(id);
     await SyncDeletionTracker.record('api_presets', id);
@@ -222,46 +205,10 @@ class EmbeddingPresetListNotifier extends AsyncNotifier<List<ApiConfig>>
     // one rather than leaving the tab on nothing.
     ref.read(activeEmbeddingPresetIdProvider.notifier).state = null;
   }
-
-  @override
-  Future<void> put(ApiConfig config) async {
-    await ref.read(apiConfigRepoProvider).put(_asEmbeddingPreset(config));
-    ref.invalidateSelf();
-  }
-
-  @override
-  Future<void> remove(String id) async {
-    await ref.read(apiConfigRepoProvider).delete(id);
-    await SyncDeletionTracker.record('api_presets', id);
-    ref.invalidateSelf();
-  }
-
-  /// Flips the vector switch in memory so the gate closes on the very next
-  /// request, ahead of the debounced save.
-  void setEmbeddingEnabled(String id, bool enabled) {
-    final presets = state.value;
-    if (presets == null) return;
-    state = AsyncData([
-      for (final preset in presets)
-        if (preset.id == id)
-          preset.copyWith(embeddingEnabled: enabled)
-        else
-          preset,
-    ]);
-  }
-
-  /// A preset saved from the Embeddings screen is an embedding preset whatever
-  /// the caller passed, so it can never land in the chat list.
-  ApiConfig _asEmbeddingPreset(ApiConfig config) =>
-      config.mode == kEmbeddingPresetMode
-      ? config
-      : config.copyWith(mode: kEmbeddingPresetMode);
 }
 
 /// Connections with a saved key that this device cannot open, by id.
-final lockedKeysProvider = FutureProvider.autoDispose<Set<String>>(
-  (ref) {
-    ref.watch(apiListProvider);
-    return ref.watch(apiConfigRepoProvider).lockedIds();
-  },
-);
+final lockedKeysProvider = FutureProvider.autoDispose<Set<String>>((ref) {
+  ref.watch(apiListProvider);
+  return ref.watch(apiConfigRepoProvider).lockedIds();
+});

@@ -31,13 +31,4 @@ class GeneratingSessionsNotifier extends Notifier<Set<String>> {
     if (!state.contains(sessionId)) return;
     state = {...state}..remove(sessionId);
   }
-
-  /// Convenience: [mark] or [unmark] based on [generating].
-  void set(String sessionId, bool generating) {
-    if (generating) {
-      mark(sessionId);
-    } else {
-      unmark(sessionId);
-    }
-  }
 }

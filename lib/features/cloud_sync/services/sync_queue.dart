@@ -5,27 +5,6 @@ import 'retrying_cloud_adapter.dart';
 /// [RetryingCloudAdapter] has already repeated the request that failed, and a
 /// task can also change local data.
 class SyncQueue {
-  int _pendingCount = 0;
-  bool _isPaused = false;
-  bool _isAborted = false;
-
-  int get pendingCount => _pendingCount;
-
-  Future<T> enqueue<T>(Future<T> Function() operation) async {
-    while (_isPaused) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-
-    if (_isAborted) throw Exception('Sync queue aborted');
-
-    _pendingCount++;
-    try {
-      return await operation();
-    } finally {
-      _pendingCount--;
-    }
-  }
-
   Future<({List<T> results, List<Object> errors})> enqueueAll<T>(
     List<Future<T> Function()> tasks, {
     int concurrency = 3,
@@ -37,14 +16,10 @@ class SyncQueue {
 
     Future<void> worker() async {
       while (index < tasks.length) {
-        if (_isAborted) throw Exception('Sync queue aborted');
-        while (_isPaused) {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
         final i = index++;
         if (i >= tasks.length) break;
         try {
-          final result = await enqueue(tasks[i]);
+          final result = await tasks[i]();
           results[i] = result;
         } catch (e) {
           errors.add(e);
@@ -64,15 +39,6 @@ class SyncQueue {
     final sortedKeys = results.keys.toList()..sort();
     final sortedResults = sortedKeys.map((k) => results[k] as T).toList();
     return (results: sortedResults, errors: errors);
-  }
-
-  void pause() => _isPaused = true;
-  void resume() => _isPaused = false;
-  void abort() => _isAborted = true;
-  void reset() {
-    _isPaused = false;
-    _isAborted = false;
-    _pendingCount = 0;
   }
 }
 

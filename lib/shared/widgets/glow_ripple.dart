@@ -59,12 +59,15 @@ mixin _GlowRippleMixin<T extends StatefulWidget>
     vsync: this,
   );
 
-  late final Animation<double> rippleScale = Tween<double>(begin: 0.2, end: 2.5)
-      .animate(CurvedAnimation(parent: rippleCtrl, curve: Curves.easeOut));
+  late final Animation<double> rippleScale = Tween<double>(
+    begin: 0.2,
+    end: 2.5,
+  ).animate(CurvedAnimation(parent: rippleCtrl, curve: Curves.easeOut));
 
-  late final Animation<double> rippleOpacity =
-      Tween<double>(begin: 1.0, end: 0.0)
-          .animate(CurvedAnimation(parent: rippleCtrl, curve: Curves.easeOut));
+  late final Animation<double> rippleOpacity = Tween<double>(
+    begin: 1.0,
+    end: 0.0,
+  ).animate(CurvedAnimation(parent: rippleCtrl, curve: Curves.easeOut));
 
   Offset rippleTapPos = Offset.zero;
   Size rippleSize = Size.zero;
@@ -104,68 +107,6 @@ mixin _GlowRippleMixin<T extends StatefulWidget>
 }
 
 // ─── GlowInkWell ─────────────────────────────────────────────────────────────
-
-/// Drop-in for [GestureDetector] with a glow ripple originating from the tap
-/// point and clipped to the widget bounds. Ported from interactionEffects.js.
-class GlowInkWell extends StatefulWidget {
-  const GlowInkWell({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.onLongPress,
-    this.borderRadius,
-    this.glowColor,
-    this.radiusFactor = 1.0,
-    this.intensity = 0.15,
-  });
-
-  final Widget child;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-  final BorderRadius? borderRadius;
-  final Color? glowColor;
-  final double radiusFactor;
-  final double intensity;
-
-  @override
-  State<GlowInkWell> createState() => _GlowInkWellState();
-}
-
-class _GlowInkWellState extends State<GlowInkWell>
-    with SingleTickerProviderStateMixin, _GlowRippleMixin {
-  void _handleTapDown(TapDownDetails details) {
-    final box = context.findRenderObject() as RenderBox;
-    rippleTapPos = details.localPosition;
-    rippleSize = box.size;
-    rippleCtrl.forward(from: 0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.glowColor ?? context.cs.primary;
-
-    // Always clip so the glow can never bleed past the widget bounds; a null
-    // borderRadius degrades to a plain rectangular clip.
-    final Widget inner = ClipRRect(
-      borderRadius: widget.borderRadius ?? BorderRadius.zero,
-      child: buildRippleOverlay(
-        color,
-        widget.child,
-        radiusFactor: widget.radiusFactor,
-        intensity: widget.intensity,
-      ),
-    );
-
-    final clickable = widget.onTap != null || widget.onLongPress != null;
-    return MouseRegion(cursor: clickable ? SystemMouseCursors.click : MouseCursor.defer, child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _handleTapDown,
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      child: inner,
-    ));
-  }
-}
 
 // ─── GlowRippleOverlay ────────────────────────────────────────────────────────
 
@@ -231,9 +172,7 @@ class _GlowRippleOverlayState extends State<GlowRippleOverlay>
       child: Stack(
         children: [
           widget.child,
-          Positioned.fill(
-            child: IgnorePointer(child: overlay),
-          ),
+          Positioned.fill(child: IgnorePointer(child: overlay)),
         ],
       ),
     );

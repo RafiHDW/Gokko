@@ -4,20 +4,6 @@ enum SyncProvider { dropbox, gdrive }
 
 enum SyncStatus { idle, syncing, error, conflict }
 
-enum EntityType {
-  character,
-  persona,
-  chat,
-  memoryBook,
-  lorebooks,
-  apiPresets,
-  themePresets,
-  themeState,
-  localStorage,
-  gallery,
-  manifest,
-}
-
 class SyncManifestEntry {
   final String type;
   final String id;

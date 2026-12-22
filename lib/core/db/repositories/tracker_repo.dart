@@ -49,25 +49,6 @@ class TrackerRepo {
     return row == null ? null : _rowToModel(row);
   }
 
-  Future<int> getLedgerManualMutationRevision(String sessionId) async {
-    final tracker = await get(sessionId, ledgerManualMutationRevisionName);
-    return int.tryParse(tracker?.value ?? '') ?? 0;
-  }
-
-  /// Advances the fence used to invalidate Ledger work started before a
-  /// manual canon mutation. The caller should include this in its transaction.
-  Future<int> bumpLedgerManualMutationRevision(String sessionId) async {
-    final next = await getLedgerManualMutationRevision(sessionId) + 1;
-    await upsertValue(
-      sessionId,
-      ledgerManualMutationRevisionName,
-      '$next',
-      scope: 'system',
-      provenance: 'manual_ledger_mutation',
-    );
-    return next;
-  }
-
   /// Returns live user-owned override and lock rows only.
   Future<List<Tracker>> getLiveCanonControls(String sessionId) {
     return getBySessionAndScope(sessionId, 'ledger').then(

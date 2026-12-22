@@ -51,17 +51,11 @@ class EndpointPreview {
       LlmProtocol.openaiResponses => EndpointNormalizer.responsesUrl(
         rawEndpoint,
       ),
-      _ => useResponsesApi
-          ? EndpointNormalizer.responsesUrl(rawEndpoint)
-          : EndpointNormalizer.chatCompletionsUrl(rawEndpoint),
+      _ =>
+        useResponsesApi
+            ? EndpointNormalizer.responsesUrl(rawEndpoint)
+            : EndpointNormalizer.chatCompletionsUrl(rawEndpoint),
     };
-    return EndpointPreview(url: url, isInvalid: url.isEmpty);
-  }
-
-  /// The embeddings URL for the vector endpoint field.
-  static EndpointPreview resolveEmbedding(String rawEndpoint) {
-    if (rawEndpoint.trim().isEmpty) return none;
-    final url = EndpointNormalizer.embeddingsUrl(rawEndpoint);
     return EndpointPreview(url: url, isInvalid: url.isEmpty);
   }
 }

@@ -58,10 +58,6 @@ class SessionCanonCheckpointRepo {
             ..limit(1))
           .getSingleOrNull();
 
-  Future<SessionCanonCheckpointRow?> getById(String id) => (db.select(
-    db.sessionCanonCheckpointRows,
-  )..where((row) => row.id.equals(id))).getSingleOrNull();
-
   Future<List<SessionCanonCheckpointRow>> getForSession(String sessionId) =>
       (db.select(db.sessionCanonCheckpointRows)
             ..where((row) => row.chatSessionId.equals(sessionId))

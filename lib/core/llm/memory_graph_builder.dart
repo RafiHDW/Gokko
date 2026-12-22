@@ -82,37 +82,6 @@ class MemoryGraphBuilder {
     }
   }
 
-  /// Match entity names + aliases in [queryText] and return a map of
-  /// entryId → count of query-mentioned entities found in that entry.
-  Future<Map<String, int>> computeEntityOverlap({
-    required String sessionId,
-    required String queryText,
-  }) async {
-    final entities = await _entityRepo.getBySessionId(sessionId);
-    if (entities.isEmpty) return const {};
-
-    final lowerQuery = queryText.toLowerCase();
-    final overlapByEntry = <String, int>{};
-
-    for (final entity in entities) {
-      final names = <String>[entity.name, ...entity.aliases];
-      var matched = false;
-      for (final name in names) {
-        if (name.isEmpty) continue;
-        if (lowerQuery.contains(name.toLowerCase())) {
-          matched = true;
-          break;
-        }
-      }
-      if (matched) {
-        overlapByEntry[entity.memoryEntryId] =
-            (overlapByEntry[entity.memoryEntryId] ?? 0) + 1;
-      }
-    }
-
-    return overlapByEntry;
-  }
-
   String _computeSourceHash(MemoryEntry entry) {
     final input = '${entry.content}|${entry.keys.join(",")}|${entry.title}';
     return sha256.convert(utf8.encode(input)).toString();

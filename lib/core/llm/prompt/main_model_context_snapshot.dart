@@ -1,6 +1,5 @@
 import 'dart:collection';
 
-import '../history_assembler.dart';
 import 'prompt_result.dart';
 import 'prompt_payload.dart';
 
@@ -14,18 +13,6 @@ class MainModelContextSnapshot {
   final PromptResult promptResult;
   final PromptPayload promptPayload;
   final MainModelContextSource source;
-
-  bool get isStudioFinalWriter =>
-      source == MainModelContextSource.studioFinalWriter;
-
-  /// Metadata-bearing prompt messages are available only when providerMessages
-  /// were built directly from this PromptResult. Studio final-writer messages
-  /// are reordered and augmented by StudioMessageBuilder, so the base
-  /// PromptResult must not be used to selectively filter them.
-  List<PromptMessage>? get filterablePromptMessages =>
-      source == MainModelContextSource.standardPrompt
-      ? promptResult.messages
-      : null;
 
   MainModelContextSnapshot({
     required List<Map<String, dynamic>> providerMessages,

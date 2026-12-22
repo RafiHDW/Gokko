@@ -51,6 +51,4 @@ class EndpointResolutionCache {
     }
     return null;
   }
-
-  static void clear() => _resolved.clear();
 }

@@ -88,18 +88,6 @@ class GenerationDispatcher {
     return TriggerAccepted(mode: resolved, reason: reason);
   }
 
-  /// Read-only variant used for `validate` paths.
-  /// Returns the resolved mode (or null when the chat is busy / no session
-  /// is available) without actually starting a generation.
-  TriggerMode? peekResolvedMode({required String charId, String? rawMode}) {
-    final ref = _ref!;
-    final current = ref.read(chatProvider(charId)).value;
-    if (current == null || current.session == null) return null;
-    if (ref.read(editingMessageIdProvider(charId)) != null) return null;
-    if (current.isGenerating || current.isPostGenRunning) return null;
-    return _resolveAuto(current, TriggerMode.parse(rawMode));
-  }
-
   TriggerMode _resolveAuto(ChatState current, TriggerMode requested) {
     if (requested != TriggerMode.auto) return requested;
     final msgs = current.messages;

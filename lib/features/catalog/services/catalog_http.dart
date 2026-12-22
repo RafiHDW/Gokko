@@ -14,15 +14,17 @@ const _catalogUA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
 
-final _dio = Dio(BaseOptions(
-  connectTimeout: _timeout,
-  receiveTimeout: _timeout,
-  responseType: ResponseType.plain,
-  headers: {'User-Agent': _catalogUA},
-  // Take all responses so we can surface the server's error body instead of
-  // Dio throwing an opaque DioException before our own status check runs.
-  validateStatus: (_) => true,
-));
+final _dio = Dio(
+  BaseOptions(
+    connectTimeout: _timeout,
+    receiveTimeout: _timeout,
+    responseType: ResponseType.plain,
+    headers: {'User-Agent': _catalogUA},
+    // Take all responses so we can surface the server's error body instead of
+    // Dio throwing an opaque DioException before our own status check runs.
+    validateStatus: (_) => true,
+  ),
+);
 
 /// Replaces the transport under the shared catalog client.
 ///
@@ -76,20 +78,6 @@ Future<Map<String, dynamic>> catalogGet(
     _throwHttp(res);
   }
   return _parseJson(res.data ?? '');
-}
-
-Future<String> catalogGetText(
-  String url,
-  Map<String, String> headers,
-) async {
-  final res = await _dio.get<String>(
-    url,
-    options: Options(headers: headers, responseType: ResponseType.plain),
-  );
-  if (res.statusCode != null && res.statusCode! >= 400) {
-    _throwHttp(res);
-  }
-  return res.data ?? '';
 }
 
 /// Raw bytes, for endpoints that answer with an image rather than JSON.
@@ -151,26 +139,4 @@ Map<String, dynamic> _parseJson(String text) {
   } catch (_) {
     throw Exception('Server returned invalid JSON');
   }
-}
-
-List<dynamic> _parseJsonList(String text) {
-  try {
-    return jsonDecode(text) as List<dynamic>;
-  } catch (_) {
-    throw Exception('Server returned invalid JSON');
-  }
-}
-
-Future<List<dynamic>> catalogGetList(
-  String url,
-  Map<String, String> headers,
-) async {
-  final res = await _dio.get<String>(
-    url,
-    options: Options(headers: headers, responseType: ResponseType.plain),
-  );
-  if (res.statusCode != null && res.statusCode! >= 400) {
-    _throwHttp(res);
-  }
-  return _parseJsonList(res.data ?? '[]');
 }

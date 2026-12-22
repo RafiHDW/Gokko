@@ -24,7 +24,6 @@ class ApiConfigRepo implements SyncApiConfigStore {
     return rows.map(_toModel).toList();
   }
 
-  @override
   Future<ApiConfig?> getById(String id) async {
     final row = await (_db.select(
       _db.apiConfigs,
@@ -192,11 +191,6 @@ class ApiConfigRepo implements SyncApiConfigStore {
     await (_db.delete(
       _db.apiConfigs,
     )..where((t) => t.configId.equals(id))).go();
-  }
-
-  Future<void> putFromMap(Map<String, dynamic> m) async {
-    final config = ApiConfig.fromJson(m);
-    await put(config);
   }
 
   ApiConfig _toModel(ApiConfigRow c) => ApiConfig(

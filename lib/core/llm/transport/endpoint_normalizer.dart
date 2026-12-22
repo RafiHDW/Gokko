@@ -364,15 +364,6 @@ class EndpointNormalizer {
   static List<String> chatCompletionsCandidates(String raw) =>
       candidates(raw, '/chat/completions');
 
-  static List<String> responsesCandidates(String raw) =>
-      candidates(raw, '/responses');
-
-  static List<String> messagesCandidates(String raw) =>
-      candidates(raw, '/messages');
-
-  static List<String> embeddingsCandidates(String raw) =>
-      candidates(raw, '/embeddings');
-
   static List<String> modelsCandidates(String raw) =>
       candidates(raw, '/models');
 

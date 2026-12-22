@@ -22,15 +22,6 @@ class ChatChromeChannel {
   /// Collapsed coverage card height in logical pixels, or zero when absent.
   final coverageHeight = ValueNotifier<double>(0);
 
-  /// The latest value of every section, as the page would get it.
-  @visibleForTesting
-  Map<String, Object?> get debugSections => Map.unmodifiable(_latest);
-
-  /// Feeds an intent in as if the page had sent it.
-  @visibleForTesting
-  void debugIntent(String type, Map<String, dynamic> data) =>
-      _onIntent(type, data);
-
   /// Takes over [bridge]'s page: claims its chrome keys and sends every
   /// section. Returns false where the page has no chrome to drive.
   Future<bool> attach(ChatBridgeController bridge) async {
