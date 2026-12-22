@@ -27,8 +27,8 @@ List<Lorebook> activeLorebooksFor({
   return lorebooks.where((lb) {
     // `enabled` is the Global switch and it stands on its own, deliberately —
     // it is not gated on the scope fields below. Those are a *denormalised
-    // mirror* of the activation maps (`_applyActivations` in
-    // `lorebook_connections_sheet.dart` writes the first linked id into them),
+    // mirror* of the activation maps (`setConnections` in
+    // `lorebook_provider.dart` writes the first linked id into them),
     // so a global book that is also pinned to a character carries
     // `enabled: true` *and* `activationScope: 'character'`. Gating one on the
     // other would silently un-globalize every one of those.

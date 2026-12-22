@@ -137,6 +137,46 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
     ref.invalidateSelf();
   }
 
+  /// Turns book [id] on or off for every chat.
+  Future<void> setEnabled(String id, bool enabled) async {
+    await ref.read(lorebookRepoProvider).setEnabled(id, enabled);
+    ref.invalidateSelf();
+  }
+
+  /// Replaces the connection map after book [id] was linked or unlinked in
+  /// [scope], and points the book itself at one of the links it has left.
+  ///
+  /// The book has to follow even when none is left: it counts as connected
+  /// while it names a target, and the next edit would write that link back.
+  Future<void> setConnections(
+    String id,
+    LorebookActivations updated, {
+    required String scope,
+  }) async {
+    ref.read(lorebookActivationsProvider.notifier).state = updated;
+
+    String? firstLink(String scope) {
+      final links = scope == 'chat' ? updated.chat : updated.character;
+      return links.entries.where((e) => e.value.contains(id)).firstOrNull?.key;
+    }
+
+    final otherScope = scope == 'chat' ? 'character' : 'chat';
+    final (target, targetScope) = switch ((
+      firstLink(scope),
+      firstLink(otherScope),
+    )) {
+      (final link?, _) => (link, scope),
+      (_, final link?) => (link, otherScope),
+      _ => (null, 'global'),
+    };
+    final prefs = ref.read(sharedPreferencesProvider).value;
+    await saveLorebookActivations(updated, prefs);
+    await ref
+        .read(lorebookRepoProvider)
+        .setActivationTarget(id, scope: targetScope, targetId: target);
+    ref.invalidateSelf();
+  }
+
   Future<void> _syncActivationToPrefs(Lorebook lorebook) =>
       _syncActivationsToPrefs([lorebook]);
 

@@ -20,7 +20,9 @@ void showLanguagePicker(BuildContext context, WidgetRef ref, AppSettings s) {
         : context.cs.onSurfaceVariant,
     onTap: () {
       Navigator.of(context, rootNavigator: true).pop();
-      ref.read(appSettingsProvider.notifier).save(s.copyWith(language: code));
+      ref
+          .read(appSettingsProvider.notifier)
+          .change((latest) => latest.copyWith(language: code));
     },
   );
 

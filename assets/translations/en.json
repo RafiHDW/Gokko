@@ -3530,6 +3530,10 @@
     "one": "{} preset exported",
     "other": "{} presets exported"
   },
+  "preset_delete_title": "Delete preset",
+  "preset_delete_one_confirm": "Delete \"{}\"? This cannot be undone.",
+  "api_delete_title": "Delete connection",
+  "api_delete_one_confirm": "Delete the connection \"{}\"? This cannot be undone.",
   "preset_delete_many_confirm": {
     "one": "Delete {} preset? This cannot be undone.",
     "other": "Delete {} presets? This cannot be undone."

@@ -26,9 +26,14 @@ class _StubPresetList extends PresetListNotifier {
   Future<List<Preset>> build() async => presets;
 
   @override
-  Future<void> updatePreset(Preset preset) async {
+  Future<Preset?> changePreset(
+    String id,
+    Preset Function(Preset latest) change,
+  ) async {
+    final preset = change(state.requireValue.firstWhere((p) => p.id == id));
     saved.add(preset);
     state = AsyncData([preset]);
+    return preset;
   }
 }
 

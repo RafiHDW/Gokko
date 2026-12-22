@@ -23,7 +23,12 @@ class _StubPresetList extends PresetListNotifier {
   Future<List<Preset>> build() async => presets;
 
   @override
-  Future<void> updatePreset(Preset preset) async {}
+  Future<Preset?> changePreset(
+    String id,
+    Preset Function(Preset latest) change,
+  ) async {
+    return null;
+  }
 }
 
 /// Settings that never touch SharedPreferences.

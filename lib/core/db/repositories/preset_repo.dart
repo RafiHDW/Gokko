@@ -83,6 +83,17 @@ class PresetRepo implements SyncPresetStore {
     await _db.into(_db.presets).insertOnConflictUpdate(_toCompanion(preset));
   }
 
+  /// Applies [change] to the latest stored preset [id] and returns the result.
+  /// Returns null, and writes nothing, when the preset does not exist.
+  Future<Preset?> mutate(String id, Preset Function(Preset latest) change) =>
+      _db.transaction(() async {
+        final latest = await getById(id);
+        if (latest == null) return null;
+        final next = change(latest);
+        await put(next);
+        return next;
+      });
+
   @override
   Future<void> delete(String id) async {
     await (_db.delete(_db.presets)..where((t) => t.presetId.equals(id))).go();

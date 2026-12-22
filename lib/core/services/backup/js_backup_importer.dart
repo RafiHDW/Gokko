@@ -89,6 +89,31 @@ class JsBackupImporter extends BackupHelpers {
     ];
   }
 
+  /// Adds the global regex scripts of a backup that are not here yet. Scripts
+  /// that share an id inside the backup are all kept: the list gives them ids
+  /// of their own when it loads.
+  Future<void> _mergeRegexScripts(
+    SharedPreferences prefs,
+    List<dynamic> incoming,
+  ) async {
+    final stored = prefs.getString('gz_global_regex_scripts');
+    final existing = stored == null ? const <dynamic>[] : jsonDecode(stored) as List;
+    final existingIds = {
+      for (final script in existing)
+        if (script is Map) script['id']?.toString(),
+    };
+    await prefs.setString(
+      'gz_global_regex_scripts',
+      jsonEncode([
+        ...existing,
+        for (final script in incoming)
+          if (script is Map<String, dynamic> &&
+              !existingIds.contains(script['id']?.toString()))
+            normalizeJsGlobalRegex(script),
+      ]),
+    );
+  }
+
   Future<bool> _libraryIsEmpty() async {
     for (final table in <TableInfo<Table, Object?>>[
       db.characters,
@@ -167,31 +192,11 @@ class JsBackupImporter extends BackupHelpers {
       try {
         final decoded = jsonDecode(regexScriptsRaw);
         if (decoded is List) {
-          final existing = prefs.getString('gz_global_regex_scripts');
-          List<dynamic> merged = existing != null ? jsonDecode(existing) as List : [];
-          final existingIds = merged.map((e) => (e as Map<String, dynamic>)['id']?.toString()).toSet();
-          for (final item in decoded) {
-            if (item is Map<String, dynamic> && !existingIds.contains(item['id']?.toString())) {
-              final normalized = normalizeJsGlobalRegex(item);
-              merged.add(normalized);
-              existingIds.add(normalized['id']?.toString());
-            }
-          }
-          await prefs.setString('gz_global_regex_scripts', jsonEncode(merged));
+          await _mergeRegexScripts(prefs, decoded);
         }
       } catch (_) {}
     } else if (regexScriptsRaw is List) {
-      final existing = prefs.getString('gz_global_regex_scripts');
-      List<dynamic> merged = existing != null ? jsonDecode(existing) as List : [];
-      final existingIds = merged.map((e) => (e as Map<String, dynamic>)['id']?.toString()).toSet();
-      for (final item in regexScriptsRaw) {
-        if (item is Map<String, dynamic> && !existingIds.contains(item['id']?.toString())) {
-          final normalized = normalizeJsGlobalRegex(item);
-          merged.add(normalized);
-          existingIds.add(normalized['id']?.toString());
-        }
-      }
-      await prefs.setString('gz_global_regex_scripts', jsonEncode(merged));
+      await _mergeRegexScripts(prefs, regexScriptsRaw);
     }
 
     final memSettingsRaw =

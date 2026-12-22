@@ -294,17 +294,14 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           .read(studioRegexProvider.notifier)
           .updateRegex(StudioRegex(script: updated, stages: studioStages));
     } else if (isPreset) {
-      final pid = _effectivePresetId;
-      if (pid == null) return;
-      final presets = ref.read(presetListProvider).value ?? [];
-      final preset = presets.where((p) => p.id == pid).firstOrNull;
-      if (preset == null) return;
-      final updatedRegexes = preset.regexes
-          .map((r) => r.id == script.id ? updated : r)
-          .toList();
-      await ref
-          .read(presetListProvider.notifier)
-          .updatePreset(preset.copyWith(regexes: updatedRegexes));
+      await _updatePreset(
+        (p) => p.copyWith(
+          regexes: [
+            for (final r in p.regexes)
+              r.id == script.id ? r.copyWith(disabled: !enabled) : r,
+          ],
+        ),
+      );
     } else {
       await ref.read(globalRegexProvider.notifier).updateRegex(updated);
     }
@@ -318,17 +315,11 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     if (isStudio) {
       await ref.read(studioRegexProvider.notifier).removeRegex(script.id);
     } else if (isPreset) {
-      final pid = _effectivePresetId;
-      if (pid == null) return;
-      final presets = ref.read(presetListProvider).value ?? [];
-      final preset = presets.where((p) => p.id == pid).firstOrNull;
-      if (preset == null) return;
-      final updatedRegexes = preset.regexes
-          .where((r) => r.id != script.id)
-          .toList();
-      await ref
-          .read(presetListProvider.notifier)
-          .updatePreset(preset.copyWith(regexes: updatedRegexes));
+      await _updatePreset(
+        (p) => p.copyWith(
+          regexes: p.regexes.where((r) => r.id != script.id).toList(),
+        ),
+      );
     } else {
       await ref.read(globalRegexProvider.notifier).removeRegex(script.id);
       await ref
@@ -338,21 +329,16 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   }
 
   Future<PresetRegex?> _addPresetRegex() async {
-    final pid = _effectivePresetId;
-    if (pid == null) return null;
-    final presets = ref.read(presetListProvider).value ?? [];
-    final preset = presets.where((p) => p.id == pid).firstOrNull;
-    if (preset == null) return null;
     final newScript = PresetRegex(
       id: generateId(),
       name: 'New Script',
       regex: '',
       folderId: _openPresetFolder,
     );
-    await ref
-        .read(presetListProvider.notifier)
-        .updatePreset(preset.copyWith(regexes: [...preset.regexes, newScript]));
-    return newScript;
+    final changed = await _updatePreset(
+      (p) => p.copyWith(regexes: [...p.regexes, newScript]),
+    );
+    return changed == null ? null : newScript;
   }
 
   PresetRegex _addGlobalRegex() {
@@ -751,12 +737,16 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         // An imported file carries no Studio stages — an ST script has no such
         // notion. Land them on the Main Writer, the stage a new agent script
         // already defaults to, and let the user re-aim them from the editor.
-        final imported = normalized
-            .map(
-              (script) => StudioRegex(script: script, stages: const {'final'}),
-            )
-            .toList();
-        if (mode == _ImportMode.replace) {
+        final replace = mode == _ImportMode.replace;
+        final scripts = withUniqueRegexIds(
+          normalized,
+          taken: replace ? const [] : existing.map((r) => r.id),
+        );
+        final imported = [
+          for (final script in scripts)
+            StudioRegex(script: script, stages: const {'final'}),
+        ];
+        if (replace) {
           await ref.read(studioRegexProvider.notifier).replaceAll(imported);
         } else {
           await ref.read(studioRegexProvider.notifier).addRegexes(imported);
@@ -774,11 +764,8 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         } else {
           // A file's own folder ids mean nothing to this preset: the scripts
           // land in the folder on screen, or at the top.
-          final newRegexes = [
-            for (final r in normalized) r.copyWith(folderId: _openPresetFolder),
-          ];
           await _updatePreset(
-            (p) => p.copyWith(regexes: [...p.regexes, ...newRegexes]),
+            (p) => appendPresetScripts(p, _openPresetFolder, normalized),
           );
         }
         if (context.mounted) {
@@ -858,7 +845,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     for (final r in rawList) {
       if (r is! Map<String, dynamic>) continue;
       final m = normalizeJsGlobalRegex(Map<String, dynamic>.from(r));
-      if (!m.containsKey('id')) m['id'] = generateId();
       if (r['isEnabled'] is bool) m['disabled'] = !(r['isEnabled'] as bool);
       try {
         result.add(PresetRegex.fromJson(m));
@@ -1337,7 +1323,11 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   Future<void> _reorder(_RegexScope scope, List<String> order) async {
     List<T> arrange<T>(List<T> items, String Function(T) idOf) {
       final byId = {for (final item in items) idOf(item): item};
-      return [for (final id in order) ?byId[id]];
+      return [
+        for (final id in order) ?byId.remove(id),
+        // Added since the drag began.
+        ...byId.values,
+      ];
     }
 
     switch (scope) {
@@ -1365,10 +1355,11 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     return presets.where((p) => p.id == pid).firstOrNull;
   }
 
-  Future<void> _updatePreset(Preset Function(Preset) change) async {
-    final preset = _effectivePreset();
-    if (preset == null) return;
-    await ref.read(presetListProvider.notifier).updatePreset(change(preset));
+  /// Changes the preset on screen. Null when there is none to change.
+  Future<Preset?> _updatePreset(Preset Function(Preset) change) async {
+    final pid = _effectivePresetId;
+    if (pid == null) return null;
+    return ref.read(presetListProvider.notifier).changePreset(pid, change);
   }
 
   // ── Preset folders ───────────────────────────────────────────────────────────
@@ -1927,15 +1918,16 @@ Future<void> _writeRegexScript(
           .updateRegex(StudioRegex(script: script, stages: studioStages));
     case RegexScope.preset:
       if (presetId == null) return;
-      final presets = ref.read(presetListProvider).value ?? [];
-      final preset = presets.where((p) => p.id == presetId).firstOrNull;
-      if (preset == null) return;
-      final updated = preset.regexes
-          .map((r) => r.id == script.id ? script : r)
-          .toList();
       await ref
           .read(presetListProvider.notifier)
-          .updatePreset(preset.copyWith(regexes: updated));
+          .changePreset(
+            presetId,
+            (p) => p.copyWith(
+              regexes: [
+                for (final r in p.regexes) r.id == script.id ? script : r,
+              ],
+            ),
+          );
     case RegexScope.global:
       await ref.read(globalRegexProvider.notifier).updateRegex(script);
   }

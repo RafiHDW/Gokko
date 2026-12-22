@@ -21,7 +21,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 
 | # | Finding | Impact | Size | Status |
 |---|---------|--------|------|--------|
-| 1 | Editing a preset erases its regex folders | Data loss | S | Test |
+| 1 | Editing a preset erases its regex folders | Data loss | S | Fixed |
 | 2 | Editors overwrite newer data and bring back deleted items | Data loss | M | Test |
 | 3 | SillyTavern lorebooks fail to import | Feature broken | S | Test |
 | 4 | "AND ALL" and "NOT ALL" are swapped with SillyTavern | Wrong prompts | S/M | Test |
@@ -29,13 +29,13 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 6 | Lorebooks inside cards import with stricter rules | Wrong prompts | M | Test |
 | 7 | Lorebook group, delay and scoring options do nothing | Wrong prompts | M | Test |
 | 8 | A connected preset's regexes are not used in the chat | Wrong display | S/M | Fixed |
-| 9 | Regex scripts share ids or vanish on import | Data loss | S | Test |
-| 10 | Quick toggles are lost | Lost edits | S/M | Test |
-| 11 | A lorebook connection comes back after removal | Wrong prompts | S | Test |
+| 9 | Regex scripts share ids or vanish on import | Data loss | S | Fixed |
+| 10 | Quick toggles are lost | Lost edits | S/M | Fixed |
+| 11 | A lorebook connection comes back after removal | Wrong prompts | S | Fixed |
 | 12 | Android back during setup leaves setup | Broken navigation | S | Test |
 | 13 | A replaced avatar keeps showing the old picture | Stale display | S/M | Test |
 | 14 | Deleting a card leaves its gallery on disk | Wasted space, privacy | S | Test |
-| 15 | Presets and connections are deleted without asking | Data loss | S | Reading |
+| 15 | Presets and connections are deleted without asking | Data loss | S | Fixed |
 | 16 | Unreadable lorebook or regex data turns into an empty list | Data loss | S/M | Suspected |
 | 17 | Catalog import drops card fields | Lost data | M | Reading |
 | 18 | Thumbnails are rebuilt on every launch | Slow startup | S | Test |
@@ -61,6 +61,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   change.
 - **Size:** S. **Status:** confirmed (test): one block toggle saved a preset with
   no folders.
+- **Fixed** on 2026-12-22.
 
 ### 2. Editors overwrite newer data and bring back deleted items
 
@@ -213,6 +214,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   instead of dropping it, and export the id.
 - **Size:** S. **Status:** confirmed (test): 20 scripts got 1 id. The dropping is
   confirmed by reading.
+- **Fixed** on 2026-12-22.
 
 ### 10. Quick toggles are lost
 
@@ -232,6 +234,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   one save after another. That also makes the switches react faster.
 - **Size:** S/M. **Status:** confirmed (test) for both. The same toggles done
   slowly were both kept.
+- **Fixed** on 2026-12-22.
 
 ### 11. A lorebook connection comes back after removal
 
@@ -246,6 +249,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   and the sheet shows it again (`:42-43`).
 - **Fix:** always clear the target when the last link goes.
 - **Size:** S. **Status:** confirmed (test).
+- **Fixed** on 2026-12-22.
 
 ### 12. Android back during setup leaves setup
 
@@ -299,6 +303,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   `lib/features/settings/api/api_connections_sheet.dart:139`.
 - **Fix:** use the existing `confirmPresetDelete` and `_confirmDelete`.
 - **Size:** S. **Status:** confirmed (reading).
+- **Fixed** on 2026-12-22.
 
 ### 16. Unreadable lorebook or regex data turns into an empty list
 

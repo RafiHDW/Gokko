@@ -212,7 +212,7 @@ class _JanitorSourceChoices extends ConsumerWidget {
       if (value == source) return;
       ref
           .read(appSettingsProvider.notifier)
-          .save(settings.copyWith(janitorSource: value));
+          .change((s) => s.copyWith(janitorSource: value));
     }
 
     return Column(

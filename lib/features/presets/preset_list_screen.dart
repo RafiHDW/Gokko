@@ -713,15 +713,18 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
         onRename: (val) {
           final name = val.trim();
           if (name.isEmpty) return;
-          unawaited(notifier.updatePreset(preset.copyWith(name: name)));
+          unawaited(
+            notifier.changePreset(preset.id, (p) => p.copyWith(name: name)),
+          );
         },
       ),
       onSetAuthor: () => showPresetAuthorDialog(
         context,
         currentAuthor: preset.author ?? '',
         onSubmit: (val) => unawaited(
-          notifier.updatePreset(
-            preset.copyWith(author: val.isEmpty ? null : val),
+          notifier.changePreset(
+            preset.id,
+            (p) => p.copyWith(author: val.isEmpty ? null : val),
           ),
         ),
       ),
@@ -731,8 +734,18 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
           _showAddToFolder([PresetFolderTarget(preset.id, PresetKind.normal)]),
       onClone: () => unawaited(_clonePreset(preset)),
       onExport: () => unawaited(exportPreset(context, preset)),
-      onDelete: () => unawaited(_deleteItems([PresetItem(preset: preset)])),
+      onDelete: () => unawaited(_deleteOne(preset)),
     );
+  }
+
+  Future<void> _deleteOne(Preset preset) async {
+    final confirmed = await confirmPresetDelete(
+      context,
+      title: 'preset_delete_title'.tr(),
+      description: 'preset_delete_one_confirm'.tr(args: [preset.name]),
+    );
+    if (!confirmed || !mounted) return;
+    await _deleteItems([PresetItem(preset: preset)]);
   }
 
   /// Collapses the rows of [targets] and only then deletes the presets behind
@@ -768,7 +781,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     if (path == null || !mounted) return;
     await ref
         .read(presetListProvider.notifier)
-        .updatePreset(preset.copyWith(imagePath: path));
+        .changePreset(preset.id, (p) => p.copyWith(imagePath: path));
     if (!mounted) return;
     final storage = await ref.read(imageStorageProvider.future);
     await deleteStoredPresetCover(storage, preset.imagePath);
@@ -777,7 +790,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
   Future<void> _removeCover(Preset preset) async {
     await ref
         .read(presetListProvider.notifier)
-        .updatePreset(preset.copyWith(imagePath: null));
+        .changePreset(preset.id, (p) => p.copyWith(imagePath: null));
     if (!mounted) return;
     final storage = await ref.read(imageStorageProvider.future);
     await deleteStoredPresetCover(storage, preset.imagePath);
