@@ -90,9 +90,7 @@ was written to `SharedPreferences` the moment the user touched any dev toggle â€
 a stored value outranks the new default, so those installs would have kept the
 Dev group forever. `resetLegacyDevModeFlag`
 (`lib/core/services/dev_mode_flag_migration.dart`) removes the `devModeEnabled`
-key once at startup, guarded by a `devModeDefaultResetV1` marker, and runs after
-`migrateLegacyWindowsPreferences` because that one rewrites the preferences file
-on disk before `SharedPreferences` is first opened. After the marker is written
+key once at startup, guarded by a `devModeDefaultResetV1` marker. After the marker is written
 the flag is the user's own again and is never touched.
 
 If a future channel ever needs different behaviour here, add a derived `const`

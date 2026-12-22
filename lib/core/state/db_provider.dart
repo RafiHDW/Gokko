@@ -54,7 +54,6 @@ import '../llm/transport/llm_request_capture.dart';
 import '../llm/transport/llm_call_event.dart';
 import '../services/character_importer.dart';
 import '../services/image_storage_service.dart';
-import '../services/migration_service.dart';
 import '../services/card_rewriter/effective_canon_context_loader.dart';
 import '../services/card_rewriter/effective_canon_read_repository.dart';
 import 'studio_feature_provider.dart';
@@ -114,18 +113,6 @@ final characterImporterProvider = FutureProvider<CharacterImporter>((
 ) async {
   final imageStorage = await ref.watch(imageStorageProvider.future);
   return CharacterImporter(imageStorage);
-});
-
-final migrationServiceProvider = FutureProvider<MigrationService>((ref) async {
-  final imageStorage = await ref.watch(imageStorageProvider.future);
-  return MigrationService(
-    charRepo: ref.watch(characterRepoProvider),
-    chatRepo: ref.watch(chatRepoProvider),
-    personaRepo: ref.watch(personaRepoProvider),
-    presetRepo: ref.watch(presetRepoProvider),
-    apiRepo: ref.watch(apiConfigRepoProvider),
-    imageStorage: imageStorage,
-  );
 });
 
 final characterRepoProvider = Provider<CharacterRepo>((ref) {

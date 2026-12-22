@@ -26,31 +26,6 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
     return select(embeddings).get();
   }
 
-  Future<EmbeddingStaleStats> getStaleStats(String currentSignature) async {
-    final rows = await getAll();
-    var stale = 0;
-    var missingMetadata = 0;
-    final bySource = <String, int>{};
-
-    for (final row in rows) {
-      final metadata = decodeMetadata(row);
-      final signature = metadata?['embeddingSignature'];
-      final isMissing = signature is! String || signature.isEmpty;
-      final isStale = isMissing || signature != currentSignature;
-      if (!isStale) continue;
-      stale++;
-      if (isMissing) missingMetadata++;
-      bySource[row.sourceType] = (bySource[row.sourceType] ?? 0) + 1;
-    }
-
-    return EmbeddingStaleStats(
-      total: rows.length,
-      stale: stale,
-      missingMetadata: missingMetadata,
-      bySource: bySource,
-    );
-  }
-
   Future<List<EmbeddingRow>> getBySourceType(String sourceType) {
     return (select(
       embeddings,
@@ -225,18 +200,4 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
       return null;
     }
   }
-}
-
-class EmbeddingStaleStats {
-  final int total;
-  final int stale;
-  final int missingMetadata;
-  final Map<String, int> bySource;
-
-  const EmbeddingStaleStats({
-    required this.total,
-    required this.stale,
-    required this.missingMetadata,
-    required this.bySource,
-  });
 }
