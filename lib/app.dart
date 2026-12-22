@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:glaze_flutter/core/llm/prompt_worker.dart';
 import 'package:glaze_flutter/core/llm/tokenizer.dart';
 
+import 'core/services/credentials/secret_migration.dart';
 import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
 import 'core/navigation/rewrite_review_navigation.dart';
@@ -205,6 +206,10 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       await _runStartupStep(
         'orphaned reconciliation leases',
         ref.read(ledgerReconciliationLeaseRepoProvider).clearProcessOrphans,
+      );
+      await _runStartupStep(
+        'key protection',
+        SecretMigration(ref.read(appDbProvider)).run,
       );
       await _runStartupStep('dotenv', SyncConfig.load);
       await _runStartupStep(

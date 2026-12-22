@@ -8,7 +8,12 @@ import '../../application/sync_repo_interfaces.dart';
 import '../../models/extra_request_parameter.dart';
 import '../../llm/history_trim.dart';
 import '../../llm/transport/endpoint_normalizer.dart';
+import '../../services/credentials/credential_filter.dart';
+import '../../services/credentials/secret_box.dart';
 
+/// The API connections. Keys, and credentials in extra request parameters, are
+/// sealed in the database (see [SecretBox]); everything outside this class
+/// sees them in plain text.
 class ApiConfigRepo implements SyncApiConfigStore {
   final AppDatabase _db;
   ApiConfigRepo(this._db);
@@ -27,8 +32,15 @@ class ApiConfigRepo implements SyncApiConfigStore {
     return row != null ? _toModel(row) : null;
   }
 
-  /// [config] as [put] stores it, with its endpoints in canonical form.
+  /// [config] as [put] stores it, with its endpoints in canonical form. A
+  /// sealed key from a device this one cannot read (an older version syncs
+  /// it as it stands) counts as none.
   static ApiConfig persisted(ApiConfig config) => config.copyWith(
+    apiKey: SecretBox.instance.open(config.apiKey) ?? '',
+    embeddingApiKey: SecretBox.instance.open(config.embeddingApiKey) ?? '',
+    extraRequestParameters: [
+      for (final p in config.extraRequestParameters) _openParameter(p),
+    ],
     endpoint: EndpointNormalizer.persistedLlmEndpoint(
       raw: config.endpoint,
       protocol: config.protocol,
@@ -43,9 +55,126 @@ class ApiConfigRepo implements SyncApiConfigStore {
 
   @override
   Future<void> put(ApiConfig config) async {
-    await _db
-        .into(_db.apiConfigs)
-        .insertOnConflictUpdate(_toCompanion(persisted(config)));
+    final next = persisted(config);
+    await _db.transaction(() async {
+      var companion = _toCompanion(next);
+      if (next.apiKey.isEmpty ||
+          next.embeddingApiKey.isEmpty ||
+          next.extraRequestParameters.any((p) => p.value.isEmpty)) {
+        final row = await (_db.select(
+          _db.apiConfigs,
+        )..where((t) => t.configId.equals(next.id))).getSingleOrNull();
+        if (row != null) companion = _keepLocked(companion, next, row);
+      }
+      await _db.into(_db.apiConfigs).insertOnConflictUpdate(companion);
+    });
+  }
+
+  /// Keys in [row] that cannot be opened now show as empty; saving that back
+  /// must not remove them. They stay as long as the address does.
+  ApiConfigsCompanion _keepLocked(
+    ApiConfigsCompanion next,
+    ApiConfig config,
+    ApiConfigRow row,
+  ) {
+    final box = SecretBox.instance;
+    var out = next;
+    if (CredentialFilter.originOf(config.endpoint) ==
+        CredentialFilter.originOf(row.endpoint ?? '')) {
+      if (config.apiKey.isEmpty && box.isLocked(row.apiKey)) {
+        out = out.copyWith(apiKey: Value(row.apiKey));
+      }
+      if (box.holdsLocked(row.extraRequestParametersJson)) {
+        final before = [
+          for (final p
+              in jsonDecode(row.extraRequestParametersJson) as List<dynamic>)
+            if (p is Map && box.isLocked('${p['value']}')) p,
+        ];
+        out = out.copyWith(
+          extraRequestParametersJson: Value(
+            jsonEncode([
+              for (final p
+                  in jsonDecode(next.extraRequestParametersJson.value)
+                      as List<dynamic>)
+                (p as Map)['value'] == ''
+                    ? before.where((b) => b['key'] == p['key']).firstOrNull ?? p
+                    : p,
+            ]),
+          ),
+        );
+      }
+    }
+    if (config.embeddingApiKey.isEmpty &&
+        box.isLocked(row.embeddingApiKey) &&
+        CredentialFilter.originOf(config.embeddingEndpoint) ==
+            CredentialFilter.originOf(row.embeddingEndpoint ?? '')) {
+      out = out.copyWith(embeddingApiKey: Value(row.embeddingApiKey));
+    }
+    return out;
+  }
+
+  /// Connections with a key that cannot be opened on this device, by id.
+  Future<Set<String>> lockedIds() async => {
+    for (final row in await _db.select(_db.apiConfigs).get())
+      if (SecretBox.instance.isLocked(row.apiKey) ||
+          SecretBox.instance.isLocked(row.embeddingApiKey) ||
+          SecretBox.instance.holdsLocked(row.extraRequestParametersJson))
+        row.configId,
+  };
+
+  /// Stored connections whose keys cannot be opened, as they are, for putting
+  /// back with [restoreLocked] after the table was replaced.
+  Future<List<ApiConfigRow>> lockedRows() async {
+    final ids = await lockedIds();
+    if (ids.isEmpty) return const [];
+    return (_db.select(
+      _db.apiConfigs,
+    )..where((t) => t.configId.isIn(ids))).get();
+  }
+
+  Future<void> restoreLocked(List<ApiConfigRow> rows) async {
+    for (final row in rows) {
+      final config = await getById(row.configId);
+      if (config == null) {
+        await _db.into(_db.apiConfigs).insert(row);
+      } else {
+        await _db
+            .into(_db.apiConfigs)
+            .insertOnConflictUpdate(
+              _keepLocked(_toCompanion(config), config, row),
+            );
+      }
+    }
+  }
+
+  /// A stored list of extra request parameters with every value that may be a
+  /// credential sealed.
+  static String sealParametersJson(String json) {
+    final Object? list;
+    try {
+      list = jsonDecode(json);
+    } on FormatException {
+      return json;
+    }
+    if (list is! List) return json;
+    final sealed = jsonEncode([
+      for (final p in list)
+        p is Map && p['value'] is String && _isCredential(p)
+            ? {...p, 'value': SecretBox.instance.seal(p['value'] as String)}
+            : p,
+    ]);
+    return SecretBox.holdsSealed(sealed) ? sealed : json;
+  }
+
+  static bool _isCredential(Map<dynamic, dynamic> parameter) =>
+      CredentialFilter.holdsCredentials('request_parameters', [parameter]);
+
+  /// Switched off when it cannot be opened: left on, it would be sent empty.
+  static ExtraRequestParameter _openParameter(ExtraRequestParameter p) {
+    final value = SecretBox.instance.open(p.value);
+    return value == null
+        ? p.copyWith(value: '', enabled: false)
+        : p.copyWith(value: value);
   }
 
   @override
@@ -66,7 +195,7 @@ class ApiConfigRepo implements SyncApiConfigStore {
     providerId: c.providerId,
     protocol: c.protocol,
     endpoint: c.endpoint ?? '',
-    apiKey: c.apiKey ?? '',
+    apiKey: SecretBox.instance.open(c.apiKey) ?? '',
     model: c.model ?? '',
     mode: c.mode,
     maxTokens: c.maxTokens,
@@ -91,7 +220,7 @@ class ApiConfigRepo implements SyncApiConfigStore {
     embeddingUseSame: c.embeddingUseSame,
     embeddingEnabled: c.embeddingEnabled,
     embeddingEndpoint: c.embeddingEndpoint ?? '',
-    embeddingApiKey: c.embeddingApiKey ?? '',
+    embeddingApiKey: SecretBox.instance.open(c.embeddingApiKey) ?? '',
     embeddingModel: c.embeddingModel ?? '',
     embeddingMaxChunkTokens: c.embeddingMaxChunkTokens,
     embeddingRequestsPerMinute: c.embeddingRequestsPerMinute,
@@ -116,8 +245,10 @@ class ApiConfigRepo implements SyncApiConfigStore {
     extraRequestParameters:
         (jsonDecode(c.extraRequestParametersJson) as List<dynamic>)
             .map(
-              (value) => ExtraRequestParameter.fromJson(
-                Map<String, dynamic>.from(value as Map),
+              (value) => _openParameter(
+                ExtraRequestParameter.fromJson(
+                  Map<String, dynamic>.from(value as Map),
+                ),
               ),
             )
             .toList(growable: false),
@@ -129,7 +260,7 @@ class ApiConfigRepo implements SyncApiConfigStore {
     providerId: Value(m.providerId),
     protocol: Value(m.protocol),
     endpoint: Value(m.endpoint),
-    apiKey: Value(m.apiKey),
+    apiKey: Value(SecretBox.instance.seal(m.apiKey)),
     model: Value(m.model),
     mode: Value(m.mode),
     maxTokens: Value(m.maxTokens),
@@ -157,7 +288,7 @@ class ApiConfigRepo implements SyncApiConfigStore {
     embeddingUseSame: Value(m.embeddingUseSame),
     embeddingEnabled: Value(m.embeddingEnabled),
     embeddingEndpoint: Value(m.embeddingEndpoint),
-    embeddingApiKey: Value(m.embeddingApiKey),
+    embeddingApiKey: Value(SecretBox.instance.seal(m.embeddingApiKey)),
     embeddingModel: Value(m.embeddingModel),
     embeddingMaxChunkTokens: Value(m.embeddingMaxChunkTokens),
     embeddingRequestsPerMinute: Value(m.embeddingRequestsPerMinute),
@@ -182,8 +313,10 @@ class ApiConfigRepo implements SyncApiConfigStore {
     toolCalling: Value(m.toolCalling),
     disabledToolGroupsJson: Value(jsonEncode(m.disabledToolGroups)),
     extraRequestParametersJson: Value(
-      jsonEncode(
-        m.extraRequestParameters.map((value) => value.toJson()).toList(),
+      sealParametersJson(
+        jsonEncode(
+          m.extraRequestParameters.map((value) => value.toJson()).toList(),
+        ),
       ),
     ),
   );

@@ -19,6 +19,7 @@ import '../../models/api_config.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_codec.dart';
 import '../credentials/connection_keys.dart';
+import '../credentials/secret_prefs.dart';
 import '../image_storage_service.dart';
 import '../swipe_regeneration_default.dart';
 import '../usage_stats_ledger.dart';
@@ -450,7 +451,13 @@ class FlutterBackupImporter extends BackupHelpers {
       if (UsageStatsLedger.ownsKey(key)) continue;
       if (keysStripped && BackupSecrets.dropsPref(key)) continue;
       final Object? value = keysStripped
-          ? BackupSecrets.refillPref(key, entry.value, prefs.get(key))
+          ? BackupSecrets.refillPref(
+              key,
+              entry.value,
+              SecretPrefs.all.contains(key)
+                  ? prefs.getSecret(key)
+                  : prefs.get(key),
+            )
           : entry.value;
       try {
         if (value is bool) {
@@ -463,7 +470,9 @@ class FlutterBackupImporter extends BackupHelpers {
           final restored = key == 'theme_presets'
               ? ThemePresetStorage(prefs).savedChoices.restore(value)
               : value;
-          await prefs.setString(key, restored);
+          await (SecretPrefs.all.contains(key)
+              ? prefs.setSecret(key, restored)
+              : prefs.setString(key, restored));
         } else if (value is List) {
           await prefs.setStringList(
             key,

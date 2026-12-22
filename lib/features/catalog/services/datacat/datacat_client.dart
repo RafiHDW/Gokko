@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/app_version.dart';
 import '../catalog_http.dart';
+import '../../../../core/services/credentials/secret_prefs.dart';
 import 'datacat_errors.dart';
 
 /// Base of DataCat's official, versioned Client API.
@@ -82,10 +83,10 @@ Future<Map<String, dynamic>> datacatDeviceBody([
 
 Future<String> datacatInstallationId() async {
   final prefs = await SharedPreferences.getInstance();
-  var id = prefs.getString(_keyInstallationId);
+  var id = prefs.getSecret(_keyInstallationId);
   if (id == null) {
     id = _uuid();
-    await prefs.setString(_keyInstallationId, id);
+    await prefs.setSecret(_keyInstallationId, id);
   }
   // The contract requires 16–160 chars of `[A-Za-z0-9._:-]`. A UUID satisfies
   // both, but an id inherited from the old anonymous device token might not,
@@ -100,7 +101,7 @@ bool _validInstallationId(String id) =>
 
 Future<String> _replaceInstallationId(SharedPreferences prefs) async {
   final id = _uuid();
-  await prefs.setString(_keyInstallationId, id);
+  await prefs.setSecret(_keyInstallationId, id);
   return id;
 }
 

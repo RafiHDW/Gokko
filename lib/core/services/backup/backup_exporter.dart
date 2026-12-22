@@ -13,6 +13,8 @@ import '../../db/app_db.dart';
 import '../../db/repositories/api_config_repo.dart';
 import '../credentials/connection_keys.dart';
 import '../credentials/credential_filter.dart';
+import '../credentials/secret_migration.dart';
+import '../credentials/secret_prefs.dart';
 import '../file_export_service.dart';
 import '../image_storage_service.dart';
 import '../swipe_regeneration_default.dart';
@@ -195,7 +197,10 @@ class BackupExporter {
     final prefsMap = <String, dynamic>{};
     for (final key in prefs.getKeys()) {
       if (BackupSyncHistory.deviceLocal(key)) continue;
-      final value = prefs.get(key);
+      if (key == SecretMigration.cleanupPref) continue;
+      final value = SecretPrefs.all.contains(key)
+          ? prefs.getSecret(key)
+          : prefs.get(key);
       if (value != null) prefsMap[key] = value;
     }
     SwipeRegenerationDefault.addToBackup(prefs, prefsMap);
@@ -344,9 +349,10 @@ class BackupExporter {
         if (rows.isEmpty) break;
         for (final row in rows) {
           try {
+            final opened = BackupSecrets.openRow(tableName, row.data);
             final data = includeApiKeys
-                ? row.data
-                : BackupSecrets.stripRow(tableName, row.data);
+                ? opened
+                : BackupSecrets.stripRow(tableName, opened);
             sink.add(utf8.encode(_redact(jsonEncode(data))));
             sink.add(const [0x0A]); // '\n'
           } catch (_) {

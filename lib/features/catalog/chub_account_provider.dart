@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/credentials/secret_prefs.dart';
 
 /// Last-known Chub account, persisted across launches.
 ///
@@ -41,7 +42,7 @@ class ChubAccountNotifier extends Notifier<ChubAccount> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     state = ChubAccount(
-      apiKey: prefs.getString(_apiKeyPref),
+      apiKey: prefs.getSecret(_apiKeyPref),
       userName: prefs.getString(_userNamePref),
       nsfl: prefs.getBool(_nsflPref) ?? false,
     );
@@ -58,7 +59,7 @@ class ChubAccountNotifier extends Notifier<ChubAccount> {
       state = ChubAccount(nsfl: state.nsfl);
       return;
     }
-    await prefs.setString(_apiKeyPref, trimmed);
+    await prefs.setSecret(_apiKeyPref, trimmed);
     final name = userName?.trim();
     if (name != null && name.isNotEmpty) {
       await prefs.setString(_userNamePref, name);

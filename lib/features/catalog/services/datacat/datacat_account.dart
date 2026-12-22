@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'datacat_client.dart';
 import 'datacat_errors.dart';
 import 'datacat_models.dart';
+import '../../../../core/services/credentials/secret_prefs.dart';
 
 /// Linking a DataCat account to this installation, via the device flow.
 ///
@@ -23,7 +24,7 @@ const _keyScopes = 'gz_dc_scopes';
 /// memory-only treatment.
 Future<String?> datacatUserToken() async {
   final prefs = await SharedPreferences.getInstance();
-  final token = prefs.getString(_keyUserToken);
+  final token = prefs.getSecret(_keyUserToken);
   return (token == null || token.isEmpty) ? null : token;
 }
 
@@ -43,7 +44,7 @@ Future<void> _storeLink({
   List<String> scopes = const [],
 }) async {
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(_keyUserToken, token);
+  await prefs.setSecret(_keyUserToken, token);
   await prefs.setStringList(_keyScopes, scopes);
   if (name != null && name.isNotEmpty) {
     await prefs.setString(_keyUserName, name);

@@ -1369,6 +1369,21 @@ older version, so the next push with keys off replaces it. On the way in,
 back, paired by id and host, never by position; a connection whose key has no
 place is kept next to the arriving one.
 
+**Stored keys.** `SecretBox` seals keys and logins before they reach the
+database or the preferences. The sealed text (`gokko-key:<cipher>:...`) sits in
+the field the key had, so transactions, copies and deletes need no second step.
+Windows seals with DPAPI for the signed-in account; on Android `SecretStore.kt`
+wraps the data key with an Android Keystore key, in the no-backup folder. iOS,
+macOS and Linux have no cipher yet and keep plain text. `ApiConfigRepo` seals and
+opens `api_key`, `embedding_api_key` and credentials in extra request
+parameters; `SecretPrefs` (`getSecret` / `setSecret`) does it for logins and for
+key fields in settings documents. A credential inside an endpoint address is not
+sealed. `SecretMigration` runs at every start and after a restore: it seals what
+is still plain, compares, then rebuilds the file once so no old copy stays in
+free pages. A key that cannot be opened (another device, a store that is down) is
+"locked": it shows as empty with a note, and saving the connection keeps it.
+Backups and sync always carry opened keys or none.
+
 Core repositories implement the neutral ports and must not import
 `features/cloud_sync`; `sync_provider.dart` supplies those repositories and the
 feature-local adapters to `SyncService`.

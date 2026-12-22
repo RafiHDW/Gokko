@@ -88,6 +88,7 @@
   "backup_to_share": "To share",
   "backup_to_share_hint": "Leaves out your API keys, logins and plugin data. Your chats are still in it, with anything you or a plugin wrote there.",
   "backup_missing_keys": "The file came without API keys. These connections still need theirs: {}",
+  "settings_key_locked": "The saved key can't be opened on this device right now. If restarting the app doesn't help, enter the key again.",
   "backup_add_keys": "Add API keys",
   "backup_create_title": "Back up",
   "stats_pick_device": "Choose a device",

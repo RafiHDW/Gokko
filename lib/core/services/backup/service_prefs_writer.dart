@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 Future<void> writeImgGenPrefs(
     Map<String, dynamic>? profile, bool useSameAsLlm) async {
@@ -10,7 +11,7 @@ Future<void> writeImgGenPrefs(
   if (!useSameAsLlm) {
     await prefs.setString(
         'gz_imggen_endpoint', profile['endpoint'] as String? ?? '');
-    await prefs.setString('gz_imggen_api_key',
+    await prefs.setSecret('gz_imggen_api_key',
         profile['apiKey'] as String? ?? profile['key'] as String? ?? '');
     await prefs.setString(
         'gz_imggen_model', profile['model'] as String? ?? '');

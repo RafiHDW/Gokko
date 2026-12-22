@@ -12,6 +12,7 @@ import 'core/diagnostics/app_log.dart';
 import 'core/platform/desktop_window.dart';
 import 'core/platform/screen_orientation.dart';
 import 'core/services/backup/backup_sync_history.dart';
+import 'core/services/credentials/secret_box.dart';
 import 'core/services/data_folder_migration.dart';
 import 'core/services/dev_mode_flag_migration.dart';
 import 'core/services/swipe_regeneration_default.dart';
@@ -39,6 +40,8 @@ Future<void> main() async {
       ),
     );
   }
+  // Before a connection or a login is read.
+  await SecretBox.init();
   // Before anything below stores a preference: it has to see an empty install.
   try {
     await SwipeRegenerationDefault.markNewInstall();

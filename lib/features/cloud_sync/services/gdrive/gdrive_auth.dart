@@ -11,6 +11,7 @@ import '../../../../core/services/deep_link_service.dart';
 import '../../../../core/services/oauth_state.dart';
 import '../oauth_local_server.dart';
 import '../../sync_config.dart';
+import '../../../../core/services/credentials/secret_prefs.dart';
 
 class GDriveAuth {
   static const _authBase = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -136,13 +137,13 @@ class GDriveAuth {
 
   Future<void> _persistTokens() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('gz_sync_tokens');
+    final raw = prefs.getSecret('gz_sync_tokens');
     final existing = raw != null
         ? jsonDecode(raw) as Map<String, dynamic>
         : <String, dynamic>{};
     final saved = saveTokens();
     if (saved != null) existing.addAll(saved);
-    await prefs.setString('gz_sync_tokens', jsonEncode(existing));
+    await prefs.setSecret('gz_sync_tokens', jsonEncode(existing));
   }
 
   Future<void> _refreshAccessToken() async {

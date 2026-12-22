@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'greeting_normalizer.dart';
 import 'catalog_http.dart';
 import '../catalog_models.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 import 'extraction_status.dart';
 
 /// URL extraction: asking DataCat to go and index a character it has never
@@ -42,22 +43,22 @@ String _uuid() {
 
 Future<String> _getDeviceToken() async {
   final prefs = await SharedPreferences.getInstance();
-  var token = prefs.getString(_keyDevice);
+  var token = prefs.getSecret(_keyDevice);
   if (token == null) {
     token = _uuid();
-    await prefs.setString(_keyDevice, token);
+    await prefs.setSecret(_keyDevice, token);
   }
   return token;
 }
 
 Future<String?> _getSessionToken() async {
   final prefs = await SharedPreferences.getInstance();
-  return prefs.getString(_keyToken);
+  return prefs.getSecret(_keyToken);
 }
 
 Future<void> _setSessionToken(String token) async {
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(_keyToken, token);
+  await prefs.setSecret(_keyToken, token);
 }
 
 Map<String, String> _authHeaders(String token) => {

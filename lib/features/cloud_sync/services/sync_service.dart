@@ -18,6 +18,7 @@ import 'sync_engine.dart';
 import 'sync_manifest.dart';
 import '../cloud_adapter.dart';
 import '../sync_models.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 class SyncService {
   final SyncCharacterStore _characterRepo;
@@ -208,7 +209,7 @@ class SyncService {
     _autoSyncMessageCount = prefs.getInt('gz_sync_auto_count') ?? 5;
     _lastSyncTime = prefs.getInt('gz_sync_last');
 
-    final tokensRaw = prefs.getString('gz_sync_tokens');
+    final tokensRaw = prefs.getSecret('gz_sync_tokens');
     if (tokensRaw != null) {
       final tokens = jsonDecode(tokensRaw) as Map<String, dynamic>;
       _dropboxAuth.loadTokens(tokens);
@@ -546,6 +547,6 @@ class SyncService {
     final merged = <String, dynamic>{};
     if (dbTokens != null) merged.addAll(dbTokens);
     if (gdTokens != null) merged.addAll(gdTokens);
-    await prefs.setString('gz_sync_tokens', jsonEncode(merged));
+    await prefs.setSecret('gz_sync_tokens', jsonEncode(merged));
   }
 }

@@ -16,6 +16,7 @@ import '../../chat/services/magic_drawer_layout_service.dart';
 import '../../settings/app_settings_provider.dart';
 import '../cloud_adapter.dart';
 import '../sync_models.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 class SyncSerialization {
   static const pipelineSettingsKey = 'pipelineSettings';
@@ -231,7 +232,7 @@ class SyncSerialization {
     SharedPreferences prefs, {
     required bool includeKeys,
   }) {
-    final pipeline = prefs.getString(pipelineSettingsKey);
+    final pipeline = prefs.getSecret(pipelineSettingsKey);
     return localStoragePayload(
       pipelineSettings: includeKeys ? pipeline : null,
       keylessPipelineSettings: includeKeys || pipeline == null
