@@ -5,7 +5,7 @@ import { ICON } from './icon_library.js';
 import { createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
 import { isolateImgGenPlaceholders } from './imggen_placeholder.js';
 import { retryFailedLocalImages } from './local_image_retry.js';
-import { writeShadowContent } from './markdown.js';
+import { forgetWritten, showsAlready, writeShadowContent } from './markdown.js';
 import { sanitizeMessageTree } from '../bridge/html_sanitizer.js';
 import { layoutClasses } from '../bridge/page_theme.js';
 import { rewriteTargetSelectors } from './target_toggle.js';
@@ -79,6 +79,20 @@ export class Renderer {
   setContextWindowStart(messageId, after = false) {
     this.contextStartId = messageId || null;
     this.contextStartAfter = !!(this.contextStartId && after);
+  }
+
+  /* A page of older messages, in reading order. Each day's line is decided
+   * within the page; the tracker the list's end goes by is left as it was.
+   * `lastDate` is the day the page ends on. */
+  renderOlderPage(messages) {
+    const atEnd = this._lastTimestamps;
+    this.resetDateTracking();
+    try {
+      const elements = messages.flatMap((message) => this.renderMessage(message));
+      return { elements, lastDate: this._lastTimestamps.date };
+    } finally {
+      this._lastTimestamps = atEnd;
+    }
   }
 
   /* ----- Public: render a message ----- */
@@ -1043,6 +1057,24 @@ if (messageData.isEditing) classes.push('editing');
     });
   }
 
+  /* Rewrites a settled body only when it would come out different. */
+  _refreshShadowContent(host, text, isUser, isTyping, options = {}) {
+    if (this._showsAlready(host, text, isUser, isTyping, options)) return;
+    this._writeShadowContent(host, text, isUser, isTyping, options);
+  }
+
+  _showsAlready(host, text, isUser, isTyping, { isReasoning = false } = {}) {
+    return showsAlready(host, {
+      text,
+      isUser,
+      isTyping,
+      isReasoning,
+      searchQuery: this.searchQuery,
+      allowMessageScripts: this.allowMessageScripts,
+      allowExternalMedia: this.allowExternalMedia,
+    });
+  }
+
   /* ----- Public mutation API ----- */
   updateMessageContent(sectionEl, text, reasoning, isUser, isTyping, animate) {
     if (!sectionEl) return;
@@ -1071,7 +1103,7 @@ if (messageData.isEditing) classes.push('editing');
       if (existingHost && existingHost.shadowRoot) {
         const glazeMsg = existingHost.shadowRoot.querySelector('.glaze-message');
         if (glazeMsg) {
-          this._writeShadowContent(existingHost, text, isUser, isTyping, {
+          this._refreshShadowContent(existingHost, text, isUser, isTyping, {
             messageId: sectionEl.dataset.messageId,
           });
           if (reasoning && reasoning.trim()) {
@@ -1079,7 +1111,7 @@ if (messageData.isEditing) classes.push('editing');
             if (reasoningEl) {
               const rHost = reasoningEl.querySelector('.msg-reasoning-inner .message-content');
               if (rHost) {
-                this._writeShadowContent(rHost, reasoning, isUser, isTyping, {
+                this._refreshShadowContent(rHost, reasoning, isUser, isTyping, {
                   isReasoning: true,
                 });
               }
@@ -1099,9 +1131,15 @@ if (messageData.isEditing) classes.push('editing');
 
     const meta = body.querySelector('.bubble-meta');
     const image = body.querySelector('.msg-image-attachment');
-    body.innerHTML = '';
+    const errorHost = isError && !animate && !isTypingPlaceholder
+      ? body.querySelector(':scope > .error-window .message-content')
+      : null;
+    const keepError = !!errorHost && this._showsAlready(errorHost, text, isUser, isTyping);
+    if (!keepError) body.innerHTML = '';
 
-    if (isTyping && (!text || !text.trim())) {
+    if (keepError) {
+      // The error on screen is the one this update carries.
+    } else if (isTypingPlaceholder) {
       body.appendChild(this._createTypingContainer());
     } else if (isError) {
       body.appendChild(this._createErrorWindow({
@@ -1562,6 +1600,7 @@ if (messageData.isEditing) classes.push('editing');
               allowExternalMedia: this.allowExternalMedia,
             });
             tree.querySelectorAll('script').forEach(script => script.remove());
+            forgetWritten(root);
             root.replaceChildren(claimControls(document.importNode(tree, true)));
             // The rewrite dropped the re-keyed `:target` rules with the rest
             // of the body; put them back so a search pass cannot leave a
