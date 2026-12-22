@@ -109,6 +109,22 @@ ChatMessage mergeContinuationMessage(
     swipesMeta[swipeId]['macroLimitHits'] = macroHits.toList();
   }
 
+  // Lorebook timers are read from these records, so an entry that only the
+  // continuation's prompt held has to be on the message too.
+  final triggeredLorebooks = [
+    ...original.triggeredLorebooks,
+    for (final entry in generated.triggeredLorebooks)
+      if (!original.triggeredLorebooks.any(
+        (known) => known.id == entry.id && known.lorebookId == entry.lorebookId,
+      ))
+        entry,
+  ];
+  if (triggeredLorebooks.isNotEmpty) {
+    swipesMeta[swipeId]['triggeredLorebooks'] = triggeredLorebooks
+        .map((entry) => entry.toJson())
+        .toList();
+  }
+
   return original.copyWith(
     content: content,
     reasoning: reasoning,
@@ -121,6 +137,7 @@ ChatMessage mergeContinuationMessage(
     swipesMeta: swipesMeta,
     agentSwipes: agentSwipes,
     agentSwipeId: agentSwipeId,
+    triggeredLorebooks: triggeredLorebooks,
   );
 }
 

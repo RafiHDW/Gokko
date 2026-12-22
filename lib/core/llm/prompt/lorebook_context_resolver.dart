@@ -3,7 +3,9 @@ import '../../models/chat_message.dart';
 import '../../models/lorebook.dart';
 import '../history_assembler.dart';
 import '../lorebook_merger.dart';
+import '../lorebook_scan_engine.dart';
 import '../lorebook_scanner.dart';
+import '../lorebook_timed_state.dart';
 import '../macro_engine.dart';
 import '../tokenizer.dart';
 import 'lorebook_classifier.dart';
@@ -49,29 +51,15 @@ final class LorebookContextResolver {
     required List<LorebookEntry> vectorEntries,
     required MacroContext macroContext,
     List<ScannedEntry>? preScannedEntries,
+    LorebookTimedState? timedState,
   }) {
-    final visibleHistory = history
-        .where((message) => message.belongsInPrompt)
-        .toList();
     final textToScan =
-        visibleHistory
+        history
+            .where((message) => message.belongsInPrompt)
             .where((message) => message.role == 'user')
             .lastOrNull
             ?.content ??
         '';
-    final keywordEntries =
-        preScannedEntries ??
-        scanLorebooks(
-          history: visibleHistory,
-          char: character,
-          textToScan: textToScan,
-          chatId: sessionId,
-          lorebooks: lorebooks,
-          globalSettings: settings,
-          activations: activations,
-          applyPerBookLimits: false,
-        );
-
     final normalizedVectorEntries = vectorEntries
         .map((entry) {
           if (entry.lorebookId.isNotEmpty) return entry;
@@ -100,9 +88,40 @@ final class LorebookContextResolver {
         })
         .toList();
 
+    // Vector hits go through the scan too: timers hold them back and they
+    // compete in their inclusion groups like any other entry.
+    final scan = preScannedEntries != null
+        ? const <LorebookCandidate>[]
+        : runLorebookScan(
+            history: history,
+            char: character,
+            textToScan: textToScan,
+            chatId: sessionId,
+            lorebooks: lorebooks,
+            globalSettings: settings,
+            activations: activations,
+            timedState: timedState,
+            rolls: const RandomLorebookScanRolls(),
+            vectorHits: {
+              for (final entry in normalizedVectorEntries)
+                lorebookEntryKey(entry.lorebookId, entry.id),
+            },
+          );
+    final keywordEntries =
+        preScannedEntries ?? scannedEntriesOf(scan, applyPerBookLimits: false);
+    final heldBack = {
+      for (final candidate in scan)
+        if (!candidate.activated) candidate.key,
+    };
+    final admittedVectorEntries = [
+      for (final entry in normalizedVectorEntries)
+        if (!heldBack.contains(lorebookEntryKey(entry.lorebookId, entry.id)))
+          entry,
+    ];
+
     final mergedEntries = mergeKeywordVector(
       keywordEntries: keywordEntries,
-      vectorEntries: normalizedVectorEntries,
+      vectorEntries: admittedVectorEntries,
       settings: settings,
     );
     final keywordEntriesByKey = <String, ScannedEntry>{
@@ -110,7 +129,7 @@ final class LorebookContextResolver {
         '${entry.lorebookId}_${entry.id}': entry,
     };
     final vectorEntriesByKey = <String, LorebookEntry>{
-      for (final entry in normalizedVectorEntries)
+      for (final entry in admittedVectorEntries)
         '${entry.lorebookId}_${entry.id}': entry,
     };
 

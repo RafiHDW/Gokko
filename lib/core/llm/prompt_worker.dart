@@ -551,6 +551,7 @@ PromptResult _buildFromInputs(PromptInputs inputs) {
     lorebooks: inputs.lorebooks,
     lorebookSettings: inputs.lorebookSettings,
     lorebookActivations: inputs.lorebookActivations,
+    lorebookTimedState: inputs.lorebookTimedState,
     vectorEntries: inputs.vectorEntries,
     authorsNote: inputs.authorsNote,
     characterDepthPrompt: inputs.characterDepthPrompt,

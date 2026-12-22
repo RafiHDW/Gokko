@@ -1251,8 +1251,26 @@ Within a single `MacroEngine.replaceMacros()` call, macros resolve in this order
 
 ### INV-PS8: Recursive lorebook scan is bounded
 
-`scanLorebooks()` limits recursion to `maxIterations = 5` when `recursiveScan` is enabled,
-or `1` when disabled. This prevents infinite loops from circular entry references.
+`runLorebookScan()` (`lorebook_scan_engine.dart`) takes at most 10 passes when
+`recursiveScan` is enabled, or 1 when disabled. An entry activates once, so circular
+references cannot loop. Entries matched on one pass feed their text to the next pass, never
+to later entries of the same pass: inclusion groups are settled per pass, and
+`delayUntilRecursion` entries wait for the second one.
+
+### INV-PS8a: Lorebook timers are read from the chat, never stored
+
+`LorebookTimedState.fromMessages` works out sticky, cooldown and delay from the entries each
+reply recorded (`ChatMessage.triggeredLorebooks`, per swipe). There is no timer to write, so
+regenerating, swiping, deleting, branching and failed runs need no clean-up, and a preview
+cannot move one.
+
+1. Pass it the **whole** chat up to the request. The prompt history lacks the messages a
+   summary covers, so `PromptPayloadBuilder` and `PromptInputsCollector` compute the state
+   before that and send it along as `lorebookTimedState`.
+2. Anything that saves a reply must keep its `triggeredLorebooks`; a continuation adds its own
+   to the message it extends.
+3. The scan and the coverage preview both run `runLorebookScan`. Only `LorebookScanRolls`
+   differs: the preview does not roll dice.
 
 ### INV-PS9: Block-level append-to-last-user-message
 

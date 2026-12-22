@@ -9,6 +9,7 @@ import '../state/global_regex_provider.dart';
 import '../state/lorebook_provider.dart';
 import '../state/memory_settings_provider.dart';
 import '../state/summary_providers.dart';
+import 'lorebook_timed_state.dart';
 import 'prompt_builder.dart';
 import 'prompt_inputs.dart';
 import '../models/ledger_prompt_injection_policy.dart';
@@ -137,6 +138,9 @@ class PromptInputsCollector {
       lorebooks: lorebooks,
       lorebookSettings: lorebookSettings,
       lorebookActivations: lorebookActivations,
+      lorebookTimedState: session == null
+          ? null
+          : LorebookTimedState.fromMessages(session.messages, lorebooks),
       summaryContent: summaryContent,
       summarySegments: summaryView?.segments ?? const [],
       guidanceText: guidanceText,

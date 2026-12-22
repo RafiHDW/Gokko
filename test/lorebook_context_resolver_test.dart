@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/llm/lorebook_scanner.dart';
+import 'package:glaze_flutter/core/llm/lorebook_timed_state.dart';
 import 'package:glaze_flutter/core/llm/macro_engine.dart';
 import 'package:glaze_flutter/core/llm/prompt/lorebook_context_resolver.dart';
 import 'package:glaze_flutter/core/llm/tokenizer.dart';
@@ -192,9 +193,7 @@ void main() {
 
   test('vector entries beyond vectorTopK are not reported as triggered', () {
     final result = resolver.resolve(
-      history: const [
-        ChatMessage(id: 'user', role: 'user', content: 'alpha'),
-      ],
+      history: const [ChatMessage(id: 'user', role: 'user', content: 'alpha')],
       character: character,
       sessionId: 'session',
       lorebooks: const [
@@ -212,11 +211,7 @@ void main() {
             ),
           ],
         ),
-        Lorebook(
-          id: 'bookV',
-          name: 'Book V',
-          entries: const [],
-        ),
+        Lorebook(id: 'bookV', name: 'Book V', entries: const []),
       ],
       settings: const LorebookGlobalSettings(
         maxInjectedEntries: 10,
@@ -295,5 +290,66 @@ void main() {
     ]);
     expect(visible.loreBefore.single.content, 'Visible fact');
     expect(visible.triggeredEntries.single.source, 'keyword');
+  });
+
+  group('vector hits', () {
+    LorebookContextResolution resolve(
+      List<LorebookEntry> entries, {
+      required List<String> hits,
+      LorebookTimedState? timedState,
+    }) => resolver.resolve(
+      history: const [
+        ChatMessage(id: 'u', role: 'user', content: 'the castle'),
+      ],
+      character: character,
+      sessionId: 'session',
+      lorebooks: [Lorebook(id: 'book', name: 'World', entries: entries)],
+      settings: const LorebookGlobalSettings(),
+      activations: const LorebookActivations(),
+      vectorEntries: [
+        for (final entry in entries)
+          if (hits.contains(entry.id)) entry.copyWith(lorebookId: 'book'),
+      ],
+      macroContext: macroContext,
+      timedState: timedState,
+    );
+
+    Set<String> ids(LorebookContextResolution result) =>
+        result.triggeredEntries.map((entry) => entry.id).toSet();
+
+    test('wait for the delay and the cooldown', () {
+      const entries = [
+        LorebookEntry(id: 'plain', content: 'a'),
+        LorebookEntry(id: 'late', content: 'b', delay: 5),
+        LorebookEntry(id: 'cool', content: 'c', cooldown: 5),
+      ];
+      expect(
+        ids(
+          resolve(
+            entries,
+            hits: ['plain', 'late', 'cool'],
+            timedState: const LorebookTimedState(
+              messageCount: 1,
+              coolingDown: {'book_cool'},
+            ),
+          ),
+        ),
+        {'plain'},
+      );
+    });
+
+    test('compete with keyword entries of their group', () {
+      const entries = [
+        LorebookEntry(id: 'key', keys: ['castle'], content: 'a', group: 'g'),
+        LorebookEntry(id: 'near', content: 'b', group: 'g'),
+      ];
+      final seen = <String>{};
+      for (var i = 0; i < 100; i++) {
+        final result = ids(resolve(entries, hits: ['near']));
+        expect(result, hasLength(1));
+        seen.addAll(result);
+      }
+      expect(seen, {'key', 'near'});
+    });
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,14 +7,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/llm/prompt_builder.dart';
+import 'package:glaze_flutter/core/llm/prompt_inputs.dart';
 import 'package:glaze_flutter/core/llm/prompt_inputs_collector.dart';
 import 'package:glaze_flutter/core/llm/prompt_payload_builder.dart';
+import 'package:glaze_flutter/core/llm/prompt_worker_codec.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/lorebook.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/models/summary_block.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/summary_providers.dart';
+
+const _preset = Preset(id: 'p', name: 'P', blocks: []);
 
 /// Messages a live summary block covers are not sent: the block stands in for
 /// them. Once a source changes, the block drops out and they come back.
@@ -128,6 +136,77 @@ void main() {
     expect(inputs.history.map((m) => m.id), ['m3']);
     expect(inputs.summaryContent, 'They met.');
     expect(inputs.summarySegments.single.beforeMessageId, 'm3');
+  });
+
+  test('lorebook timers still see the messages a summary covers', () async {
+    // The reply that started the cooldown is not sent any more.
+    await container
+        .read(lorebookRepoProvider)
+        .put(
+          const Lorebook(
+            id: 'b',
+            name: 'Book',
+            entries: [
+              LorebookEntry(id: 'k', keys: ['Fresh'], cooldown: 10),
+            ],
+          ),
+        );
+    final chat = session.copyWith(
+      messages: [
+        messages[0],
+        messages[1].copyWith(
+          triggeredLorebooks: const [
+            TriggeredEntry(id: 'k', name: 'k', lorebookId: 'b'),
+          ],
+        ),
+        messages[2],
+      ],
+    );
+
+    final inputs = await builder.collectGenerationContext(
+      charId: 'c1',
+      session: chat,
+      apiConfigOverride: const ApiConfig(id: 'api'),
+      allowRemoteRetrieval: false,
+    );
+    expect(inputs.history.map((m) => m.id), ['m3']);
+    expect(inputs.lorebookTimedState?.messageCount, 3);
+    expect(inputs.lorebookTimedState?.coolingDown, {'b_k'});
+    final prompt = buildPrompt(
+      deserializePayload(
+        jsonDecode(
+              jsonEncode(
+                serializePayload(
+                  PromptPayload.fromGenerationContext(inputs, preset: _preset),
+                ),
+              ),
+            )
+            as Map<String, dynamic>,
+      ),
+    );
+    expect(prompt.triggeredLorebooks, isEmpty);
+
+    // The isolate path carries the same state.
+    final collected = await collector.collectInputs(
+      charId: 'c1',
+      session: chat,
+    );
+    final decoded = PromptInputs.fromJson(
+      jsonDecode(jsonEncode(collected.toJson())) as Map<String, dynamic>,
+    );
+    expect(decoded.lorebookTimedState?.messageCount, 3);
+    expect(decoded.lorebookTimedState?.coolingDown, {'b_k'});
+
+    // Regenerating that reply asks for the state before it.
+    final regenerate = await builder.collectGenerationContext(
+      charId: 'c1',
+      session: chat,
+      apiConfigOverride: const ApiConfig(id: 'api'),
+      allowRemoteRetrieval: false,
+      excludeSnapshotMessageId: 'm2',
+    );
+    expect(regenerate.lorebookTimedState?.messageCount, 1);
+    expect(regenerate.lorebookTimedState?.coolingDown, isEmpty);
   });
 
   test('an edited source brings its messages back', () async {

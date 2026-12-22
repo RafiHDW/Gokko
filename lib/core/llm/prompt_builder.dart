@@ -248,6 +248,7 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
     vectorEntries: payload.vectorEntries,
     macroContext: currentMacroCtx,
     preScannedEntries: payload.preScannedEntries,
+    timedState: payload.lorebookTimedState,
   );
   final exactLorebookManifest = _buildExactLorebookManifest(
     entries: loreContext.mergedEntries,

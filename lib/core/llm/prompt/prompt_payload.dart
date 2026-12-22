@@ -10,6 +10,7 @@ import '../../models/ledger_prompt_injection_policy.dart';
 import '../../models/lorebook.dart'
     show Lorebook, LorebookGlobalSettings, LorebookActivations, LorebookEntry;
 import '../lorebook_scanner.dart' show ScannedEntry;
+import '../lorebook_timed_state.dart';
 import '../memory_selector.dart' show MemorySelection;
 import '../memory_excerpt_selector.dart'
     show defaultMemoryExcerptTokensPerEntry, defaultMemoryExcerptChunksPerEntry;
@@ -51,6 +52,11 @@ class PromptPayload {
   final List<Lorebook> lorebooks;
   final LorebookGlobalSettings lorebookSettings;
   final LorebookActivations lorebookActivations;
+
+  /// Lorebook timers for this request, read from the whole chat: [history]
+  /// no longer holds the messages a summary stands in for. Null falls back to
+  /// [history].
+  final LorebookTimedState? lorebookTimedState;
   final List<LorebookEntry> vectorEntries;
   final AuthorsNote? authorsNote;
   final String characterDepthPrompt;
@@ -157,6 +163,7 @@ class PromptPayload {
     this.lorebooks = const [],
     this.lorebookSettings = const LorebookGlobalSettings(),
     this.lorebookActivations = const LorebookActivations(),
+    this.lorebookTimedState,
     this.vectorEntries = const [],
     this.authorsNote,
     this.characterDepthPrompt = '',
@@ -257,6 +264,7 @@ class PromptPayload {
       lorebooks: inputs.lorebooks,
       lorebookSettings: inputs.lorebookSettings,
       lorebookActivations: inputs.lorebookActivations,
+      lorebookTimedState: inputs.lorebookTimedState,
       vectorEntries: inputs.vectorEntries,
       authorsNote: inputs.authorsNote,
       characterDepthPrompt: inputs.characterDepthPrompt,
@@ -327,6 +335,7 @@ class PromptPayload {
     lorebooks: lorebooks,
     lorebookSettings: lorebookSettings,
     lorebookActivations: lorebookActivations,
+    lorebookTimedState: lorebookTimedState,
     vectorEntries: vectorEntries,
     authorsNote: authorsNote,
     characterDepthPrompt: characterDepthPrompt,

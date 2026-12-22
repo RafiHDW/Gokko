@@ -10,6 +10,7 @@ import '../models/ledger_prompt_injection_mode.dart';
 import '../models/ledger_prompt_injection_policy.dart';
 import '../models/preset.dart' show PresetRegex;
 import 'lorebook_scanner.dart' show ScannedEntry;
+import 'lorebook_timed_state.dart';
 import 'memory_excerpt_selector.dart'
     show defaultMemoryExcerptChunksPerEntry, defaultMemoryExcerptTokensPerEntry;
 import 'memory_selector.dart' show MemorySelection;
@@ -46,6 +47,11 @@ class GenerationContextInputs {
   final List<Lorebook> lorebooks;
   final LorebookGlobalSettings lorebookSettings;
   final LorebookActivations lorebookActivations;
+
+  /// Lorebook timers for this request, read from the whole chat: [history]
+  /// no longer holds the messages a summary stands in for. Null falls back to
+  /// [history].
+  final LorebookTimedState? lorebookTimedState;
   final List<LorebookEntry> vectorEntries;
   final AuthorsNote? authorsNote;
   final String characterDepthPrompt;
@@ -105,6 +111,7 @@ class GenerationContextInputs {
     this.lorebooks = const [],
     this.lorebookSettings = const LorebookGlobalSettings(),
     this.lorebookActivations = const LorebookActivations(),
+    this.lorebookTimedState,
     this.vectorEntries = const [],
     this.authorsNote,
     this.characterDepthPrompt = '',

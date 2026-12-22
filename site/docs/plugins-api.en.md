@@ -372,13 +372,16 @@ A character:
     matchedKeys: [], matchedSecondaryKeys: [], matchMessageIndex,
     cutOff,                       // null, 'budget' (the global limit) or 'bookLimit' (its book's limit)
     recursionPass,                // 1, or more if another entry's text activated it
-    stickyHeld, onCooldown
+    stickyHeld, onCooldown,
+    delayed,                      // the chat is still shorter than the entry's delay
+    lostGroup,                    // it matched, but another entry of its group was taken
+    groupChance                   // percent, when its group is drawn at random; else null
   }],
   totalCandidates, activatedCount, cutOffCount, injectedCount, inactiveCount,
   settings: { ...lorebook settings, entryCap }
 }
 ```
 
-An entry with a `probability` below 100% is reported as if it were 100%, so the answer doesn't change between calls. Needs version 0.9.0.
+An entry with a `probability` below 100% is reported as if it were 100%, and a group that is drawn at random is reported as its heaviest entry, so the answer doesn't change between calls. Needs version 0.9.0.
 
 A persona: `{ id, name, displayName, description, avatar, active }`. Presets, lorebooks, regex scripts and themes come in the form Gokko stores them in; `import` also takes SillyTavern's presets, lorebooks and regex scripts.

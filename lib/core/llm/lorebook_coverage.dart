@@ -2,8 +2,9 @@ import '../models/character.dart';
 import '../models/chat_message.dart';
 import '../models/lorebook.dart';
 import 'glaze_matcher.dart';
-import 'lorebook_activation.dart';
 import 'lorebook_limits.dart';
+import 'lorebook_scan_engine.dart';
+import 'lorebook_timed_state.dart';
 
 /// Why an activated entry still did not make it into the prompt.
 enum CoverageCutOff {
@@ -39,8 +40,18 @@ class CoverageEntry {
   /// `sticky` window.
   final bool stickyHeld;
 
-  /// The entry matched but its `cooldown` window suppresses it.
+  /// The entry fired recently and its `cooldown` window suppresses it.
   final bool onCooldown;
+
+  /// The chat is still shorter than the entry's `delay`.
+  final bool delayed;
+
+  /// The entry matched, but another entry of its inclusion group is taken.
+  final bool lostGroup;
+
+  /// The entry's chance in percent when its group is drawn at random. The
+  /// preview shows the heaviest entry as taken; the request draws its own.
+  final int? groupChance;
 
   const CoverageEntry({
     required this.id,
@@ -59,6 +70,9 @@ class CoverageEntry {
     this.recursionPass = 1,
     this.stickyHeld = false,
     this.onCooldown = false,
+    this.delayed = false,
+    this.lostGroup = false,
+    this.groupChance,
   });
 
   /// Activated but not injected, for whatever reason. Kept as the name the
@@ -95,13 +109,13 @@ class CoverageResult {
 /// Dry-runs lorebook activation for the diagnostics surfaces (the coverage tab
 /// of the Prompt Inspector and the context card under the chat header).
 ///
-/// It mirrors [scanLorebooks] (`lorebook_scanner.dart`) deliberately: recursive
-/// scanning, sticky/cooldown windows and per-book entry caps all behave the way
-/// the real prompt build behaves, so a reading here is not a different answer
-/// from what the model will actually receive. The one rule it does NOT
-/// reproduce is `entry.probability`: rolling dice would make the same chat
-/// report a different coverage on every refresh, so a sub-100 % entry is shown
-/// as it would be at 100 %.
+/// It runs the same scan as the prompt build ([runLorebookScan]), so timers,
+/// groups and recursion cannot answer differently here. The two things it does
+/// NOT reproduce are the rolls: a sub-100 % `probability` counts as passed, and
+/// a group drawn at random shows its heaviest entry, because rolling dice would
+/// make the same chat report a different coverage on every refresh.
+///
+/// [history] is the whole chat; the timers are read from it and never moved.
 CoverageResult computeLorebookCoverage({
   required List<ChatMessage> history,
   required Character? char,
@@ -128,217 +142,40 @@ CoverageResult computeLorebookCoverage({
         .firstOrNull;
   }
 
-  final activeLorebooks = activeLorebooksFor(
-    lorebooks: lorebooks,
-    charId: char?.id,
-    charGroupId: char?.variantGroupId,
-    charWorld: char?.world,
+  final normalizedVector = [
+    for (final entry in vectorEntries)
+      entry.lorebookId.isNotEmpty
+          ? entry
+          : entry.copyWith(lorebookId: lbForEntry(entry)?.id ?? ''),
+  ];
+  final scan = runLorebookScan(
+    history: history,
+    char: char,
+    textToScan: textToScan,
     chatId: chatId,
+    lorebooks: lorebooks,
+    globalSettings: globalSettings,
     activations: activations,
+    rolls: const _PreviewRolls(),
+    vectorHits: {
+      for (final e in normalizedVector) lorebookEntryKey(e.lorebookId, e.id),
+    },
   );
-
-  if (activeLorebooks.isEmpty) return CoverageResult.empty;
+  if (scan.isEmpty) return CoverageResult.empty;
 
   final maxInjectedEntries = resolveGlobalEntryCap(globalSettings);
-  final candidates = <String, _Candidate>{};
-
-  for (final lb in activeLorebooks) {
-    final lbSettings = lb.settings;
-    final lbScanDepth = lbSettings?.scanDepth ?? globalSettings.scanDepth;
-    final lbCaseSensitive =
-        lbSettings?.caseSensitive ?? globalSettings.caseSensitive;
-    final lbMatchWholeWords = lbSettings?.matchWholeWords;
-    final lbRecursiveScan = lbSettings?.recursiveScan;
-    final lbMaxInjected = lbSettings?.maxInjectedEntries;
-
-    for (final entry in lb.entries) {
-      if (!entry.enabled) continue;
-
-      if (char != null && entry.characterFilter != null) {
-        final filter = entry.characterFilter!;
-        if (filter.names.isNotEmpty) {
-          final charName = char.name.toLowerCase();
-          final isInCategory = filter.names.any(
-            (n) => charName.contains(n.toLowerCase()),
-          );
-          if (filter.isExclude && isInCategory) continue;
-          if (!filter.isExclude && !isInCategory) continue;
-        }
-      }
-
-      final effectiveCaseSensitive = entry.caseSensitive ?? lbCaseSensitive;
-      final effectiveWholeWords = resolveWholeWords(
-        entry.matchWholeWords,
-        lbMatchWholeWords != null
-            ? (lbMatchWholeWords == 'true')
-            : globalSettings.matchWholeWords,
-        globalSettings.keySearchMode,
-      );
-      final effectiveScanDepth = entry.scanDepth ?? lbScanDepth;
-
-      candidates['${lb.id}_${entry.id}'] = _Candidate(
-        entry: entry,
-        lorebookName: lb.name,
-        lorebookId: lb.id,
-        activated: entry.constant,
-        matchedKeys: [],
-        matchedSecondaryKeys: [],
-        matchMessageIndex: null,
-        caseSensitive: effectiveCaseSensitive,
-        wholeWords: effectiveWholeWords,
-        scanDepth: effectiveScanDepth,
-        recursiveScan: lbRecursiveScan,
-        maxInjectedEntries: resolvePerBookEntryCap(lbMaxInjected),
-      );
-    }
-  }
-
-  // Same visibility rule as the scanner: a message left out of the prompt must
-  // not trigger an entry here either.
-  final nonHidden = history
+  final visible = history
       .where((m) => m.belongsInPrompt)
       .toList(growable: false);
-
-  // Recursion feeds activated entry content back into the scan text, exactly as
-  // `scanLorebooks` does, so a chain A -> B -> C reads the same in the preview
-  // as it does in the built prompt.
-  final recursiveScan =
-      candidates.values.firstOrNull?.recursiveScan ??
-      globalSettings.recursiveScan;
-  final maxIterations = recursiveScan ? 5 : 1;
-  var recursionText = textToScan;
-  var changed = true;
-  var iteration = 0;
-
-  while (changed && iteration < maxIterations) {
-    changed = false;
-    iteration++;
-
-    for (final c in candidates.values) {
-      final entry = c.entry;
-      if (entry.constant || c.activated) continue;
-
-      final caseSensitive = c.caseSensitive;
-      final wholeWords = c.wholeWords;
-
-      // Sticky/cooldown shorten the window the entry is judged on.
-      final temporalDepth = entry.sticky > entry.cooldown
-          ? entry.sticky
-          : entry.cooldown;
-      final scanDepth = temporalDepth > 0 && temporalDepth < c.scanDepth
-          ? temporalDepth
-          : c.scanDepth;
-
-      final scanMessages = nonHidden.length > scanDepth
-          ? nonHidden.sublist(nonHidden.length - scanDepth)
-          : nonHidden;
-
-      final historyText = scanMessages.map((m) => m.content).join('\n');
-      final scanText = caseSensitive
-          ? '$historyText\n$recursionText'
-          : '${historyText.toLowerCase()}\n${recursionText.toLowerCase()}';
-
-      // A sticky entry stays on for `sticky` messages after its last hit; a
-      // cooling one is suppressed for `cooldown` messages after it.
-      var stickyHeld = false;
-      var onCooldown = false;
-      if (entry.sticky > 0 || entry.cooldown > 0) {
-        for (var i = 1; i <= temporalDepth; i++) {
-          final idx = nonHidden.length - i;
-          if (idx < 0) break;
-          final histSource = caseSensitive
-              ? nonHidden[idx].content
-              : nonHidden[idx].content.toLowerCase();
-          final wasMatched = entry.keys.any(
-            (key) =>
-                key.isNotEmpty &&
-                glazeCheckMatch(key, histSource, caseSensitive, wholeWords),
-          );
-          if (wasMatched) {
-            if (i <= entry.sticky) stickyHeld = true;
-            if (i <= entry.cooldown) onCooldown = true;
-            break;
-          }
-        }
-      }
-
-      final matchedPrimary = <String>[];
-      for (final key in entry.keys) {
-        if (key.isEmpty) continue;
-        if (glazeCheckMatch(key, scanText, caseSensitive, wholeWords)) {
-          matchedPrimary.add(key);
-        }
-      }
-
-      int? matchIdx;
-      if (matchedPrimary.isNotEmpty) {
-        for (var i = scanMessages.length - 1; i >= 0; i--) {
-          final msgText = caseSensitive
-              ? scanMessages[i].content
-              : scanMessages[i].content.toLowerCase();
-          for (final key in entry.keys) {
-            if (key.isNotEmpty &&
-                glazeCheckMatch(key, msgText, caseSensitive, wholeWords)) {
-              matchIdx = history.indexOf(scanMessages[i]);
-              break;
-            }
-          }
-          if (matchIdx != null) break;
-        }
-      }
-
-      final matchedSecondary = <String>[];
-      if (matchedPrimary.isNotEmpty && entry.secondaryKeys.isNotEmpty) {
-        for (final key in entry.secondaryKeys) {
-          if (key.isEmpty) continue;
-          if (glazeCheckMatch(key, scanText, caseSensitive, wholeWords)) {
-            matchedSecondary.add(key);
-          }
-        }
-      }
-
-      c.matchedKeys = matchedPrimary;
-      c.matchedSecondaryKeys = matchedSecondary;
-      c.matchMessageIndex = matchIdx;
-      c.stickyHeld = stickyHeld;
-      c.onCooldown = onCooldown;
-
-      if (onCooldown) continue;
-      if (matchedPrimary.isEmpty && !stickyHeld) continue;
-
-      var secondaryPass = true;
-      final logic = entry.selectiveLogic;
-      if (logic != 4 && entry.secondaryKeys.isNotEmpty) {
-        final anyMatch = matchedSecondary.isNotEmpty;
-        final allMatch = entry.secondaryKeys.every(
-          (k) =>
-              k.isEmpty ||
-              glazeCheckMatch(k, scanText, caseSensitive, wholeWords),
-        );
-
-        switch (logic) {
-          case 0:
-            secondaryPass = anyMatch;
-          case 1:
-            secondaryPass = allMatch;
-          case 2:
-            secondaryPass = !anyMatch;
-          case 3:
-            secondaryPass = !allMatch;
-        }
-      }
-
-      if (!secondaryPass) continue;
-
-      c.activated = true;
-      c.recursionPass = iteration;
-
-      if (!entry.preventRecursion && iteration < maxIterations) {
-        recursionText = '$recursionText\n${entry.content.toLowerCase()}';
-        changed = true;
-      }
-    }
+  final candidates = {for (final c in scan) c.key: _Candidate(c)};
+  for (final candidate in candidates.values) {
+    candidate.collectMatches(history, visible);
   }
+  // Vector hits held back by a timer or a group are reported as the inactive
+  // candidates they are.
+  final admittedVectorEntries = normalizedVector.where(
+    (e) => candidates[lorebookEntryKey(e.lorebookId, e.id)]?.activated ?? true,
+  );
 
   // Separate constant entries from keyword-triggered ones.
   // Constants are always injected and are never cut by the slot cap.
@@ -347,7 +184,9 @@ CoverageResult computeLorebookCoverage({
         ..sort((a, b) => a.entry.order.compareTo(b.entry.order));
 
   final keywordActivatedList =
-      candidates.values.where((c) => c.activated && !c.entry.constant).toList()
+      candidates.values
+          .where((c) => c.activated && !c.viaVector && !c.entry.constant)
+          .toList()
         ..sort((a, b) => a.entry.order.compareTo(b.entry.order));
 
   // Per-book caps come first, before the global budget — the same order as
@@ -376,7 +215,7 @@ CoverageResult computeLorebookCoverage({
   final keywordActivatedIds = keywordActivatedList
       .map((c) => '${c.lorebookId}_${c.entry.id}')
       .toSet();
-  final dedupedVectorEntries = vectorEntries
+  final dedupedVectorEntries = admittedVectorEntries
       .where((e) => !keywordActivatedIds.contains('${e.lorebookId}_${e.id}'))
       .toList();
 
@@ -509,7 +348,7 @@ CoverageEntry _toCoverage(_Candidate c) => CoverageEntry(
   content: c.entry.content,
   position: c.entry.position,
   order: c.entry.order,
-  lorebookName: c.lorebookName,
+  lorebookName: c.scan.lorebookName,
   lorebookId: c.lorebookId,
   constant: c.entry.constant,
   activated: c.activated,
@@ -517,41 +356,65 @@ CoverageEntry _toCoverage(_Candidate c) => CoverageEntry(
   matchedSecondaryKeys: c.matchedSecondaryKeys,
   matchMessageIndex: c.matchMessageIndex,
   cutOff: c.cutOff,
-  recursionPass: c.recursionPass,
-  stickyHeld: c.stickyHeld,
-  onCooldown: c.onCooldown,
+  recursionPass: c.scan.pass,
+  stickyHeld: c.scan.stickyHeld,
+  onCooldown: c.scan.onCooldown,
+  delayed: c.scan.delayed,
+  lostGroup: c.scan.lostGroup,
+  groupChance: c.scan.groupChance,
 );
 
+/// A preview that rolled dice would answer differently on every refresh, so a
+/// sub-100 % entry counts as passed and a group goes to its heaviest entry.
+class _PreviewRolls implements LorebookScanRolls {
+  const _PreviewRolls();
+
+  @override
+  bool passesProbability(int probability) => true;
+
+  @override
+  int pickWeighted(List<int> weights) {
+    var best = 0;
+    for (var i = 1; i < weights.length; i++) {
+      if (weights[i] > weights[best]) best = i;
+    }
+    return best;
+  }
+}
+
 class _Candidate {
-  final LorebookEntry entry;
-  final String lorebookName;
-  final String lorebookId;
-  bool activated;
-  List<String> matchedKeys;
-  List<String> matchedSecondaryKeys;
+  final LorebookCandidate scan;
+  List<String> matchedKeys = const [];
+  List<String> matchedSecondaryKeys = const [];
   int? matchMessageIndex;
   CoverageCutOff? cutOff;
-  int recursionPass = 1;
-  bool stickyHeld = false;
-  bool onCooldown = false;
-  final bool caseSensitive;
-  final WholeWordMode wholeWords;
-  final int scanDepth;
-  final bool? recursiveScan;
-  final int? maxInjectedEntries;
 
-  _Candidate({
-    required this.entry,
-    required this.lorebookName,
-    required this.lorebookId,
-    required this.activated,
-    required this.matchedKeys,
-    required this.matchedSecondaryKeys,
-    required this.matchMessageIndex,
-    required this.caseSensitive,
-    required this.wholeWords,
-    required this.scanDepth,
-    this.recursiveScan,
-    this.maxInjectedEntries,
-  });
+  _Candidate(this.scan);
+
+  LorebookEntry get entry => scan.entry;
+  String get lorebookId => scan.lorebookId;
+  int? get maxInjectedEntries => scan.maxInjectedEntries;
+  bool get activated => scan.activated;
+  bool get viaVector => scan.source == LorebookHitSource.vector;
+
+  /// Names the keys that matched and the newest message holding one.
+  void collectMatches(List<ChatMessage> history, List<ChatMessage> visible) {
+    if (entry.constant) return;
+    matchedKeys = scan.matchedKeys;
+    if (matchedKeys.isEmpty) return;
+    matchedSecondaryKeys = scan.matchedSecondaryKeys;
+    final start = visible.length - scan.scanDepth;
+    for (var i = visible.length - 1; i >= 0 && i >= start; i--) {
+      final text = scan.caseSensitive
+          ? visible[i].content
+          : visible[i].content.toLowerCase();
+      if (matchedKeys.any(
+        (key) =>
+            glazeCheckMatch(key, text, scan.caseSensitive, scan.wholeWords),
+      )) {
+        matchMessageIndex = history.indexOf(visible[i]);
+        return;
+      }
+    }
+  }
 }
