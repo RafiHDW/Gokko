@@ -261,7 +261,7 @@ The request is not streamed and doesn't appear in the chat; it is in the Prompt 
 
 ## gokko.images
 
-`gokko.images.generate(prompt, options?)` generates an image with the user's image generation settings. Needs `images`, which asks the user every time unless they allowed it for good.
+**Not supported in Gokko.** `gokko.images.generate(prompt, options?)` exists for plugins that also run in Glaze and always rejects with `unsupported` (or `permission_denied` while `images` is off), so catch the error and carry on without a picture. In Glaze it takes:
 
 | Option | What it does |
 |---|---|
@@ -271,7 +271,7 @@ The request is not streamed and doesn't appear in the chat; it is in the Prompt 
 | `timeout` | In milliseconds. |
 | `saveAs`, `scope` | Save into the plugin's files under this name (needs `files`). |
 
-Returns a `data:` URL of the image, or its path with `saveAs`. A failed generation rejects with the provider's status and message.
+There it returns a `data:` URL of the image, or its path with `saveAs`.
 
 ## gokko.net
 

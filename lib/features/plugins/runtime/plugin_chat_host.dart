@@ -55,10 +55,22 @@ class PluginChatHost extends ConsumerStatefulWidget {
   ConsumerState<PluginChatHost> createState() => _PluginChatHostState();
 }
 
-class _PluginChatHostState extends ConsumerState<PluginChatHost> {
+class _PluginChatHostState extends ConsumerState<PluginChatHost>
+    with WidgetsBindingObserver {
   PluginChatRuntime? _runtime;
   ChatPluginApiHost? _host;
   int _epoch = 0;
+
+  /// What each running plugin was started from ([_keyOf]), by id in order;
+  /// null until the runtime is up.
+  Map<String, String>? _running;
+
+  /// Makes the entries of plugins that are started again on their own.
+  Future<Map<String, Object?>> Function(List<InstalledPlugin> plugins)? _build;
+  bool _updating = false;
+
+  /// Plugins the user was told are too slow, each once.
+  final _toldSlow = <String>{};
   String? _sessionId;
   Map<String, PluginMessageSignature> _snapshot = const {};
   String? _messagesKey;
@@ -78,6 +90,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     _hooks = ref.read(pluginHookRegistryProvider);
     _registry = ref.read(pluginRuntimeRegistryProvider(widget.charId).notifier);
     _holes = ref.read(pluginHolesProvider(widget.charId));
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_restart());
     });
@@ -95,7 +108,14 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The app may be closed from here on.
+    if (state != AppLifecycleState.resumed) unawaited(_host?.flushStorage());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _epoch++;
     _detach();
     super.dispose();
@@ -103,14 +123,19 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
 
   void _detach() {
     final runtime = _runtime;
+    unawaited(_host?.flushStorage());
     _runtime = null;
     _host = null;
+    _running = null;
+    _build = null;
     if (runtime == null) return;
     _hooks.unregister(widget.charId, runtime);
     final registry = _registry;
     // Deferred: providers may not be modified while the tree is unmounting.
     Future(() {
-      if (identical(registry.state, runtime)) registry.state = null;
+      if (registry.mounted && identical(registry.state, runtime)) {
+        registry.state = null;
+      }
     });
     runtime.bridge.onPluginActionFailed = null;
     runtime.bridge.onPluginHoles = null;
@@ -119,8 +144,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     runtime.dispose();
   }
 
-  /// Rebuilds every plugin frame from scratch: bridge change, plugin list
-  /// change, settings change.
+  /// Rebuilds every plugin frame from scratch: the page changed, or there was
+  /// nothing running.
   Future<void> _restart() async {
     final epoch = ++_epoch;
     _detach();
@@ -168,20 +193,11 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       contextResolver: () => mounted ? context : null,
       onVariablesChanged: (id, scope, root) =>
           runtime.pushVars(id, scope, root),
+      onFilesChanged: (id, paths) => runtime.filesChanged(id, paths),
+      onStorageChanged: (id, values) => runtime.storageChanged(id, values),
     );
     final library = ref.read(pluginLibraryProvider.notifier);
     final builder = PluginRuntimePayloadBuilder(store: store);
-    final fileHandlers = [
-      for (final plugin in [...plugins]..sort((a, b) => a.id.compareTo(b.id)))
-        // Attached files are staged in the plugin's files.
-        if (plugin.allows(PluginPermission.files))
-          for (final handler in plugin.manifest.fileHandlers)
-            PluginFileHandlerEntry(
-              pluginId: plugin.id,
-              handler: handler,
-              scripts: () => builder.fileHandlerScripts(plugin, handler),
-            ),
-    ];
     // Reports come signed by the plugin's own frame (see [PluginFrames]).
     void onNetwork(Map<String, dynamic> report) => unawaited(
       ref
@@ -213,7 +229,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
             library.setPermission(id, permission, false),
       ),
       chatId: () => host.sessionId,
-      fileHandlers: fileHandlers,
+      fileHandlers: _fileHandlers(plugins, builder),
+      onSlowPlugin: _onSlowPlugin,
       stageFile: (pluginId, name, bytes) async {
         final target = host
             .files(pluginId)
@@ -233,45 +250,46 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
         }
       },
     );
+    Future<Map<String, Object?>> build(List<InstalledPlugin> plugins) {
+      final sessionId = host.sessionId;
+      return builder.build(
+        plugins: plugins,
+        locale: _locale ?? 'en',
+        sdkSource: sdk,
+        compatSources: compat,
+        readVars: (plugin, scope) async => scope == 'chat' && sessionId == null
+            ? <String, dynamic>{}
+            : variables.read(plugin.id, scope, sessionId),
+      );
+    }
+
+    final payload = await build(plugins);
+    if (!mounted || epoch != _epoch) {
+      runtime.dispose();
+      return;
+    }
     // Where the panels are, there their holes come from.
     if (layer == null) {
       bridge.onPluginHoles = _holes.update;
     } else {
       layer.onPluginHoles = _holes.update;
     }
-    bridge.onPluginActionFailed = (failure) {
-      if (!mounted) return;
-      GlazeToast.show(
-        context,
-        failure['reason'] == 'missing-handler'
-            ? 'plugins_action_missing'.tr()
-            : 'plugins_action_failed'.tr(
-                namedArgs: {
-                  'error': '${failure['message'] ?? failure['reason'] ?? '?'}',
-                },
-              ),
-        isError: true,
-      );
-    };
-
-    final sessionId = host.sessionId;
-    final payload = await builder.build(
-      plugins: plugins,
-      locale: _locale ?? 'en',
-      sdkSource: sdk,
-      compatSources: compat,
-      readVars: (plugin, scope) async => scope == 'chat' && sessionId == null
-          ? <String, dynamic>{}
-          : variables.read(plugin.id, scope, sessionId),
-    );
-    if (!mounted || epoch != _epoch) {
-      runtime.dispose();
-      return;
-    }
+    bridge.onPluginActionFailed = _onActionFailed;
     _runtime = runtime;
     _host = host;
     await runtime.setup(payload);
     if (!mounted || epoch != _epoch) return;
+    _build = (plugins) async {
+      final payload = await build(plugins);
+      if (mounted) {
+        runtime.fileHandlers = _fileHandlers(
+          ref.read(enabledPluginsProvider),
+          builder,
+        );
+      }
+      return payload;
+    };
+    _running = {for (final x in plugins) x.id: _keyOf(x)};
     _hooks.register(widget.charId, runtime);
     _registry.state = runtime;
     final state = ref.read(chatProvider(widget.charId)).value;
@@ -281,6 +299,125 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     _messagesKey = null;
     _pushMessages(state);
     if (session != null) unawaited(_announce(runtime, session.id));
+    // Anything changed while the frames were made.
+    _onPlugins();
+  }
+
+  static List<PluginFileHandlerEntry> _fileHandlers(
+    List<InstalledPlugin> plugins,
+    PluginRuntimePayloadBuilder builder,
+  ) => [
+    for (final plugin in [...plugins]..sort((a, b) => a.id.compareTo(b.id)))
+      // Attached files are staged in the plugin's files.
+      if (plugin.allows(PluginPermission.files))
+        for (final handler in plugin.manifest.fileHandlers)
+          PluginFileHandlerEntry(
+            pluginId: plugin.id,
+            handler: handler,
+            scripts: () => builder.fileHandlerScripts(plugin, handler),
+          ),
+  ];
+
+  void _onActionFailed(Map<String, dynamic> failure) {
+    if (!mounted) return;
+    GlazeToast.show(
+      context,
+      failure['reason'] == 'missing-handler'
+          ? 'plugins_action_missing'.tr()
+          : 'plugins_action_failed'.tr(
+              namedArgs: {
+                'error': '${failure['message'] ?? failure['reason'] ?? '?'}',
+              },
+            ),
+      isError: true,
+    );
+  }
+
+  void _onSlowPlugin(String id) {
+    if (!mounted || !_toldSlow.add(id)) return;
+    final plugin = ref
+        .read(enabledPluginsProvider)
+        .where((x) => x.id == id)
+        .firstOrNull;
+    GlazeToast.show(
+      context,
+      'plugins_slow_send'.tr(
+        namedArgs: {'name': plugin == null ? id : _name(plugin)},
+      ),
+      isWarning: true,
+    );
+  }
+
+  /// Brings the running plugins in line with the enabled ones: only those
+  /// that changed are stopped and started again.
+  void _onPlugins() {
+    final plugins = ref.read(enabledPluginsProvider);
+    final runtime = _runtime;
+    if (runtime == null ||
+        _running == null ||
+        plugins.isEmpty ||
+        pluginsUseLayer(plugins) != (runtime.layer != null)) {
+      unawaited(_restart());
+      return;
+    }
+    if (_stopChanged(runtime, plugins) && !_updating) {
+      unawaited(_startMissing(runtime));
+    }
+  }
+
+  /// Stops the plugins that changed or went, before anything is awaited: a
+  /// permission or address just taken away is out of reach at once. Whether
+  /// some have to be started.
+  bool _stopChanged(PluginChatRuntime runtime, List<InstalledPlugin> plugins) {
+    final wanted = {for (final x in plugins) x.id: _keyOf(x)};
+    final running = _running!;
+    final stop = {
+      for (final e in running.entries)
+        if (wanted[e.key] != e.value) e.key,
+    };
+    running.removeWhere((id, _) => stop.contains(id));
+    runtime.removePlugins(stop);
+    return wanted.keys.any((id) => !running.containsKey(id));
+  }
+
+  Future<void> _startMissing(PluginChatRuntime runtime) async {
+    _updating = true;
+    try {
+      while (mounted && identical(_runtime, runtime)) {
+        final locale = _locale;
+        final plugins = ref.read(enabledPluginsProvider);
+        final missing = [
+          for (final x in plugins)
+            if (!_running!.containsKey(x.id)) x,
+        ];
+        if (missing.isEmpty) return;
+        final payload = await _build!(missing);
+        if (!mounted || !identical(_runtime, runtime)) return;
+        // Changed again meanwhile: made anew from what they are now.
+        final now = {
+          for (final x in ref.read(enabledPluginsProvider)) x.id: _keyOf(x),
+        };
+        if (missing.any((x) => now[x.id] != _keyOf(x))) continue;
+        _running!.addAll({for (final x in missing) x.id: _keyOf(x)});
+        await runtime.addPlugins(payload, order: now.keys.toList());
+        if (!mounted || !identical(_runtime, runtime)) return;
+        if (locale != _locale) unawaited(_pushLocalization());
+        final sessionId = _sessionId;
+        if (sessionId != null) {
+          unawaited(
+            _announce(
+              runtime,
+              sessionId,
+              only: {for (final x in missing) x.id},
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[PluginChatHost] plugin restart failed: $e');
+    } finally {
+      _updating = false;
+    }
   }
 
   Future<void> _pushLocalization() async {
@@ -334,6 +471,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       _sessionId = session?.id;
       _chatSignature = null;
       _snapshot = pluginMessageSignatures(session?.messages ?? const []);
+      // The same names stand for this chat's own files now.
+      runtime.filesChanged(null, const ['files/chat/']);
       if (previous != null) {
         runtime.dispatchEvent('chat:closed', {'chatId': previous});
       }
@@ -369,10 +508,16 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     }
   }
 
-  Future<void> _announce(PluginChatRuntime runtime, String sessionId) async {
+  /// Tells the frames, or those of the plugins [only], that the chat is open.
+  Future<void> _announce(
+    PluginChatRuntime runtime,
+    String sessionId, {
+    Set<String>? only,
+  }) async {
     final host = _host;
     if (host == null) return;
     for (final plugin in ref.read(enabledPluginsProvider)) {
+      if (only != null && !only.contains(plugin.id)) continue;
       if (!plugin.allows(PluginPermission.variables)) continue;
       try {
         runtime.pushVars(
@@ -389,8 +534,15 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     if (session == null || session.id != sessionId) return;
     final chat = await chatJson(host, session);
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
+    final event = {'chatId': sessionId, 'chat': chat};
+    if (only != null) {
+      for (final id in only) {
+        runtime.dispatchEvent('chat:opened', event, only: id);
+      }
+      return;
+    }
     _chatSignature = _signature(chat);
-    runtime.dispatchEvent('chat:opened', {'chatId': sessionId, 'chat': chat});
+    runtime.dispatchEvent('chat:opened', event);
   }
 
   /// The settings of a chat a change of which is worth a `chat:updated`;
@@ -420,23 +572,23 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     runtime.dispatchEvent('chat:updated', {'chatId': sessionId, 'chat': chat});
   }
 
-  /// What the frames are built from. Permissions that ask are checked on
-  /// each call, so switching them needs no restart.
-  static String _runtimeKey(List<InstalledPlugin>? plugins) => jsonEncode([
-    for (final x in plugins ?? const <InstalledPlugin>[])
-      [
-        x.id,
-        x.installedAt,
-        x.dataRevision,
-        x.config,
-        [
-          for (final r in x.revoked.toList()..sort())
-            if (!PluginPermission.asking.contains(r)) r,
-        ],
-        x.allowedHosts?.toList()?..sort(),
-        x.localNetwork,
-      ],
+  /// What the frames of a plugin are built from. Permissions that ask are
+  /// checked on each call, so switching them needs no restart.
+  static String _keyOf(InstalledPlugin x) => jsonEncode([
+    x.installedAt,
+    x.dataRevision,
+    x.config,
+    [
+      for (final r in x.revoked.toList()..sort())
+        if (!PluginPermission.asking.contains(r)) r,
+    ],
+    x.allowedHosts?.toList()?..sort(),
+    x.localNetwork,
   ]);
+
+  static String _runtimeKey(List<InstalledPlugin>? plugins) => [
+    for (final x in plugins ?? const <InstalledPlugin>[]) '${x.id}${_keyOf(x)}',
+  ].join('\n');
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +599,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       if (!identical(prev, next)) unawaited(_restart());
     });
     ref.listen(enabledPluginsProvider, (prev, next) {
-      if (_runtimeKey(prev) != _runtimeKey(next)) unawaited(_restart());
+      if (_runtimeKey(prev) != _runtimeKey(next)) _onPlugins();
     });
     ref.listen(
       chatProvider(widget.charId),

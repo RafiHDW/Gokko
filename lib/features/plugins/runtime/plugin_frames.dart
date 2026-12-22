@@ -86,6 +86,12 @@ class PluginFrames {
       compat: compat is Map ? Map<String, Object?>.from(compat) : const {},
       rtcToken: payload['rtcToken'] as String?,
     );
+    add(payload);
+  }
+
+  /// Takes the plugins of [payload] next to the running ones, in the order of
+  /// [order] when given.
+  void add(Map<String, Object?> payload, {List<String>? order}) {
     if (payload['plugins'] case final List<Object?> plugins) {
       for (final p in plugins) {
         if (p is Map && p['pluginId'] is String) {
@@ -93,6 +99,20 @@ class PluginFrames {
         }
       }
     }
+    if (order == null) return;
+    final all = {..._plugins};
+    _plugins
+      ..clear()
+      ..addAll({for (final id in order) id: ?all.remove(id)})
+      ..addAll(all);
+  }
+
+  /// Forgets the plugins [ids] and their frames: nothing they still send is
+  /// taken.
+  void remove(Set<String> ids) {
+    _plugins.removeWhere((id, _) => ids.contains(id));
+    _frames.removeWhere((_, frame) => ids.contains(frame.pluginId));
+    _subscriptions.removeWhere((s) => ids.contains(s.split(' ').first));
   }
 
   void stop() {
@@ -104,22 +124,26 @@ class PluginFrames {
 
   /// What the page needs to lay the frames out: no sources, saved data or
   /// settings of the plugins.
-  Map<String, Object?> pageSetup(String layer) => {
+  ///
+  /// [only]: just these plugins, for a page that runs the others already.
+  Map<String, Object?> pageSetup(String layer, {Set<String>? only}) => {
     'layer': layer,
+    'order': _plugins.keys.toList(),
     'plugins': [
       for (final p in _plugins.values)
-        {
-          'pluginId': p['pluginId'],
-          'policy': PluginFrameDocuments.policyFor(p),
-          'onePage': PluginFrameDocuments.isOnePage(p),
-          'hasMain': _hasMain(p),
-          'events': p['events'] ?? const <Object?>[],
-          'messageActions': p['messageActions'] ?? const <Object?>[],
-          'panels': [
-            for (final panel in PluginFrameDocuments.panelsOf(p))
-              {...panel}..remove('html'),
-          ],
-        },
+        if (only == null || only.contains(p['pluginId']))
+          {
+            'pluginId': p['pluginId'],
+            'policy': PluginFrameDocuments.policyFor(p),
+            'onePage': PluginFrameDocuments.isOnePage(p),
+            'hasMain': _hasMain(p),
+            'events': p['events'] ?? const <Object?>[],
+            'messageActions': p['messageActions'] ?? const <Object?>[],
+            'panels': [
+              for (final panel in PluginFrameDocuments.panelsOf(p))
+                {...panel}..remove('html'),
+            ],
+          },
     ],
   };
 
@@ -250,7 +274,10 @@ class PluginFrames {
       default:
         return _refused;
     }
-    if (generation != _generation) return _refused;
+    // Stopped, or started anew, while its scripts were read.
+    bool stale() =>
+        generation != _generation || !identical(_plugins[pluginId], plugin);
+    if (stale()) return _refused;
     _frames[id] = _Frame(
       page: page,
       pluginId: pluginId,
@@ -258,7 +285,7 @@ class PluginFrames {
       key: _bytes(key),
     );
     final url = await serve(pluginId, path, document);
-    if (url == null || generation != _generation) {
+    if (url == null || stale()) {
       _frames.remove(id);
       return const {
         'ok': false,

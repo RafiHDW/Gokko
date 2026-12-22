@@ -10,7 +10,7 @@ A plugin gets only what it lists in `permissions` in its manifest, and only what
 | `variables.shared` | The `shared` variables, which every plugin reads and writes together. |
 | `files` | The plugin's own files (`gokko.files`), import and export through files. |
 | `generate` | Text generation with the chat's connection (`gokko.generate`); the `generation:*` hooks. |
-| `images` | Image generation with the user's image settings (`gokko.images.generate`). Asks. |
+| `images` | Image generation (`gokko.images.generate`). Not supported in Gokko. |
 | `network` | Internet access. See [Network](#plugins-permissions/network). |
 | `library.read.<kind>` | Reading the library: characters, personas, presets, lorebooks, regex scripts or themes. |
 | `library.create.<kind>` | Adding to the library. Asks. |

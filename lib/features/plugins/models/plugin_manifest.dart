@@ -44,6 +44,9 @@ abstract final class PluginPermission {
   static const variablesShared = 'variables.shared';
   static const files = 'files';
   static const generate = 'generate';
+
+  /// Asked for by plugins made for apps that generate images; Gokko does not,
+  /// so it is only shown as not supported.
   static const images = 'images';
   static const network = 'network';
 
@@ -161,13 +164,11 @@ abstract final class PluginPermission {
     variablesShared,
     files,
     generate,
-    images,
     network,
     ...library,
     ...chats,
   };
 
-  /// Permissions that ask the user each time unless set to always allow.
   /// [names] with the permissions that were split up replaced by their
   /// parts.
   static Set<String> expand(Iterable<String> names) => {
@@ -187,8 +188,8 @@ abstract final class PluginPermission {
         p,
   };
 
+  /// Permissions that ask the user each time unless set to always allow.
   static const asking = {
-    images,
     ...libraryCreates,
     ...libraryUpdates,
     ...libraryDeletes,

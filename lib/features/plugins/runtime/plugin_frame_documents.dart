@@ -272,7 +272,7 @@ class PluginFrameDocuments {
       '<meta name="viewport" content="width=device-width, initial-scale=1.0, '
           'maximum-scale=1.0, user-scalable=no">',
       '<style>html,body{background:transparent!important;margin:0}</style>',
-      '<script>window.__pluginBoot=${_jsonForScript(boot)};</script>',
+      '<script>window.__pluginBoot=${_bootJson(boot)};</script>',
       _scriptTag(sdk),
       if (layer is String) _scriptTag(layer),
     ].join();
@@ -280,6 +280,22 @@ class PluginFrameDocuments {
 
   static String _scriptTag(String source) =>
       '<script>${source.replaceAll(RegExp(r'</script', caseSensitive: false), r'<\/script')}</script>';
+
+  /// Saved values by the map they were encoded from. A plugin may keep
+  /// megabytes of them and have a panel under every message; each change
+  /// brings a new map, so they are encoded once per change, not per frame.
+  static final _encodedStorage = Expando<String>();
+
+  static String _bootJson(Map<String, Object?> boot) {
+    final fields = [
+      for (final e in boot.entries)
+        '${_jsonForScript(e.key)}:${switch (e.value) {
+          final Map<Object?, Object?> storage when e.key == 'storage' => _encodedStorage[storage] ??= _jsonForScript(storage),
+          final value => _jsonForScript(value),
+        }}',
+    ];
+    return '{${fields.join(',')}}';
+  }
 
   static String _jsonForScript(Object? value) => jsonEncode(value)
       .replaceAll('<', r'\u003c')
