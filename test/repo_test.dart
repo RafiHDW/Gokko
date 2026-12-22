@@ -129,6 +129,8 @@ void main() {
       expect(lb.entries.first.content, equals('Magic exists.'));
       expect(lb.activationScope, equals('character'));
       expect(lb.activationTargetId, equals('char1'));
+      // Seconds, like every other lorebook write.
+      expect(lb.updatedAt, lessThan(100000000000));
 
       await repo.createEntryFromCatalog(
         characterId: 'char1',

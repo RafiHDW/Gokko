@@ -485,7 +485,7 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
         lorebook.copyWith(
           activationScope: 'character',
           activationTargetId: survivor,
-          updatedAt: DateTime.now().millisecondsSinceEpoch,
+          updatedAt: currentTimestampSeconds(),
         ),
       );
     }

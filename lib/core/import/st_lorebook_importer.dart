@@ -6,16 +6,22 @@ import '../services/character_book_converter.dart';
 import '../utils/id_generator.dart';
 import '../utils/time_helpers.dart';
 import '../models/lorebook.dart';
+import 'st_lorebook_values.dart';
 
 class STLorebookImportResult {
   final Lorebook lorebook;
   final int entryCount;
-  const STLorebookImportResult({required this.lorebook, required this.entryCount});
+
+  /// Entries the file holds that could not be read and were left out.
+  final int skippedCount;
+  const STLorebookImportResult({
+    required this.lorebook,
+    required this.entryCount,
+    this.skippedCount = 0,
+  });
 }
 
-LorebookEntry _convertSTEntry(dynamic rawEntry, int index) {
-  final e = rawEntry as Map<String, dynamic>;
-
+LorebookEntry _convertSTEntry(Map<dynamic, dynamic> e, int index) {
   final rawKeys = e['keys'] ?? e['key'] ?? <dynamic>[];
   final rawSecondary = e['secondary_keys'] ?? e['keysecondary'] ?? <dynamic>[];
 
@@ -26,15 +32,16 @@ LorebookEntry _convertSTEntry(dynamic rawEntry, int index) {
   }
 
   final stPosition = e['position'];
-  final glazeMeta = e['glazeMetadata'] as Map<String, dynamic>?;
-  final metaPosition = glazeMeta?['position'] as String?;
+  final rawMeta = e['glazeMetadata'];
+  final glazeMeta = rawMeta is Map ? rawMeta : null;
+  final metaPosition = glazeMeta?['position'];
 
   String resolvePosition() {
     if (metaPosition == 'worldInfoBefore' ||
         metaPosition == 'worldInfoAfter' ||
         metaPosition == 'lorebooksMacro' ||
         metaPosition == 'matchGlobal') {
-      return metaPosition!;
+      return metaPosition as String;
     }
     if (stPosition is int) {
       // ST uses 0=before/1=after, but we honour the user's global injection
@@ -52,22 +59,33 @@ LorebookEntry _convertSTEntry(dynamic rawEntry, int index) {
     return 'matchGlobal';
   }
 
-  final rawFilter = e['characterFilter'];
-  LorebookCharacterFilter? charFilter = _parseCharacterFilter(rawFilter) ??
-      _parseCharacterFilter(glazeMeta?['characterFilter']);
+  final charFilter = parseSTCharacterFilter(e['characterFilter']) ??
+      parseSTCharacterFilter(glazeMeta?['characterFilter']);
+
+  // An export from before the numbers were converted: it has the Gokko block,
+  // but the value outside it is already Gokko's own.
+  final hasOwnLogic =
+      glazeMeta != null && !glazeMeta.containsKey('selectiveLogic');
+  final selectiveLogic = hasOwnLogic
+      ? stInt(e['selectiveLogic']) ?? 5
+      : selectiveLogicFromST(
+          e['selectiveLogic'],
+          selective: stBool(e['selective']) ?? true,
+          gokkoLogic: glazeMeta?['selectiveLogic'],
+        );
 
   return LorebookEntry(
     id: (e['uid']?.toString()) ?? '${DateTime.now().millisecondsSinceEpoch}_$index',
-    comment: (e['comment'] as String?) ?? '',
-    enabled: e['enabled'] != false && e['disable'] != true,
-    constant: (e['constant'] as bool?) ?? false,
+    comment: stString(e['comment']) ?? '',
+    enabled: stBool(e['enabled']) != false && stBool(e['disable']) != true,
+    constant: stBool(e['constant']) ?? false,
     keys: parseKeys(rawKeys),
     secondaryKeys: parseKeys(rawSecondary),
-    selectiveLogic: (e['selectiveLogic'] as int?) ?? 5,
-    content: (e['content'] as String?) ?? '',
+    selectiveLogic: selectiveLogic,
+    content: stString(e['content']) ?? '',
     position: resolvePosition(),
-    order: (e['order'] as int?) ?? 100,
-    scanDepth: e['scanDepth'] as int?,
+    order: stInt(e['order']) ?? 100,
+    scanDepth: stInt(e['scanDepth']),
     // Deliberately not `?? false`. Both are three-state on an entry — null
     // means "follow the book, then the global setting", which is what
     // `LorebookScanner` resolves (`entry.caseSensitive ?? book ?? global`) and
@@ -75,56 +93,31 @@ LorebookEntry _convertSTEntry(dynamic rawEntry, int index) {
     // "inherit" into an explicit "never", so an entry imported from ST stopped
     // following a global the reader had set on purpose — and did it silently,
     // since the switch reads the same either way.
-    caseSensitive: e['caseSensitive'] as bool?,
-    matchWholeWords: e['matchWholeWords'] as bool?,
-    probability: (e['probability'] as int?) ?? 100,
+    caseSensitive: stBool(e['caseSensitive']),
+    matchWholeWords: stBool(e['matchWholeWords']),
+    probability: stInt(e['probability']) ?? 100,
     preventRecursion:
-        (e['preventRecursion'] as bool?) ?? (e['excludeRecursion'] as bool?) ?? false,
-    sticky: (e['sticky'] as int?) ?? 0,
-    cooldown: (e['cooldown'] as int?) ?? 0,
-    delay: (e['delay'] as int?) ?? 0,
-    group: (e['group'] as String?) ?? '',
+        stBool(e['preventRecursion']) ?? stBool(e['excludeRecursion']) ?? false,
+    sticky: stInt(e['sticky']) ?? 0,
+    cooldown: stInt(e['cooldown']) ?? 0,
+    delay: stInt(e['delay']) ?? 0,
+    group: stString(e['group']) ?? '',
     groupProminence:
-        (e['groupProminence'] as int?) ?? (e['groupWeight'] as int?) ?? 100,
+        stInt(e['groupProminence']) ?? stInt(e['groupWeight']) ?? 100,
     characterFilter: charFilter,
     ignoreBudget:
-        (e['ignoreBudget'] as bool?) ?? (glazeMeta?['ignoreBudget'] as bool?) ?? false,
-    vectorSearch: (e['vectorSearch'] as bool?) ??
-        (e['vector_search'] as bool?) ??
-        (glazeMeta?['vectorSearch'] as bool?) ??
+        stBool(e['ignoreBudget']) ?? stBool(glazeMeta?['ignoreBudget']) ?? false,
+    vectorSearch: stBool(e['vectorSearch']) ??
+        stBool(e['vector_search']) ??
+        stBool(glazeMeta?['vectorSearch']) ??
         false,
-    useKeywordSearch: (e['useKeywordSearch'] as bool?) ??
-        (e['use_keyword_search'] as bool?) ??
-        (glazeMeta?['useKeywordSearch'] as bool?) ??
+    useKeywordSearch: stBool(e['useKeywordSearch']) ??
+        stBool(e['use_keyword_search']) ??
+        stBool(glazeMeta?['useKeywordSearch']) ??
         true,
-    delayUntilRecursion: (e['delayUntilRecursion'] as bool?) ?? false,
-    useGroupScoring: (e['useGroupScoring'] as bool?) ?? false,
+    delayUntilRecursion: stBool(e['delayUntilRecursion']) ?? false,
+    useGroupScoring: stBool(e['useGroupScoring']) ?? false,
   );
-}
-
-/// Accepts the shapes seen in the wild:
-/// - ST native map: `{isExclude: bool, names: [...], tags: [...]}`
-/// - Glaze `glazeMetadata` map: `{names: [...], isExclude: bool}`
-/// - bare name list `[...]` or a single `'Name'` string.
-LorebookCharacterFilter? _parseCharacterFilter(dynamic raw) {
-  if (raw is Map) {
-    final names = (raw['names'] as List?)
-            ?.map((n) => n.toString())
-            .where((n) => n.isNotEmpty)
-            .toList() ??
-        const <String>[];
-    if (names.isEmpty) return null;
-    return LorebookCharacterFilter(names: names, isExclude: raw['isExclude'] == true);
-  }
-  if (raw is List && raw.isNotEmpty) {
-    return LorebookCharacterFilter(
-      names: raw.map((n) => n.toString()).toList(),
-    );
-  }
-  if (raw is String && raw.isNotEmpty) {
-    return LorebookCharacterFilter(names: [raw]);
-  }
-  return null;
 }
 
 Future<STLorebookImportResult> importSTLorebookFromFile(String filePath, {String? nameOverride}) async {
@@ -190,8 +183,14 @@ STLorebookImportResult _importEmbeddedCharacterBook(
   Map<String, dynamic> book,
   String nameOverride,
 ) {
+  final rawEntries = book['entries'];
+  final rawCount = switch (rawEntries) {
+    List() => rawEntries.length,
+    Map() => rawEntries.length,
+    _ => 0,
+  };
   final converted = convertCharacterBook(book, 'st_import');
-  final explicitName = (book['name'] as String?)?.trim() ?? '';
+  final explicitName = stString(book['name'])?.trim() ?? '';
   final fallbackName = nameOverride.replaceAll('.json', '');
   final lorebook = Lorebook(
     id: generateId(),
@@ -202,9 +201,20 @@ STLorebookImportResult _importEmbeddedCharacterBook(
     settings: converted.settings,
     updatedAt: currentTimestampSeconds(),
   );
+  return _result(lorebook, rawCount);
+}
+
+/// Refuses a file whose entries are all unreadable: importing it would add an
+/// empty book, and updating from it would remove every entry of the old one.
+STLorebookImportResult _result(Lorebook lorebook, int rawCount) {
+  final entryCount = lorebook.entries.length;
+  if (rawCount > 0 && entryCount == 0) {
+    throw const FormatException('None of the lorebook entries can be read.');
+  }
   return STLorebookImportResult(
     lorebook: lorebook,
-    entryCount: lorebook.entries.length,
+    entryCount: entryCount,
+    skippedCount: rawCount - entryCount,
   );
 }
 
@@ -232,13 +242,14 @@ STLorebookImportResult importSTLorebook(Map<String, dynamic> json, {String nameO
 
   final entries = <LorebookEntry>[];
   for (int i = 0; i < normalizedEntries.length; i++) {
-    entries.add(_convertSTEntry(normalizedEntries[i], i));
+    final raw = normalizedEntries[i];
+    if (raw is Map) entries.add(_convertSTEntry(raw, i));
   }
 
   final id = generateId();
   final lb = Lorebook(
     id: id,
-    name: (json['name'] as String?) ?? nameOverride.replaceAll('.json', ''),
+    name: stString(json['name']) ?? nameOverride.replaceAll('.json', ''),
     enabled: true,
     activationScope: 'global',
     entries: entries,
@@ -247,5 +258,5 @@ STLorebookImportResult importSTLorebook(Map<String, dynamic> json, {String nameO
     updatedAt: currentTimestampSeconds(),
   );
 
-  return STLorebookImportResult(lorebook: lb, entryCount: entries.length);
+  return _result(lb, normalizedEntries.length);
 }

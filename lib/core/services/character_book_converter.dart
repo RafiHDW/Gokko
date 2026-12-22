@@ -1,4 +1,7 @@
-import '../../core/models/lorebook.dart';
+import '../import/st_lorebook_values.dart';
+import '../llm/glaze_matcher.dart';
+import '../models/lorebook.dart';
+import 'st_lorebook_exporter.dart';
 
 Lorebook convertCharacterBook(
   Map<String, dynamic> bookData,
@@ -9,62 +12,12 @@ Lorebook convertCharacterBook(
 
   for (int i = 0; i < rawEntries.length; i++) {
     final rawEntry = rawEntries[i];
-    if (rawEntry is! Map) continue;
-    final e = Map<String, dynamic>.from(rawEntry);
-    final extensions = e['extensions'] is Map
-        ? Map<String, dynamic>.from(e['extensions'] as Map)
-        : const <String, dynamic>{};
-    final keys =
-        (e['keys'] as List<dynamic>?)?.map((k) => k.toString()).toList() ?? [];
-    final secondaryKeys =
-        (e['secondary_keys'] as List<dynamic>?)
-            ?.map((k) => k.toString())
-            .toList() ??
-        [];
-
-    entries.add(
-      LorebookEntry(
-        id: e['id']?.toString() ?? 'cbentry_$i',
-        comment: (e['name'] as String?) ?? (e['comment'] as String?) ?? '',
-        keys: keys,
-        secondaryKeys: secondaryKeys,
-        content: (e['content'] as String?) ?? '',
-        enabled: e['enabled'] as bool? ?? true,
-        constant: e['constant'] as bool? ?? false,
-        position: _mapPosition(e['position']),
-        order: e['insertion_order'] as int? ?? e['order'] as int? ?? 100,
-        scanDepth: _intValue(e['scan_depth'] ?? extensions['scan_depth']),
-        caseSensitive: _boolValue(
-          e['case_sensitive'] ?? extensions['case_sensitive'],
-        ),
-        matchWholeWords: _boolValue(
-          e['match_whole_words'] ?? extensions['match_whole_words'],
-        ),
-        selectiveLogic: _mapSelectiveLogic(
-          e['selective'] as bool?,
-          _intValue(e['selective_logic'] ?? e['selectiveLogic']),
-        ),
-        probability: _mapProbability(e),
-        group:
-            (e['group'] as String?) ?? (extensions['group'] as String?) ?? '',
-        preventRecursion:
-            _boolValue(
-              e['prevent_recursion'] ??
-                  e['preventRecursion'] ??
-                  extensions['prevent_recursion'] ??
-                  extensions['preventRecursion'] ??
-                  extensions['exclude_recursion'] ??
-                  extensions['excludeRecursion'],
-            ) ??
-            false,
-        sticky: e['constant'] as bool? ?? false ? 1 : 0,
-      ),
-    );
+    if (rawEntry is Map) entries.add(_convertEntry(rawEntry, i));
   }
 
   return Lorebook(
     id: 'charbook_${characterId}_${DateTime.now().millisecondsSinceEpoch}',
-    name: (bookData['name'] as String?) ?? 'Character Book',
+    name: stString(bookData['name']) ?? 'Character Book',
     enabled: false,
     activationScope: 'character',
     activationTargetId: characterId,
@@ -74,8 +27,8 @@ Lorebook convertCharacterBook(
 }
 
 LorebookSettings? _bookSettings(Map<String, dynamic> bookData) {
-  final scanDepth = _intValue(bookData['scan_depth']);
-  final recursiveScan = _boolValue(bookData['recursive_scanning']);
+  final scanDepth = stInt(bookData['scan_depth']);
+  final recursiveScan = stBool(bookData['recursive_scanning']);
   if (scanDepth == null && recursiveScan == null) return null;
   return LorebookSettings(
     scanDepth: scanDepth,
@@ -83,17 +36,109 @@ LorebookSettings? _bookSettings(Map<String, dynamic> bookData) {
   );
 }
 
-int? _intValue(Object? value) => value is num ? value.toInt() : null;
+/// SillyTavern keeps everything the V2 card spec has no field for in the entry's
+/// `extensions`, so that is read first. Other apps and older Gokko exports put
+/// the same fields on the entry itself, in snake case or camel case.
+LorebookEntry _convertEntry(Map<dynamic, dynamic> e, int index) {
+  final rawExtensions = e['extensions'];
+  final extensions = rawExtensions is Map
+      ? rawExtensions
+      : const <dynamic, dynamic>{};
+  Object? read(String snake, [String? camel]) =>
+      extensions[snake] ?? extensions[camel] ?? e[snake] ?? e[camel];
 
-bool? _boolValue(Object? value) => value is bool ? value : null;
+  final enabled = stBool(e['enabled']) ?? !(stBool(e['disable']) ?? false);
+  final rawMeta = extensions['glazeMetadata'];
+  final glazeMeta = rawMeta is Map ? rawMeta : const <dynamic, dynamic>{};
 
-int _mapProbability(Map<String, dynamic> entry) {
-  final extensions = entry['extensions'];
-  final extensionProbability = extensions is Map
-      ? extensions['probability']
-      : null;
-  final probability = entry['probability'] ?? extensionProbability;
-  return probability is num ? probability.round().clamp(0, 100) : 100;
+  return LorebookEntry(
+    id: e['id']?.toString() ?? 'cbentry_$index',
+    comment: stString(e['name']) ?? stString(e['comment']) ?? '',
+    keys: _keys(e['keys']),
+    secondaryKeys: _keys(e['secondary_keys']),
+    content: stString(e['content']) ?? '',
+    enabled: enabled,
+    constant: stBool(e['constant']) ?? false,
+    position: _entryPosition(e, extensions, glazeMeta['position']),
+    order: stInt(e['insertion_order']) ?? stInt(e['order']) ?? 100,
+    scanDepth: stInt(read('scan_depth', 'scanDepth')),
+    caseSensitive: stBool(read('case_sensitive', 'caseSensitive')),
+    matchWholeWords: stBool(read('match_whole_words', 'matchWholeWords')),
+    selectiveLogic: _entryLogic(e, extensions, glazeMeta['selectiveLogic']),
+    probability: (stInt(read('probability')) ?? 100).clamp(0, 100),
+    group: stString(read('group')) ?? '',
+    groupProminence: stInt(read('group_weight', 'groupWeight')) ?? 100,
+    useGroupScoring:
+        stBool(read('use_group_scoring', 'useGroupScoring')) ?? false,
+    preventRecursion:
+        stBool(
+          read('prevent_recursion', 'preventRecursion') ??
+              read('exclude_recursion', 'excludeRecursion'),
+        ) ??
+        false,
+    delayUntilRecursion:
+        stBool(read('delay_until_recursion', 'delayUntilRecursion')) ?? false,
+    sticky: stInt(read('sticky')) ?? 0,
+    cooldown: stInt(read('cooldown')) ?? 0,
+    delay: stInt(read('delay')) ?? 0,
+    characterFilter: parseSTCharacterFilter(
+      read('character_filter', 'characterFilter'),
+    ),
+    ignoreBudget: stBool(read('ignore_budget', 'ignoreBudget')) ?? false,
+    vectorSearch: stBool(glazeMeta['vectorSearch']) ?? false,
+    useKeywordSearch: stBool(glazeMeta['useKeywordSearch']) ?? true,
+  );
+}
+
+List<String> _keys(Object? raw) {
+  if (raw is String) return splitLorebookKeys(raw);
+  if (raw is! List) return const [];
+  return raw
+      .map((key) => key.toString().trim())
+      .where((key) => key.isNotEmpty)
+      .toList();
+}
+
+/// Older Gokko cards wrote Gokko's own numbers and left the `selective` flag
+/// out. SillyTavern always writes the flag.
+bool _isOlderGokkoEntry(
+  Map<dynamic, dynamic> e,
+  Map<dynamic, dynamic> extensions,
+) =>
+    e.containsKey('selective_logic') &&
+    !e.containsKey('selective') &&
+    !extensions.containsKey('selectiveLogic');
+
+int _entryLogic(
+  Map<dynamic, dynamic> e,
+  Map<dynamic, dynamic> extensions,
+  Object? gokkoLogic,
+) {
+  if (_isOlderGokkoEntry(e, extensions)) {
+    return stInt(e['selective_logic']) ?? selectiveLogicPrimaryOnly;
+  }
+  return selectiveLogicFromST(
+    extensions['selectiveLogic'] ?? e['selective_logic'] ?? e['selectiveLogic'],
+    selective: stBool(e['selective']) ?? false,
+    gokkoLogic: gokkoLogic,
+  );
+}
+
+String _entryPosition(
+  Map<dynamic, dynamic> e,
+  Map<dynamic, dynamic> extensions,
+  Object? gokkoPosition,
+) {
+  // The exact Gokko position, unless SillyTavern has moved the entry since.
+  if (gokkoPosition is String &&
+      glazePositionToST(gokkoPosition) == stInt(extensions['position'])) {
+    return gokkoPosition;
+  }
+  final position = e['position'] ?? extensions['position'];
+  if (position == 2 && _isOlderGokkoEntry(e, extensions)) {
+    return 'lorebooksMacro';
+  }
+  return _mapPosition(position);
 }
 
 List<dynamic> _normalizeEntries(dynamic entries) {
@@ -126,44 +171,18 @@ String _mapPosition(Object? pos) {
   return 'worldInfoAfter';
 }
 
-String _mapPositionInt(int pos) {
-  switch (pos) {
-    case 0:
-      return 'worldInfoBefore';
-    case 1:
-      return 'worldInfoAfter';
-    case 2:
-      return 'worldInfoBefore';
-    case 3:
-      return 'worldInfoAfter';
-    case 4:
-      return 'worldInfoBefore';
-    default:
-      return 'worldInfoAfter';
-  }
-}
+/// At depth (4) has no Gokko slot, so it goes where SillyTavern's own card
+/// export puts it: after the character.
+String _mapPositionInt(int pos) =>
+    pos == 0 || pos == 2 ? 'worldInfoBefore' : 'worldInfoAfter';
 
-int _mapSelectiveLogic(bool? selective, int? selectiveLogic) {
-  if (selective != true) return 4;
-  return selectiveLogic ?? 1;
-}
-
-int _reversePosition(String pos) {
-  switch (pos) {
-    case 'worldInfoBefore':
-      return 0;
-    case 'worldInfoAfter':
-      return 1;
-    case 'lorebooksMacro':
-      return 2;
-    default:
-      return 1;
-  }
-}
-
+/// Writes the entry the way SillyTavern does: the V2 spec's fields on the entry,
+/// the rest in `extensions`. What only Gokko knows goes in `glazeMetadata`.
 Map<String, dynamic> lorebookToCharacterBookJson(Lorebook lorebook) {
   final entries = <Map<String, dynamic>>[];
   for (final e in lorebook.entries) {
+    final stPosition = glazePositionToST(e.position);
+    final filter = e.characterFilter;
     final entry = <String, dynamic>{
       'id': e.id,
       'keys': e.keys,
@@ -172,24 +191,40 @@ Map<String, dynamic> lorebookToCharacterBookJson(Lorebook lorebook) {
       'comment': e.comment,
       'enabled': e.enabled,
       'constant': e.constant,
-      'position': _reversePosition(e.position),
+      'selective': selectiveLogicUsesSecondaryKeys(e.selectiveLogic),
+      'position': stPosition == 0 ? 'before_char' : 'after_char',
       'insertion_order': e.order,
-      'selective_logic': e.selectiveLogic,
-      'probability': e.probability,
-      'group': e.group,
-      'prevent_recursion': e.preventRecursion,
+      if (filter != null)
+        'character_filter': {
+          'isExclude': filter.isExclude,
+          'names': filter.names,
+          'tags': <String>[],
+        },
+      'extensions': {
+        'position': stPosition,
+        'selectiveLogic': selectiveLogicToST(e.selectiveLogic),
+        'probability': e.probability,
+        'useProbability': true,
+        'group': e.group,
+        'group_weight': e.groupProminence,
+        'use_group_scoring': e.useGroupScoring,
+        'prevent_recursion': e.preventRecursion,
+        'delay_until_recursion': e.delayUntilRecursion,
+        'sticky': e.sticky,
+        'cooldown': e.cooldown,
+        'delay': e.delay,
+        'scan_depth': e.scanDepth,
+        'case_sensitive': e.caseSensitive,
+        'match_whole_words': e.matchWholeWords,
+        'ignore_budget': e.ignoreBudget,
+        'glazeMetadata': {
+          'position': e.position,
+          'selectiveLogic': e.selectiveLogic,
+          'vectorSearch': e.vectorSearch,
+          'useKeywordSearch': e.useKeywordSearch,
+        },
+      },
     };
-    if (e.scanDepth != null) entry['scan_depth'] = e.scanDepth!;
-    if (e.caseSensitive != null) entry['case_sensitive'] = e.caseSensitive!;
-    if (e.matchWholeWords != null) {
-      entry['match_whole_words'] = e.matchWholeWords!;
-    }
-    if (e.characterFilter != null) {
-      entry['character_filter'] = {
-        'names': e.characterFilter!.names,
-        'is_exclude': e.characterFilter!.isExclude,
-      };
-    }
     entries.add(entry);
   }
 

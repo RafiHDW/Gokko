@@ -65,6 +65,7 @@ Future<Lorebook?> updateLorebookFromFile(
       existing: existing,
       incoming: imported.lorebook,
       preview: preview,
+      skippedCount: imported.skippedCount,
     );
     if (choice == null || !context.mounted) return null;
 
@@ -117,6 +118,7 @@ Future<({bool preserveEntryEnabled})?> _confirmUpdateLorebook(
   required Lorebook existing,
   required Lorebook incoming,
   required LorebookMergeResult preview,
+  required int skippedCount,
 }) async {
   final incomingName = incoming.name.trim().isNotEmpty
       ? incoming.name.trim()
@@ -139,6 +141,7 @@ Future<({bool preserveEntryEnabled})?> _confirmUpdateLorebook(
         'removed': preview.removedCount.toString(),
       },
     ),
+    if (skippedCount > 0) 'lorebook_entries_skipped'.plural(skippedCount),
     'lorebook_update_from_file_keeps_meta'.tr(),
   ];
 

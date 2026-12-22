@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../app_db.dart';
 import '../../models/lorebook.dart';
 import '../../models/lorebook_codec.dart';
+import '../../utils/time_helpers.dart';
 import '../../application/sync_repo_interfaces.dart';
 
 class LorebookRepo implements SyncLorebookStore {
@@ -146,7 +147,7 @@ class LorebookRepo implements SyncLorebookStore {
       activationScope: 'character',
       activationTargetId: characterId,
       entries: entries,
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: currentTimestampSeconds(),
     );
 
     await put(lorebook);
