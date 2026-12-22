@@ -8,7 +8,7 @@ import '../../../core/state/character_provider.dart';
 import '../../../core/state/chat_session_ops_provider.dart';
 import '../../../features/personas/persona_list_provider.dart';
 import '../../../shared/widgets/connection_sheet_widgets.dart';
-import '../../../shared/widgets/help_tip.dart';
+import '../../../shared/widgets/header_title.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
@@ -50,22 +50,10 @@ class _PersonaConnectionsSheetState
         final persona = personas.where((p) => p.id == widget.personaId).firstOrNull ?? Persona(id: widget.personaId, name: 'tab_personas'.tr());
 
         return SheetView(
-          titleWidget: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
+          titleWidget: HeaderTitle(
                   "${'header_connections'.tr()}: ${persona.name}",
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              const HelpTip(term: 'connections'),
-            ],
-          ),
+ help: 'connections',
+),
           showBack: true,
           fitContent: true,
           // Builder so `MediaQuery.paddingOf` reads the inset SheetView injects

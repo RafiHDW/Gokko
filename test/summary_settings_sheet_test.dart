@@ -491,7 +491,7 @@ void main() {
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
     // Back, not Save.
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
     await tester.runAsync(() async {

@@ -23,6 +23,7 @@ import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_switch.dart';
 import '../../shared/widgets/glaze_text_field.dart';
 import '../../shared/widgets/glaze_toast.dart';
@@ -151,6 +152,7 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
       },
       child: GlazeScaffold(
         title: widget.preset != null ? 'preset_edit'.tr() : 'new_preset'.tr(),
+        maxBodyWidth: kContentMaxWidth,
         onBack: _onBack,
         actions: _blockActions == null
             ? null

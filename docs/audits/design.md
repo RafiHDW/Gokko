@@ -297,6 +297,10 @@ order. Small change, used in every chat.
 *Done when* a new reply is one tap or one swipe, and the old one is kept.
 
 **3. One frame for everything** · U1–U4, U8, U9
+**Done** on 2026-12-22, except U4 (autosave), which goes with the screens it is
+about: memory and summary in batch 5, creating a character in batch 4. Imported
+glass themes keep their floating header, now with the plain arrow.
+
 Flat header, plain arrow, one switch, autosave, one desktop back control and a
 900 cap across Memory, Inspector, Author's Notes, Glossary, Backups, Cloud Sync
 and the editors. Mostly shared widgets. Do this before batches 4–7.
@@ -333,8 +337,6 @@ If only two get done, do 1 and 2: they decide whether a new user stays.
 
 ## Other things noticed
 
-- [UI_KIT.md](../UI_KIT.md) describes the kit's page header as a floating glass
-  one; DESIGN.md makes the flat one the rule. Update it with batch 3.
 - [WORKFLOW.md](../WORKFLOW.md) still tells you in one place to open pull
   requests against `hydall/Glaze:main`.
 - Eleven existing screenshot tests fail against today's app (chat header,

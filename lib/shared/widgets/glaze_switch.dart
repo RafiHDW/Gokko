@@ -47,6 +47,7 @@ class GlazeSwitch extends StatelessWidget {
       activeTrackColor: glaze && activeColor == null
           ? active
           : active.withValues(alpha: 0.5),
+      inactiveTrackColor: glaze ? context.surfaces.glassPillBg : null,
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? Colors.transparent

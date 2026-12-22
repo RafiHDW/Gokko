@@ -19,6 +19,7 @@ import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import 'persona_list_provider.dart';
 
@@ -296,6 +297,7 @@ class _PersonaEditorPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlazeScaffold(
       title: personaEditorTitle(existing),
+      maxBodyWidth: kContentMaxWidth,
       onBack: () => Navigator.of(context).pop(),
       body: PersonaEditorBody(existing: existing),
     );

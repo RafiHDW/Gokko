@@ -58,7 +58,7 @@ void main() {
     expect(find.text('sheet body'), findsOneWidget);
     // Neither the title nor the back button is drawn inside the frame.
     expect(find.text('Cloud sync'), findsNothing);
-    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
     final claim = _chromeClaim(tester);
     expect(claim, isNotNull);
@@ -105,7 +105,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Cloud sync'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
     expect(_chromeClaim(tester), isNull);
   });
 
@@ -168,7 +168,7 @@ void main() {
     ) async {
       await pumpPanel(tester);
 
-      expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
       // The title starts at the edge gutter, not after an empty 52px slot.
       final bar = tester.getRect(find.byType(GlazeAppBar));
       final title = tester.getRect(find.text('Memory'));

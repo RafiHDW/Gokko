@@ -10,7 +10,7 @@ import '../../shared/widgets/connection_sheet_widgets.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
-import '../../shared/widgets/help_tip.dart';
+import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import 'preset_list_provider.dart';
@@ -49,22 +49,10 @@ class _PresetConnectionsSheetState
             ?? Preset(id: widget.presetId, name: 'tab_presets'.tr());
 
         return SheetView(
-          titleWidget: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
+          titleWidget: HeaderTitle(
                   "${'header_connections'.tr()}: ${preset.name}",
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              const HelpTip(term: 'connections'),
-            ],
-          ),
+ help: 'connections',
+),
           showBack: true,
           fitContent: true,
           // Builder so `MediaQuery.paddingOf` reads the inset SheetView injects

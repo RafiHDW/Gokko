@@ -19,7 +19,7 @@ styling a Material widget with `Colors.white.withValues(alpha: 0.05)` and
 
 | Instead of | Use | Notes |
 |---|---|---|
-| `Scaffold` + `AppBar` | `GlazeScaffold` (`glaze_scaffold.dart`) | Floating glass header for screens **outside** the shell. Screens inside a shell branch pass `useShellHeader: true` + `headerBranchIndex` and publish into the shell's persistent header instead. |
+| `Scaffold` + `AppBar` | `GlazeScaffold` (`glaze_scaffold.dart`) | The flat header (a floating glass one only under an imported glass theme) for screens **outside** the shell. A list or a form passes `maxBodyWidth: kContentMaxWidth`. Screens inside a shell branch pass `useShellHeader: true` + `headerBranchIndex` and publish into the shell's persistent header instead. |
 | `showModalBottomSheet` with a hand-rolled body | `SheetView` (`sheet_view.dart`) or `GlazeBottomSheet.show` (`glaze_bottom_sheet.dart`) | See "Which sheet" below. |
 | `TabBar` / `TabBarView` / `DefaultTabController` | `GlazeTabBar` + `SwipeTabSwitcher` + `TabSlideSwitcher` | The segmented control. `GlazeTabBar` handles tap, swipe-on-the-strip and scrolling past ~2.35 tabs; `SwipeTabSwitcher` adds body swipe; `TabSlideSwitcher` animates the body in the swipe's direction. `style:` picks the look — `pill` (default) for a strip *inside* a screen or sheet, `underline` for one that *heads* a surface, where a filled accent segment would outweigh the content below it (the chat drawer). `scrollable: true` (underline only) sizes each tab to its label for a list of any length, such as the library's folders. |
 | `Card` / `Container` with a translucent fill | `GlassSurface` (`glass_surface.dart`) | Reads the active theme preset. Give it `onTap` for a `GlowInkWell` ripple, or `enableRipple: true` for the hover glow without a tap handler. |
@@ -79,6 +79,17 @@ showModalBottomSheet<void>(
 The same widget also renders as a full-screen route (it detects whether it is
 inside a `ModalBottomSheetRoute`), which is why sheets and pushed sub-screens
 share one class.
+
+### The header
+
+`SheetView` and `GlazeScaffold` draw the same flat header: page background, plain
+arrow, actions in the normal text colour. A page's title is 22 and a sheet's 18,
+so a title with a help button beside it is a `HeaderTitle` (`header_title.dart`),
+which takes the size of the header it is in. Never style a title by hand.
+
+On a page and in a desktop window the body stops at 900 (`ContentWidth`) while
+the header runs across. A screen with its own wide layout passes
+`maxBodyWidth: double.infinity`.
 
 ### The header inset
 
