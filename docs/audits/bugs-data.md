@@ -404,8 +404,9 @@ sync account was touched.
 - **Fix:** decide on `DioException.type`, the status code and `Retry-After`.
   Force a refresh after a 401.
 - **Checked:** read only.
-- **Fixed:** as proposed, in `RetryingCloudAdapter` and `CloudRetryPolicy`: single cloud
-  requests are repeated, at most five times, and a wait of over a minute ends the sync.
+- **Fixed:** as proposed, in `RetryingCloudAdapter` and `CloudRetryPolicy`: whole cloud
+  operations are repeated, each tried at most five times, so a create whose answer got
+  lost is found and not made twice. A wait of over a minute ends the sync.
   Tests: `test/cloud_sync/cloud_retry_test.dart`.
 
 ### D19. An interrupted pull can leave trackers or folders half empty
