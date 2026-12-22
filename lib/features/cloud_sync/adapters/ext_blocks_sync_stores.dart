@@ -36,8 +36,17 @@ class TrackerSnapshotSyncStore implements SyncTrackerSnapshotStore {
       _repo.deleteBySessionId(sessionId);
 
   @override
-  Future<void> insertRaw(Map<String, dynamic> snapshot) async {
-    await _repo.upsert(TrackerSnapshot.fromJson(snapshot));
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final snapshots = rows.map(TrackerSnapshot.fromJson).toList();
+    await _repo.db.transaction(() async {
+      await _repo.deleteBySessionId(sessionId);
+      for (final snapshot in snapshots) {
+        await _repo.upsert(snapshot);
+      }
+    });
   }
 }
 
@@ -64,8 +73,17 @@ class TrackerValueSyncStore implements SyncTrackerValueStore {
       _repo.clearForSession(sessionId);
 
   @override
-  Future<void> insertRaw(Map<String, dynamic> tracker) async {
-    await _repo.upsert(Tracker.fromJson(tracker));
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final trackers = rows.map(Tracker.fromJson).toList();
+    await _repo.db.transaction(() async {
+      await _repo.clearForSession(sessionId);
+      for (final tracker in trackers) {
+        await _repo.upsert(tracker);
+      }
+    });
   }
 }
 
@@ -125,9 +143,10 @@ class ChatSummarySyncStore implements SyncChatSummaryStore {
 /// Adapter wrapping [CharacterFolderRepo] for cloud sync of character folders
 /// and their membership rows. Singleton — all folders + members in one JSON.
 class CharacterFolderSyncStore implements SyncCharacterFolderStore {
+  final AppDatabase _db;
   final CharacterFolderRepo _repo;
 
-  CharacterFolderSyncStore(this._repo);
+  CharacterFolderSyncStore(this._db, this._repo);
 
   @override
   Future<Map<String, dynamic>> getAll() async {
@@ -161,14 +180,8 @@ class CharacterFolderSyncStore implements SyncCharacterFolderStore {
 
   @override
   Future<void> applyAll(Map<String, dynamic> data) async {
-    final folders =
-        (data['folders'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final members =
-        (data['members'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-
-    await _repo.deleteAllFoldersAndMembers();
-    for (final f in folders) {
-      await _repo.upsertFolderRaw(
+    final folders = [
+      for (final f in _maps(data['folders']))
         CharacterFolderRow(
           folderId: f['folderId'] as String? ?? '',
           name: f['name'] as String? ?? '',
@@ -177,19 +190,29 @@ class CharacterFolderSyncStore implements SyncCharacterFolderStore {
           createdAt: f['createdAt'] as int? ?? 0,
           updatedAt: f['updatedAt'] as int? ?? 0,
         ),
-      );
-    }
-    for (final m in members) {
-      await _repo.upsertMemberRaw(
+    ];
+    final members = [
+      for (final m in _maps(data['members']))
         CharacterFolderMemberRow(
           folderId: m['folderId'] as String? ?? '',
           charId: m['charId'] as String? ?? '',
           addedAt: m['addedAt'] as int? ?? 0,
         ),
-      );
-    }
+    ];
+    await _db.transaction(() async {
+      await _repo.deleteAllFoldersAndMembers();
+      for (final folder in folders) {
+        await _repo.upsertFolderRaw(folder);
+      }
+      for (final member in members) {
+        await _repo.upsertMemberRaw(member);
+      }
+    });
   }
 }
+
+List<Map<String, dynamic>> _maps(Object? raw) =>
+    (raw as List?)?.cast<Map<String, dynamic>>() ?? const [];
 
 // ---------------------------------------------------------------------------
 // MemoryGraphSyncStore
@@ -288,59 +311,51 @@ class MemoryGraphSyncStore implements SyncMemoryGraphStore {
     String sessionId,
     Map<String, dynamic> data,
   ) async {
-    await deleteBySessionId(sessionId);
-
-    final catalog =
-        (data['catalog'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final entities =
-        (data['entities'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final salience =
-        (data['salience'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final cadence =
-        (data['cadence'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final consolidation =
-        (data['consolidation'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-
-    for (final row in catalog) {
-      await _db
-          .into(_db.memoryCatalogRows)
-          .insert(
-            MemoryCatalogRow.fromJson(row),
-            mode: InsertMode.insertOrReplace,
-          );
-    }
-    for (final row in entities) {
-      await _db
-          .into(_db.memoryEntityRows)
-          .insert(
-            MemoryEntityRow.fromJson(row),
-            mode: InsertMode.insertOrReplace,
-          );
-    }
-    for (final row in salience) {
-      await _db
-          .into(_db.memorySalienceRows)
-          .insert(
-            MemorySalienceRow.fromJson(row),
-            mode: InsertMode.insertOrReplace,
-          );
-    }
-    for (final row in cadence) {
-      await _db
-          .into(_db.memoryCadenceRows)
-          .insert(
-            MemoryCadenceRow.fromJson(row),
-            mode: InsertMode.insertOrReplace,
-          );
-    }
-    for (final row in consolidation) {
-      await _db
-          .into(_db.memoryConsolidationRows)
-          .insert(
-            MemoryConsolidationRow.fromJson(row),
-            mode: InsertMode.insertOrReplace,
-          );
-    }
+    final catalog = _maps(
+      data['catalog'],
+    ).map((row) => MemoryCatalogRow.fromJson(row)).toList();
+    final entities = _maps(
+      data['entities'],
+    ).map((row) => MemoryEntityRow.fromJson(row)).toList();
+    final salience = _maps(
+      data['salience'],
+    ).map((row) => MemorySalienceRow.fromJson(row)).toList();
+    final cadence = _maps(
+      data['cadence'],
+    ).map((row) => MemoryCadenceRow.fromJson(row)).toList();
+    final consolidation = _maps(
+      data['consolidation'],
+    ).map((row) => MemoryConsolidationRow.fromJson(row)).toList();
+    await _db.transaction(() async {
+      await deleteBySessionId(sessionId);
+      await _db.batch((batch) {
+        batch.insertAll(
+          _db.memoryCatalogRows,
+          catalog,
+          mode: InsertMode.insertOrReplace,
+        );
+        batch.insertAll(
+          _db.memoryEntityRows,
+          entities,
+          mode: InsertMode.insertOrReplace,
+        );
+        batch.insertAll(
+          _db.memorySalienceRows,
+          salience,
+          mode: InsertMode.insertOrReplace,
+        );
+        batch.insertAll(
+          _db.memoryCadenceRows,
+          cadence,
+          mode: InsertMode.insertOrReplace,
+        );
+        batch.insertAll(
+          _db.memoryConsolidationRows,
+          consolidation,
+          mode: InsertMode.insertOrReplace,
+        );
+      });
+    });
   }
 
   @override
@@ -412,25 +427,26 @@ class CharacterKnowledgeSyncStore implements SyncCharacterKnowledgeStore {
     String sessionId,
     Map<String, dynamic> data,
   ) async {
-    await deleteBySessionId(sessionId);
-    final facts = (data['facts'] as List?)?.cast<Map<String, dynamic>>() ?? [];
-    final baseline = data['baseline'] as Map<String, dynamic>?;
+    final facts = _maps(
+      data['facts'],
+    ).map((fact) => CharacterKnowledgeFactRow.fromJson(fact)).toList();
+    final baseline = switch (data['baseline']) {
+      final Map<String, dynamic> json => CharacterSessionBaselineRow.fromJson(
+        json,
+      ),
+      _ => null,
+    };
     await _db.transaction(() async {
+      await deleteBySessionId(sessionId);
       for (final fact in facts) {
         await _db
             .into(_db.characterKnowledgeFactRows)
-            .insert(
-              CharacterKnowledgeFactRow.fromJson(fact),
-              mode: InsertMode.insertOrReplace,
-            );
+            .insert(fact, mode: InsertMode.insertOrReplace);
       }
       if (baseline != null) {
         await _db
             .into(_db.characterSessionBaselineRows)
-            .insert(
-              CharacterSessionBaselineRow.fromJson(baseline),
-              mode: InsertMode.insertOrReplace,
-            );
+            .insert(baseline, mode: InsertMode.insertOrReplace);
       }
     });
   }

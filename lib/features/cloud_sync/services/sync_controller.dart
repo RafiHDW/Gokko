@@ -217,7 +217,7 @@ class SyncController {
             'needsPull': service.cloudNewerCount,
           };
           statusNotifier.state = service.status;
-          conflictsNotifier.state = service.conflicts;
+          conflictsNotifier.state = List.of(service.conflicts);
           if (service.cloudNewerCount > 0) {
             return 'sync_result_needs_pull'.plural(service.cloudNewerCount);
           }
@@ -237,9 +237,9 @@ class SyncController {
           };
           await refreshDataProvidersAfterPull();
           statusNotifier.state = service.status;
-          conflictsNotifier.state = service.conflicts;
+          conflictsNotifier.state = List.of(service.conflicts);
           if (service.conflicts.isNotEmpty) {
-            return 'Pull completed with ${service.conflicts.length} conflicts';
+            return 'sync_conflicts_n'.plural(service.conflicts.length);
           }
           return 'Pull completed ($itemsCount items)';
 
@@ -251,10 +251,16 @@ class SyncController {
               itemsCount = p.total;
             },
           );
-          _syncResult = {'type': 'full'};
+          _syncResult = {
+            'type': 'full',
+            'conflictsCount': service.conflicts.length,
+          };
           await refreshDataProvidersAfterPull();
           statusNotifier.state = service.status;
-          conflictsNotifier.state = service.conflicts;
+          conflictsNotifier.state = List.of(service.conflicts);
+          if (service.conflicts.isNotEmpty) {
+            return 'sync_conflicts_n'.plural(service.conflicts.length);
+          }
           return 'sync_full_done'.tr();
       }
     } catch (e) {

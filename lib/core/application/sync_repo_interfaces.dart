@@ -80,14 +80,24 @@ abstract class SyncTrackerSnapshotStore {
   Future<List<String>> getAllSessionIds();
   Future<List<Map<String, dynamic>>> getBySessionId(String sessionId);
   Future<void> deleteBySessionId(String sessionId);
-  Future<void> insertRaw(Map<String, dynamic> snapshot);
+
+  /// Replaces everything of [sessionId] with [rows], all of it or nothing.
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  );
 }
 
 abstract class SyncTrackerValueStore {
   Future<List<String>> getAllSessionIds();
   Future<List<Map<String, dynamic>>> getBySessionId(String sessionId);
   Future<void> deleteBySessionId(String sessionId);
-  Future<void> insertRaw(Map<String, dynamic> tracker);
+
+  /// Replaces everything of [sessionId] with [rows], all of it or nothing.
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  );
 }
 
 abstract class SyncStudioConfigStore {

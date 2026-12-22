@@ -91,6 +91,24 @@ class SharedFakeCloud implements CloudAdapter {
 
   @override
   Future<void> deleteFile(String path) async => files.remove(path);
+
+  /// What went to the trash: path to bytes. A folder takes its files along.
+  final Map<String, String> trashed = {};
+  final Set<String> trashFailures = {};
+
+  @override
+  Future<void> trash(String path) async {
+    if (trashFailures.contains(path)) throw Exception('trash failed: $path');
+    final gone = [
+      for (final p in files.keys)
+        if (p == path || p.startsWith('$path/')) p,
+    ];
+    if (gone.isEmpty) throw CloudFileNotFoundException(path);
+    for (final p in gone) {
+      trashed[p] = files.remove(p)!;
+    }
+  }
+
   @override
   Future<void> deleteFolder(String path) async =>
       files.removeWhere((k, _) => k.startsWith(path));
@@ -305,6 +323,13 @@ class _SessionRowStore {
   Future<List<Map<String, dynamic>>> getBySessionId(String sid) async =>
       data[sid] ?? [];
   Future<void> deleteBySessionId(String sid) async => data.remove(sid);
+  Future<void> applyBySessionId(
+    String sid,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    data[sid] = List.of(rows);
+  }
+
   Future<void> insertRaw(Map<String, dynamic> row) async =>
       data.putIfAbsent(row['sessionId'] as String? ?? '', () => []).add(row);
 }
@@ -444,7 +469,7 @@ class Device {
   );
 
   late final SyncEngine _engine = SyncEngine(
-    cloud,
+    _through?.call(cloud) ?? cloud,
     PrefsManifestProvider(_builder),
     characters,
     chats,
@@ -478,7 +503,10 @@ class Device {
     Duration.zero,
   );
 
-  Device(this.name, this.cloud, {ImageStore? images})
+  /// What stands between the engine and [cloud].
+  final CloudAdapter Function(CloudAdapter cloud)? _through;
+
+  Device(this.name, this.cloud, {ImageStore? images, this._through})
     : images = images ?? ImageStore();
 
   static const _linksKey = 'lorebookActivations';

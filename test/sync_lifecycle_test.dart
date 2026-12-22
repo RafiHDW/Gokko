@@ -284,6 +284,13 @@ class FakeTrackerSnapshotStore implements SyncTrackerSnapshotStore {
   }
 
   @override
+  Future<void> applyBySessionId(
+    String sid,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    data[sid] = List.of(rows);
+  }
+
   Future<void> insertRaw(Map<String, dynamic> snapshot) async {
     final sid = snapshot['sessionId'] as String? ?? '';
     data.putIfAbsent(sid, () => []).add(snapshot);
@@ -303,6 +310,13 @@ class FakeTrackerValueStore implements SyncTrackerValueStore {
   }
 
   @override
+  Future<void> applyBySessionId(
+    String sid,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    data[sid] = List.of(rows);
+  }
+
   Future<void> insertRaw(Map<String, dynamic> tracker) async {
     final sid = tracker['sessionId'] as String? ?? '';
     data.putIfAbsent(sid, () => []).add(tracker);
@@ -494,6 +508,9 @@ class FakeCloudAdapter implements CloudAdapter {
   Future<void> deleteFile(String path) async {
     files.remove(path);
   }
+
+  @override
+  Future<void> trash(String path) => deleteFile(path);
 
   @override
   Future<void> deleteFolder(String path) async {

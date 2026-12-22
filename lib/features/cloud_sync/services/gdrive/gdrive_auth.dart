@@ -10,22 +10,29 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/services/deep_link_service.dart';
 import '../../../../core/services/oauth_state.dart';
 import '../oauth_local_server.dart';
+import '../retrying_cloud_adapter.dart';
 import '../../sync_config.dart';
 import '../../../../core/services/credentials/secret_prefs.dart';
 
-class GDriveAuth {
+class GDriveAuth implements CloudCredentials {
   static const _authBase = 'https://accounts.google.com/o/oauth2/v2/auth';
   static const _tokenUrl = 'https://oauth2.googleapis.com/token';
   static const _revokeUrl = 'https://oauth2.googleapis.com/revoke';
   static const _userInfoUrl = 'https://www.googleapis.com/oauth2/v2/userinfo';
   static const _scope = 'https://www.googleapis.com/auth/drive.file';
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 60),
-    ),
-  );
+  GDriveAuth({Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 60),
+            ),
+          );
+
+  final Dio _dio;
+  Future<void>? _refreshing;
 
   String? _accessToken;
   String? _refreshToken;
@@ -33,6 +40,7 @@ class GDriveAuth {
   String? _folderId;
   String? _codeVerifier;
 
+  @override
   String? get accessToken => _accessToken;
   String? get folderId => _folderId;
   bool get isConnected => _accessToken != null && _refreshToken != null;
@@ -129,11 +137,26 @@ class GDriveAuth {
     if (_accessToken == null) throw StateError('Not authenticated');
     if (_expiresAt != null &&
         DateTime.now().millisecondsSinceEpoch >= _expiresAt!) {
-      await _refreshAccessToken();
-      await _persistTokens();
+      await _refreshOnce();
     }
     return _accessToken!;
   }
+
+  @override
+  Future<void> refreshRejected(String? rejected) async {
+    if (rejected == null || rejected != _accessToken) return;
+    await _refreshOnce();
+  }
+
+  /// Requests run side by side; one refresh serves all of them.
+  Future<void> _refreshOnce() => _refreshing ??= () async {
+    try {
+      await _refreshAccessToken();
+      await _persistTokens();
+    } finally {
+      _refreshing = null;
+    }
+  }();
 
   Future<void> _persistTokens() async {
     final prefs = await SharedPreferences.getInstance();

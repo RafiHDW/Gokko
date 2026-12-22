@@ -83,6 +83,12 @@ class SyncEngine {
   final Duration _wipePollInterval;
   final SyncPluginStore? _pluginStore;
   final SyncThemeFolderStore? _themeFolderStore;
+
+  /// Runs what replaces a whole library in one database transaction.
+  final Future<void> Function(Future<void> Function() action) _transaction;
+  static Future<void> _noTransaction(Future<void> Function() action) =>
+      action();
+
   final SyncQueue _queue = SyncQueue();
 
   /// What this sync found of the cloud theme folders file: the hash of its
@@ -146,6 +152,7 @@ class SyncEngine {
     this._wipePollInterval = const Duration(seconds: 2),
     this._pluginStore,
     this._themeFolderStore,
+    this._transaction = _noTransaction,
   ]) {
     _binarySyncer = SyncBinaryAssetSyncer(_adapter, _presetRepo, _imageStorage);
     _merged = SyncMergedParts(
@@ -1454,6 +1461,8 @@ class SyncEngine {
     onProgress(const SyncProgress(message: 'Deleting cloud data...'));
     try {
       await _adapter.deleteFolder(cloudBase);
+    } on CloudFileNotFoundException {
+      // Nothing to wipe.
     } catch (e) {
       final msg = e.toString();
       if (!msg.contains('not_found') && !msg.contains('path_not_found')) {
@@ -2118,11 +2127,7 @@ class SyncEngine {
       return;
     }
 
-    // Replace existing snapshots for this session with the cloud version.
-    await _trackerSnapshotStore.deleteBySessionId(sessionId);
-    for (final item in items) {
-      await _trackerSnapshotStore.insertRaw(item);
-    }
+    await _trackerSnapshotStore.applyBySessionId(sessionId, items);
   }
 
   Future<void> _applyCloudTrackerValues(
@@ -2138,10 +2143,7 @@ class SyncEngine {
       return;
     }
 
-    await _trackerValueStore.deleteBySessionId(sessionId);
-    for (final item in items) {
-      await _trackerValueStore.insertRaw(item);
-    }
+    await _trackerValueStore.applyBySessionId(sessionId, items);
   }
 
   Future<void> _applySingleton<T>(
@@ -2173,19 +2175,21 @@ class SyncEngine {
       }
     }
 
-    if (idOf != null) {
-      final existing = await getAll();
-      for (final entity in existing) {
-        final id = idOf(entity);
-        if (!cloudIds.contains(id)) {
-          await delete(id);
+    await _transaction(() async {
+      if (idOf != null) {
+        final existing = await getAll();
+        for (final entity in existing) {
+          final id = idOf(entity);
+          if (!cloudIds.contains(id)) {
+            await delete(id);
+          }
         }
       }
-    }
 
-    for (final entity in parsed) {
-      await put(entity);
-    }
+      for (final entity in parsed) {
+        await put(entity);
+      }
+    });
   }
 
   /// Applies the lorebook singleton from cloud data, cleaning up embeddings for
@@ -2197,16 +2201,18 @@ class SyncEngine {
     final parsed = _itemsOf(data).map(LorebookCodec.decodeBook).toList();
     final cloudIds = {for (final lb in parsed) lb.id};
 
-    // Delete lorebooks no longer in the cloud, including their embedding vectors.
-    final existing = await _lorebookRepo.getAll();
-    for (final lb in existing) {
-      if (!cloudIds.contains(lb.id)) {
-        await _lorebookRepo.delete(lb.id);
-        await _embeddingRepo.deleteBySourceId(lb.id);
+    await _transaction(() async {
+      // Delete lorebooks no longer in the cloud, and their embedding vectors.
+      final existing = await _lorebookRepo.getAll();
+      for (final lb in existing) {
+        if (!cloudIds.contains(lb.id)) {
+          await _lorebookRepo.delete(lb.id);
+          await _embeddingRepo.deleteBySourceId(lb.id);
+        }
       }
-    }
 
-    await _lorebookRepo.putAll(parsed, keepUnreadable: false);
+      await _lorebookRepo.putAll(parsed, keepUnreadable: false);
+    });
     return parsed;
   }
 
@@ -2237,16 +2243,18 @@ class SyncEngine {
       keepMissing: base == null || base.deleted,
     );
     final all = [...merged.connections, ...merged.kept];
-    for (final config in all) {
-      await _apiRepo.put(config);
-    }
-    _keptConnections = merged.kept.isNotEmpty;
+    await _transaction(() async {
+      for (final config in all) {
+        await _apiRepo.put(config);
+      }
 
-    // Delete local configs that no longer exist in cloud.
-    final ids = {for (final c in all) c.id};
-    for (final local in existing) {
-      if (!ids.contains(local.id)) await _apiRepo.delete(local.id);
-    }
+      // Delete local configs that no longer exist in cloud.
+      final ids = {for (final c in all) c.id};
+      for (final local in existing) {
+        if (!ids.contains(local.id)) await _apiRepo.delete(local.id);
+      }
+    });
+    _keptConnections = merged.kept.isNotEmpty;
   }
 
   Future<void> _applyUiThemes(Map<String, dynamic> data) async {

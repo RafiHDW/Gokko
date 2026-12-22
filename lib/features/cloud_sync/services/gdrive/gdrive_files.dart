@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../cloud_adapter.dart';
+import '../../sync_models.dart';
 import 'gdrive_folders.dart';
 
 class GDriveFiles {
@@ -185,6 +186,37 @@ class GDriveFiles {
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
     _fileIdCache.remove(path);
+  }
+
+  /// Moves the file or folder at [path] to Drive's own trash, from where the
+  /// user can bring it back for 30 days.
+  Future<void> trash(String path) async {
+    final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+    if (!path.startsWith('$cloudBase/') || parts.length < 2) {
+      throw ArgumentError.value(path, 'path', 'is not in the sync folder');
+    }
+    final token = await _getToken();
+    final parentId = await _folders.findFolder(
+      '/${parts.sublist(0, parts.length - 1).join('/')}',
+    );
+    final id = parentId == null
+        ? null
+        : await _findFileByName(parts.last, parentId, token);
+    if (id == null) throw CloudFileNotFoundException(path);
+    await _dio.patch<void>(
+      'https://www.googleapis.com/drive/v3/files/$id',
+      data: jsonEncode({'trashed': true}),
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    _folders.forget(path);
+    _fileIdCache.removeWhere(
+      (key, _) => key == path || key.startsWith('$path/'),
+    );
   }
 
   /// Null only when Drive answers that there is no such file. A failed lookup

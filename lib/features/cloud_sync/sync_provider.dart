@@ -57,6 +57,7 @@ final syncServiceProvider = FutureProvider<SyncService>((ref) async {
     studioPresetStore: ref.watch(studioPresetRepoProvider),
     chatSummaryStore: ChatSummarySyncStore(ref.watch(summaryRepoProvider)),
     characterFolderStore: CharacterFolderSyncStore(
+      ref.watch(appDbProvider),
       ref.watch(characterFolderRepoProvider),
     ),
     folderStore: FolderSyncStore(
@@ -80,6 +81,7 @@ final syncServiceProvider = FutureProvider<SyncService>((ref) async {
     sessionDeletionStore: ref.watch(sessionDeletionRepoProvider),
     characterDeletionStore: ref.watch(characterDeletionRepoProvider),
     saveLorebookActivations: saveLorebookActivations,
+    transaction: ref.watch(appDbProvider).transaction<void>,
     reconcilePulledSessions: SyncSessionConsistencyRepo(
       ref.watch(appDbProvider),
     ).reconcile,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore_for_file: prefer_initializing_formals
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/generation_notification_service.dart';
@@ -13,6 +14,7 @@ import 'dropbox/dropbox_adapter.dart';
 import 'dropbox/dropbox_auth.dart';
 import 'gdrive/gdrive_adapter.dart';
 import 'gdrive/gdrive_auth.dart';
+import 'retrying_cloud_adapter.dart';
 import 'sync_conflict.dart';
 import 'sync_engine.dart';
 import 'sync_manifest.dart';
@@ -49,6 +51,9 @@ class SyncService {
   final Future<void> Function(LorebookActivations) _saveLorebookActivations;
   final Future<void> Function(Set<String>)? _reconcilePulledSessions;
 
+  final Future<void> Function(Future<void> Function())? _transaction;
+  final CloudAdapter Function(SyncProvider)? _adapterFor;
+
   SyncProvider _provider = SyncProvider.dropbox;
   SyncStatus _status = SyncStatus.idle;
   String? _lastError;
@@ -84,7 +89,7 @@ class SyncService {
 
   String? get gdriveFolderId {
     if (_provider != SyncProvider.gdrive) return null;
-    final adapter = _adapter;
+    final adapter = _ownAdapter.inner;
     if (adapter is GDriveAdapter) {
       return adapter.glazeFolderId;
     }
@@ -93,7 +98,7 @@ class SyncService {
 
   Future<String?> resolveGDriveFolderId() async {
     if (_provider != SyncProvider.gdrive) return null;
-    final adapter = _adapter;
+    final adapter = _ownAdapter.inner;
     if (adapter is GDriveAdapter) {
       return await adapter.getGlazeFolderId();
     }
@@ -128,19 +133,25 @@ class SyncService {
     required CharacterDeletionStore characterDeletionStore,
     required Future<void> Function(LorebookActivations) saveLorebookActivations,
     Future<void> Function(Set<String>)? reconcilePulledSessions,
+    this._transaction,
+    @visibleForTesting this._adapterFor,
   }) : _sessionDeletionStore = sessionDeletionStore,
        _characterDeletionStore = characterDeletionStore,
        _saveLorebookActivations = saveLorebookActivations,
        _reconcilePulledSessions = reconcilePulledSessions;
 
-  CloudAdapter get _adapter {
-    switch (_provider) {
-      case SyncProvider.dropbox:
-        return DropboxAdapter(_dropboxAuth);
-      case SyncProvider.gdrive:
-        return GDriveAdapter(_gdriveAuth);
-    }
-  }
+  CloudAdapter get _adapter => _adapterFor?.call(_provider) ?? _ownAdapter;
+
+  RetryingCloudAdapter get _ownAdapter => switch (_provider) {
+    SyncProvider.dropbox => RetryingCloudAdapter(
+      DropboxAdapter(_dropboxAuth),
+      _dropboxAuth,
+    ),
+    SyncProvider.gdrive => RetryingCloudAdapter(
+      GDriveAdapter(_gdriveAuth),
+      _gdriveAuth,
+    ),
+  };
 
   SyncManifestBuilder get _manifestBuilder => SyncManifestBuilder(
     characterRepo: _characterRepo,
@@ -199,6 +210,7 @@ class SyncService {
     const Duration(seconds: 2),
     _pluginStore,
     _themeFolderStore,
+    _transaction ?? (action) => action(),
   );
 
   Future<void> init() async {
@@ -316,25 +328,33 @@ class SyncService {
   }
 
   Future<void> wipeCloudData({void Function(SyncProgress)? onProgress}) async {
-    if (_status == SyncStatus.syncing) return;
-    await _withSyncForeground(() async {
-      _status = SyncStatus.syncing;
-      _lastError = null;
+    if (_operationInProgress) {
+      throw StateError('Sync operation already in progress');
+    }
+    _operationInProgress = true;
+    try {
+      await _withSyncForeground(() async {
+        _status = SyncStatus.syncing;
+        _lastError = null;
 
-      try {
-        final engine = _engine;
-        await engine.wipeCloudData(onProgress: onProgress ?? (_) {});
-        await _manifestBuilder.clearLocalManifest();
-        _cloudNewerCount = 0;
-        _conflicts.clear();
-        _resolvedAsCloud.clear();
-        _status = SyncStatus.idle;
-      } catch (e) {
-        _lastError = e.toString();
-        _status = SyncStatus.error;
-        rethrow;
-      }
-    });
+        try {
+          final engine = _engine;
+          await engine.wipeCloudData(onProgress: onProgress ?? (_) {});
+          await _manifestBuilder.clearLocalManifest();
+          _cloudNewerCount = 0;
+          _conflicts.clear();
+          _resolvedAsCloud.clear();
+          _resolvedAsLocal = false;
+          _status = SyncStatus.idle;
+        } catch (e) {
+          _lastError = e.toString();
+          _status = SyncStatus.error;
+          rethrow;
+        }
+      });
+    } finally {
+      _operationInProgress = false;
+    }
   }
 
   Future<void> resolveAllConflicts(String choice) async {
@@ -490,22 +510,33 @@ class SyncService {
     _accountInfo = await _adapter.getAccountInfo();
   }
 
+  /// Refused while something syncs: the running operation would lose its
+  /// login halfway and then write its manifest over the cleared one.
   Future<void> disconnect() async {
-    switch (_provider) {
-      case SyncProvider.dropbox:
-        await _dropboxAuth.disconnect();
-        break;
-      case SyncProvider.gdrive:
-        await _gdriveAuth.disconnect();
-        break;
+    if (_operationInProgress) {
+      throw StateError('Sync operation already in progress');
     }
-    _accountInfo = null;
-    _conflicts.clear();
-    _resolvedAsCloud.clear();
-    _lastSyncTime = null;
-    _status = SyncStatus.idle;
-    await _manifestBuilder.clearLocalManifest();
-    await _saveTokens();
+    _operationInProgress = true;
+    try {
+      switch (_provider) {
+        case SyncProvider.dropbox:
+          await _dropboxAuth.disconnect();
+          break;
+        case SyncProvider.gdrive:
+          await _gdriveAuth.disconnect();
+          break;
+      }
+      _accountInfo = null;
+      _conflicts.clear();
+      _resolvedAsCloud.clear();
+      _resolvedAsLocal = false;
+      _lastSyncTime = null;
+      _status = SyncStatus.idle;
+      await _manifestBuilder.clearLocalManifest();
+      await _saveTokens();
+    } finally {
+      _operationInProgress = false;
+    }
   }
 
   Future<void> setAutoSync(bool enabled, {int messageCount = 5}) async {
