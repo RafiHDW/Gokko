@@ -98,6 +98,8 @@ void main() {
       await _write(p.join(store.dataRoot, '_shared_variables.json'), '{"s":2}');
       await Directory(p.join(store.root, '.staging-x')).create();
       await _write(p.join(store.root, '.staging-x', 'half.js'), 'x');
+      await _write(p.join(store.root, '.old-x', 'main.js'), 'x');
+      await _write(p.join(store.dataRoot, '.old-x', 'storage.json'), 'x');
 
       final imageStorage = ImageStorageService(base);
       final archiveFile = await BackupExporter(
@@ -128,6 +130,10 @@ void main() {
       );
       expect(names.where((n) => n.contains('tmp/')), isEmpty);
       expect(names.where((n) => n.contains('.staging-')), isEmpty);
+      expect(names.where((n) => n.contains('/.')), isEmpty);
+      // The registry's own copy, which holds every setting.
+      final share = await PluginSnapshot(store).backupFiles(withData: false);
+      expect(share.keys.where((n) => n.contains('registry')), isEmpty);
 
       // Restore onto another device that has a plugin of its own.
       final otherBase = p.join(temp.path, 'other');

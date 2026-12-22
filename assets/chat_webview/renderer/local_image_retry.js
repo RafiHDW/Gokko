@@ -1,12 +1,12 @@
 /* One failed load of a locally served picture is not the picture's fault.
  *
- * Generated images, avatars, attachments and ext-block cards are all served by
+ * Generated images, avatars and attachments are all served by
  * the app's own loopback file server, and any of those fetches can lose a race
  * the file itself is not to blame for: the server is still answering an aborted
  * request from the render this one replaced, the WebView is mid-resize as a
  * reply settles, or the page mounted a moment before the file server was ready.
  * The browser never retries a failed <img>, so the element keeps its broken
- * glyph until something re-renders it — which for an ext-block card or an
+ * glyph until something re-renders it — which for an
  * avatar may be never.
  *
  * A couple of delayed attempts with a fresh query string turn that into a
@@ -62,7 +62,7 @@ export function scheduleLocalImageRetry(img) {
  * Wires the retry for every local picture under [root].
  *
  * Called wherever pictures are inserted — a message body, a message section
- * (avatars and attachments), an ext-block card — so an image that fails before
+ * (avatars and attachments) — so an image that fails before
  * its point of insertion is registered is still caught the next time it is.
  * A shadow root is not pierced on purpose: `writeShadowContent` calls this on
  * the message's own root, which is where its pictures live.

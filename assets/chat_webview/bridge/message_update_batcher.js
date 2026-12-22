@@ -1,6 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-
-export class MessageUpdateBatcher {
+﻿export class MessageUpdateBatcher {
   constructor() {
     this._pending = new Map();
     this._rafScheduled = false;

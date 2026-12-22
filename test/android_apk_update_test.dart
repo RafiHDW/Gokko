@@ -77,7 +77,7 @@ void main() {
         installedVersion: '26.11.0',
       );
       expect(result.info!.apks, hasLength(3));
-      expect(result.info!.installer, isNull);
+      expect(result.info!.installer?.name, endsWith('-windows-setup.exe'));
     });
   });
 

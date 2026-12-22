@@ -3148,6 +3148,8 @@
   "update_install_android_hint": "Android попросит подтвердить обновление (в первый раз — ещё и разрешить установку из Gokko). Персонажи, чаты и настройки сохранятся.",
   "update_install_failed_download": "Не удалось скачать обновление",
   "update_install_failed_verify": "Скачанный файл не прошёл проверку и удалён",
+  "update_install_failed": "Не удалось установить обновление",
+  "update_install_failed_storage": "Не удалось сохранить обновление. Проверьте, хватает ли свободного места, и попробуйте ещё раз.",
   "update_install_failed_launch": "Не удалось запустить установщик",
   "menu_test_update_dialog": "Тест окна обновления (CI-билд)",
   "menu_test_update_dialog_release": "Тест окна обновления (релиз)",

@@ -52,6 +52,20 @@ Future<UpdateDialogResult?> showUpdateDialog(
   );
 }
 
+/// What to tell the user when an install ended with [error]; null when they
+/// [cancelled] it by closing the sheet.
+@visibleForTesting
+String? updateInstallErrorKey(Object error, {required bool cancelled}) {
+  if (cancelled) return null;
+  if (error is! InstallerUpdateException) return 'update_install_failed';
+  return switch (error.error) {
+    InstallerUpdateError.download => 'update_install_failed_download',
+    InstallerUpdateError.verification => 'update_install_failed_verify',
+    InstallerUpdateError.storage => 'update_install_failed_storage',
+    InstallerUpdateError.launch => 'update_install_failed_launch',
+  };
+}
+
 class _UpdateSheetBody extends StatefulWidget {
   final UpdateInfo info;
 
@@ -101,21 +115,15 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       } else {
         await _installWindows(cancel);
       }
-    } on InstallerUpdateException catch (e) {
-      debugPrint('[update] $e');
+    } catch (e) {
+      // Whatever went wrong, nothing was run.
+      debugPrint('[update] install aborted: $e');
       if (!mounted) return;
       setState(() => _installStatus = null);
-      GlazeToast.show(context, switch (e.error) {
-        InstallerUpdateError.download => 'update_install_failed_download'.tr(),
-        InstallerUpdateError.verification =>
-          'update_install_failed_verify'.tr(),
-        InstallerUpdateError.launch => 'update_install_failed_launch'.tr(),
-      }, isError: true);
-    } catch (e) {
-      // Cancelled because the sheet closed, or something unforeseen: either
-      // way nothing was run.
-      debugPrint('[update] install aborted: $e');
-      if (mounted) setState(() => _installStatus = null);
+      final message = updateInstallErrorKey(e, cancelled: cancel.isCancelled);
+      if (message != null) {
+        GlazeToast.show(context, message.tr(), isError: true);
+      }
     }
   }
 

@@ -1,6 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-
-import { claimControls, controlAttributes, makeControl } from '../renderer/controls.js';
+﻿import { claimControls } from '../renderer/controls.js';
 import { GenTimer } from './gen_timer.js';
 import { ImgGenTimer } from './imggen_timer.js';
 import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js';
@@ -12,12 +10,8 @@ import { SwipeGestureHandler } from './swipe_gesture_handler.js';
 import { ScrollRelay } from './scroll_relay.js';
 import { InteractionDispatch } from './interaction_dispatch.js';
 import { setupRegenerateHold } from './regenerate_hold.js';
-import { PanelHost } from './panel_host.js';
 import { formatMessageBody } from '../renderer/macros_in_message.js';
-import { sanitizeExtBlockHtml } from './html_sanitizer.js';
-import { stripExternalMedia } from './external_media.js';
 import { dropExternalHoists, replacingHoists } from '../renderer/message_document.js';
-import { parseImageResultElement, parseImagePendingPayload, parseImageResultPayload } from '../formatter/formatter.js';
 
 /* Breathing room the caret keeps from the chrome it is being revealed past.
  * Landing the caret exactly on the input bar's edge reads as though it is
@@ -36,7 +30,6 @@ const SCROLL_TO_TOP_THRESHOLD_PX = 100;
  * the reader scrolling up and put the button on screen unprompted. */
 const USER_SCROLL_INPUT_WINDOW_MS = 1000;
 import { relabelControls, setControlLabels } from '../renderer/control_labels.js';
-import { ICON } from '../renderer/icon_library.js';
 import { applyTypingPhase } from '../renderer/typing_phase.js';
 import { retryFailedLocalImages } from '../renderer/local_image_retry.js';
 import { refreshMessageLayout, setMessageLayout } from '../renderer/theme_layout.js';
@@ -67,8 +60,6 @@ export class Bridge {
     // everything Flutter reads back stay on the stored message.
     this._translations = new Map();
     this.translationEnabled = false;
-    this._pendingRequests = new Map();
-    this._requestCounter = 0;
     this.isGenerating = false;
     this.isGeneratingImage = false;
     this.isPostGenRunning = false;
@@ -128,12 +119,6 @@ export class Bridge {
     // One "a message tried to run JS" report per WebView load — see
     // notifyMessageScriptBlocked().
     this._messageScriptBlockedNotified = false;
-    // Live elapsed clock for running ext-blocks (see _ensureExtBlockTicker).
-    this._extBlockTicker = null;
-    // Localized "Generating image…" label for the block image placeholder.
-    // Flutter passes it with each showExtBlocksPanel; the default keeps a panel
-    // rendered before the first push readable.
-    this._extBlockImageGenLabel = 'Generating image…';
     renderer.selectionManager = this._selectionManager;
     this._swipeHandler = new SwipeGestureHandler(
       (name, args) => this._sendToFlutter(name, args),
@@ -168,7 +153,6 @@ export class Bridge {
     this._setupViewportShrinkListener();
     this._setupDocumentScrollLock();
     this._setupInteractionListener();
-    this._setupGlazeRequestRelay();
     this._swipeHandler.setup();
   }
 
@@ -295,76 +279,6 @@ export class Bridge {
     if (window.flutter_inappwebview) {
       window.flutter_inappwebview.callHandler(name, ...args);
     }
-  }
-
-  _requestToFlutter(name, args, timeoutMs = 60000) {
-    return new Promise((resolve, reject) => {
-      const requestId = `${name}_${++this._requestCounter}`;
-      const timer = setTimeout(() => {
-        this._pendingRequests.delete(requestId);
-        reject(new Error(`Bridge request "${name}" timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      this._pendingRequests.set(requestId, { resolve, reject, timer });
-      this._sendToFlutter(name, [requestId, ...args]);
-    });
-  }
-
-  _setupGlazeRequestRelay() {
-    window.addEventListener('message', async (e) => {
-      const data = e.data || {};
-      if (!data || data.type !== 'glaze:request') return;
-      if (!e.isTrusted || !e.source) return;
-      // Panels are answered by their host, which stamps the panel identity.
-      if (this._panelHost && this._panelHost.owns(e.source)) return;
-      try {
-        const result = await this._callGlazeBridge({
-          id: data.id,
-          method: data.method,
-          params: data.params || {},
-          context: data.context || {},
-        });
-        e.source.postMessage({ type: 'glaze:response', id: data.id, ok: true, result }, '*');
-      } catch (error) {
-        e.source.postMessage({
-          type: 'glaze:response',
-          id: data.id,
-          ok: false,
-          error: { code: error && error.code, message: String(error && error.message ? error.message : error) },
-        }, '*');
-      }
-    });
-  }
-
-  async _callGlazeBridge(request) {
-    if (!window.flutter_inappwebview || !window.flutter_inappwebview.callHandler) {
-      throw new Error('Flutter bridge is not available');
-    }
-    const response = await window.flutter_inappwebview.callHandler('glazeBridge', request);
-    if (response && response.ok === false) {
-      const error = response.error || {};
-      const bridgeError = new Error(error.message || 'Gokko bridge error');
-      bridgeError.code = error.code;
-      throw bridgeError;
-    }
-    return response && Object.prototype.hasOwnProperty.call(response, 'result')
-      ? response.result
-      : response;
-  }
-
-  _resolveRequest(requestId, result) {
-    const pending = this._pendingRequests.get(requestId);
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    this._pendingRequests.delete(requestId);
-    pending.resolve(result);
-  }
-
-  _rejectRequest(requestId, error) {
-    const pending = this._pendingRequests.get(requestId);
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    this._pendingRequests.delete(requestId);
-    pending.reject(new Error(error));
   }
 
   /* ---------- Scroll / load-more ---------- */
@@ -973,7 +887,6 @@ export class Bridge {
     // notch or a flick left over from the last one would pull the new chat
     // away from its jump to the bottom.
     if (!preserveScroll) this._scrollRelay.stop();
-    this._panelHost?.closeAll();
     const container = document.getElementById('chat-container') || document.body;
     if (![...container.classList].some(c => c.startsWith('layout-'))) {
       container.classList.add('layout-default');
@@ -1397,11 +1310,6 @@ export class Bridge {
     // believing in it right here — anything that arrives for it from now on is
     // a leftover of the run that just ended.
     if (messageId === STREAMING_ID) this._placeholderActive = false;
-    if (this._panelHost) {
-      for (const [panelId, panel] of [...this._panelHost._panels.entries()]) {
-        if (panel.messageId === messageId) this._panelHost.close(panelId);
-      }
-    }
     const el = document.querySelector(`[data-message-id="${messageId}"]`);
     if (el && this.renderer) {
       this.renderer.animateRemoveSection(el, () => {
@@ -1459,7 +1367,6 @@ export class Bridge {
   clearAll(keepPlaceholder = true) {
     this.flush();
     this._showLoadingScreen();
-    this._panelHost?.closeAll();
     // Park the placeholder rather than dropping it: every clearAll on the
     // message-sync path is immediately followed by setMessages, which puts it
     // back at the tail. Without this the reply streams into a removed node.
@@ -1951,20 +1858,8 @@ export class Bridge {
     const previous = this.renderer.allowExternalMedia;
     this.renderer.allowExternalMedia = enabled !== false;
     if (this.renderer.allowExternalMedia === previous) return;
-    if (!this.renderer.allowExternalMedia) {
-      dropExternalHoists();
-      // ExtBlock panels are not re-sent on a settings change: strip what is
-      // on screen in place. Switching back on restores them on their next
-      // update.
-      document.querySelectorAll('.ext-blocks-panel').forEach(stripExternalMedia);
-    }
+    if (!this.renderer.allowExternalMedia) dropExternalHoists();
     this.renderer.rerenderMessageBodies();
-  }
-
-  _extBlockHtml(html) {
-    return sanitizeExtBlockHtml(html, {
-      allowExternalMedia: this.renderer.allowExternalMedia,
-    });
   }
 
   /**
@@ -2081,539 +1976,9 @@ export class Bridge {
     document.title = 'DBG:' + formatted.substring(0, 200);
   }
 
-  // ── Interactive panels (sandboxed iframe islands) ──────────────────────
-
-  /**
-   * Persistent, sandboxed iframe islands rendered under assistant messages.
-   * Unlike `runSandboxedScript`, these stay alive for the entire lifetime
-   * of the message so the user can interact with the panel (click, type,
-   * fetch via glaze.* etc.) and call back into Dart through the standard
-   * `glaze:request` postMessage relay.
-   *
-   * Security model:
-   *   - iframe uses `sandbox="allow-scripts"` WITHOUT `allow-same-origin`
-   *     → null origin blocks `window.parent` and `window.flutter_inappwebview`
-   *   - All `glaze.*` calls go through the same parent reлай as
-   *     `runSandboxedScript`, so cross-origin spoofing is impossible:
-   *     parent only answers if `e.source === iframe.contentWindow`
-   *   - Iframe HTML is constructed in two parts: a trusted SDK bootstrap
-   *     (`window.__glazeSdkSource`) + caller-supplied HTML in a sandbox
-   *     container. The user HTML is **not** injected via `innerHTML` on the
-   *     parent side — only the iframe sees it.
-   *   - ResizeObserver reports height back to Dart so the virtual list
-   *     can keep the cached section height in sync.
-   */
-  initPanelHost() {
-    if (this._panelHost) return;
-    this._panelHost = new PanelHost(this);
-  }
-
-  openPanel(messageId, html, optionsJson) {
-    this.initPanelHost();
-    return this._panelHost.open(messageId, html, optionsJson || '{}');
-  }
-
-  closePanel(panelId) {
-    this._panelHost?.close(panelId);
-  }
-
-  postToPanel(panelId, method, paramsJson) {
-    return this._panelHost?.postToPanel(panelId, method, paramsJson || '{}');
-  }
-
-  // ── Ext Blocks panel ──────────────────────────────────────────────────────
-
-  /**
-   * Called from Flutter to show/update the inline ext-blocks panel under a
-   * message. If `blocks` is empty the panel is removed.
-   * @param {string} json  - JSON string: { messageId: string, blocks: Array }
-   */
-  showExtBlocksPanel(json) {
-    let data;
-    try { data = JSON.parse(json); } catch (_) { return; }
-    const { messageId, blocks, canRunAll } = data;
-    if (!messageId) return;
-
-    if (data.imageGenLabel) this._extBlockImageGenLabel = data.imageGenLabel;
-
-    const section = document.querySelector(`[data-message-id="${messageId}"]`);
-    if (!section) return;
-
-    if (!blocks || blocks.length === 0) {
-      section.querySelector('.ext-blocks-panel')?.remove();
-      return;
-    }
-
-    let panel = section.querySelector('.ext-blocks-panel');
-    if (!panel) {
-      panel = document.createElement('div');
-      panel.className = 'ext-blocks-panel';
-      const content = section.querySelector('.msg-content') || section;
-      content.appendChild(panel);
-    }
-
-    // A full re-render drops the DOM, so carry running blocks' elapsed-clock
-    // start times across so their timer doesn't reset to 0 on every refresh.
-    const prevStarts = new Map();
-    panel.querySelectorAll('.ext-block-item[data-start]').forEach((el) => {
-      prevStarts.set(el.dataset.blockId, el.dataset.start);
-    });
-
-    panel.innerHTML = '';
-
-    if (canRunAll) {
-      const toolbar = document.createElement('div');
-      toolbar.className = 'ext-blocks-toolbar';
-      const runAllBtn = document.createElement('button');
-      runAllBtn.type = 'button';
-      runAllBtn.className = 'ext-blocks-run-all';
-      makeControl(runAllBtn, 'ext-blocks-run-all');
-      runAllBtn.dataset.messageId = messageId;
-      runAllBtn.title = 'Запустить блоки';
-      runAllBtn.innerHTML = `${ICON.play}<span>Запустить блоки</span>`;
-      toolbar.appendChild(runAllBtn);
-      panel.appendChild(toolbar);
-    }
-
-    for (const block of blocks) {
-      const item = document.createElement('div');
-      item.className = `ext-block-item ${block.status || 'done'}`;
-      item.dataset.blockId = block.blockId;
-
-      const header = document.createElement('div');
-      header.className = 'ext-block-header';
-
-      const caret = document.createElement('span');
-      caret.className = 'ext-block-caret';
-      caret.innerHTML = ICON.chevronDown;
-      header.appendChild(caret);
-
-      const name = document.createElement('span');
-      name.className = 'ext-block-name';
-      name.textContent = block.blockName || block.blockId || '—';
-      header.appendChild(name);
-
-      // Header marker: a live clock while running, a muted pill for the
-      // pre-run / stopped states, and nothing for done. An error block takes
-      // over the body instead of a header marker.
-      if (block.status === 'running') {
-        if (prevStarts.has(block.blockId)) item.dataset.start = prevStarts.get(block.blockId);
-        header.appendChild(this._extBlockTimerEl(item));
-      } else if (block.status === 'pending' || block.status === 'stopped') {
-        const statusEl = document.createElement('span');
-        statusEl.className = 'ext-block-status';
-        statusEl.textContent = this._extBlockStatusLabel(block.status);
-        header.appendChild(statusEl);
-      }
-
-      // Icon buttons — no per-btnGroup listener, so the click bubbles up to
-      // the document-level delegation in `_interaction.handleClick` (which
-      // dispatches via `_actionMap`). The header's own click listener has a
-      // `closest('.ext-block-btn')` guard so it won't toggle collapse.
-      const btnGroup = document.createElement('span');
-      btnGroup.className = 'ext-block-actions';
-
-      const makeButton = (action, icon, title, danger = false) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ext-block-btn' + (danger ? ' ext-block-btn-danger' : '');
-        makeControl(btn, action);
-        btn.dataset.blockId = block.blockId;
-        btn.dataset.messageId = messageId;
-        btn.title = title;
-        btn.innerHTML = icon;
-        return btn;
-      };
-
-      // Pending entries are preset placeholders and have no persisted row yet.
-      // A running block shows Stop alone: with Edit and Delete still there,
-      // Delete slid into the spot "Regenerate image" had a moment before, and
-      // a quick second tap asked to delete the block (issue #839).
-      if (block.id && block.status !== 'running') {
-        btnGroup.appendChild(makeButton('ext-block-edit', ICON.edit, 'Редактировать'));
-        btnGroup.appendChild(makeButton('ext-block-delete', ICON.trash, 'Удалить', true));
-      }
-
-      if (block.status === 'running') {
-        btnGroup.appendChild(makeButton('ext-block-stop', ICON.stop, 'Стоп'));
-      } else if (block.status === 'pending') {
-        btnGroup.appendChild(makeButton('ext-block-regen', ICON.play, 'Запустить'));
-      } else {
-        // Type-agnostic on purpose: a block can be redrawn because its
-        // content holds an image, not because it was made by an image block.
-        const canRegenImage = block.content && (
-          /\[IMG:RESULT:/.test(block.content) ||
-          /\[IMG:GEN:/.test(block.content) ||
-          /data-iig-instruction/i.test(block.content)
-        );
-        if (canRegenImage) {
-          btnGroup.appendChild(makeButton('ext-block-regen-image', ICON.image, 'Перегенерировать картинку'));
-        }
-        btnGroup.appendChild(makeButton('ext-block-regen', ICON.regen, 'Перегенерировать'));
-      }
-
-      // Trailing buttons are pinned right; the spacer absorbs the space so the
-      // name and its timer hug the left edge.
-      const spacer = document.createElement('span');
-      spacer.className = 'ext-block-spacer';
-      header.appendChild(spacer);
-
-      header.appendChild(btnGroup);
-      header.addEventListener('click', (e) => {
-        if (e.target.closest('.ext-block-btn')) return;
-        item.classList.toggle('collapsed');
-      });
-      item.appendChild(header);
-
-      // Collapsible body — animated like reasoning, not display:none.
-      const collapse = document.createElement('div');
-      collapse.className = 'ext-block-collapse';
-      const body = document.createElement('div');
-      body.className = 'ext-block-body';
-      const inner = document.createElement('div');
-      inner.className = 'ext-block-inner';
-      this._fillExtBlockBody(inner, block);
-      body.appendChild(inner);
-      collapse.appendChild(body);
-      item.appendChild(collapse);
-
-      panel.appendChild(item);
-    }
-
-    this._ensureExtBlockTicker();
-  }
-
-  /**
-   * Lightweight streaming update — only replaces one block's body + status.
-   * Returns false if the panel or block row is not on screen yet.
-   */
-  patchExtBlockContent(json) {
-    let data;
-    try { data = JSON.parse(json); } catch (_) { return false; }
-    const { messageId, blockId, content, status } = data;
-    if (!messageId || !blockId) return false;
-
-    const section = document.querySelector(`[data-message-id="${messageId}"]`);
-    if (!section) return false;
-    const panel = section.querySelector('.ext-blocks-panel');
-    if (!panel) return false;
-
-    const item = panel.querySelector(`.ext-block-item[data-block-id="${blockId}"]`);
-    if (!item) return false;
-
-    item.className = `ext-block-item ${status || 'running'}`;
-
-    // Keep the header clock in step: while running it keeps counting (the full
-    // render already placed it), otherwise a leftover clock is torn down. A
-    // terminal state always arrives via showExtBlocksPanel, so this is only a
-    // defensive cleanup.
-    if ((status || 'running') === 'running') {
-      item.querySelector('.ext-block-status')?.remove();
-      if (!item.querySelector('.ext-block-timer')) {
-        const header = item.querySelector('.ext-block-header');
-        const spacer = item.querySelector('.ext-block-spacer');
-        if (header && spacer) header.insertBefore(this._extBlockTimerEl(item), spacer);
-        else if (header) header.appendChild(this._extBlockTimerEl(item));
-      }
-      this._ensureExtBlockTicker();
-    } else {
-      delete item.dataset.start;
-      item.querySelector('.ext-block-timer')?.remove();
-    }
-
-    const inner = item.querySelector('.ext-block-inner');
-    if (!inner) return false;
-    inner.innerHTML = '';
-    this._fillExtBlockBody(inner, { content, status });
-    item.classList.remove('collapsed');
-    return true;
-  }
-
-  _escapeAttr(value) {
-    return String(value || '')
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-
-  _escapeHtml(value) {
-    return String(value || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-
-  _extBlockImageSrc(payload) {
-    let path = payload || '';
-    const pipeIdx = path.indexOf('|');
-    if (pipeIdx !== -1) path = path.substring(0, pipeIdx);
-    if (path.startsWith('data:') || path.startsWith('file://') || path.startsWith('http://') || path.startsWith('https://')) return path;
-    const normalized = path.replace(/\\/g, '/');
-    return normalized.startsWith('/') ? `file://${normalized}` : `file:///${normalized}`;
-  }
-
-  /**
-   * One picture of a card. [payload] is an `[IMG:RESULT:…]` payload, which may
-   * list every image of the block (see `_extBlockLegacyImageTokens`); [at] is
-   * the block's position among the image blocks of the content, the numbering
-   * Flutter addresses it by. A block holding more than one image gets the same
-   * ‹ n/m › switcher a message shows (issue #839).
-   */
-  _renderExtBlockImageHtml(payload, at = 0) {
-    const parsed = parseImageResultPayload(payload);
-    const variants = parsed.paths.map((p) => this._extBlockImageSrc(p));
-    if (variants.length < 2) return this._renderExtBlockSingleImageHtml(payload);
-    const active = Math.min(Math.max(parsed.activeIndex || 0, 0), variants.length - 1);
-    const src = this._escapeAttr(variants[active]);
-    const list = this._escapeAttr(variants.join(';;'));
-    const index = Number.isInteger(at) && at >= 0 ? at : 0;
-    const button = (action, icon, title) =>
-      `<button class="ext-block-variant-btn" type="button" ${controlAttributes(action)} data-img-index="${index}" title="${title}">${icon}</button>`;
-    const switcher = `<span class="ext-block-variants">${button('ext-block-img-variant-prev', ICON.swipeLeft, 'Previous image')}<span class="ext-block-variant-count">${active + 1}/${variants.length}</span>${button('ext-block-img-variant-next', ICON.swipeRight, 'Next image')}</span>`;
-    return `<span class="ext-block-image-wrapper img-result-wrapper" data-variants="${list}" data-variant-index="${active}"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" ${controlAttributes('image-click')} data-src="${src}"><button class="img-download-btn" type="button" ${controlAttributes('img-download')} data-src="${src}" title="Save image">⤓</button>${switcher}</span>`;
-  }
-
-  _renderExtBlockSingleImageHtml(payload) {
-    const src = this._escapeAttr(this._extBlockImageSrc(payload));
-    // loading="eager" (not "lazy"): the ext-block panel hangs off the last
-    // assistant message, i.e. at the very bottom edge of the WebView next to
-    // the input bar. On iOS WKWebView, lazy images that close to the viewport
-    // edge get unloaded/reloaded as the keyboard + input pill resize the
-    // viewport while typing — the image blinks, and because .ext-block-image
-    // has no reserved height the whole block collapses and re-expands
-    // ("opens and closes"). These are already-generated local files, so eager
-    // loading costs nothing and keeps the image pinned.
-    return `<span class="ext-block-image-wrapper img-result-wrapper"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" ${controlAttributes('image-click')} data-src="${src}"><button class="img-download-btn" type="button" ${controlAttributes('img-download')} data-src="${src}" title="Save image">⤓</button></span>`;
-  }
-
-  /**
-   * Rewrites the stored `<img data-iig-…>` form of a finished image block into
-   * the `[IMG:RESULT:…]` token this panel already renders — with the download
-   * button and the viewer action the bare element would not carry. Purely a
-   * render-time normalization; the block's stored content is untouched.
-   */
-  _extBlockLegacyImageTokens(content) {
-    const text = String(content == null ? '' : content);
-    if (text.indexOf('data-iig-instruction') === -1) return text;
-    return text.replace(
-      /<img\s[^>]*?data-iig-instruction\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>/gi,
-      (tag) => {
-        const parsed = parseImageResultElement(tag);
-        if (!parsed) return tag;
-        const paths = parsed.paths.filter(Boolean);
-        if (!paths.length) return tag;
-        // Every image of the block is kept, the visible one marked, so the
-        // card can page through them like a message does.
-        if (paths.length === 1) return `[IMG:RESULT:${paths[0]}]`;
-        const active = Math.min(Math.max(parsed.activeIndex || 0, 0), paths.length - 1);
-        const list = paths.map((p, i) => (i === active ? `*${p}` : p)).join(';;');
-        return `[IMG:RESULT:${list}]`;
-      },
-    );
-  }
-
-  /* The shimmer placeholder a pending `[IMG:GEN:…]` block renders as — the
-   * same visual language as a message's inline image placeholder. */
-  _extBlockImageGenMarkup(instruction) {
-    const prompt = this._extBlockImageGenPrompt(instruction);
-    const promptEl = prompt
-      ? `<div class="ext-block-imagegen-prompt">${this._escapeHtml(prompt)}</div>`
-      : '';
-    return `<div class="ext-block-imagegen"><div class="ext-block-imagegen-surface"></div><div class="ext-block-imagegen-head">${this._escapeHtml(this._extBlockImageGenLabel)}</div>${promptEl}</div>`;
-  }
-
-  /* The human-readable prompt out of a `[IMG:GEN:…]` instruction payload
-   * (JSON `prompt`/`caption`, or the raw text), matching the message formatter. */
-  _extBlockImageGenPrompt(instruction) {
-    const raw = parseImagePendingPayload(instruction).instruction.trim();
-    if (!raw) return '';
-    try {
-      const json = JSON.parse(raw);
-      if (json && typeof json === 'object') {
-        return (json.prompt || json.caption || '').replace(/^SCENE_PROMPT:\s*/, '');
-      }
-    } catch (_) { /* fall through to raw text */ }
-    return raw;
-  }
-
-  /* The card a failed `[IMG:ERROR:…]` renders as.
-   *
-   * These only reach a block now that its content goes through the same image
-   * pipeline a message does: a picture that fails leaves a retryable card in
-   * place of its tag instead of taking the whole block down with it. The
-   * block's own "regenerate image" control redraws every failed picture at
-   * once, so the card states what went wrong rather than carrying a button of
-   * its own. */
-  _extBlockImageErrorMarkup(payload) {
-    let message = 'Unknown error';
-    try {
-      const parsed = JSON.parse(payload);
-      if (parsed && parsed.error) message = parsed.error;
-    } catch (_) { /* keep the default */ }
-    return `<div class="ext-block-image-error"><span class="ext-block-image-error-icon">⚠</span><span class="ext-block-image-error-msg">${this._escapeHtml(message)}</span></div>`;
-  }
-
-  _fillExtBlockBody(body, block) {
-    if (block.status === 'error') {
-      this._renderExtBlockError(body, block);
-      return;
-    }
-    const hasContent = block.content && block.content.trim().length > 0;
-    if (!hasContent && block.status !== 'pending') {
-      const empty = document.createElement('div');
-      empty.className = 'ext-block-content empty';
-      empty.textContent = '(пусто)';
-      body.appendChild(empty);
-      return;
-    }
-    if (!hasContent) return;
-
-    const content = this._extBlockLegacyImageTokens(block.content);
-    const imgResultRegex = /\[IMG:RESULT:([^\]]+)\]/;
-    const imgGenRegex = /\[IMG:GEN(?::([\s\S]*?))?\]/;
-    const imgErrorRegex = /\[IMG:ERROR:([\s\S]*?)\]/;
-    const hasImgResult = imgResultRegex.test(content);
-    const hasImgGen = imgGenRegex.test(content);
-    const hasImgError = imgErrorRegex.test(content);
-    const hasHtmlMarkup = /<[a-z][\s\S]*>/i.test(content);
-
-    // One bare picture and nothing else keeps its unwrapped form.
-    if (hasImgResult && !hasImgGen && !hasImgError && !hasHtmlMarkup) {
-      const imgMatch = content.match(imgResultRegex);
-      const wrapper = document.createElement('span');
-      wrapper.innerHTML = this._extBlockHtml(this._renderExtBlockImageHtml(imgMatch[1], 0));
-      body.appendChild(claimControls(wrapper.firstElementChild));
-      retryFailedLocalImages(body);
-      return;
-    }
-
-    // Every image token is rewritten in one pass rather than one kind per
-    // branch: a block's content goes through the same pipeline a message's
-    // does, so it can hold a finished picture, one still generating and one
-    // that failed, all at the same time.
-    //
-    // One pass over all three kinds, in document order, so each picture knows
-    // its position among the block's images — the index its switcher reports.
-    let imageAt = 0;
-    const html = content
-      .replace(/<p class="ext-block-image-pending">[\s\S]*?<\/p>/g, '')
-      .replace(
-        /\[IMG:ERROR:([\s\S]*?)\]|\[IMG:GEN(?::([\s\S]*?))?\]|\[IMG:RESULT:([^\]]+)\]/g,
-        (match, error, instruction, result) => {
-          const at = imageAt++;
-          if (error !== undefined) return this._extBlockImageErrorMarkup(error);
-          if (result !== undefined) return this._renderExtBlockImageHtml(result, at);
-          return this._extBlockImageGenMarkup(instruction || '');
-        },
-      );
-
-    const htmlEl = document.createElement('div');
-    htmlEl.className = 'ext-block-content';
-    htmlEl.innerHTML = this._extBlockHtml(html);
-    claimControls(htmlEl);
-    body.appendChild(htmlEl);
-    retryFailedLocalImages(body);
-  }
-
-  /**
-   * Updates the panel if it's currently visible for this message.
-   * Has the same signature as showExtBlocksPanel — just delegates.
-   */
-  updateExtBlocksPanel(json) {
-    this.showExtBlocksPanel(json);
-  }
-
-  hideExtBlocksPanel(messageId) {
-    if (!messageId) return;
-    const section = document.querySelector(`[data-message-id="${messageId}"]`);
-    section?.querySelector('.ext-blocks-panel')?.remove();
-  }
-
-  _extBlockStatusLabel(status) {
-    switch (status) {
-      case 'pending': return 'ожидает';
-      case 'running': return 'генерация…';
-      case 'error': return 'ошибка';
-      case 'stopped': return 'остановлен';
-      case 'done': return 'готово';
-      default: return status || '—';
-    }
-  }
-
-  /* Builds the running block's header clock: a clock glyph + a rolling seconds
-   * label. [item.dataset.start] is stamped with the current time when absent,
-   * so a re-run starts from 0 and a re-render reuses the preserved start. */
-  _extBlockTimerEl(item) {
-    if (!item.dataset.start) item.dataset.start = String(Date.now());
-    const timer = document.createElement('span');
-    timer.className = 'ext-block-timer';
-    const clock = document.createElement('span');
-    clock.innerHTML = ICON.clock;
-    clock.firstChild.style.cssText = 'width:12px;height:12px;fill:currentColor;';
-    timer.appendChild(clock.firstChild);
-    const time = document.createElement('span');
-    time.className = 'ext-block-time';
-    const sec = (Date.now() - Number(item.dataset.start)) / 1000;
-    time.textContent = (this.batterySaver ? sec.toFixed(0) : sec.toFixed(1)) + 's';
-    timer.appendChild(time);
-    return timer;
-  }
-
-  /* One shared interval repaints every running block's elapsed label; it stops
-   * itself when no running block is left on screen. */
-  _ensureExtBlockTicker() {
-    if (this._extBlockTicker) return;
-    const tick = () => {
-      const els = document.querySelectorAll('.ext-block-item.running .ext-block-time');
-      if (els.length === 0) { this._stopExtBlockTicker(); return; }
-      const now = Date.now();
-      const battery = this.batterySaver;
-      for (const el of els) {
-        const item = el.closest('.ext-block-item');
-        const start = Number(item?.dataset.start || now);
-        const sec = (now - start) / 1000;
-        el.textContent = (battery ? sec.toFixed(0) : sec.toFixed(1)) + 's';
-      }
-    };
-    if (!document.querySelector('.ext-block-item.running .ext-block-time')) return;
-    tick();
-    this._extBlockTicker = setInterval(tick, this.batterySaver ? 1000 : 100);
-  }
-
-  _stopExtBlockTicker() {
-    if (this._extBlockTicker) {
-      clearInterval(this._extBlockTicker);
-      this._extBlockTicker = null;
-    }
-  }
-
-  /* A failed block shows the message-style error window in place of its own
-   * content. */
-  _renderExtBlockError(inner, block) {
-    const win = document.createElement('div');
-    win.className = 'error-window';
-    const hdr = document.createElement('div');
-    hdr.className = 'error-header';
-    const icon = document.createElement('span');
-    icon.className = 'error-icon';
-    icon.innerHTML = ICON.error;
-    hdr.appendChild(icon);
-    const label = document.createElement('span');
-    label.className = 'error-title';
-    label.textContent = 'Error';
-    hdr.appendChild(label);
-    win.appendChild(hdr);
-    const content = document.createElement('div');
-    content.className = 'error-content';
-    content.innerHTML = this._extBlockHtml(block.content || '');
-    win.appendChild(content);
-    inner.appendChild(win);
-  }
-
   /**
    * Called from Flutter to push a minimal updateMessageMeta call.
-   * `json` is the same shape as a message object (at least { id, blockStatus }).
+   * `json` is the same shape as a message object (at least { id }).
    */
   updateMessageMeta(json) {
     let msg;
@@ -2622,106 +1987,5 @@ export class Bridge {
     const section = document.querySelector(`[data-message-id="${msg.id}"]`);
     if (!section) return;
     this.renderer.updateMessageMeta(section, msg);
-  }
-
-  /**
-   * Runs user-provided JS in a sandboxed iframe and returns a Promise<string>.
-   *
-   * Security model:
-   *   - iframe uses sandbox="allow-scripts" WITHOUT allow-same-origin
-   *   - This gives the iframe a null origin, blocking access to window.parent
-   *     and window.flutter_inappwebview (cross-origin barrier)
-   *   - Context is passed via srcdoc (not postMessage) to avoid the timing
-   *     issue of the iframe not being ready yet
-   *   - Only text data is passed: messages, character fields, previousOutput
-   *   - API keys are never in JS context (they live in Dart/SQLite)
-   *   - Source-check: e.source !== iframe.contentWindow guards against spoofing
-   *   - Timeout: 55 s (Dart side gives 60 s — races without leaking)
-   *
-   * @param {string} script - User JS. Must return a string (via `return`).
-   * @param {string} contextJson - JSON string with messages/character/previousOutput.
-   * @returns {Promise<string>}
-   */
-  runSandboxedScript(script, contextJson) {
-    return new Promise((resolve, reject) => {
-      let iframe = null;
-
-      const cleanup = () => {
-        if (iframe) {
-          iframe.remove();
-          iframe = null;
-        }
-      };
-
-      // A script written for the original ExtBlocks may wait on block
-      // generation, which takes longer than a plain script is given.
-      let extBlocks = false;
-      try { extBlocks = !!JSON.parse(contextJson).extBlocks; } catch (_) {}
-      const limitMs = extBlocks ? 595000 : 55000;
-      const timeoutId = setTimeout(() => {
-        cleanup();
-        reject(new Error(`JS runner timeout (${limitMs / 1000}s)`));
-      }, limitMs);
-
-      // Escape script and contextJson for safe embedding in srcdoc attribute.
-      // We use a JSON string as the JS literal so that any quotes/backslashes
-      // inside the user script are properly escaped, and `<` is escaped so a
-      // `</script>` inside cannot close the tag.
-      const asLiteral = (text) => JSON.stringify(text).replace(/</g, '\\u003c');
-      const escapedScript = asLiteral(script);
-      const escapedContext = contextJson;
-      const sdkSource = asLiteral(window.__glazeSdkSource || '');
-      const compatSource = asLiteral(extBlocks ? window.__extBlocksCompatSource || '' : '');
-
-      const sandboxHtml = `<!DOCTYPE html><html><body><script>
-(function() {
-  var context;
-  try { context = ${escapedContext}; } catch(e) { context = {}; }
-  window.__glazeContext = context;
-  var glazeSdkSource = ${sdkSource};
-  if (glazeSdkSource) {
-    (new Function(glazeSdkSource))();
-  }
-  var userScript = ${escapedScript};
-  var compatSource = ${compatSource};
-  var run;
-  try {
-    run = compatSource
-      ? (new Function('context', compatSource))(context).__run(userScript)
-      : (new Function('context', '"use strict"; return (async function() { ' + userScript + ' })();'))(context);
-  } catch (e) {
-    run = Promise.reject(e);
-  }
-  Promise.resolve(run)
-    .then(function(r) {
-      parent.postMessage({ ok: true, result: String(r !== undefined && r !== null ? r : '') }, '*');
-    })
-    .catch(function(e) {
-      parent.postMessage({ ok: false, error: String(e && e.message ? e.message : e) }, '*');
-    });
-})();
-<\/script></body></html>`;
-
-      const handler = (e) => {
-        if (!iframe || !e.isTrusted || e.source !== iframe.contentWindow) return;
-        if (e.data && e.data.type) return;
-        clearTimeout(timeoutId);
-        window.removeEventListener('message', handler);
-        cleanup();
-        if (e.data && e.data.ok) {
-          resolve(e.data.result);
-        } else {
-          reject(new Error(e.data && e.data.error ? e.data.error : 'JS runner error'));
-        }
-      };
-
-      window.addEventListener('message', handler);
-
-      iframe = document.createElement('iframe');
-      iframe.sandbox = 'allow-scripts';
-      iframe.style.display = 'none';
-      iframe.srcdoc = sandboxHtml;
-      document.body.appendChild(iframe);
-    });
   }
 }

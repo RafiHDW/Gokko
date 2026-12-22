@@ -516,14 +516,16 @@ class PluginSnapshot {
     return out;
   }
 
-  /// A file under the packages root: not an install in progress.
+  /// A file under the packages root (`<id>/...` or the registry). Names that
+  /// start with a dot are the store's own: installs in progress, the version
+  /// an update replaces, and copies of the registry, settings included.
   static bool _keepPackageFile(String rel) =>
-      !rel.startsWith('.staging-') && !rel.endsWith('.tmp');
+      !rel.startsWith('.') && !rel.endsWith('.tmp');
 
   /// A file under the data root (`<id>/...` or a shared file): not a
   /// temporary file, and a device log only with [logs].
   static bool _keepDataFile(String rel, {required bool logs}) {
-    if (rel.endsWith('.tmp')) return false;
+    if (rel.endsWith('.tmp') || rel.startsWith('.old-')) return false;
     final parts = rel.split('/');
     if (parts.length >= 3 && parts[1] == 'files' && parts[2] == 'tmp') {
       return false;

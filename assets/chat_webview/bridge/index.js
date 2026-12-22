@@ -10,7 +10,6 @@ export { GenTimer } from './gen_timer.js';
 export { ImgGenTimer } from './imggen_timer.js';
 export { InteractionDispatch } from './interaction_dispatch.js';
 export { MessageUpdateBatcher } from './message_update_batcher.js';
-export { PanelHost } from './panel_host.js';
 export { SelectionManager } from './selection_manager.js';
 export { SwipeGestureHandler } from './swipe_gesture_handler.js';
 export { ScrollRelay } from './scroll_relay.js';

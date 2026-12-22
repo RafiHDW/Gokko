@@ -26,6 +26,12 @@ const buildChannel = String.fromEnvironment(
 /// Whether this is a production (`stable`) build.
 const isStableChannel = buildChannel == 'stable';
 
+/// Whether there is anything to look for updates in. Only stable builds are
+/// published: `build-branch.yml`, which made the dev builds the update check
+/// reads for other channels, is switched off. Turn this on for the dev channel
+/// again together with that workflow.
+const hasUpdateFeed = isStableChannel;
+
 /// Name of the Glaze data folder on desktop (`%APPDATA%\<name>` on Windows,
 /// `~/.local/share/<name>` on Linux, `~/Library/Application Support/<name>` on
 /// macOS).

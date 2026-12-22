@@ -38,9 +38,6 @@ abstract class ChatMessageMapperContext with _$ChatMessageMapperContext {
     @Default({}) Set<String> draftMemoryIds,
     @Default(0) int greetingTotal,
 
-    /// messageId → aggregated block status ('running'|'done'|'error')
-    @Default({}) Map<String, String> blockStatusByMessageId,
-
     /// Id of the assistant message a `continueMessage()` run is extending.
     /// Mirrors `ChatState.continuationTargetId`; drives the `Continuing…`
     /// footer on that bubble (INV-CM6).
@@ -259,7 +256,6 @@ class ChatMessageMapper {
       if (m.greetingIndex != null && ctx.greetingTotal > 1)
         'greetingTotal': ctx.greetingTotal,
       'memoryStatus': ?memoryStatus,
-      'blockStatus': ?ctx.blockStatusByMessageId[m.id],
       if (m.triggeredLorebooks.isNotEmpty)
         'triggeredLorebooks': _triggeredToJson(m.triggeredLorebooks),
       if (m.triggeredMemories.isNotEmpty)

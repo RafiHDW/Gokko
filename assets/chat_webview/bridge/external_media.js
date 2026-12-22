@@ -1,4 +1,4 @@
-// The "Allow external media" setting, off: message and ExtBlock HTML may not
+// The "Allow external media" setting, off: message HTML may not
 // load anything from the network.
 //
 // Same idea as SillyTavern's "Forbid external media": a remote `src`, a remote
@@ -7,7 +7,7 @@
 // (`data:`, `blob:`) and Glaze's own media — served from the page's origin,
 // the loopback file server or `file://` — keep working.
 
-import { withParsedSheet } from './css_sanitizer.js';
+import { withParsedSheet } from './css_parser.js';
 import { cssReferences } from './css_tokens.js';
 
 /** Hosts that serve Glaze's own pages and media, never a third party. */

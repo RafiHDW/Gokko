@@ -15,10 +15,7 @@ Full formal invariants with code references: `docs/INVARIANTS.md`
 | Summary (manual) | Widget-local in `summary_tab.dart` | No | Not abortable (INV-S2) |
 | Summary (auto) | `AutoSummaryStage`, from `PostGenCoordinator` | No | Not abortable (INV-S2) |
 | Memory draft | `MemoryBookController` | No | Per-draft `CancelToken`; mutex via `memory_active_drafts_provider` |
-| Ext blocks | `ExtensionPostGenService._blocksCancelTokens` | No (per-block LLM call) | `cancelBlocks()` cancels every registered per-run token; independent of chat cancel token (INV-EG5) |
-| JS extension (`glaze.generateText`) | `ActiveApiConfigProvider` (active or connection-profile slot) | No (one-shot, 55 s timeout) | Per-call `CancelToken` from the bridge handler |
-| JS extension (`glaze.triggerGeneration`) | `GenerationDispatcher` | Routed through `ChatNotifier.continueMessage` / `regenerateLastAssistant` | Reuses chat + memory-draft mutex (INV-JS3) |
-| JS extension periodic | `PeriodicTriggerScheduler` (`Timer.periodic`) | No (side-effect tick) | Each tick creates a fresh `CancelToken`; cancelled ticks are swallowed |
+| Plugin (`glaze.triggerGeneration`) | `GenerationDispatcher` | Routed through `ChatNotifier.continueMessage` / `regenerateLastAssistant` | The chat's own (INV-JS3) |
 
 `ChatNotifier` owns `AbortHandler` per `charId` and delegates `abortGeneration()` to it.
 
@@ -450,81 +447,6 @@ See INV-CM1, INV-CM2 before changing this path.
 
 ---
 
-## Extension post-generation
-
-After normal/regen completion, `PostGenCoordinator` launches
-`ExtBlocksStage.launchForSwipe()` directly for ordinary generation. In Studio,
-`CleanerStage` launches it after the cleaner finalizes or is skipped. Both paths
-delegate to `ExtensionPostGenService.processAfterGeneration()` and then
-`runBlocksForMessage()`, binding blocks to the visible final or cleaned swipe.
-Failures are logged only (INV-EG2). Execution is gated by
-`extensionsSettings.enabled` and the active preset id (INV-EG3). The block
-chain does not start on aborted or errored generation (INV-EG4).
-
-### Block triggers
-
-`BlockTrigger` controls when a block runs. The chain filter is enforced by
-`_runChain(trigger:)` in `ExtensionPostGenService` — the same chain is
-reused for all three trigger types:
-
-| `BlockTrigger` | Entry point | Cancel / lifecycle |
-|---|---|---|
-| `afterAssistant` | Ordinary: `PostGenCoordinator`; Studio: `CleanerStage`; both → `ExtBlocksStage.launchForSwipe` → `processAfterGeneration` → `runBlocksForMessage` | Registers a per-run token in `_blocksCancelTokens` (INV-EG5) |
-| `afterAssistant` manual rerun | Chat WebView ext-block callback → `runBlocksForMessage` | Registers a per-run token and can replace blocks for the selected swipe |
-| `afterUser` | `ChatNotifier.sendMessage` → `unawaited(_dispatchAfterUserBlocks)` → `runAfterUserBlocks` | Registers its own per-run token; fire-and-forget from the notifier's perspective |
-| `periodic` | `PeriodicTriggerScheduler` → `Timer.periodic(periodicIntervalSeconds)` → `runJsBlock` (no chain) | Runs only through the currently active visual chat bridge; each tick creates a fresh token and loses authorization when active chat changes; scheduler pauses in app background (INV-JS6) |
-
-### Block execution model
-
-```
-blocks = preset.blocks.where(enabled && trigger == requested).sortBy(order)
-prevFuture = null
-for block in blocks:
-    blockFuture = _runSingleBlock(block, prevFuture?.content)
-    if block.dependsOnPrevious:
-        prevFuture = await blockFuture   // serial
-    else:
-        prevFuture = null                // parallel; side-effect via .then(addOrReplace)
-```
-
-- **Serial** (`dependsOnPrevious = true`): block awaits the previous block; receives its output as `previousOutput`.
-- **Parallel** (`dependsOnPrevious = false`): block is launched without `await`; `unawaited(future.then(...))` writes the result via `infoBlocksProvider.notifier.addOrReplace()`.
-
-### Block types
-
-| `BlockType` | Engine | Notes |
-|---|---|---|
-| `infoblock` | `InfoBlockService` (LLM) | Result stored in `InfoBlock.content` |
-| `imageGen` | `ImageGenService` (LLM agent → image API) | `<img data-iig-…>` element with a data-root-relative `src` in `InfoBlock.content` (INV-IG9) |
-| `jsRunner` | Active visual chat's `ChatBridgeController.runJsBlock` | Requires the matching chat WebView bridge; script output becomes block content in a null-origin iframe (INV-EG8) |
-| `interactive` | `PanelHostService` (LLM agent → sandboxed iframe panel) | HTML persisted to `InfoBlock.content`; panel is rendered as a live iframe island |
-
-### Cancel
-
-`ExtensionPostGenService.cancelBlocks()` cancels every token currently
-registered in `_blocksCancelTokens`, covering overlapping chains and reruns.
-Each `_runSingleBlock` checks its per-run token before and after every `await`;
-cancelled blocks are marked `BlockRunStatus.stopped`. This does **not** affect
-the chat text cancel token or in-progress image generation.
-
-### Bridge feedback
-
-On status change, call `ChatBridgeController.updateBlockStatus(messageId, aggregatedStatus)`.
-On panel open/update, call `ChatBridgeController.showExtBlocksPanel(messageId, blocks)`.
-
-### JS bridge abort chain
-
-`glaze.generateText` (JS bridge → `SseClient.streamChatCompletion`) takes a
-fresh `CancelToken` per call. `_generateBridgeText` in
-`ChatWebViewWidget` enforces a 55-second timeout and cancels the token
-on expiry. The token is independent of the chat text generation
-token — aborting the chat does NOT cancel in-flight JS generate calls.
-
-`glaze.triggerGeneration` reuses the chat path entirely — see
-`GenerationDispatcher.dispatch` for the ownership / abort chain.
-
----
-
 ## Adding a new generation path
 
 1. Define abort mechanism (`AbortHandler` or separate `CancelToken`).
@@ -552,16 +474,7 @@ Before merging any generation-related PR:
 - [ ] Summary does not touch `ChatState.isGenerating` or messages
 - [ ] Chat and memory overlap without cross-cancellation or cross-persistence (INV-M3, INV-M4)
 - [ ] Image tags run after text on send/regen (not on continue unless changed)
-  - [ ] Extensions post-gen on send/regen only (INV-EG1)
-  - [ ] Block chain does not start on aborted or errored generation (INV-EG4)
-  - [ ] Extension cancel token independent of chat cancel token (INV-EG5)
-  - [ ] `dependsOnPrevious` blocks await preceding block; output chained (INV-EG6)
-  - [ ] JS Runner / interactive panel code runs in null-origin iframe (INV-EG8)
-  - [ ] Bridge `glaze.*` calls gated by preset capabilities (INV-JS1)
-  - [ ] `glaze.triggerGeneration` respects generation mutexes (INV-JS3)
-  - [ ] `glaze.playAudio` does not leak the audio session (INV-JS4)
-  - [ ] `executeCommand` wired registry routes to the same services (INV-JS5)
-  - [ ] Periodic scheduler pauses on app background; no catch-up tick (INV-JS6)
+- [ ] `glaze.triggerGeneration` respects generation mutexes (INV-JS3)
 - [ ] Context limit / API-not-configured errors shown to user
 - [ ] Abort closes TCP (CancelToken reaches Dio)
 - [x] Session vars not leaked on abort/error (INV-C5)

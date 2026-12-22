@@ -1,4 +1,4 @@
-import { withParsedSheet } from '../bridge/css_sanitizer.js';
+import { withParsedSheet } from '../bridge/css_parser.js';
 
 // Tells the author of a card that its CSS did not survive the parser.
 //
@@ -16,7 +16,7 @@ const MAX_SELECTOR_LENGTH = 48;
 
 // A streaming reply re-renders its message on every chunk with the same
 // `<style>` block, so results are memoized (FIFO, same shape as the CSS
-// parser cache in css_sanitizer.js).
+// parser cache in css_parser.js).
 const CACHE_MAX_SIZE = 200;
 const cache = new Map();
 

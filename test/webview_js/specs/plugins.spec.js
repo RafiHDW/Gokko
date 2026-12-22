@@ -736,26 +736,6 @@ test('the WebView guard gives WebRTC back only for any host and the right key', 
   await expect.poll(() => netReports(page)).toContainEqual({ pluginId: 'any', host: 'webrtc', blocked: false });
 });
 
-test('a message panel reaches the app through its host, once', async ({ page }) => {
-  await page.goto(URL);
-  const calls = await page.evaluate(async () => {
-    window.__glazeSdkSource = await (await fetch('/assets/chat_webview/glaze_sdk.js')).text();
-    const { PanelHost } = await import('/assets/chat_webview/bridge/panel_host.js');
-    const section = document.createElement('div');
-    section.dataset.messageId = 'm1';
-    document.body.appendChild(section);
-    const calls = [];
-    const host = new PanelHost({
-      _sendToFlutter: () => {},
-      _callGlazeBridge: async (request) => { calls.push(request); return 'ok'; },
-    });
-    host.open('m1', '<script>setTimeout(() => glaze.showToast("hi"), 50)<\/script>', '{}');
-    await new Promise((r) => setTimeout(r, 500));
-    return calls.map((c) => ({ method: c.method, panel: !!c.context.panelId, owned: host.owns(document.querySelector('iframe.interactive-panel-frame').contentWindow) }));
-  });
-  expect(calls).toEqual([{ method: 'showToast', panel: true, owned: true }]);
-});
-
 test('hooks and notifications need their permissions', async ({ page }) => {
   await setup(page, [
     plugin('none', {

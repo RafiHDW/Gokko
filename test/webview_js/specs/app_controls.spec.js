@@ -60,21 +60,16 @@ test('no button a message writes reaches the app, whatever it is called', async 
   expect(await sent(page)).toEqual([]);
 });
 
-test('nor one in the reasoning or in an extension block', async ({ page }) => {
+test('nor one in the reasoning', async ({ page }) => {
   await open(page, [message('m0')]);
   const names = await actions(page);
-  await page.evaluate(({ messages, block }) => {
+  await page.evaluate((messages) => {
     window.bridge.setMessages(JSON.stringify(messages));
-    window.bridge.showExtBlocksPanel(JSON.stringify({ messageId: 'm1', blocks: [block] }));
     document.querySelector('.msg-reasoning').classList.remove('collapsed');
-  }, {
-    messages: [message('m1', { reasoning: buttons(names) })],
-    block: { id: 'x', blockId: 'b1', blockName: 'Block', status: 'done', content: `<div>${buttons(names)}</div>` },
-  });
+  }, [message('m1', { reasoning: buttons(names) })]);
   await page.waitForTimeout(400);
   await clear(page);
   expect(await pressAll(page, '.msg-reasoning')).toBe(names.length);
-  expect(await pressAll(page, '.ext-block-content')).toBe(names.length);
   expect(await sent(page)).toEqual([]);
 });
 
@@ -135,12 +130,6 @@ test('clicks, touches and menus a script makes up do nothing', async ({ page }) 
       memoryStatus: 'used', triggeredLorebooks: ['a'], imagePath: PIXEL,
     }),
   ]);
-  await page.evaluate(() => {
-    window.bridge.showExtBlocksPanel(JSON.stringify({
-      messageId: 'm1', canRunAll: true,
-      blocks: [{ id: 'x', blockId: 'b1', blockName: 'Block', status: 'done', content: 'text' }],
-    }));
-  });
   await clear(page);
   const pressed = await page.evaluate(async () => {
     let count = 0;
@@ -173,21 +162,6 @@ test('clicks, touches and menus a script makes up do nothing', async ({ page }) 
   expect(pressed).toBeGreaterThan(15);
   expect(await sent(page)).toEqual([]);
   expect(await page.evaluate(() => window.bridge._selectionManager.selectionMode)).toBe(false);
-});
-
-test('a message made up inside the page does not pass for a panel\'s', async ({ page }) => {
-  await open(page, [message('m1')]);
-  const events = await page.evaluate(async () => {
-    window.bridge.openPanel('m1', '<p>panel</p>', '{}');
-    await new Promise((r) => setTimeout(r, 300));
-    window.__sent = [];
-    const source = document.querySelector('.interactive-panel-frame').contentWindow;
-    const data = { type: 'glaze:panel-action', event: 'go', payload: {} };
-    window.dispatchEvent(new MessageEvent('message', { source, data }));
-    await new Promise((r) => setTimeout(r, 50));
-    return window.__sent.filter(([name]) => name === 'onPanelEvent');
-  });
-  expect(events).toEqual([]);
 });
 
 const footer = (page, id, action) =>
@@ -232,26 +206,6 @@ test('the keyboard presses the app\'s buttons', async ({ page }) => {
     await page.keyboard.press(key);
   }
   expect((await sent(page)).map((c) => c[0])).toEqual(['onMessageContext', 'onMessageContext']);
-});
-
-test('an extension block\'s own buttons and picture still answer', async ({ page }) => {
-  await open(page, [message('m1')]);
-  await page.evaluate((result) => {
-    window.bridge.showExtBlocksPanel(JSON.stringify({
-      messageId: 'm1', canRunAll: true,
-      blocks: [{ id: 'x', blockId: 'b1', blockName: 'Block', status: 'done', content: `<p>t</p>${result}` }],
-    }));
-  }, RESULT);
-  await clear(page);
-  await page.locator('.ext-block-image').evaluate((img) => {
-    img.style.cssText = 'width:120px;height:120px';
-  });
-  await page.locator('.ext-block-image').click({ position: { x: 20, y: 100 } });
-  await page.locator('.ext-block-btn[data-action="ext-block-edit"]').click();
-  await page.locator('.ext-blocks-run-all').click();
-  const calls = await sent(page);
-  expect(calls.map((c) => c[0])).toEqual(['onImageClick', 'onExtBlockEdit', 'onExtBlocksRunAll']);
-  expect(calls[1].slice(1)).toEqual(['b1', 'm1']);
 });
 
 test('buttons a card runs itself keep working', async ({ page }) => {

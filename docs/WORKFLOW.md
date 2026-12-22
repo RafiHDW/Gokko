@@ -5,15 +5,14 @@ Git, branching, PR, and task-tracking conventions. Loaded on demand — `CLAUDE.
 ## Branching
 
 All development happens on `main`, the default branch. There is no `nightly`
-branch any more: releases are cut from `main` once a week (§ Releases).
+branch any more: releases are cut from `main` by hand (§ Releases).
 
 Each feature = a branch off `main`, pushed to `origin`, then a PR into
 `RafiHDW/Gokko:main`. Gokko is a standalone fork: no PRs to upstream
 `hydall/Glaze` unless that is asked for.
 
 - **Base every feature branch on an up-to-date `main`.**
-- **No direct commits to `main`** — always use a feature branch. The only
-  exception is the release article, which `release-article.yml` commits itself.
+- **No direct commits to `main`** — always use a feature branch.
 - **Squash-merge every PR** — one feature = one commit on `main`, so a regression found later is a single `git revert <sha>` instead of untangling a range.
 - **CI must be green before merge** — see below.
 - **Auto-merge every PR** — right after opening it, run `gh pr merge <n> --auto --squash` and start the next task; don't wait on CI. The `main` rule requires the `CI passed` check, so nothing merges red. Enable it under your own login, not from a workflow: merges made with `GITHUB_TOKEN` don't trigger push workflows, so the Pages deploy would never run.
@@ -89,7 +88,21 @@ skipped or forgotten.
 
 ## Releases
 
-`.github/workflows/auto-release.yml` releases `main` every Wednesday at 12:00
+A release is made by hand: run *Build Release (Publish)*
+(`.github/workflows/build-release.yml`) on `main`. When a release turns out to
+be broken, revert the squashed commit of the offending feature on `main` and
+release again — that is what squash-merging buys.
+
+**Switched off in this fork.** `auto-release.yml`, `build-branch.yml` and
+`release-article.yml` came from upstream and are kept as `*.yml.disabled`, so
+GitHub does not run them. The sections marked *(switched off)* describe what
+they do if they are ever switched on again; check their repository names,
+secrets and channels first. Without them there is no weekly release, no dev
+build to download, no release article and no Discord or Telegram post of one.
+
+### Weekly release (switched off)
+
+`auto-release.yml` releases `main` every Wednesday at 12:00
 Moscow time (09:00 UTC), so releases never depend on someone remembering:
 
 - It takes the **newest `main` commit that is at least 24 hours old**, not the
@@ -107,12 +120,6 @@ Moscow time (09:00 UTC), so releases never depend on someone remembering:
   works and takes `soak_hours` (`0` releases the tip of `main`) and
   `ignore_week`.
 
-A release by hand is still *Build Release (Publish)* on `main`; its article and
-posts follow the same way, without the "released automatically" line.
-
-When a release turns out to be broken, revert the squashed commit of the
-offending feature on `main` and release again — that is what squash-merging buys.
-
 The schedule only fires from the default branch, so the workflow file has to be
 on `main`.
 
@@ -128,7 +135,7 @@ the release tags (`v26.11.1`, …):
 
 - *Build Release (Publish)* takes the next free number of the current month and
   tags the release with it. A tag typed into the `tag_name` input wins.
-- *Build (Branch)* carries the newest released version; the watermark's date,
+- *Build (Branch)* (switched off) carries the newest released version; the watermark's date,
   branch and commit tell those builds apart.
 - Each build job writes the version into `pubspec.yaml` for that build only
   (`.github/scripts/stamp_version.sh`), so `flutter build`, the Linux packages and
@@ -143,13 +150,13 @@ as newer than `0.10.1`, so existing installs see it as an update.
 
 ## Build distribution
 
-Two manual workflows produce installable builds. Both are started from the
-Actions tab, and both take the branch from GitHub's native "Use workflow from"
+*Build Release (Publish)* produces the installable builds. It is started from the
+Actions tab and takes the branch from GitHub's native "Use workflow from"
 selector.
 
 | Workflow | File | Produces |
 |----------|------|----------|
-| *Build (Branch)* | `.github/workflows/build-branch.yml` | Dev build of any branch — APK, Windows ZIP, IPA, Linux pacman package + `.tar.zst` as run artifacts |
+| *Build (Branch)* (switched off) | `.github/workflows/build-branch.yml.disabled` | Dev build of any branch — APK, Windows ZIP, IPA, Linux pacman package + `.tar.zst` as run artifacts |
 | *Build Release (Publish)* | `.github/workflows/build-release.yml` | The same set, plus a tagged GitHub Release carrying them as assets |
 
 **Platform selection.** Each workflow has an *Android (APK)* / *Windows (ZIP)* /
@@ -197,10 +204,9 @@ the baseline for the "commits since last build" list in the next announcement.
 The developer DMs deliberately do not move it — an internal share is not an
 announcement.
 
-## Release article
+## Release article (switched off)
 
-Once a release is published from `main`, `.github/workflows/release-article.yml`
-announces it (started by `auto-release.yml` for its releases, by its own
+Once a release is published from `main`, `release-article.yml` announces it (started by `auto-release.yml` for its releases, by its own
 `workflow_run` trigger for one built by hand):
 
 - `.github/scripts/release_article.py` collects the PRs since the previous

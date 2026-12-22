@@ -35,7 +35,7 @@ export function createImageAttachments(sources, hidden, icon) {
     // the WebView, where Android/iOS keep resizing the viewport around the
     // input bar. A lazy image there can be evaluated while the row is still
     // off-screen and never come back for it, so the picture shows as a broken
-    // tag — the same reasoning as the generated and ext-block images.
+    // tag — the same reasoning as the generated images.
     img.loading = 'eager';
     wrap.appendChild(img);
   }

@@ -14,7 +14,7 @@
 // the contract rather than shimming one more thing where it happens to help.
 
 import { rewriteTargetSelectors } from './target_toggle.js';
-import { withParsedSheet } from '../bridge/css_sanitizer.js';
+import { withParsedSheet } from '../bridge/css_parser.js';
 import { hasExternalCssUrl, isExternalUrl } from '../bridge/external_media.js';
 
 /** Events during which a message's own code may run and query the document. */

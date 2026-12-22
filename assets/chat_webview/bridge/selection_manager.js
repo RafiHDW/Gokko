@@ -1,6 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-
-import { messageInPath } from '../renderer/controls.js';
+﻿import { messageInPath } from '../renderer/controls.js';
 import { appBody } from '../renderer/message_document.js';
 
 export class SelectionManager {

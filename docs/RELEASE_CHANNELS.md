@@ -27,7 +27,8 @@ into installed apps (package ids, data folders, the Windows installer). Branchin
 ## How the channel reaches the app
 
 CI derives the channel from the branch it is building and injects it as a
-compile-time define (`.github/workflows/build-branch.yml`, `metadata` job):
+compile-time define (`.github/workflows/build-release.yml`, `metadata` job;
+`build-branch.yml` does the same but is switched off in this repository):
 
 ```bash
 case "$BUILD_BRANCH" in
@@ -99,15 +100,21 @@ to `build_channel.dart` and use it for the default rather than reading
 
 ## Side-by-side installs
 
-Each channel ships under its own package identity, so all three builds can sit
+Each channel ships under its own package identity, so both builds can sit
 on one device or one machine at the same time instead of upgrading over each
-other. `stable` keeps the bare identifiers it has always used, so existing
-installs are untouched.
+other.
 
-| Channel   | Android applicationId       | iOS bundle id                     | Launcher name    | Desktop data folder | Cloud sync root |
-|-----------|-----------------------------|-----------------------------------|------------------|---------------------|-----------------|
-| `stable`  | `app.glaze.flutter`         | `com.glaze.glazeFlutter`          | `Glaze`          | `Glaze`             | `Glaze`         |
-| `nightly` | `app.glaze.flutter.nightly` | `com.glaze.glazeFlutter.nightly`  | `Glaze Nightly`  | `Glaze-nightly`     | `Glaze-nightly` |
+| Channel   | Android applicationId | iOS bundle id   | Launcher name | Desktop data folder | Cloud sync root   |
+|-----------|-----------------------|-----------------|---------------|---------------------|-------------------|
+| `stable`  | `app.gokko`           | `app.gokko`     | `Gokko`       | `Gokko`             | `Glaze-R`         |
+| `nightly` | `app.gokko.dev`       | `app.gokko.dev` | `Gokko Dev`   | `Gokko-dev`         | `Glaze-R-nightly` |
+
+The cloud root keeps the names from before the Gokko rename
+(`legacyDataFolderName`), so what is already synced is still found.
+
+Only `stable` builds are published, so only they look for updates:
+`hasUpdateFeed` in `build_channel.dart` is `isStableChannel`. Turn it on for the
+dev channel again together with `build-branch.yml`.
 
 **Signing does not change.** Both channels are signed with the same CI
 keystore (`ANDROID_KEYSTORE_BASE64` and friends). Android only refuses to
@@ -148,17 +155,17 @@ older build of the same channel as an update rather than a fresh app.
 Local separation is only half the problem: two channels pointed at the same
 Dropbox or Google Drive account would still write through one shared manifest
 and overwrite each other's characters, chats and presets. So the cloud tree is
-split per channel too, named exactly like the desktop data folder.
+split per channel too (see the table above).
 
 Everything hangs off one constant — `cloudBase` in
 `lib/features/cloud_sync/sync_models.dart`, which is `'/$cloudRootFolderName'`
-and reuses `glazeDataFolderName`. All ~50 cloud paths in the sync layer are
+and reuses `legacyDataFolderName`. All ~50 cloud paths in the sync layer are
 built from it.
 
 ### Google Drive
 
 Nothing else to do: the root folder is looked up by name under the Drive root,
-so `Glaze-nightly` simply becomes a sibling of `Glaze`. `GDriveFolders`
+so `Glaze-R-nightly` simply becomes a sibling of `Glaze-R`. `GDriveFolders`
 takes its `_folderName` from `cloudRootFolderName`.
 
 ### Dropbox
@@ -166,7 +173,7 @@ takes its `_folderName` from `cloudRootFolderName`.
 Dropbox hands the app its **App folder** as the API root, which is why paths get
 stripped down to `''` rather than used as-is. That folder is named by the
 Dropbox app registration, not by us, so it cannot carry the channel — and a
-single `DROPBOX_APP_KEY` means all three channels land in the same place.
+single `DROPBOX_APP_KEY` means both channels land in the same place.
 
 Two configurations are therefore supported, and the code is correct under both:
 
@@ -183,7 +190,7 @@ Two configurations are therefore supported, and the code is correct under both:
 Three things in `dropbox_adapter.dart` make this work:
 
 - `_stripPrefix` maps a canonical path to the App-folder-relative one
-  (`/Glaze-nightly/characters/x.json` → `/nightly/characters/x.json`).
+  (`/Glaze-R-nightly/characters/x.json` → `/nightly/characters/x.json`).
 - `_unmapChannelPath` is its inverse on the way back, so listings still reach
   `normalizeCloudSyncPath` relative to the Glaze root — the invariant that lines
   manifest entries up against `list_folder` results. Without it every entry
@@ -199,7 +206,7 @@ Three things in `dropbox_adapter.dart` make this work:
 
 ### Migrating existing installs
 
-Cloud data written before this split stays where it is, under the `Glaze` root.
+Cloud data written before this split stays where it is, under the old root.
 A `stable` build keeps seeing it unchanged. A `nightly` build starts
 against an empty root and pushes its local library up on the first sync — the
 old data is not touched or deleted, just no longer read by that channel. There
@@ -216,14 +223,14 @@ trade rather than a gap worth closing.
 - **macOS and Linux bundle identities are not split** — CI produces no builds
   for them, so only the data folder is channel-aware there.
 - Switching an existing desktop install to `nightly` starts from an empty data
-  folder; the old `%APPDATA%\Glaze` contents stay put and are picked up again by
+  folder; the `%APPDATA%\Gokko` contents stay put and are picked up again by
   a `stable` build. The same applies to a local `flutter run`, which defaults to
   `nightly`.
 
 ## Adding a new channel
 
-1. Add the branch name to the `case` in the `metadata` job of **both**
-   `build-branch.yml` and `build-release.yml`.
+1. Add the branch name to the `case` in the `metadata` job of
+   `build-release.yml`, and of `build-branch.yml` if it is switched on again.
 2. Add it to the `case` in the "Configure iOS channel identity" step of both
    workflows, and to the two `when` blocks in `android/app/build.gradle.kts`.
 3. Add it to the `case` in the "Create .env from secrets" step of both

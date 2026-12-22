@@ -46,8 +46,8 @@ class UpdateInfo {
   /// Total notes available; may exceed [notes].length when the list was capped.
   final int totalNotes;
 
-  /// Glaze-R ships portable Windows builds. Leave this unset until setup
-  /// targets the fork's executable and data directories.
+  /// The release's Windows setup, which the app downloads, checks and runs.
+  /// Null when the release has none that can be checked.
   final InstallerAsset? installer;
 
   /// The release's Android APKs (universal and per-ABI). The phone picks the
@@ -251,6 +251,7 @@ class UpdateCheckService {
         url: '$repositoryUrl/releases/tag/${Uri.encodeComponent(tag)}',
         notes: notes.take(_noteCap).toList(),
         totalNotes: notes.length,
+        installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
         apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
         article: article,
       ),

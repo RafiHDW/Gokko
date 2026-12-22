@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_version.dart';
+import '../../core/constants/build_channel.dart' show hasUpdateFeed;
 import '../../core/constants/community_links.dart';
 import '../../core/services/update_check_coordinator.dart';
 import '../../core/state/dev_mode_provider.dart';
@@ -57,7 +58,7 @@ class AboutScreen extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(0, topPad + 8, 0, bottomPad),
           children: [
             const _Hero(),
-            const _UpdatesSection(),
+            if (hasUpdateFeed) const _UpdatesSection(),
             const _AuthorsSection(),
             _CommunitySection(onLink: _openLink),
             _LicenseSection(onLink: _openLink),

@@ -1,6 +1,4 @@
-﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
-
-import { formatTpsValue } from '../renderer/message_template.js';
+﻿import { formatTpsValue } from '../renderer/message_template.js';
 
 /* How fast, and for how long, a freshly started clock hunts for the bubble it
  * belongs to. The send window starts the clock and the typing bubble is

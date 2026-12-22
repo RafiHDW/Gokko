@@ -75,7 +75,7 @@ generic-агенты фазы `post_processing`. Их непустой успе�
 
 ### 5. ExtBlocks
 
-После выбора итогового текста `CleanerStage` запускает ExtBlocks для выбранной пары `swipeId` и `agentSwipeId`. Если cleaner отключён или не изменил текст, блоки привязываются к исходной финальной версии. Подробнее: `docs/EXTBLOCKS_OVERVIEW.md`.
+После выбора итогового текста `CleanerStage` запускает ExtBlocks для выбранной пары `swipeId` и `agentSwipeId`. Если cleaner отключён или не изменил текст, блоки привязываются к исходной финальной версии.
 
 ### 6. Studio Ledger
 

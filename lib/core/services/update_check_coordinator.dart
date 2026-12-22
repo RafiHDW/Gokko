@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/menu/update_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../constants/build_channel.dart' show hasUpdateFeed;
 import '../navigation/router.dart' show rootNavigatorKey;
 import 'onboarding_service.dart' show isOnboardingComplete;
 import 'update_check_service.dart';
@@ -25,6 +26,7 @@ Future<void> checkAndShowUpdateOnStartup({
   UpdateCheckService? service,
   Set<String>? presentedUpdateIds,
 }) async {
+  if (service == null && !hasUpdateFeed) return;
   if (!await isOnboardingComplete()) return;
 
   final result = await (service ?? UpdateCheckService()).check();
