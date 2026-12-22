@@ -1,5 +1,6 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
 
+import { claimControls, controlAttributes, makeControl } from '../renderer/controls.js';
 import { GenTimer } from './gen_timer.js';
 import { ImgGenTimer } from './imggen_timer.js';
 import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js';
@@ -167,7 +168,6 @@ export class Bridge {
     this._setupDocumentScrollLock();
     this._setupInteractionListener();
     this._setupGlazeRequestRelay();
-    this._setupImageClickForward();
     this._swipeHandler.setup();
   }
 
@@ -312,7 +312,7 @@ export class Bridge {
     window.addEventListener('message', async (e) => {
       const data = e.data || {};
       if (!data || data.type !== 'glaze:request') return;
-      if (!e.source) return;
+      if (!e.isTrusted || !e.source) return;
       // Panels are answered by their host, which stamps the panel identity.
       if (this._panelHost && this._panelHost.owns(e.source)) return;
       try {
@@ -2042,12 +2042,6 @@ export class Bridge {
     return order.filter(id => typeof id === 'string' && !id.startsWith('__date_'));
   }
 
-  _setupImageClickForward() {
-    this.virtualList.container.addEventListener('image-click', (e) => {
-      this._sendToFlutter('onImageClick', [e.detail.src]);
-    });
-  }
-
   debugFormatter(text) {
     const formatted = this.renderer.formatter.format(text, false);
     document.title = 'DBG:' + formatted.substring(0, 200);
@@ -2139,7 +2133,7 @@ export class Bridge {
       const runAllBtn = document.createElement('button');
       runAllBtn.type = 'button';
       runAllBtn.className = 'ext-blocks-run-all';
-      runAllBtn.dataset.action = 'ext-blocks-run-all';
+      makeControl(runAllBtn, 'ext-blocks-run-all');
       runAllBtn.dataset.messageId = messageId;
       runAllBtn.title = 'Запустить блоки';
       runAllBtn.innerHTML = `${ICON.play}<span>Запустить блоки</span>`;
@@ -2189,7 +2183,7 @@ export class Bridge {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'ext-block-btn' + (danger ? ' ext-block-btn-danger' : '');
-        btn.dataset.action = action;
+        makeControl(btn, action);
         btn.dataset.blockId = block.blockId;
         btn.dataset.messageId = messageId;
         btn.title = title;
@@ -2341,9 +2335,9 @@ export class Bridge {
     const list = this._escapeAttr(variants.join(';;'));
     const index = Number.isInteger(at) && at >= 0 ? at : 0;
     const button = (action, icon, title) =>
-      `<button class="ext-block-variant-btn" type="button" data-action="${action}" data-img-index="${index}" title="${title}">${icon}</button>`;
+      `<button class="ext-block-variant-btn" type="button" ${controlAttributes(action)} data-img-index="${index}" title="${title}">${icon}</button>`;
     const switcher = `<span class="ext-block-variants">${button('ext-block-img-variant-prev', ICON.swipeLeft, 'Previous image')}<span class="ext-block-variant-count">${active + 1}/${variants.length}</span>${button('ext-block-img-variant-next', ICON.swipeRight, 'Next image')}</span>`;
-    return `<span class="ext-block-image-wrapper img-result-wrapper" data-variants="${list}" data-variant-index="${active}"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" data-action="image-click" data-src="${src}"><button class="img-download-btn" data-action="img-download" data-src="${src}" title="Save image">⤓</button>${switcher}</span>`;
+    return `<span class="ext-block-image-wrapper img-result-wrapper" data-variants="${list}" data-variant-index="${active}"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" ${controlAttributes('image-click')} data-src="${src}"><button class="img-download-btn" type="button" ${controlAttributes('img-download')} data-src="${src}" title="Save image">⤓</button>${switcher}</span>`;
   }
 
   _renderExtBlockSingleImageHtml(payload) {
@@ -2356,7 +2350,7 @@ export class Bridge {
     // has no reserved height the whole block collapses and re-expands
     // ("opens and closes"). These are already-generated local files, so eager
     // loading costs nothing and keeps the image pinned.
-    return `<span class="ext-block-image-wrapper img-result-wrapper"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" data-action="image-click" data-src="${src}"><button class="img-download-btn" data-action="img-download" data-src="${src}" title="Save image">⤓</button></span>`;
+    return `<span class="ext-block-image-wrapper img-result-wrapper"><img src="${src}" class="ext-block-image" loading="eager" decoding="sync" ${controlAttributes('image-click')} data-src="${src}"><button class="img-download-btn" type="button" ${controlAttributes('img-download')} data-src="${src}" title="Save image">⤓</button></span>`;
   }
 
   /**
@@ -2455,7 +2449,7 @@ export class Bridge {
       const imgMatch = content.match(imgResultRegex);
       const wrapper = document.createElement('span');
       wrapper.innerHTML = this._extBlockHtml(this._renderExtBlockImageHtml(imgMatch[1], 0));
-      body.appendChild(wrapper.firstElementChild);
+      body.appendChild(claimControls(wrapper.firstElementChild));
       retryFailedLocalImages(body);
       return;
     }
@@ -2483,6 +2477,7 @@ export class Bridge {
     const htmlEl = document.createElement('div');
     htmlEl.className = 'ext-block-content';
     htmlEl.innerHTML = this._extBlockHtml(html);
+    claimControls(htmlEl);
     body.appendChild(htmlEl);
     retryFailedLocalImages(body);
   }
@@ -2674,7 +2669,7 @@ export class Bridge {
 <\/script></body></html>`;
 
       const handler = (e) => {
-        if (!iframe || e.source !== iframe.contentWindow) return;
+        if (!iframe || !e.isTrusted || e.source !== iframe.contentWindow) return;
         if (e.data && e.data.type) return;
         clearTimeout(timeoutId);
         window.removeEventListener('message', handler);

@@ -362,10 +362,9 @@ class ChatBridgeController {
   void Function()? onImgCancel;
   void Function()? onStop;
 
-  /// Plugin runtime entry point for `glaze.*` calls relayed by
-  /// `assets/chat_webview/plugins/plugin_host.js`. The host stamps the
-  /// calling plugin's id on each request; null while no plugin runtime is
-  /// attached to this chat.
+  /// What `assets/chat_webview/plugins/plugin_host.js` relays from the plugin
+  /// frames. The page's word for who is asking counts for nothing: see
+  /// `PluginFrames`. Null while no plugin runtime is attached to this chat.
   Future<Map<String, dynamic>> Function(Map<String, dynamic> request)?
   onPluginRequest;
 
@@ -373,20 +372,9 @@ class ChatBridgeController {
   /// (`{pluginId, reason, message}`).
   void Function(Map<String, dynamic> failure)? onPluginActionFailed;
 
-  /// A plugin frame loaded from, or was stopped from loading from, a host
-  /// (`{pluginId, host, blocked}`).
-  void Function(Map<String, dynamic> report)? onPluginNetwork;
-
-  /// An HTTP request a plugin frame made, start or end, for the request log.
-  void Function(Map<String, dynamic> report)? onPluginHttpRequest;
-
   /// Where chat panels draw, in page pixels (`[[x, y, w, h], …]`): the app
   /// leaves these areas of its controls over the page to the plugins.
   void Function(List<Object?> rects)? onPluginHoles;
-
-  /// What a plugin frame here emitted to the plugin's other frames
-  /// (`{pluginId, event, detail}`), for those in the plugin layer.
-  void Function(Map<String, dynamic> emit)? onPluginEmit;
 
   /// The insets chat panels lay out against, for the plugin layer.
   void Function(Map<String, dynamic> insets)? onPluginInsets;
@@ -534,36 +522,10 @@ class ChatBridgeController {
       },
     );
     _controller.addJavaScriptHandler(
-      handlerName: 'pluginEmit',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final raw = data.args.isNotEmpty ? data.args.first : null;
-        if (raw is Map) onPluginEmit?.call(Map<String, dynamic>.from(raw));
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
       handlerName: 'pluginInsets',
       callback: (JavaScriptHandlerFunctionData data) {
         final raw = data.args.isNotEmpty ? data.args.first : null;
         if (raw is Map) onPluginInsets?.call(Map<String, dynamic>.from(raw));
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
-      handlerName: 'pluginNetwork',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final raw = data.args.isNotEmpty ? data.args.first : null;
-        if (raw is Map) onPluginNetwork?.call(Map<String, dynamic>.from(raw));
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
-      handlerName: 'pluginHttp',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final raw = data.args.isNotEmpty ? data.args.first : null;
-        if (raw is Map) {
-          onPluginHttpRequest?.call(Map<String, dynamic>.from(raw));
-        }
         return null;
       },
     );

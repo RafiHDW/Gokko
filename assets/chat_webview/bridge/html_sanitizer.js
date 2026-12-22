@@ -87,6 +87,11 @@ function sanitizeHtml(html, cssScope, allowExternalMedia) {
         element.removeAttribute(attribute.name);
         continue;
       }
+      // Which message or block a card belongs to is the app's to say.
+      if (name === 'data-message-id' || name === 'data-block-id') {
+        element.removeAttribute(attribute.name);
+        continue;
+      }
       if (name === 'style') {
         sanitizeStyleAttribute(element);
         continue;

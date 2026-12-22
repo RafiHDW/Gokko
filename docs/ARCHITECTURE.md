@@ -1166,7 +1166,7 @@ and address as the step name (`plugin_request_capture.dart`):
 `glaze.net.fetch` and downloads by URL (`fetchForPlugin`: files saved from a
 URL, image previews) record them in Dart, and the SDK's network watch reports
 every `fetch`, XHR, beacon, WebSocket and EventSource call its frame makes
-(`req` → host → `pluginHttp`), reading a clone of the response so the
+(signed `req` messages), reading a clone of the response so the
 plugin's own read is untouched. A JSON body with chat messages, Gemini
 `contents` or a `prompt` shows as those messages; credentials in headers and
 query parameters are hidden; bodies are cut at 200,000 characters. These rows
@@ -1857,7 +1857,11 @@ without a relay server of its own.
 The SDK reads the arguments through `new Request` and hands Dart the method,
 headers and base64 body; the answer comes back as a `Response`. It needs
 `network`, runs `requirePluginHost` on every hop, takes plain http only with
-local network access, and sends no cookies; headers the app owns (`Cookie`,
+local network access, and sends no cookies. `PluginConnections`
+(`plugin_network.dart`) looks each host up once, checks every address found and
+connects to those same addresses, on every hop; the certificate is still checked
+against the name, a name that cannot be looked up is not connected to, and
+system proxies are not used. Headers the app owns (`Cookie`,
 `Host`, `Origin`, `Referer`, `Sec-*`, `Proxy-*`, hop-by-hop ones) are dropped,
 `Set-Cookie` is not returned, a redirect to another origin drops
 `Authorization`, and 303 (or 301/302 after a POST) turns into a GET. Bodies
@@ -1866,12 +1870,20 @@ both ways are capped at 32 MB and the response is not streamed. An
 the plugin's `glaze`.
 Plugins are not told about any of this: the SDK reports each host a frame
 loads from — fetch/XHR/WebSocket/EventSource
-calls, resource timing entries and policy violations — through the
-`pluginNetwork` handler into `pluginNetworkLogProvider`
+calls, resource timing entries and policy violations — as a signed `net`
+message into `pluginNetworkLogProvider`
 (`plugin_data/<id>/network.json`); the detail screen lists it, and in the
 listed mode each host there can be allowed or disallowed. The log is a guide
 (plugin code could hide some of its traffic from it, and it is capped at 200
 hosts); the policy is the enforcement.
+
+**Links.** `glaze.ui.openUrl` needs no permission but asks every time, with
+internet access or without: `PluginLink` reduces the address to the form that is
+opened (no user name, an ASCII host), and `showPluginLinkSheet` shows its whole
+host. "Always" and "never" are kept per plugin and host in the registry record
+(`linkHosts`, one of `kPluginPermissionFields`, so it stays on the device) and
+listed under Links on the Permissions tab. One question at a time, and a short
+pause after a no.
 
 **Storage.** Packages are unpacked to `<data>/plugins/<id>/`; `registry.json`
 in that folder holds install order, the enabled flag, saved settings and
@@ -1918,10 +1930,19 @@ author keeps what it was allowed there, with newly asked permissions off; any
 other plugin arrives like a fresh install, everything off and no internet.
 
 **Isolation.** Every main script, panel and file-handler run gets its own
-`sandbox="allow-scripts"` iframe (null origin). `plugin_host.js` maps each
-frame window to its plugin (and message, for message panels) and stamps those
-ids on every call it forwards to the `pluginBridge` handler, so a plugin
-cannot speak for another. Frames and host talk with a message prefix drawn at
+`sandbox="allow-scripts"` iframe (null origin). A frame proves who it is to
+the app, not to the page. `PluginFrames` (`plugin_frames.dart`) builds each
+frame's document in Dart (`plugin_frame_documents.dart`: policy, SDK, boot
+data, the plugin's HTML) with a key of its own, and the page only learns the
+frame's address. The SDK signs every call, emit and report with that key and a
+running number; `plugin_host.js` passes the signed text on as it is, through
+the one `pluginBridge` handler. Dart takes each number once, only while the
+frame is open and only from the WebView it was opened in, and reads the plugin
+and the message off its own record of the frame. Nothing the page adds to a
+call counts. The page's setup data carries no plugin code, settings or stored
+data. `test/webview_js/harness/plugin_app.js` stands in for the Dart side in the
+specs; `corpus/plugin_documents.json` holds both to the same documents. Frames
+and host talk with a message prefix drawn at
 each setup and handed over in the boot data; the boot data, the SDK and the
 runner scripts remove themselves, and the functions the SDK wraps print as
 the browser's own, so plugin code sees the API and nothing of the host. A
@@ -1944,7 +1965,7 @@ in the plugin layer (`PluginLayer`, `plugin_layer.html`): a second,
 transparent WebView over the whole chat screen, above the Flutter controls.
 It runs the same `plugin_host.js`, set up with `layer: 'panels'` while the
 chat page gets `layer: 'chat'` (main, message and file frames); emits and the
-chat's insets cross between the two through Dart (`pluginEmit`,
+chat's insets cross between the two through Dart (signed emits,
 `pluginInsets`). The panels report the boxes they draw (`pluginHoles` →
 `PluginHoles`), and the layer takes touches only there
 (`PluginHolesHitArea`); everything else goes down to the controls and the
@@ -1962,16 +1983,15 @@ asks about those too. Message panels sit in `.msg-content-stack`, message action
 footer's `.msg-trailing-actions`. Installed packages are served over a
 loopback HTTP server (`plugin_package_server.dart`, started with the runtime,
 revived with the chat's servers) at `/plugins/<id>/<path>`, as Tavo serves
-them. The host builds each frame's document (policy, SDK, boot data, the
-plugin's HTML) and hands it over with the internal `frames.open`; the server
+them. `PluginFrames` hands each frame's document to the server, which
 serves it once, at the panel's (or main script's) path in the package, so the
 frame has a real address and the plugin's scripts, stylesheets, fonts and
 `fetch` of its own files resolve as on the web — nothing is inlined. The
 frames keep their sandbox (opaque origin); each one's policy names its own
 package path, so a plugin reaches only its own files, which the SDK does not
 count as network. Package files go out with CORS and a policy that lets a
-file loaded as a page run nothing. Without the server, frames are made inline
-(srcdoc) as before. Layout insets are exposed as
+file loaded as a page run nothing. A server the system stopped is started
+again for the next frame; without one there is no frame. Layout insets are exposed as
 `--glaze-inset-*` CSS variables. The top bar inset is the status bar alone:
 panels draw over the app's header. The status bar and the gesture strip are the
 app's own measure, which the chrome writes to the document element as `--sat` /

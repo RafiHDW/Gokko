@@ -79,6 +79,10 @@ The rules apply to everything the plugin does: `fetch`, `XMLHttpRequest`, `WebSo
 
 The **Network** group on the Permissions tab lists every host the plugin's frames loaded from or were stopped from loading, and in the "Listed hosts" mode the user can allow or block each one right there.
 
+## Links
+
+`gokko.ui.openUrl` needs no permission, but the app asks the user each time, showing the site the link leads to. The user can choose to always or never open your plugin's links to that site, and change that under **Links** on the Permissions tab. Open links in answer to a tap, so the question makes sense.
+
 ## Requests through the app
 
 `gokko.net.fetch` sends a request from the app rather than from the plugin's frame. The page's cross-origin rules (CORS) don't apply, so a plugin can call an API that doesn't allow browsers without a relay server of its own. The plugin's internet rules apply as usual. Details: [gokko.net](#plugins-api/gokko-net).

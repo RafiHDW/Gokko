@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -24,9 +25,9 @@ import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider
 import 'package:glaze_flutter/features/plugins/runtime/plugin_api.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_bridge_service.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_file_store.dart';
+import 'package:glaze_flutter/features/plugins/runtime/plugin_link.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_network.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_request_capture.dart';
-import 'package:glaze_flutter/features/plugins/runtime/plugin_package_server.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_message_diff.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_variable_store.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_manifest_parser.dart';
@@ -40,7 +41,21 @@ class _FakeUi implements PluginUi {
   @override
   void toast(String pluginName, String text) => toasts.add(text);
   @override
-  Future<void> openUrl(String url) async {}
+  Future<void> openUrl(String url) async => opened.add(url);
+  final opened = <String>[];
+  final links = <String>[];
+  PluginLinkAnswer? linkAnswer = PluginLinkAnswer.once;
+  Future<void>? linkWait;
+  @override
+  Future<PluginLinkAnswer?> confirmLink({
+    required String pluginName,
+    required PluginLink link,
+  }) async {
+    links.add('$pluginName|${link.destination}|${link.uri}');
+    await linkWait;
+    return linkAnswer;
+  }
+
   @override
   Future<String?> select(
     String pluginName,
@@ -233,6 +248,9 @@ void main() {
       },
       onDeny: (id, permission) async =>
           plugin = plugin.copyWith(revoked: {...plugin.revoked, permission}),
+      onLinkAnswer: (id, host, allowed) async => plugin = plugin.copyWith(
+        linkHosts: {...plugin.linkHosts, host: allowed},
+      ),
     );
   }
 
@@ -990,6 +1008,93 @@ void main() {
     );
   });
 
+  group('opening a link', () {
+    Future<String?> open(PluginBridgeService s, String url) async {
+      final out = await call(s, 'ui.openUrl', [url]);
+      return out['ok'] == true ? null : (out['error'] as Map)['code'] as String;
+    }
+
+    test('asks first, with or without internet access', () async {
+      for (final permissions in const [
+        <String>[],
+        ['network'],
+      ]) {
+        final s = service(permissions);
+        expect(await open(s, 'https://a.example/x?y=1'), isNull);
+      }
+      expect(host.ui.links, [
+        'Test|a.example|https://a.example/x?y=1',
+        'Test|a.example|https://a.example/x?y=1',
+      ]);
+      expect(host.ui.opened, hasLength(2));
+    });
+
+    test('opens nothing when told no, or when nobody answered', () async {
+      for (final answer in [PluginLinkAnswer.deny, null]) {
+        host.ui.linkAnswer = answer;
+        final s = service(const []);
+        expect(await open(s, 'https://a.example/'), 'user_denied');
+        // Not asked again at once.
+        expect(await open(s, 'https://b.example/'), 'user_denied');
+      }
+      expect(host.ui.links, hasLength(2));
+      expect(host.ui.opened, isEmpty);
+    });
+
+    test('remembers a yes for that host only', () async {
+      final s = service(const []);
+      host.ui.linkAnswer = PluginLinkAnswer.always;
+      await open(s, 'https://a.example/1');
+      host.ui.linkAnswer = PluginLinkAnswer.deny;
+      expect(await open(s, 'https://A.example:8443/2'), isNull);
+      expect(host.ui.links, hasLength(1));
+      expect(await open(s, 'https://sub.a.example/'), 'user_denied');
+      expect(host.ui.links, hasLength(2));
+      expect(host.ui.opened, [
+        'https://a.example/1',
+        'https://a.example:8443/2',
+      ]);
+    });
+
+    test('remembers a no', () async {
+      final s = service(const []);
+      host.ui.linkAnswer = PluginLinkAnswer.never;
+      expect(await open(s, 'https://a.example/1'), 'user_denied');
+      host.ui.linkAnswer = PluginLinkAnswer.once;
+      expect(await open(s, 'https://a.example/2'), 'user_denied');
+      expect(host.ui.links, hasLength(1));
+      expect(await open(s, 'https://b.example/'), isNull);
+      expect(host.ui.opened, ['https://b.example/']);
+    });
+
+    test('has one question open at a time', () async {
+      final s = service(const []);
+      final wait = Completer<void>();
+      host.ui.linkWait = wait.future;
+      final first = open(s, 'https://a.example/');
+      expect(await open(s, 'https://b.example/'), 'busy');
+      wait.complete();
+      expect(await first, isNull);
+      expect(host.ui.opened, ['https://a.example/']);
+    });
+
+    test('takes web links only', () async {
+      final s = service(const []);
+      for (final url in [
+        'mailto:a@b.example',
+        'file:///C:/x',
+        'intent://x#Intent;end',
+        'javascript:alert(1)',
+        'https://',
+        'https:///x',
+        '/relative',
+      ]) {
+        expect(await open(s, url), 'invalid_arguments', reason: url);
+      }
+      expect(host.ui.links, isEmpty);
+    });
+  });
+
   group('requests through the app', () {
     late HttpServer server;
     late String base;
@@ -1019,6 +1124,12 @@ void main() {
           case '/elsewhere':
             res.statusCode = 307;
             res.headers.set('location', 'http://localhost:${server.port}/echo');
+          case '/named':
+            res.statusCode = 302;
+            res.headers.set(
+              'location',
+              'http://service.example.test:${server.port}/echo',
+            );
           case '/slow':
             await Future<void>.delayed(const Duration(seconds: 2));
             res.write('late');
@@ -1036,6 +1147,38 @@ void main() {
       String path, [
       Map<String, Object?> init = const {},
     ]) => call(s, 'net.fetch', ['$base$path', init]);
+
+    test('a redirect is looked up once and followed to that address', () async {
+      final lookups = <String>[];
+      pluginHostLookup = (host) async {
+        lookups.add(host);
+        return [
+          InternetAddress(lookups.length == 1 ? '127.0.0.1' : '203.0.113.7'),
+        ];
+      };
+      addTearDown(() => pluginHostLookup = InternetAddress.lookup);
+      final out = await fetch(
+        service(const ['network'], localNetwork: true),
+        '/named',
+      );
+      expect((out['result'] as Map)['status'], 200);
+      expect(lookups, ['service.example.test']);
+      expect(seen, hasLength(2));
+    });
+
+    test('a file download connects the same way', () async {
+      final lookups = <String>[];
+      pluginHostLookup = (host) async {
+        lookups.add(host);
+        return [InternetAddress('127.0.0.1')];
+      };
+      addTearDown(() => pluginHostLookup = InternetAddress.lookup);
+      final s = service(const ['network'], localNetwork: true);
+      final out = await call(s, 'ui.preview', ['$base/named']);
+      expect(out['ok'], true, reason: '$out');
+      expect(lookups, ['service.example.test']);
+      expect(seen, hasLength(2));
+    });
 
     test('sends what the plugin gives and returns the reply', () async {
       final s = service(const ['network'], localNetwork: true);
@@ -1215,16 +1358,5 @@ void main() {
       'updated:m1',
       'added:m4',
     ]);
-  });
-
-  test('the host page opens a frame at its package address', () async {
-    await pluginPackageServer.start((id, path) async => null);
-    addTearDown(pluginPackageServer.stop);
-    final s = service([]);
-    final out = await call(s, 'frames.open', ['ui/panel.html', '<p>doc</p>']);
-    final url = Uri.parse(out['result'] as String);
-    expect(url.path, '/plugins/test.plugin/ui/panel.html');
-    expect(pluginPackageServer.isFrameUrl(url), isTrue);
-    expect(pluginMethodsFor(_plugin([])), isNot(contains('frames.open')));
   });
 }

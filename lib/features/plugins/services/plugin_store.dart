@@ -166,6 +166,7 @@ class PluginStore {
     final revoked = record['revoked'];
     final hosts = record['networkHosts'];
     final blocked = record['blockedHosts'];
+    final links = record[kPluginLinkHostsKey];
     return InstalledPlugin(
       manifest: manifest,
       directory: dir,
@@ -184,6 +185,12 @@ class PluginStore {
           ? {for (final h in blocked) '$h'}
           : const {},
       localNetwork: record['localNetwork'] == true,
+      linkHosts: links is Map
+          ? {
+              for (final e in links.entries)
+                if (e.value is bool) '${e.key}': e.value as bool,
+            }
+          : const {},
       hubDeclined: record['hubDeclined'] == true,
       hubSlug: record['hub'] is String ? record['hub'] as String : null,
       foundInCode: await _foundInCode(dir, manifest),
@@ -456,6 +463,7 @@ class PluginStore {
             }.toList()
           : const <String>[],
       'localNetwork': networkKept && existing['localNetwork'] == true,
+      kPluginLinkHostsKey: ?existing?[kPluginLinkHostsKey],
       'hub': ?(hubSlug ?? existing?['hub']),
       if (hubSlug == null && existing?['hubDeclined'] == true)
         'hubDeclined': true,

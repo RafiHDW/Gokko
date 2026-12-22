@@ -87,7 +87,8 @@ export class SwipeGestureHandler {
     };
 
     const onStart = (e) => {
-      if (self._isBusy()) return;
+      // Only a finger switches versions, never a gesture a script made up.
+      if (!e.isTrusted || self._isBusy()) return;
 
       const path = e.composedPath ? e.composedPath() : (e.path || []);
       const isScrollableX = path.some(el => {
@@ -120,7 +121,7 @@ export class SwipeGestureHandler {
     };
 
     const onMove = (e) => {
-      if (activeTargets.length === 0 || !activeSection) return;
+      if (!e.isTrusted || activeTargets.length === 0 || !activeSection) return;
       const t = e.touches ? e.touches[0] : e;
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
@@ -168,7 +169,7 @@ export class SwipeGestureHandler {
     };
 
     const onEnd = (e) => {
-      if (activeTargets.length === 0 || !activeSection) return;
+      if (!e.isTrusted || activeTargets.length === 0 || !activeSection) return;
       const targets = activeTargets;
       const section = activeSection;
       activeTargets = [];
@@ -209,7 +210,7 @@ export class SwipeGestureHandler {
       if (goNext) {
         if (swipeId < swipeTotal - 1) {
           self.animateVariantSwap(msgId, 'next', () => self._sendToFlutter('onSwipe', [JSON.stringify({ id: msgId, direction: 'right' })]), dx);
-        } else if (isLast && !isGreeting(section) && !self._disableRegen() && !self._isBusy() && !section._variantSwap && e.isTrusted && e.type === 'touchend') {
+        } else if (isLast && !isGreeting(section) && !self._disableRegen() && !self._isBusy() && !section._variantSwap && e.type === 'touchend') {
           styleAll(targets, { transition: 'transform 0.1s', transform: 'translateX(-20px)' });
           setTimeout(() => {
             styleAll(targets, { transform: '', transition: '' });

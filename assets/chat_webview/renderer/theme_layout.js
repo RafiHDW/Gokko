@@ -10,6 +10,7 @@
 // still finds the element it updates, and dropping the template puts each
 // piece back where it was.
 
+import { makeControl } from './controls.js';
 import { compile, arrange, sanitizeCss, themeValueEntries } from '../chrome/template.js';
 import { computeTps, formatDate, formatDateDisplay, formatTime, roleKey } from './message_template.js';
 import { inStyleLayer } from './shadow_style.js';
@@ -209,7 +210,7 @@ function actionHook(section) {
   // A g-action is one of the message actions the page already handles by
   // `data-action` (see bridge/interaction_dispatch.js), on this message.
   return (el, name) => {
-    el.setAttribute('data-action', name);
+    makeControl(el, name);
     el.setAttribute('data-message-id', section.dataset.messageId || '');
   };
 }

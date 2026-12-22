@@ -1,0 +1,564 @@
+{
+  "payload": {
+    "sdk": "sdk('</SCRIPT>');",
+    "compat": {
+      "tavo": "tavo();"
+    },
+    "rtcToken": "rtc"
+  },
+  "given": {
+    "channel": "p00ff:",
+    "insets": {
+      "topSafe": 1,
+      "topBar": 2,
+      "bottomInput": 3,
+      "bottomSafe": 4,
+      "keyboard": 0
+    },
+    "frame": "frame-id",
+    "key": "00ff",
+    "relay": true
+  },
+  "cases": [
+    {
+      "name": "main script, offline",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "any host",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": true,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; style-src 'unsafe-inline' data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; img-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; media-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; font-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; worker-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; frame-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; connect-src https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*",
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; style-src 'unsafe-inline' data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; img-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; media-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; font-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; worker-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; frame-src data: blob: https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; connect-src https: wss: http://localhost:* http://127.0.0.1:* http://[::1]:* ws://localhost:* ws://127.0.0.1:* ws://[::1]:*\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":true,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":\"rtc\",\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "any host and the local network",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": true,
+        "localNetwork": true
+      },
+      "expect": {
+        "policy": null,
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":true,\"localNetwork\":true,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":\"rtc\",\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "listed hosts, local ones dropped",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": [
+          "api.example.com",
+          "*.example.org",
+          "192.168.1.5",
+          "nas.local",
+          "localhost",
+          "127.0.0.1",
+          "bad host;"
+        ],
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; connect-src http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*",
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*; connect-src http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* wss://api.example.com:* https://*.example.org:* wss://*.example.org:* https://localhost:* http://localhost:* wss://localhost:* ws://localhost:* https://127.0.0.1:* http://127.0.0.1:* wss://127.0.0.1:* ws://127.0.0.1:*\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":[\"api.example.com\",\"*.example.org\",\"192.168.1.5\",\"nas.local\",\"localhost\",\"127.0.0.1\",\"bad host;\"],\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "listed hosts and the local network",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": [
+          "api.example.com",
+          "192.168.1.5"
+        ],
+        "localNetwork": true
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; connect-src http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*",
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*; connect-src http://127.0.0.1:4177/plugins/a.b/ https://api.example.com:* http://api.example.com:* wss://api.example.com:* ws://api.example.com:* https://192.168.1.5:* http://192.168.1.5:* wss://192.168.1.5:* ws://192.168.1.5:*\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":[\"api.example.com\",\"192.168.1.5\"],\"localNetwork\":true,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "not served, media origins",
+      "kind": "main",
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": null,
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false,
+        "mediaOrigins": [
+          "http://127.0.0.1:8080",
+          "https://evil.example"
+        ]
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob: http://127.0.0.1:8080; media-src data: blob: http://127.0.0.1:8080; font-src data: blob:; worker-src data: blob:; frame-src data: blob:; connect-src 'none'",
+        "path": "js/main.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob: http://127.0.0.1:8080; media-src data: blob: http://127.0.0.1:8080; font-src data: blob:; worker-src data: blob:; frame-src data: blob:; connect-src 'none'\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"main\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":false,\"localNetwork\":false,\"package\":null,\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"const a = '\\u003c/script>\\u003cb>\\u2028';\\n//# sourceURL=plugin://a.b/main.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    },
+    {
+      "name": "panel, a snippet",
+      "kind": "panel",
+      "ask": {
+        "panelId": "one"
+      },
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [
+          {
+            "id": "two",
+            "src": "ui/two.html",
+            "placement": "chat",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>two</p>"
+          },
+          {
+            "id": "one",
+            "src": "ui/one.html",
+            "placement": "chat",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>one</p>"
+          }
+        ],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "ui/one.html",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"panel\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true,\"panelId\":\"one\"};</script><script>sdk('<\\/script>');</script></head><body><p>one</p></body></html>"
+      }
+    },
+    {
+      "name": "panel, a document, converted",
+      "kind": "panel",
+      "ask": {
+        "panelId": "doc"
+      },
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": "tavo",
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [
+          {
+            "id": "doc",
+            "src": "ui/doc.html",
+            "placement": "chat",
+            "slot": "end",
+            "order": 10,
+            "html": " <!DOCTYPE html>\n<script>first()</script><html lang=\"en\"><head></head><body>x</body></html>"
+          }
+        ],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "ui/doc.html",
+        "doc": " <!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"panel\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":\"tavo\",\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true,\"panelId\":\"doc\"};</script><script>sdk('<\\/script>');</script><script>tavo();</script>\n<script>first()</script><html lang=\"en\"><head></head><body>x</body></html>"
+      }
+    },
+    {
+      "name": "message panel",
+      "kind": "message",
+      "ask": {
+        "panelId": "m",
+        "messageId": "m\"1"
+      },
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [
+          {
+            "id": "m",
+            "src": "ui/m.html",
+            "placement": "message",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>m</p>"
+          }
+        ],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "ui/m.html",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"message\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true,\"panelId\":\"m\",\"messageId\":\"m\\\"1\"};</script><script>sdk('<\\/script>');</script></head><body><p>m</p></body></html>"
+      }
+    },
+    {
+      "name": "one page",
+      "kind": "panel",
+      "ask": {
+        "panelId": "one"
+      },
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": "tavo",
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": true,
+        "panels": [
+          {
+            "id": "one",
+            "src": "ui/one.html",
+            "placement": "chat",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>one</p>"
+          },
+          {
+            "id": "m",
+            "src": "ui/m.html",
+            "placement": "message",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>m</p>"
+          },
+          {
+            "id": "two",
+            "src": "ui/two.html",
+            "placement": "chat",
+            "slot": "end",
+            "order": 10,
+            "html": "<p>two</p>"
+          }
+        ],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "ui/one.html",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"panel\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":\"tavo\",\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true,\"panelId\":\"one\",\"main\":true};</script><script>sdk('<\\/script>');</script><script>tavo();</script></head><body><script>const a = '<\\/script><b> ';\n//# sourceURL=plugin://a.b/js/main.js</script><p>one</p><p>two</p></body></html>"
+      }
+    },
+    {
+      "name": "file handler",
+      "kind": "file",
+      "ask": {
+        "scripts": [
+          {
+            "name": "f/a.js",
+            "source": "one()"
+          },
+          {
+            "name": "f/b.js",
+            "source": "two()"
+          }
+        ]
+      },
+      "plugin": {
+        "pluginId": "a.b",
+        "compat": null,
+        "package": "http://127.0.0.1:4177/plugins/a.b/",
+        "mainPath": "js/main.js",
+        "main": "const a = '</script><b> ';",
+        "onePage": false,
+        "panels": [],
+        "config": {
+          "k": "<v>"
+        },
+        "i18n": null,
+        "vars": {
+          "chat": {
+            "x": 1
+          },
+          "global": {}
+        },
+        "storage": {
+          "s": "t"
+        },
+        "storageQuota": 10,
+        "methods": [
+          "ui.toast"
+        ],
+        "events": [
+          "chat"
+        ],
+        "network": false,
+        "localNetwork": false
+      },
+      "expect": {
+        "policy": "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/",
+        "path": "f/a.js",
+        "doc": "<!doctype html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:4177/plugins/a.b/; style-src 'unsafe-inline' data: blob: http://127.0.0.1:4177/plugins/a.b/; img-src data: blob: http://127.0.0.1:4177/plugins/a.b/; media-src data: blob: http://127.0.0.1:4177/plugins/a.b/; font-src data: blob: http://127.0.0.1:4177/plugins/a.b/; worker-src data: blob: http://127.0.0.1:4177/plugins/a.b/; frame-src data: blob: http://127.0.0.1:4177/plugins/a.b/; connect-src http://127.0.0.1:4177/plugins/a.b/\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\"><style>html,body{background:transparent!important;margin:0}</style><script>window.__pluginBoot={\"pluginId\":\"a.b\",\"kind\":\"file\",\"config\":{\"k\":\"\\u003cv>\"},\"i18n\":null,\"channel\":\"p00ff:\",\"vars\":{\"chat\":{\"x\":1},\"global\":{}},\"storage\":{\"s\":\"t\"},\"storageQuota\":10,\"methods\":[\"ui.toast\"],\"events\":[\"chat\"],\"insets\":{\"topSafe\":1,\"topBar\":2,\"bottomInput\":3,\"bottomSafe\":4,\"keyboard\":0},\"compat\":null,\"network\":false,\"localNetwork\":false,\"package\":\"http://127.0.0.1:4177/plugins/a.b/\",\"rtcToken\":null,\"frame\":\"frame-id\",\"key\":\"00ff\",\"relay\":true};</script><script>sdk('<\\/script>');</script></head><body><script>(function(){document.currentScript.remove();var s=document.createElement(\"script\");s.textContent=\"one()\\n//# sourceURL=plugin://a.b/f/a.js\";document.head.appendChild(s);var s=document.createElement(\"script\");s.textContent=\"two()\\n//# sourceURL=plugin://a.b/f/b.js\";document.head.appendChild(s);})();</script></body></html>"
+      }
+    }
+  ]
+}

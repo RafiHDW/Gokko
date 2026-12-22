@@ -354,7 +354,7 @@ void main() {
       // A streamed chunk and a whole write both insert the sanitized tree.
       for (final insertion in const [
         'writeStreamed(root, tree)',
-        'root.replaceChildren(document.importNode(tree, true))',
+        'root.replaceChildren(claimControls(document.importNode(tree, true)))',
       ]) {
         expect(writeBlock.indexOf(insertion), greaterThan(sanitize));
       }
@@ -368,7 +368,7 @@ void main() {
       expect(
         rendererMessageJs,
         contains(
-          "import { sanitizeMessageHtml } from '../bridge/html_sanitizer.js'",
+          "import { sanitizeMessageTree } from '../bridge/html_sanitizer.js'",
         ),
       );
       final searchBlock = _extractBlockBody(
@@ -376,11 +376,13 @@ void main() {
         rendererMessageJs.indexOf('setSearch(query, activeIndex = -1'),
       );
       final sanitize = searchBlock.indexOf(
-        'sanitizeMessageHtml(highlighted, {',
+        'sanitizeMessageTree(highlighted, {',
       );
-      final insertion = searchBlock.indexOf('root.innerHTML =');
+      final insertion = searchBlock.indexOf(
+        'root.replaceChildren(claimControls(document.importNode(tree, true)))',
+      );
       expect(sanitize, isNonNegative);
-      expect(insertion, isNonNegative);
+      expect(insertion, greaterThan(sanitize));
       expect(searchBlock, contains('allowScripts: this.allowMessageScripts'));
       expect(searchBlock, isNot(contains('? highlighted')));
     });
@@ -586,8 +588,8 @@ void main() {
 
     test('generated image result markup remains supported', () {
       expect(bridgeControllerJs, contains('_renderExtBlockImageHtml'));
-      expect(bridgeControllerJs, contains('data-action="image-click"'));
-      expect(bridgeControllerJs, contains('data-action="img-download"'));
+      expect(bridgeControllerJs, contains("controlAttributes('image-click')"));
+      expect(bridgeControllerJs, contains("controlAttributes('img-download')"));
       expect(htmlSanitizerJs, contains('SAFE_IMAGE_DATA_URL'));
     });
   });

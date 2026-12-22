@@ -1,3 +1,4 @@
+import { claimControls } from './controls.js';
 import { syncCodeBlockMetadata } from './code_highlight.js';
 import { formatMessageBody } from './macros_in_message.js';
 import { inspectBlockedAtRules, reportCssErrors } from './css_diagnostics.js';
@@ -97,7 +98,7 @@ function growNode(live, before, after) {
   }
   while (live.childNodes.length > kept) live.lastChild.remove();
   for (const node of Array.from(next).slice(kept)) {
-    live.appendChild(document.importNode(node, true));
+    live.appendChild(claimControls(document.importNode(node, true)));
   }
 }
 
@@ -112,7 +113,7 @@ function growNode(live, before, after) {
 function writeStreamed(root, tree) {
   const before = streamedFrom.get(root);
   if (before) growNode(root, before, tree);
-  else root.replaceChildren(document.importNode(tree, true));
+  else root.replaceChildren(claimControls(document.importNode(tree, true)));
   streamedFrom.set(root, tree);
 }
 
@@ -164,7 +165,7 @@ export function writeShadowContent({
       writeStreamed(root, tree);
     } else {
       streamedFrom.delete(root);
-      root.replaceChildren(document.importNode(tree, true));
+      root.replaceChildren(claimControls(document.importNode(tree, true)));
     }
     // Before anything else touches the tree: the placeholder's content moves
     // behind a shadow boundary, out of reach of the message's own CSS.

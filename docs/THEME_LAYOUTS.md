@@ -127,9 +127,8 @@ for a new version and works on the newest message; `toggle-guided` opens the box
 for doing it with instructions. Holding a `regenerate` element opens that box
 too.
 
-`regenerate`, `toggle-guided`, `edit-message`, `delete-message` and the writing
-step of `swipe-right` answer only to a real press on the template's own
-elements. The same `data-action` inside a message's text, or a click made by a
+Actions answer only to a real press (touch, mouse or keyboard) on the template's
+own elements. The same `data-action` inside a message's text, or a click made by a
 script, does nothing.
 
 ### Header

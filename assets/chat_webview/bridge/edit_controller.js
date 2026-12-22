@@ -1,8 +1,29 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
+import { makeControl } from '../renderer/controls.js';
+import { ICON } from '../renderer/icon_library.js';
 import { refreshMessageLayout } from '../renderer/theme_layout.js';
 
 
 import { WHEEL_PIXEL_SCALE } from './scroll_relay.js';
+
+/** What each footer held before the edit buttons took its place. */
+const savedFooters = new WeakMap();
+
+function restoreFooter(footer) {
+  const nodes = footer && savedFooters.get(footer);
+  if (!nodes) return;
+  footer.replaceChildren(...nodes);
+  savedFooters.delete(footer);
+}
+
+function editButton(kind, title, icon, messageId) {
+  const button = document.createElement('div');
+  button.className = `edit-btn ${kind}`;
+  button.dataset.messageId = messageId;
+  button.title = title;
+  button.innerHTML = icon;
+  return makeControl(button, `edit-${kind}`);
+}
 
 export class EditController {
   constructor(sendToFlutter) {
@@ -15,19 +36,10 @@ export class EditController {
 
     // If the section is already in editing state (e.g. a rapid cancel
     // followed immediately by another startEdit, or Dart sent startEdit
-    // twice), restore it first so that originalHtml is captured from
-    // the rendered content, not from the textarea.
+    // twice), take the first editor down before putting up the next.
     if (section.classList.contains('editing')) {
-      const prevBody = section.querySelector('.msg-body');
-      if (prevBody && prevBody.dataset.originalHtml !== undefined) {
-        prevBody.innerHTML = prevBody.dataset.originalHtml;
-        delete prevBody.dataset.originalHtml;
-      }
-      const prevFooter = section.querySelector('.msg-footer');
-      if (prevFooter && prevFooter.dataset.originalHtml !== undefined) {
-        prevFooter.innerHTML = prevFooter.dataset.originalHtml;
-        delete prevFooter.dataset.originalHtml;
-      }
+      section.querySelector('.msg-body > .edit-textarea')?.remove();
+      restoreFooter(section.querySelector('.msg-footer'));
       section.classList.remove('editing');
     }
 
@@ -49,7 +61,6 @@ export class EditController {
     const body = section.querySelector('.msg-body');
     if (!body) return;
 
-    body.dataset.originalHtml = body.innerHTML;
     // The attachment block and the bubble meta stay in the body, hidden by the
     // `.editing` rule: `updateMessageContent` carries them across a re-render
     // only when it finds them there, and neither can be rebuilt from the
@@ -113,8 +124,10 @@ export class EditController {
 
     const footer = section.querySelector('.msg-footer');
     if (footer) {
-      footer.dataset.originalHtml = footer.innerHTML;
-      footer.innerHTML = '';
+      // The buttons themselves are kept, not their HTML: only the elements the
+      // renderer made are the app's controls (renderer/controls.js).
+      savedFooters.set(footer, [...footer.childNodes]);
+      footer.replaceChildren();
 
       const metaCol = document.createElement('div');
       metaCol.className = 'msg-meta';
@@ -126,14 +139,10 @@ export class EditController {
 
       const editBox = document.createElement('div');
       editBox.className = 'edit-buttons';
-      editBox.innerHTML = `
-        <div class="edit-btn cancel" data-action="edit-cancel" data-message-id="${messageId}" title="Cancel">
-          <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
-        </div>
-        <div class="edit-btn save" data-action="edit-save" data-message-id="${messageId}" title="Save">
-          <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-        </div>
-      `;
+      editBox.append(
+        editButton('cancel', 'Cancel', ICON.cancel, messageId),
+        editButton('save', 'Save', ICON.save, messageId),
+      );
       footer.appendChild(editBox);
     }
 
@@ -146,15 +155,12 @@ export class EditController {
     section.classList.remove('editing');
     _refreshLayout(section, false);
 
-    // Do NOT restore from originalHtml — innerHTML does not serialise shadow
-    // roots, so the snapshot captured in startEdit() is always empty for
-    // shadow-DOM-hosted content.  Instead, re-render the body from the
-    // authoritative rawText / reasoning stored on the section dataset.
+    // Re-render the body from the authoritative rawText / reasoning stored on
+    // the section dataset.
     // This works for both Cancel (rawText unchanged) and Save (Dart updates
     // rawText via updateMessage before calling stopEdit).
     const body = section.querySelector('.msg-body');
     if (body) {
-      delete body.dataset.originalHtml;   // discard stale snapshot
       if (window.bridge?.renderer) {
         const renderer = window.bridge.renderer;
         const isUser = section.classList.contains('user');
@@ -175,11 +181,7 @@ export class EditController {
       }
     }
 
-    const footer = section.querySelector('.msg-footer');
-    if (footer && footer.dataset.originalHtml !== undefined) {
-      footer.innerHTML = footer.dataset.originalHtml;
-      delete footer.dataset.originalHtml;
-    }
+    restoreFooter(section.querySelector('.msg-footer'));
   }
 
   handleSave(el) {

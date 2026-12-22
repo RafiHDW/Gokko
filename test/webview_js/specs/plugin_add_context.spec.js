@@ -11,7 +11,7 @@ async function setup(page, plugins) {
     const load = async (p) => (await fetch('/assets/chat_webview/plugins/' + p)).text();
     const sdk = await load('plugin_sdk.js');
     const tavo = await load('compat/tavo_compat.js');
-    window.glazePlugins.setup({ sdk, compat: { tavo }, plugins: list });
+    window.pluginApp.setup({ sdk, compat: { tavo }, plugins: list });
   }, { list: plugins });
 }
 

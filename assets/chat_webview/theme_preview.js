@@ -6,6 +6,7 @@
 // sections that changed are sent; the messages are drawn again whenever what
 // shapes them (the messages, the layout, the theme's template) changes.
 
+import { markControls } from './renderer/controls.js';
 import { Formatter } from './formatter/index.js';
 import { Renderer } from './renderer/message_renderer.js';
 import { setMessageLayout } from './renderer/theme_layout.js';
@@ -23,7 +24,7 @@ const chromeKey = handshake ? handshake.split(':')[0] : null;
 
 const root = document.documentElement;
 const container = document.getElementById('chat-container');
-const formatter = new Formatter();
+const formatter = new Formatter({ mark: markControls });
 const background = new BackgroundLayers();
 
 // What the renderer reads off the chat page's bridge: avatars, and whether a

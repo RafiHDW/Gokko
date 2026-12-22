@@ -230,7 +230,8 @@ Future<({Uint8List bytes, int status, String? type})> _download(
   String url,
 ) async {
   var uri = Uri.tryParse(url);
-  final dio = Dio(
+  final connections = PluginConnections(localNetwork: c.plugin.localNetwork);
+  final dio = connections.client(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 60),
@@ -247,7 +248,7 @@ Future<({Uint8List bytes, int status, String? type})> _download(
       if (hop > 5) {
         throw const PluginApiError('network_error', 'Too many redirects');
       }
-      await requirePluginHost(c, uri);
+      await requirePluginHost(c, uri, connections);
       final response = await dio.getUri<ResponseBody>(uri);
       final status = response.statusCode ?? 0;
       final location = response.headers.value('location');
@@ -284,12 +285,21 @@ Future<({Uint8List bytes, int status, String? type})> _download(
 }
 
 /// Lets the calling plugin reach [uri]'s host, logging the attempt; throws
-/// `permission_denied` when it may not.
-Future<void> requirePluginHost(PluginCall c, Uri uri) async {
+/// `permission_denied` when it may not. [connections] then connects to the
+/// addresses checked here.
+Future<void> requirePluginHost(
+  PluginCall c,
+  Uri uri,
+  PluginConnections connections,
+) async {
   final host = uri.host.toLowerCase();
-  final allowed =
-      c.plugin.allowsHost(host) &&
-      (c.plugin.localNetwork || !await isLocalNetworkHost(host));
+  final bool allowed;
+  try {
+    allowed = c.plugin.allowsHost(host) && await connections.allow(host);
+  } on SocketException {
+    c.host.networkUsed(c.plugin.id, host, blocked: false);
+    throw PluginApiError('network_error', 'Could not find $host');
+  }
   c.host.networkUsed(c.plugin.id, host, blocked: !allowed);
   if (!allowed) {
     throw PluginApiError('permission_denied', 'The plugin may not reach $host');

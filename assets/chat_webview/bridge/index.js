@@ -1,3 +1,4 @@
+import { markControls } from '../renderer/controls.js';
 import { Bridge } from './chat_bridge_controller.js';
 import { Formatter } from '../formatter/index.js';
 import { Renderer } from '../renderer/index.js';
@@ -23,7 +24,7 @@ window.onerror = function(msg, src, line, col, err) {
 
 try {
   const container = document.getElementById('chat-container');
-  const formatter = new Formatter();
+  const formatter = new Formatter({ mark: markControls });
   const virtualList = new UseVirtualScroll(container);
   const renderer = new Renderer(formatter, virtualList);
   window.bridge = new Bridge(renderer, virtualList);

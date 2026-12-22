@@ -21,17 +21,16 @@ async function setup(page, { network = false, storage = {} } = {}) {
       .replace('__XB_COMPAT__', () => JSON.stringify(xbCompat))
       .replace('/*__GLAZE_SDK__*/', () => glazeSdk);
     // The chat's bridge as the app answers it through `extblocks.bridge`.
-    const base = window.flutter_inappwebview.callHandler;
-    window.flutter_inappwebview.callHandler = async (name, request) => {
-      if (request && request.method === 'extblocks.bridge') {
-        window.__calls.push({ name, request });
+    const base = window.pluginApp.answer;
+    window.pluginApp.answer = async (request) => {
+      if (request.method === 'extblocks.bridge') {
         const call = request.params[0];
         if (call.method === 'generateText') return { ok: true, result: { ok: true, result: 'generated:' + call.params.prompt } };
         return { ok: true, result: { ok: true, result: null } };
       }
-      return base(name, request);
+      return base(request);
     };
-    window.glazePlugins.setup({
+    window.pluginApp.setup({
       sdk,
       compat: { extblocks: compat },
       plugins: [{

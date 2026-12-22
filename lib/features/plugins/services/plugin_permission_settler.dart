@@ -10,6 +10,7 @@ const kPluginPermissionFields = {
   'networkHosts',
   'blockedHosts',
   'localNetwork',
+  kPluginLinkHostsKey,
   kPluginReviewKey,
 };
 
@@ -111,6 +112,9 @@ class PluginPermissionSettler {
               ...hosts,
             }.toList()
       ..['localNetwork'] = !networkAdded && old['localNetwork'] == true;
+    if (old[kPluginLinkHostsKey] case final Map<dynamic, dynamic> links) {
+      out[kPluginLinkHostsKey] = links;
+    }
     return out;
   }
 

@@ -15,51 +15,46 @@
   <div id="chat-container" style="padding-top: 60px; padding-bottom: 80px">
     <button id="under" onclick="window.__underClicks = (window.__underClicks || 0) + 1">chat</button>
   </div>
+  <script src="plugin_app.js"></script>
   <script>
-    // Stub of the Flutter side: records every relayed call and answers a few.
-    window.__calls = [];
+    // Stub of the Flutter side: answers a few of the calls it was sent.
+    window.pluginApp.answer = async (request) => {
+      if (request.method === 'variables.get') {
+        return { ok: true, result: 'value-for-' + request.pluginId };
+      }
+      if (request.method === 'messages.list') {
+        return { ok: true, result: [
+          { id: 'm1', role: 'user', content: 'hi', hidden: false },
+          { id: 'm2', role: 'assistant', content: 'hello', hidden: false, characterId: 'c1' },
+        ] };
+      }
+      if (request.method === 'messages.get') {
+        return { ok: true, result: { id: request.params[0], role: 'assistant', content: 'one', hidden: false } };
+      }
+      if (request.method === 'files.dataUrl') {
+        // A 1×1 PNG stands in for any plugin file the frame asks for.
+        return { ok: true, result: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' };
+      }
+      if (request.method === 'messages.count') {
+        return { ok: false, error: { code: 'permission_denied', message: 'denied' } };
+      }
+      if (request.method === 'net.fetch') {
+        const [url, init] = request.params;
+        if (url.endsWith('/slow')) return new Promise(() => {});
+        const sent = init.body ? atob(init.body) : '';
+        const echo = JSON.stringify({ method: init.method, headers: init.headers, body: sent });
+        return { ok: true, result: {
+          status: 201, statusText: 'Created', url: url + '?final', redirected: true,
+          headers: [['content-type', 'application/json'], ['x-echo', 'yes']],
+          body: btoa(echo),
+        } };
+      }
+      return { ok: true, result: null };
+    };
     window.flutter_inappwebview = {
-      callHandler: async (name, request) => {
-        window.__calls.push({ name, request });
-        if (request.method === 'variables.get') {
-          return { ok: true, result: 'value-for-' + request.pluginId };
-        }
-        if (request.method === 'messages.list') {
-          return { ok: true, result: [
-            { id: 'm1', role: 'user', content: 'hi', hidden: false },
-            { id: 'm2', role: 'assistant', content: 'hello', hidden: false, characterId: 'c1' },
-          ] };
-        }
-        if (request.method === 'messages.get') {
-          return { ok: true, result: { id: request.params[0], role: 'assistant', content: 'one', hidden: false } };
-        }
-        if (request.method === 'files.dataUrl') {
-          // A 1×1 PNG stands in for any plugin file the frame asks for.
-          return { ok: true, result: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' };
-        }
-        if (request.method === 'messages.count') {
-          return { ok: false, error: { code: 'permission_denied', message: 'denied' } };
-        }
-        if (request.method === 'frames.open') {
-          const [path, doc] = request.params;
-          const res = await fetch('http://127.0.0.1:4177/__frames', {
-            method: 'POST', body: JSON.stringify({ pluginId: request.pluginId, path, doc }),
-          });
-          const url = await res.text();
-          (window.__frameUrls = window.__frameUrls || []).push(url);
-          return { ok: true, result: url };
-        }
-        if (request.method === 'net.fetch') {
-          const [url, init] = request.params;
-          if (url.endsWith('/slow')) return new Promise(() => {});
-          const sent = init.body ? atob(init.body) : '';
-          const echo = JSON.stringify({ method: init.method, headers: init.headers, body: sent });
-          return { ok: true, result: {
-            status: 201, statusText: 'Created', url: url + '?final', redirected: true,
-            headers: [['content-type', 'application/json'], ['x-echo', 'yes']],
-            body: btoa(echo),
-          } };
-        }
+      callHandler: async (name, arg) => {
+        if (name === 'pluginBridge') return window.pluginApp.bridge(arg);
+        window.__calls.push({ name, request: arg });
         return { ok: true, result: null };
       },
     };

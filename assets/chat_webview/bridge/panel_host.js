@@ -10,7 +10,7 @@ export class PanelHost {
 
   _setupListener() {
     this._onMessage = (e) => {
-      if (!e.source) return;
+      if (!e.isTrusted || !e.source) return;
       for (const [panelId, panel] of this._panels) {
         if (e.source !== panel.iframe.contentWindow) continue;
         const data = e.data || {};

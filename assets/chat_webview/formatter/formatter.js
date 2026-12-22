@@ -54,7 +54,10 @@ function escapeHtml(value) {
 }
 
 export class Formatter {
-  constructor() {
+  /* [mark] receives each fragment of the app's own markup, so its buttons can
+   * be told from ones a message wrote (renderer/controls.js). */
+  constructor({ mark = (fragment) => fragment } = {}) {
+    this._mark = mark;
     this.cache = new Map();
     this.cacheMaxSize = 500;
     // Only while a reply streams: its body and its reasoning, apart.
@@ -143,10 +146,14 @@ export class Formatter {
         // ImageTagMarkup.scanImageBlocks() numbers them on the Dart side, so
         // `data-img-index` addresses one image and not the whole message.
         return Array.from(
-          parseHtml(renderImageBlock(region.block, imageIndex++), document).childNodes,
+          this._mark(parseHtml(renderImageBlock(region.block, imageIndex++), document)).childNodes,
         );
       }
-      return Array.from(parseHtml(this._regionHtml(region, isUser), document).childNodes);
+      const fragment = parseHtml(this._regionHtml(region, isUser), document);
+      // Markup of ours around escaped text. A `think` panel is not: it holds
+      // message markup, whose own regions were marked when it was rendered.
+      if (region.kind === 'code' || region.kind === 'html') this._mark(fragment);
+      return Array.from(fragment.childNodes);
     });
 
     convertFontElements(tree);

@@ -24,8 +24,8 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | P3 | Private security item (themes) | S/M | Fixed |
 | P4 | Private security item (chat view) | M | Fixed |
 | P5 | Private security item (chat view) | S | Fixed |
-| P6 | Private security item (plugins) | S | Confirmed |
-| P7 | Private security item (chat view) | M | Confirmed |
+| P6 | Private security item (plugins) | S | Fixed |
+| P7 | Private security item (chat view) | M | Fixed |
 | 1 | Reading old messages during a reply mounts the whole chat | S | Confirmed by test |
 | 2 | A message update closes sections the reader opened | S/M | Confirmed by test |
 | 3 | Two chat changes at once: one never reaches the screen | M | Confirmed by test, frequency unknown |
@@ -44,7 +44,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | 16 | A stuck plugin can hold up sending | M | Suspected |
 | 17 | An interrupted plugin update can lose the plugin | S | Suspected |
 | 18 | Plugins with much stored data slow the chat | M | Confirmed by reading, not measured |
-| 19 | The chat page is inspectable in release builds | S | Confirmed by reading |
+| 19 | The chat page is inspectable in release builds | S | Fixed |
 | 20 | ExtBlocks leftovers and `bridge.legacy.js` still ship | M | Confirmed by reading |
 | 21 | Docs describe code that is gone | S | Confirmed by reading |
 
@@ -57,8 +57,8 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **P3.** Private security item in the themes area. Fixed.
 - **P4.** Private security item in the chat view area. Fixed.
 - **P5.** Private security item in the chat view area. Fixed.
-- **P6.** Private security item in the plugins area. Details held back until it is fixed.
-- **P7.** Private security item in the chat view area. Details held back until it is fixed.
+- **P6.** Private security item in the plugins area. Fixed.
+- **P7.** Private security item in the chat view area. Fixed.
 
 ### 1. Reading old messages during a reply mounts the whole chat
 
@@ -329,7 +329,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   `isInspectable` to true, and none of the three callers passes a value.
 - **Fix:** default to debug builds or developer mode only.
 - **Size:** S.
-- **Status:** confirmed by reading; not tried on a device.
+- **Status:** fixed. Only debug builds are inspectable. Not tried on a device.
 
 ### 20. ExtBlocks leftovers and `bridge.legacy.js` still ship
 

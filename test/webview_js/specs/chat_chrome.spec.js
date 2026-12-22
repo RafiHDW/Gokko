@@ -182,12 +182,20 @@ test('plugin chat panels draw over the chrome', async ({ page }) => {
   await page.evaluate(async () => {
     window.__toasts = [];
     const handler = window.flutter_inappwebview.callHandler;
-    window.flutter_inappwebview.callHandler = (name, req, ...rest) => {
-      if (name === 'pluginBridge' && req && req.method === 'ui.toast') window.__toasts.push(req.params);
-      return handler(name, req, ...rest);
+    await new Promise((loaded) => {
+      const app = document.createElement('script');
+      app.src = '/test/webview_js/harness/plugin_app.js';
+      app.onload = loaded;
+      document.head.append(app);
+    });
+    window.pluginApp.answer = async (request) => {
+      if (request.method === 'ui.toast') window.__toasts.push(request.params);
+      return { ok: true, result: null };
     };
+    window.flutter_inappwebview.callHandler = (name, ...args) =>
+      name === 'pluginBridge' ? window.pluginApp.bridge(...args) : handler(name, ...args);
     const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
-    window.glazePlugins.setup({
+    window.pluginApp.setup({
       sdk,
       plugins: [{
         pluginId: 'p', compat: null, main: null, config: {}, i18n: null,

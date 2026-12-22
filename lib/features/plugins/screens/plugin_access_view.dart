@@ -112,6 +112,15 @@ List<Widget> pluginPermissionGroups(
           header: 'plugins_permission_category_${section.name}'.tr(),
           permissions: list,
         ),
+    if (plugin.linkHosts.isNotEmpty)
+      MenuGroup(
+        header: 'plugins_links'.tr(),
+        description: 'plugins_links_hint'.tr(),
+        items: [
+          for (final host in plugin.linkHosts.keys.toList()..sort())
+            PluginLinkHostItem(plugin: plugin, host: host),
+        ],
+      ),
   ];
 }
 
@@ -342,6 +351,45 @@ class PluginPermissionItem extends ConsumerWidget {
         ),
     ],
   );
+}
+
+/// What the user decided about links to one host, and the way to take it back.
+class PluginLinkHostItem extends ConsumerWidget {
+  const PluginLinkHostItem({
+    super.key,
+    required this.plugin,
+    required this.host,
+  });
+
+  final InstalledPlugin plugin;
+  final String host;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final allowed = plugin.linkHosts[host] ?? false;
+    final mode = allowed ? PluginLinkMode.always : PluginLinkMode.never;
+    return MenuItem(
+      icon: allowed ? Icons.open_in_new_rounded : Icons.block_rounded,
+      label: host,
+      value: 'plugins_link_mode_${mode.name}'.tr(),
+      onTap: () => PluginPermissionItem._pickMode(
+        context,
+        title: host,
+        key: 'plugins_link_mode',
+        modes: PluginLinkMode.values,
+        current: mode,
+        onPick: (m) => ref.read(pluginLibraryProvider.notifier).setLinkHost(
+          plugin.id,
+          host,
+          switch (m) {
+            PluginLinkMode.ask => null,
+            PluginLinkMode.always => true,
+            PluginLinkMode.never => false,
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// One address and its switch.

@@ -35,6 +35,9 @@ final pluginVariableStoreProvider = FutureProvider<PluginVariableStore>((
 /// How a permission that asks first is set up for one plugin.
 enum PluginConsentMode { ask, always, off }
 
+/// Links to one host from one plugin.
+enum PluginLinkMode { ask, always, never }
+
 /// Internet access of one plugin.
 enum PluginNetworkMode { off, listed, any }
 
@@ -201,6 +204,14 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
           : null,
     ),
   );
+
+  /// Remembers whether the plugin may open links to [host]; null asks again.
+  Future<void> setLinkHost(String id, String host, bool? allowed) =>
+      _update(id, (x) {
+        final hosts = {...x.linkHosts}..remove(host);
+        if (allowed != null) hosts[host] = allowed;
+        return x.copyWith(linkHosts: hosts);
+      });
 
   /// Lets the plugin reach the user's own network, or stops it.
   Future<void> setLocalNetwork(String id, bool allowed) =>
