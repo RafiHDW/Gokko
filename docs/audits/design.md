@@ -357,6 +357,11 @@ Inspector, Update sheet. Can run in small pieces beside the others.
 the desktop sidebar is the list of tools, so it still opens on Tools. Statistics
 puts General first, but opened from a chat it still starts on that chat.
 
+The last rows of the screen table followed in a small batch of their own:
+Glossary as flat rows with the app's current names (the old ones still find a
+term), "Browse sources", no gap above Backups on desktop, and one line in Cloud
+Sync when a build has no provider.
+
 If only two get done, do 1 and 2: they decide whether a new user stays.
 
 ## Choices made without asking

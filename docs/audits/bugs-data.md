@@ -508,8 +508,7 @@ sync account was touched.
   picture folder goes to the cloud's trash, only when the cloud lists the item as deleted,
   it does not exist here and no other push brings it back. A device that receives the
   deletion removes the avatar, thumbnail and gallery files nothing else shows. Still
-  open: single images removed from a gallery stay in the cloud, and deleting a persona
-  leaves its avatar file on the device it was deleted on.
+  open: single images removed from a gallery stay in the cloud, where they only take space.
   Tests: `test/cloud_sync/sync_deleted_pictures_test.dart`.
 
 ### D24. Large libraries: slow sync, slow deletes, memory-heavy backup

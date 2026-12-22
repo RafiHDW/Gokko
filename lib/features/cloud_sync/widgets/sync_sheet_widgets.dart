@@ -98,12 +98,26 @@ class SyncConnectView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         child: Text('sync_intro_private'.tr(), style: syncNoteStyle(context)),
       ),
-      SyncHeading(title: 'sync_connect_provider'.tr()),
-      MenuGroup(
-        items: [
-          for (final provider in SyncProvider.values) _row(context, provider),
-        ],
-      ),
+      if (SyncProvider.values.any(available)) ...[
+        SyncHeading(title: 'sync_connect_provider'.tr()),
+        MenuGroup(
+          items: [
+            for (final provider in SyncProvider.values) _row(context, provider),
+          ],
+        ),
+      ] else
+        // Rows that can never be tapped would only look broken.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+          child: Text(
+            'sync_no_providers_configured'.tr(),
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.45,
+              color: context.cs.onSurface,
+            ),
+          ),
+        ),
     ],
   );
 

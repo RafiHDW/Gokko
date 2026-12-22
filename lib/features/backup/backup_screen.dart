@@ -93,7 +93,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         title: 'menu_backups'.tr(),
         showBack: true,
         fitContent: true,
-        centerContent: true,
+        // The first page is a list to read from the top; the rest are a line or
+        // two on how the restore goes.
+        centerContent: _isInspecting || _isImporting || _importComplete,
         onBack: () {
           if (_isBusy) {
             _blockClose();

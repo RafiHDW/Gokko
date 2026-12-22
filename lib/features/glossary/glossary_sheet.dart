@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/glossary/glossary_models.dart';
 import '../../core/glossary/glossary_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/theme/ui_scale.dart';
 import '../../shared/utils/external_link.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/sheet_view.dart';
-import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../settings/app_settings_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -169,8 +169,6 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
     });
   }
 
-  // ── Color/icon maps ─────────────────────────────────────────────────────
-
   static const Map<String, IconData> _categoryIcons = {
     'basics': Icons.layers_outlined,
     'characters': Icons.group_outlined,
@@ -185,43 +183,8 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
     'advanced': Icons.public_outlined,
   };
 
-  static const Map<String, (Color, Color)> _categoryColors = {
-    'basics': (Color(0x2E6495ED), Color(0xFF6495ED)),
-    'characters': (Color(0x2EED8936), Color(0xFFED8936)),
-    'chat': (Color(0x2EECC94B), Color(0xFFECC94B)),
-    'presets': (Color(0x2E9F7AEA), Color(0xFF9F7AEA)),
-    'memory': (Color(0x2E4FD1C5), Color(0xFF4FD1C5)),
-    'lorebooks': (Color(0x2EED6464), Color(0xFFED6464)),
-    'extraction': (Color(0x2E7F9CF5), Color(0xFF7F9CF5)),
-    'regex': (Color(0x2E38BDB2), Color(0xFF38BDB2)),
-    'interface': (Color(0x2EED64A6), Color(0xFFED64A6)),
-    'faq': (Color(0x2E48BB78), Color(0xFF48BB78)),
-    'advanced': (Color(0x2EA0AEC0), Color(0xFFA0AEC0)),
-  };
-
-  static const Map<String, (Color, Color)> _categoryColorsLight = {
-    'basics': (Color(0x1F2B5CB8), Color(0xFF2B5CB8)),
-    'characters': (Color(0x1FB85D14), Color(0xFFB85D14)),
-    'chat': (Color(0x1F946200), Color(0xFF946200)),
-    'presets': (Color(0x1F6B46C1), Color(0xFF6B46C1)),
-    'memory': (Color(0x1F0F766E), Color(0xFF0F766E)),
-    'lorebooks': (Color(0x1FB91C1C), Color(0xFFB91C1C)),
-    'extraction': (Color(0x1F3752B2), Color(0xFF3752B2)),
-    'regex': (Color(0x1F0D746D), Color(0xFF0D746D)),
-    'interface': (Color(0x1FA61E69), Color(0xFFA61E69)),
-    'faq': (Color(0x1F1E7E45), Color(0xFF1E7E45)),
-    'advanced': (Color(0x1F4A5568), Color(0xFF4A5568)),
-  };
-
   IconData _iconFor(String id) =>
       _categoryIcons[id] ?? _categoryIcons['advanced']!;
-
-  (Color, Color) _colorFor(BuildContext context, String id) {
-    final map = Theme.of(context).brightness == Brightness.dark
-        ? _categoryColors
-        : _categoryColorsLight;
-    return map[id] ?? map['basics']!;
-  }
 
   // ── Build ──────────────────────────────────────────────────────────────
 
@@ -364,7 +327,7 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
         return KeyedSubtree(
           key: const ValueKey('cats'),
           child: _query.trim().isEmpty
-              ? _buildCategoriesGrid(context, cats, mediaPad)
+              ? _buildCategories(context, cats, mediaPad)
               : _buildSearchResults(context, cats, mediaPad),
         );
       case _View.terms:
@@ -380,29 +343,27 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
     }
   }
 
-  Widget _buildCategoriesGrid(
+  Widget _buildCategories(
     BuildContext context,
     List<GlossaryCategory> cats,
     EdgeInsets mediaPad,
-  ) {
-    final flat = inSidebarPanel(context);
-    return ListView(
-      padding: _listPadding(flat, top: 8).add(mediaPad),
-      children: [
-        for (final c in cats) ...[
-          _CategoryCard(
-            label: c.label,
-            count: c.terms.length,
-            icon: _iconFor(c.id),
-            colors: _colorFor(context, c.id),
-            countLabel: _safeTr('glossary_terms', fallback: 'terms'),
-            onTap: () => _selectCategory(c),
-          ),
-          if (!flat) const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
+  ) => _rows(mediaPad, [
+    for (final c in cats)
+      MenuItem(
+        icon: _iconFor(c.id),
+        label: c.label,
+        subtitle: 'glossary_terms'.plural(c.terms.length),
+        onTap: () => _selectCategory(c),
+      ),
+  ]);
+
+  /// The rows of one page, as one quiet block.
+  Widget _rows(EdgeInsets mediaPad, List<Widget> rows) => QuietMenuGroups(
+    child: ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 24).add(mediaPad),
+      children: [MenuGroup(items: rows)],
+    ),
+  );
 
   Widget _buildSearchResults(
     BuildContext context,
@@ -454,51 +415,30 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
         ),
       );
     }
-    final flat = inSidebarPanel(context);
-    return ListView.separated(
-      padding: _listPadding(flat, top: 8).add(mediaPad),
-      itemCount: results.length,
-      separatorBuilder: (_, _) => SizedBox(height: flat ? 0 : 6),
-      itemBuilder: (_, i) {
-        final (term, catLabel) = results[i];
-        final sub = term.alt != null ? '$catLabel · ${term.alt}' : catLabel;
-        return _TermTile(
-          name: term.name,
-          sub: sub,
+    return _rows(mediaPad, [
+      for (final (term, catLabel) in results)
+        MenuItem(
+          label: term.name,
+          subtitle: term.alt != null ? '$catLabel · ${term.alt}' : catLabel,
           onTap: () => _selectTerm(term, cats),
-        );
-      },
-    );
+        ),
+    ]);
   }
 
   Widget _buildTermsList(
     BuildContext context,
     List<GlossaryCategory> cats,
     EdgeInsets mediaPad,
-  ) {
-    final terms = _cat?.terms ?? const [];
-    final flat = inSidebarPanel(context);
-    return ListView.separated(
-      padding: _listPadding(flat, top: 12).add(mediaPad),
-      itemCount: terms.length,
-      separatorBuilder: (_, _) => SizedBox(height: flat ? 0 : 6),
-      itemBuilder: (_, i) {
-        final t = terms[i];
-        return _TermTile(
-          name: t.name,
-          sub: t.alt,
-          onTap: () => _selectTerm(t, cats),
-        );
-      },
-    );
-  }
+  ) => _rows(mediaPad, [
+    for (final t in _cat?.terms ?? const <GlossaryTerm>[])
+      MenuItem(
+        label: t.name,
+        subtitle: t.alt,
+        onTap: () => _selectTerm(t, cats),
+      ),
+  ]);
 
-  /// Padding of a list of cards — or, [flat] in a sidebar panel, of rows that
-  /// run edge to edge from right under the header.
-  EdgeInsets _listPadding(bool flat, {required double top}) => flat
-      ? const EdgeInsets.only(bottom: 80)
-      : EdgeInsets.fromLTRB(12, top, 12, 80);
-
+  /// The header already names the term, so the page starts with its other name.
   Widget _buildArticle(
     BuildContext context,
     List<GlossaryCategory> cats,
@@ -507,192 +447,25 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
     final term = _term;
     if (term == null) return const SizedBox.shrink();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 80).add(mediaPad),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32).add(mediaPad),
       children: [
-        Text(
-          term.name,
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w500,
-            color: context.cs.onSurface,
-            height: 1.15,
-            letterSpacing: -0.5,
-          ),
-        ),
-        if (term.alt != null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: context.cs.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              term.alt!,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: context.cs.primary,
-              ),
+        if (term.alt case final alt?) ...[
+          Text(
+            alt,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: context.cs.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: 12),
         ],
-        const SizedBox(height: 16),
-        Container(height: 1, color: context.cs.outlineVariant),
-        const SizedBox(height: 16),
         _RichDescription(
           desc: term.desc,
           categories: cats,
           onChipTap: (id) => _goToChip(id, cats),
         ),
       ],
-    );
-  }
-}
-
-// ───────────────────── Helpers ─────────────────────
-
-class _CategoryCard extends StatelessWidget {
-  final String label;
-  final int count;
-  final String countLabel;
-  final IconData icon;
-  final (Color, Color) colors;
-  final VoidCallback onTap;
-
-  const _CategoryCard({
-    required this.label,
-    required this.count,
-    required this.countLabel,
-    required this.icon,
-    required this.colors,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _GlossaryRowSurface(
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
-        child: Padding(
-          padding: inSidebarPanel(context)
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-              : const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: colors.$1,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: colors.$2, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: context.cs.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$count $countLabel',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: context.cs.onSurfaceVariant),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TermTile extends StatelessWidget {
-  final String name;
-  final String? sub;
-  final VoidCallback onTap;
-
-  const _TermTile({required this.name, this.sub, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return _GlossaryRowSurface(
-      radius: 14,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: inSidebarPanel(context) ? 16 : 14,
-            vertical: 12,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: context.cs.onSurface,
-                      ),
-                    ),
-                    if (sub != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        sub!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: context.cs.onSurfaceVariant),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The card a category or a term sits on — or, in a sidebar panel, a plain
-/// row of the panel: edge to edge, no rounding.
-class _GlossaryRowSurface extends StatelessWidget {
-  final double radius;
-  final Widget child;
-
-  const _GlossaryRowSurface({this.radius = 16, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    if (inSidebarPanel(context)) return FlatGroupSurface(child: child);
-    return GlassSurface(
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: context.cs.outlineVariant),
-      child: Material(color: Colors.transparent, child: child),
     );
   }
 }
@@ -759,21 +532,12 @@ class _RichDescription extends StatelessWidget {
         // external link
         final label = m.group(3)!;
         final url = m.group(4)!;
-        final isDark = Theme.of(context).brightness == Brightness.dark;
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
             child: _LinkChip(
               label: label,
-              color: isDark
-                  ? const Color(0xFF68D391)
-                  : const Color(0xFF1E7E45),
-              bg: isDark
-                  ? const Color(0x2D48BB78)
-                  : const Color(0x1F1E7E45),
-              border: isDark
-                  ? const Color(0x4D48BB78)
-                  : const Color(0x401E7E45),
+              external: true,
               onTap: () => openExternalLink(url),
             ),
           ),
@@ -787,13 +551,7 @@ class _RichDescription extends StatelessWidget {
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: _LinkChip(
-              label: label,
-              color: context.cs.primary,
-              bg: context.cs.primary.withValues(alpha: 0.18),
-              border: context.cs.primary.withValues(alpha: 0.28),
-              onTap: () => onChipTap(termId),
-            ),
+            child: _LinkChip(label: label, onTap: () => onChipTap(termId)),
           ),
         );
       }
@@ -803,48 +561,63 @@ class _RichDescription extends StatelessWidget {
       spans.add(TextSpan(text: desc.substring(lastEnd)));
     }
 
-    return RichText(
-      text: TextSpan(style: baseStyle, children: spans),
-    );
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
   }
 }
 
+/// Another term, or a page on the web, inside an article.
 class _LinkChip extends StatelessWidget {
   final String label;
-  final Color color;
-  final Color bg;
-  final Color border;
+  final bool external;
   final VoidCallback onTap;
 
   const _LinkChip({
     required this.label,
-    required this.color,
-    required this.bg,
-    required this.border,
     required this.onTap,
+    this.external = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: bg,
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              height: 1.5,
+    final color = context.cs.primary;
+    return Semantics(
+      button: !external,
+      link: external,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: context.glazeBorderRadius(6),
+            ),
+            child: Text.rich(
+              TextSpan(
+                text: label,
+                children: [
+                  if (external)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 4),
+                        child: Icon(
+                          Icons.open_in_new_rounded,
+                          size: 13,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.5,
+              ),
             ),
           ),
         ),
