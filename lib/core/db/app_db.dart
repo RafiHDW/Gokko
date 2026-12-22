@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/studio_preset_block_migration.dart';
@@ -14,11 +13,13 @@ import '../models/studio_config.dart';
 import '../llm/studio_controller_ontology.dart';
 import '../llm/transport/endpoint_normalizer.dart';
 import '../llm/vector_math.dart';
-import '../utils/platform_paths.dart';
 import '../utils/time_helpers.dart';
+import 'database_file.dart';
 import 'tables.dart';
+import 'upgrade_safety_copy.dart';
 
 part 'app_db.g.dart';
+part 'migrations/atomic_upgrade.dart';
 part 'migrations/repair_legacy_embedding_blobs.dart';
 part 'migrations/database_integrity.dart';
 part 'migrations/studio_legacy.dart';
@@ -105,12 +106,26 @@ part 'migrations/chat_session_previews.dart';
   ],
 )
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase() : this._(databaseFile);
 
-  AppDatabase.forTesting(super.e);
+  /// The database in [file], opened the way the app does it.
+  AppDatabase.inFile(File file) : this._(() async => file);
+
+  AppDatabase._(Future<File> Function() locate)
+    : _freeUpgradeSpace = (() async =>
+          UpgradeSafetyCopy(await locate()).delete()),
+      super(_openConnection(locate));
+
+  AppDatabase.forTesting(super.e, {this._freeUpgradeSpace});
+
+  static const currentSchemaVersion = 147;
+
+  /// Called when the disk is too full for an upgrade, before it is tried once
+  /// more.
+  final Future<void> Function()? _freeUpgradeSpace;
 
   @override
-  int get schemaVersion => 147;
+  int get schemaVersion => currentSchemaVersion;
 
   /// SQLite triggers keep the previews in step with the chats; drift cannot see
   /// those writes, so streams over the previews are told here.
@@ -127,7 +142,7 @@ class AppDatabase extends _$AppDatabase {
     // This repairs stored values within the existing schema. SQLite's storage
     // type is the marker so opening the database again skips converted rows.
     beforeOpen: (_) => _repairLegacyEmbeddingBlobs(),
-    onCreate: (Migrator m) async {
+    onCreate: (Migrator m) => _atomically(schemaVersion, () async {
       await m.createAll();
       final now = currentTimestampSeconds();
       await customStatement(
@@ -148,31 +163,38 @@ class AppDatabase extends _$AppDatabase {
         ],
       );
       await _ensureSchemaIntegrity();
-    },
-    onUpgrade: (Migrator m, int from, int to) async {
-      await _upgradeV2ToV50(m, from);
-      await _upgradeV51ToV100(m, from);
-      await _upgradeV101ToV131(m, from);
-      await _upgradeV132(from);
-      await _upgradeV133(m, from);
-      await _upgradeV134(m, from);
-      await _upgradeV135(m, from);
-      await _upgradeV136(m, from);
-      await _upgradeV137(m, from);
-      await _upgradeV138(m, from);
-      await _upgradeV139(m, from);
-      await _upgradeV142(m, from);
-      await _upgradeV143(m, from);
-      await _upgradeV144(m, from);
-      await _upgradeV145(m, from);
-      await _upgradeV146(m, from);
-      await _upgradeChatSessionPreviews(m, from);
-      // v140 and v141 have no step of their own: they bring databases already
-      // at the previous version through this pass. v140 restores the indexes
-      // and triggers their earlier upgrades missed; v141 replaces the request
-      // capture trigger with one that lets a turn be bound to its message.
-      await _ensureSchemaIntegrity();
-    },
+    }),
+    onUpgrade: (Migrator m, int from, int to) => _upgradeAtomically(
+      from,
+      to,
+      () async {
+        // Before the first step: they all expect this table under its own name.
+        await _finishRebuild('studio_config_rows', 'studio_config_rows_v99');
+        await _finishRebuild('studio_config_rows', 'studio_config_rows_v101');
+        await _upgradeV2ToV50(m, from);
+        await _upgradeV51ToV100(m, from);
+        await _upgradeV101ToV131(m, from);
+        await _upgradeV132(from);
+        await _upgradeV133(m, from);
+        await _upgradeV134(m, from);
+        await _upgradeV135(m, from);
+        await _upgradeV136(m, from);
+        await _upgradeV137(m, from);
+        await _upgradeV138(m, from);
+        await _upgradeV139(m, from);
+        await _upgradeV142(m, from);
+        await _upgradeV143(m, from);
+        await _upgradeV144(m, from);
+        await _upgradeV145(m, from);
+        await _upgradeV146(m, from);
+        await _upgradeChatSessionPreviews(m, from);
+        // v140 and v141 have no step of their own: they bring databases already
+        // at the previous version through this pass. v140 restores the indexes
+        // and triggers their earlier upgrades missed; v141 replaces the request
+        // capture trigger with one that lets a turn be bound to its message.
+        await _ensureSchemaIntegrity();
+      },
+    ),
   );
 
   Future<void> applyLegacyStudioRuntimePayloads(
@@ -185,14 +207,18 @@ class AppDatabase extends _$AppDatabase {
       _AppDatabaseStudioLegacyMigrations(this).purgeRetiredAgenticMicroMemory();
 }
 
-LazyDatabase _openConnection() {
+LazyDatabase _openConnection(Future<File> Function() locate) {
   return LazyDatabase(() async {
-    final dbFolder = await getAppDataDir();
-    final dir = Directory(dbFolder);
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
+    final file = await locate();
+    await file.parent.create(recursive: true);
+    const supported = AppDatabase.currentSchemaVersion;
+    final stored = await readDatabaseVersion(file);
+    if (stored != null && stored > supported) {
+      throw DatabaseFromNewerVersionException(stored, supported);
     }
-    final file = File(p.join(dbFolder, 'glaze.db'));
+    if (stored != null && stored > 0 && stored < supported) {
+      await UpgradeSafetyCopy(file).create();
+    }
     return NativeDatabase.createInBackground(file);
   });
 }

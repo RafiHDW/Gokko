@@ -132,9 +132,7 @@ void main() {
     test('is told apart from a whole one at every length', () {
       final whole = _card(_png());
       expect(isPngCutOff(whole), isFalse);
-      final boundaries = {
-        for (final chunk in readPngChunks(whole)) chunk.end,
-      };
+      final boundaries = {for (final chunk in readPngChunks(whole)) chunk.end};
       for (var length = 8; length < whole.length; length++) {
         expect(
           isPngCutOff(Uint8List.sublistView(whole, 0, length)),
@@ -147,8 +145,10 @@ void main() {
     test('says so on import', () async {
       final whole = _card(_png());
       final importer = CharacterImporter(storage);
-      expect((await importer.importFromBytes(whole, 'mia.png')).character.name,
-          'Mia');
+      expect(
+        (await importer.importFromBytes(whole, 'mia.png')).character.name,
+        'Mia',
+      );
 
       for (final length in [40, whole.length - 20]) {
         await expectLater(

@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/app_runtime.dart';
+import 'core/db/app_db.dart';
+import 'core/db/database_file.dart';
 import 'core/debug/perf_debug.dart';
 import 'core/diagnostics/app_log.dart';
 import 'core/platform/desktop_window.dart';
@@ -18,6 +20,7 @@ import 'core/services/dev_mode_flag_migration.dart';
 import 'core/services/swipe_regeneration_default.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
+import 'features/diagnostics/library_too_new_app.dart';
 
 final _appKey = GlobalKey<_RestartableAppState>();
 
@@ -138,14 +141,33 @@ Future<void> main() async {
       ),
     );
   }
+  final libraryTooNew = await _isLibraryTooNew();
   runApp(
     EasyLocalization(
       supportedLocales: const [Locale('en'), Locale('ru')],
       path: 'assets/translations',
       fallbackLocale: const Locale('en'),
-      child: _RestartableApp(key: _appKey),
+      child: _RestartableApp(key: _appKey, libraryTooNew: libraryTooNew),
     ),
   );
+}
+
+Future<bool> _isLibraryTooNew() async {
+  try {
+    final stored = await readDatabaseVersion(await databaseFile());
+    return stored != null && stored > AppDatabase.currentSchemaVersion;
+  } catch (error, stackTrace) {
+    // Opening the database checks again and refuses there.
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'startup',
+        context: ErrorDescription('library version check failed'),
+      ),
+    );
+    return false;
+  }
 }
 
 Future<void> _disposeWindowsWebViews() async {
@@ -160,7 +182,10 @@ Future<void> _disposeWindowsWebViews() async {
 }
 
 class _RestartableApp extends StatefulWidget {
-  const _RestartableApp({super.key});
+  const _RestartableApp({super.key, required this.libraryTooNew});
+
+  /// The library was saved by a newer version, so the app must not open it.
+  final bool libraryTooNew;
 
   @override
   State<_RestartableApp> createState() => _RestartableAppState();
@@ -177,6 +202,7 @@ class _RestartableAppState extends State<_RestartableApp> {
   @override
   Widget build(BuildContext context) {
     if (_closing) return const SizedBox.shrink();
+    if (widget.libraryTooNew) return const LibraryTooNewApp();
     return KeyedSubtree(
       key: _key,
       child: ProviderScope(child: GlazeApp(restart: restart)),

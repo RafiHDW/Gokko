@@ -10,7 +10,13 @@ class PngTextChunk {
 const _pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 
 /// One chunk of a PNG file. [end] is past its checksum; [dataEnd] is before it.
-typedef PngChunk = ({String type, int start, int dataStart, int dataEnd, int end});
+typedef PngChunk = ({
+  String type,
+  int start,
+  int dataStart,
+  int dataEnd,
+  int end,
+});
 
 /// The chunks of [bytes] that are wholly there, up to and including `IEND`.
 /// Empty when [bytes] is not a PNG.
@@ -57,8 +63,9 @@ bool _isPng(Uint8List bytes) {
 
 List<PngTextChunk> extractPngTextChunks(Uint8List pngBytes) {
   final chunks = <PngTextChunk>[];
-  for (final (:type, start: _, :dataStart, :dataEnd, end: _)
-      in readPngChunks(pngBytes)) {
+  for (final (:type, start: _, :dataStart, :dataEnd, end: _) in readPngChunks(
+    pngBytes,
+  )) {
     final chunkData = Uint8List.sublistView(pngBytes, dataStart, dataEnd);
 
     if (type == 'tEXt') {
@@ -71,9 +78,9 @@ List<PngTextChunk> extractPngTextChunks(Uint8List pngBytes) {
       }
       if (nullIndex != -1 && nullIndex + 1 < chunkData.length) {
         final keyword = String.fromCharCodes(
-            Uint8List.sublistView(chunkData, 0, nullIndex));
-        final textBytes =
-            Uint8List.sublistView(chunkData, nullIndex + 1);
+          Uint8List.sublistView(chunkData, 0, nullIndex),
+        );
+        final textBytes = Uint8List.sublistView(chunkData, nullIndex + 1);
         final base64Text = String.fromCharCodes(textBytes);
         try {
           final decoded = base64Decode(base64Text);

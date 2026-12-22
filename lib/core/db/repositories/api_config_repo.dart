@@ -147,6 +147,16 @@ class ApiConfigRepo implements SyncApiConfigStore {
     }
   }
 
+  /// The columns of `api_configs` that can hold a key.
+  static const keyColumns = ['api_key', 'embedding_api_key', _parametersColumn];
+  static const _parametersColumn = 'extra_request_parameters_json';
+
+  /// [raw], the text stored in one of [keyColumns], with its keys sealed.
+  static String sealColumn(String column, String raw) =>
+      column == _parametersColumn
+      ? sealParametersJson(raw)
+      : SecretBox.instance.seal(raw);
+
   /// A stored list of extra request parameters with every value that may be a
   /// credential sealed.
   static String sealParametersJson(String json) {
