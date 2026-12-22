@@ -207,14 +207,20 @@ class SyncManifestBuilder implements SyncManifestProvider {
     }
 
     final chatSessionIds = sessions.map((session) => session.sessionId).toSet();
-    final trackerSnapshotSessionIds = {
-      ...chatSessionIds,
-      ...await _trackerSnapshotStore.getAllSessionIds(),
-    };
-    for (final sessionId in trackerSnapshotSessionIds) {
-      final snapshots = await _trackerSnapshotStore.getBySessionId(sessionId);
-      final payload = {'__trackerSnapshots': true, 'items': snapshots};
-      final hash = SyncSerialization.computeSyncHash(payload);
+    // Every chat has an entry for these, but most have nothing stored. Those
+    // share one hash, and are not asked about one by one.
+    final withSnapshots = {...await _trackerSnapshotStore.getAllSessionIds()};
+    final noSnapshots = SyncSerialization.computeSyncHash({
+      '__trackerSnapshots': true,
+      'items': const <Object>[],
+    });
+    for (final sessionId in {...chatSessionIds, ...withSnapshots}) {
+      final hash = !withSnapshots.contains(sessionId)
+          ? noSnapshots
+          : SyncSerialization.computeSyncHash({
+              '__trackerSnapshots': true,
+              'items': await _trackerSnapshotStore.getBySessionId(sessionId),
+            });
       final key = entryKey('tracker_snapshot', sessionId);
       final prevEntry = previous.entries[key];
       final cloudEntry = cloudManifest?.entries[key];
@@ -234,14 +240,18 @@ class SyncManifestBuilder implements SyncManifestProvider {
       );
     }
 
-    final trackerValueSessionIds = {
-      ...chatSessionIds,
-      ...await _trackerValueStore.getAllSessionIds(),
-    };
-    for (final sessionId in trackerValueSessionIds) {
-      final trackers = await _trackerValueStore.getBySessionId(sessionId);
-      final payload = {'__trackerValues': true, 'items': trackers};
-      final hash = SyncSerialization.computeSyncHash(payload);
+    final withValues = {...await _trackerValueStore.getAllSessionIds()};
+    final noValues = SyncSerialization.computeSyncHash({
+      '__trackerValues': true,
+      'items': const <Object>[],
+    });
+    for (final sessionId in {...chatSessionIds, ...withValues}) {
+      final hash = !withValues.contains(sessionId)
+          ? noValues
+          : SyncSerialization.computeSyncHash({
+              '__trackerValues': true,
+              'items': await _trackerValueStore.getBySessionId(sessionId),
+            });
       final key = entryKey('tracker_value', sessionId);
       final prevEntry = previous.entries[key];
       final cloudEntry = cloudManifest?.entries[key];
@@ -898,7 +908,17 @@ class SyncManifestBuilder implements SyncManifestProvider {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_deletedKey);
     if (raw == null) return false;
-    final deleted = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    return deleted.any((row) => row['type'] == type && row['id'] == id);
+    // Asked once per entry; the list is only read again when it changed.
+    if (raw != _deletedRaw) {
+      _deletedKeys = {
+        for (final row in jsonDecode(raw) as List)
+          entryKey((row as Map)['type'] as String, row['id'] as String),
+      };
+      _deletedRaw = raw;
+    }
+    return _deletedKeys.contains(entryKey(type, id));
   }
+
+  String? _deletedRaw;
+  Set<String> _deletedKeys = const {};
 }

@@ -35,7 +35,7 @@ sync account was touched.
 | D11 | A restore drops gallery labels, dates and order | Fixed | S | 2 |
 | D12 | An image that failed to upload is never retried | Fixed | M | 3 |
 | D13 | Memory book settings never sync | Fixed | S | 3 |
-| D14 | Edits to two different lorebooks force an all-or-nothing choice | Confirmed (test) | L | 6 |
+| D14 | Edits to two different lorebooks force an all-or-nothing choice | Fixed | L | 6 |
 | D15 | Chat pictures are uploaded although sync means to strip them | Fixed | M | 4 |
 | D16 | Pictures made by older builds are missing after a restore | Fixed | S | 2 |
 | D17 | "Sync done" appears while conflicts are waiting | Fixed | S | 4 |
@@ -45,7 +45,7 @@ sync account was touched.
 | D21 | A crash while saving can leave a broken image | Fixed | S | 5 |
 | D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Fixed | M | 5 |
 | D23 | Deleted characters leave files behind, here and in the cloud | Fixed | M | 4 |
-| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Partly fixed | L | 5, 6 |
+| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Fixed | L | 5, 6 |
 | D25 | Dead code and outdated docs | Fixed outside sync | S | 5 |
 
 ## Findings
@@ -335,6 +335,14 @@ sync account was touched.
   only an item edited on both sides conflicts. Longer term, one entry per item.
 - **Checked:** the unrelated edits conflicted, and "keep cloud" discarded the
   local one.
+- **Fixed:** when both sides changed a collection, a pull compares its items with the
+  version both sides last held (`SyncCollections`, `SyncItemMerge`). Different items
+  combine; an item changed on both sides, or changed on one and deleted on the other, is
+  the only question, by its own name. The version both held is a short hash per item in the
+  local manifest state, never uploaded. Without one (first sync after the update) nothing
+  counts as deleted. Folder members follow their folder and are never asked about. The
+  cloud format did not change, so a device on an older version still gets the
+  all-or-nothing question on its own side. Tests: `test/k9/sync_item_merge_test.dart`.
 
 ### D15. Chat pictures are uploaded although sync means to strip them
 
@@ -535,8 +543,13 @@ sync account was touched.
 - **Fixed (deletes and session list):** avatar use is checked with one query for the
   whole delete, and `chatSessionOpsProvider` reads session metadata. Counted, not
   timed: deleting 10 characters used to read the whole table 10 times more. Tests:
-  `test/large_library_reads_test.dart`. Open: the work a sync does on the whole
-  library. The journal mode was not changed.
+  `test/large_library_reads_test.dart`. The journal mode was not changed.
+- **Fixed (sync):** chats without trackers are no longer asked about one by one, and the
+  deletion list is decoded once. Measured with 1,500 chats, 300 characters and 5,000
+  lorebook entries: preparing a sync went from 408 to 170 ms and from 3,003 queries to 3,
+  and 1,000 deletion checks from 528 to 16 ms. The rest is reading and hashing the
+  library itself. That stays: a dirty flag would have to be right on every write path.
+  Test: `test/k9/sync_large_library_test.dart`.
 - **Left:** the Tavo importer reads the whole Tavo database into memory, and
   the old Glaze importer the whole JSON file. Their formats have no smaller unit
   to read, short of a new parser. Both then write chats in small groups.
