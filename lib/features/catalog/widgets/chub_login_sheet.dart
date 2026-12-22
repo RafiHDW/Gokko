@@ -1,23 +1,19 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/list_controls.dart';
-import '../../chat/bridge/chat_webview_environment.dart';
 import '../chub_account_provider.dart';
 import '../services/chub_provider.dart';
 import '../services/chub_session.dart';
-import '../../../shared/widgets/glaze_sheet.dart';
+import 'web_login_frame.dart';
 
 /// Menu entry point for the "Chub Account" item. When a key is already stored
 /// it offers a log-out sheet; otherwise it opens the login sheet.
@@ -62,14 +58,15 @@ Future<void> showChubLoginSheet(
   BuildContext context, {
   bool verifyAge = false,
 }) {
-  return showGlazeSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => ChubLoginSheet(verifyAge: verifyAge),
+  return showWebLogin(
+    context,
+    title: _chubLoginTitle(verifyAge),
+    sheet: ChubLoginSheet(verifyAge: verifyAge),
   );
 }
+
+String _chubLoginTitle(bool verifyAge) =>
+    (verifyAge ? 'chub_verify_age_title' : 'chub_auth_title').tr();
 
 /// Full-height sheet hosting a visible WebView on chub.ai.
 ///
@@ -144,131 +141,34 @@ class _ChubLoginSheetState extends ConsumerState<ChubLoginSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final inWindow = GlazeSheetWindowScope.of(context);
-    final height = inWindow
-        ? double.infinity
-        : MediaQuery.of(context).size.height * 0.92;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: context.cs.surface,
-        borderRadius: inWindow
-            ? BorderRadius.circular(16)
-            : const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _Header(
-            title: widget.verifyAge
-                ? 'chub_verify_age_title'.tr()
-                : 'chub_auth_title'.tr(),
-            showManual: !widget.verifyAge,
-            manual: _manual,
-            onClose: () => Navigator.of(context).pop(),
-            onManual: () => setState(() => _manual = true),
-            onBack: () => setState(() => _manual = false),
+  Widget build(BuildContext context) => WebLoginFrame(
+    title: _chubLoginTitle(widget.verifyAge),
+    why:
+        (widget.verifyAge
+                ? 'chub_verify_age_why'
+                : _manual
+                ? 'chub_login_info_desc'
+                : 'chub_login_why')
+            .tr(),
+    action: widget.verifyAge || _manual
+        ? null
+        : GlazeActionChip(
+            icon: Icons.key_rounded,
+            label: 'chub_login_manual'.tr(),
+            tooltip: 'chub_login_manual'.tr(),
+            onTap: () => setState(() => _manual = true),
           ),
-          Expanded(
-            child: _manual
-                ? const SingleChildScrollView(
-                    padding: EdgeInsets.only(top: 4),
-                    child: _ChubKeyForm(),
-                  )
-                : InAppWebView(
-                    initialUrlRequest: URLRequest(
-                      url: WebUri(
-                        widget.verifyAge
-                            ? ChubLoginSheet._verifyAgeUrl
-                            : ChubLoginSheet._loginUrl,
-                      ),
-                    ),
-                    initialSettings: InAppWebViewSettings(
-                      javaScriptEnabled: true,
-                      domStorageEnabled: true,
-                      cacheEnabled: true,
-                      thirdPartyCookiesEnabled: true,
-                      isInspectable: false,
-                      useHybridComposition: true,
-                      // Same cleaned-up UA as the JanitorAI login WebView:
-                      // drops WebView2's `Edg/…` token Google sign-in rejects,
-                      // while keeping the Chrome version CF validates.
-                      userAgent: janitorWebViewUserAgent,
-                    ),
-                    webViewEnvironment:
-                        defaultTargetPlatform == TargetPlatform.windows
-                        ? chatWebViewEnvironment
-                        : null,
-                    // Claim drags so the WebView scrolls instead of the sheet.
-                    gestureRecognizers: {
-                      Factory<VerticalDragGestureRecognizer>(
-                        () => VerticalDragGestureRecognizer(),
-                      ),
-                      Factory<HorizontalDragGestureRecognizer>(
-                        () => HorizontalDragGestureRecognizer(),
-                      ),
-                    },
-                    onWebViewCreated: (c) => _controller = c,
-                    onLoadStop: (_, _) => _capture(),
-                    onUpdateVisitedHistory: (_, _, _) => _capture(),
-                  ),
+    onBack: _manual ? () => setState(() => _manual = false) : null,
+    child: _manual
+        ? const SingleChildScrollView(child: _ChubKeyForm())
+        : WebLoginPage(
+            url: widget.verifyAge
+                ? ChubLoginSheet._verifyAgeUrl
+                : ChubLoginSheet._loginUrl,
+            onCreated: (c) => _controller = c,
+            onMoved: (_) => _capture(),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  final String title;
-  final bool showManual;
-  final bool manual;
-  final VoidCallback onClose;
-  final VoidCallback onManual;
-  final VoidCallback onBack;
-
-  const _Header({
-    required this.title,
-    required this.showManual,
-    required this.manual,
-    required this.onClose,
-    required this.onManual,
-    required this.onBack,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Row(
-        children: [
-          IconButton(
-            icon: Icon(manual ? Icons.arrow_back_rounded : Icons.close_rounded),
-            onPressed: manual ? onBack : onClose,
-            color: context.cs.onSurface,
-          ),
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: context.cs.onSurface,
-              ),
-            ),
-          ),
-          if (showManual && !manual)
-            GlazeActionChip(
-              icon: Icons.keyboard_rounded,
-              label: 'chub_login_manual'.tr(),
-              tooltip: 'chub_login_manual'.tr(),
-              onTap: onManual,
-            ),
-        ],
-      ),
-    );
-  }
+  );
 }
 
 /// Manual Ch-Api-Key entry. Paste the key chub.ai sends in its own requests
@@ -311,18 +211,12 @@ class _ChubKeyFormState extends ConsumerState<_ChubKeyForm> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'chub_login_info_desc'.tr(),
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: 16),
           _field(_key, 'chub_key_hint'.tr(), enabled: !_busy),
           const SizedBox(height: 16),
           GlazeActionButton(

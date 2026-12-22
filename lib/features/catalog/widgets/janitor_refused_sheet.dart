@@ -10,9 +10,9 @@ import 'janitor_login_sheet.dart';
 /// A refused `/generateAlpha` is not a bug the user can retry away: the common
 /// case is a creator who restricted the character to JanitorAI's own model, so
 /// the closed card and its closed lorebooks can never be captured for it. The
-/// sheet quotes JanitorAI's own wording (`Proxies are forbidden for this
-/// character`) so the reason is unambiguous, and offers the one thing that
-/// still works — importing the public part of the card.
+/// sheet leads with what still works, importing the public part of the card,
+/// and ends with JanitorAI's own words (`Proxies are forbidden for this
+/// character`) so the reason is unambiguous.
 ///
 /// Returns true when the user chose to import anyway.
 Future<bool> showJanitorRefusedSheet(
@@ -26,8 +26,15 @@ Future<bool> showJanitorRefusedSheet(
     title: 'catalog_janitor_refused_title'.tr(),
     bigInfo: BottomSheetBigInfo(
       icon: Icons.lock_outline,
-      // JanitorAI's own sentence first, then what it means for the import.
-      description: '${refusal.message}.\n\n${'catalog_janitor_refused_body'.tr()}',
+      description: [
+        (offerImportAnyway
+                ? 'catalog_janitor_refused_offer'
+                : 'catalog_janitor_refused_body')
+            .tr(),
+        'catalog_janitor_refused_quote'.tr(
+          namedArgs: {'message': refusal.message},
+        ),
+      ].join('\n\n'),
       buttonText: offerImportAnyway
           ? 'catalog_janitor_refused_import_anyway'.tr()
           : null,
@@ -66,6 +73,6 @@ Future<bool> showJanitorSessionExpiredSheet(BuildContext context) async {
     ),
   );
   if (!relog || !context.mounted) return false;
-  await showJanitorLoginSheet(context);
+  await showJanitorLoginSheet(context, stale: true);
   return true;
 }

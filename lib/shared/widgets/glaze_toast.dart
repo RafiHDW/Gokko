@@ -14,6 +14,14 @@ final toastOverlayKey = GlobalKey<OverlayState>();
 
 enum ToastPosition { top, bottom }
 
+/// A button in a toast. Tapping it also closes the toast.
+class ToastAction {
+  final String label;
+  final VoidCallback onTap;
+
+  const ToastAction({required this.label, required this.onTap});
+}
+
 class GlazeToast {
   static _ActiveToast? _current;
 
@@ -35,6 +43,7 @@ class GlazeToast {
     bool isWarning = false,
     bool showCopyButton = false,
     String? source,
+    ToastAction? action,
   }) {
     final overlay = _resolveOverlay(context);
     if (overlay != null) {
@@ -47,6 +56,7 @@ class GlazeToast {
         isWarning: isWarning,
         showCopyButton: showCopyButton,
         source: source,
+        action: action,
       );
     }
   }
@@ -60,6 +70,7 @@ class GlazeToast {
     bool isWarning = false,
     bool showCopyButton = false,
     String? source,
+    ToastAction? action,
   }) {
     _current?.dismiss();
 
@@ -75,6 +86,7 @@ class GlazeToast {
         isWarning: isWarning,
         showCopyButton: showCopyButton,
         source: source,
+        action: action,
         visibleDuration: Duration(milliseconds: duration),
         onDismissRequest: () => toast.dismiss(),
         onRemove: () => toast.remove(),
@@ -124,6 +136,7 @@ class GlazeToast {
     String text, {
     int duration = 3500,
     ToastPosition position = ToastPosition.bottom,
+    ToastAction? action,
   }) {
     show(
       context,
@@ -131,6 +144,7 @@ class GlazeToast {
       duration: duration,
       position: position,
       isWarning: true,
+      action: action,
     );
   }
 
@@ -225,6 +239,7 @@ class _ToastAnimator extends StatefulWidget {
   final bool isWarning;
   final bool showCopyButton;
   final String? source;
+  final ToastAction? action;
 
   /// How long the chip stays up once it is actually on screen.
   final Duration visibleDuration;
@@ -243,6 +258,7 @@ class _ToastAnimator extends StatefulWidget {
     this.isWarning = false,
     this.showCopyButton = false,
     this.source,
+    this.action,
     required this.visibleDuration,
     required this.onDismissRequest,
     required this.onRemove,
@@ -355,6 +371,7 @@ class _ToastAnimatorState extends State<_ToastAnimator>
       isWarning: widget.isWarning,
       showCopyButton: widget.showCopyButton,
       source: widget.source,
+      action: widget.action,
     );
 
     return AnimatedBuilder(
@@ -396,6 +413,7 @@ class _ToastChip extends ConsumerStatefulWidget {
   /// Who is speaking when it is not the app — a plugin's name, set small and
   /// grey in the chip's corner.
   final String? source;
+  final ToastAction? action;
 
   const _ToastChip({
     required this.text,
@@ -404,6 +422,7 @@ class _ToastChip extends ConsumerStatefulWidget {
     this.isWarning = false,
     this.showCopyButton = false,
     this.source,
+    this.action,
   });
 
   @override
@@ -450,6 +469,22 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
     );
   }
 
+  /// The one button a toast can carry, copying its text or an [ToastAction].
+  (String, VoidCallback)? get _button {
+    if (widget.showCopyButton) {
+      return ((_copied ? 'action_copied' : 'action_copy').tr(), _copy);
+    }
+    final action = widget.action;
+    if (action == null) return null;
+    return (
+      action.label,
+      () {
+        widget.onTap();
+        action.onTap();
+      },
+    );
+  }
+
   Widget _toastContent({bool opaque = false}) {
     // Battery saver drops the backdrop blur, so its fill stays a touch more
     // opaque — without the blur behind it, chat text would otherwise read
@@ -469,7 +504,7 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
       constraints: BoxConstraints(
         maxWidth: MediaQuery.of(context).size.width - 48,
       ),
-      padding: EdgeInsets.fromLTRB(20, 10, widget.showCopyButton ? 8 : 20, 10),
+      padding: EdgeInsets.fromLTRB(20, 10, _button == null ? 20 : 8, 10),
       decoration: BoxDecoration(
         color: bgColor,
         border: Border.all(color: _toastBorderColor, width: 1),
@@ -493,21 +528,21 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
               child: _text(textColor),
             ),
           ),
-          if (widget.showCopyButton) ...[
+          if (_button case (final label, final onTap)) ...[
             const SizedBox(width: 8),
             Semantics(
               button: true,
-              label: _copied ? 'action_copied'.tr() : 'action_copy'.tr(),
+              label: label,
               child: Material(
                 type: MaterialType.transparency,
                 child: InkWell(
                   mouseCursor: SystemMouseCursors.click,
                   borderRadius: context.glazeBorderRadius(12),
-                  onTap: _copy,
+                  onTap: onTap,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: widget.showCopyButton ? 10 : 14,
+                      vertical: widget.showCopyButton ? 4 : 10,
                     ),
                     decoration: BoxDecoration(
                       color: widget.isWarning
@@ -517,9 +552,9 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
                     ),
                     child: ExcludeSemantics(
                       child: Text(
-                        _copied ? 'action_copied'.tr() : 'action_copy'.tr(),
+                        label,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: widget.showCopyButton ? 11 : 13,
                           fontWeight: FontWeight.w500,
                           color: textColor,
                           decoration: TextDecoration.none,

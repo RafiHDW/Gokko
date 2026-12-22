@@ -102,8 +102,9 @@ class _FilterTagPickerState extends State<FilterTagPicker> {
 
   /// Names already offered by the curated grid — suggestions that duplicate one
   /// would just be a second way to pick the same chip.
-  Set<String> get _knownNames =>
-      {for (final t in _s.tags) t.name.toLowerCase()};
+  Set<String> get _knownNames => {
+    for (final t in _s.tags) t.name.toLowerCase(),
+  };
 
   /// Curated tags matching the query, the ones that start with it first.
   List<FilterTag> get _localMatches {
@@ -172,7 +173,6 @@ class _FilterTagPickerState extends State<FilterTagPicker> {
     final selected = _selectedList;
     return MenuGroup(
       header: _s.title,
-      headerVariant: MenuGroupHeaderVariant.accentCaps,
       headerTrailing: _selectedCount > 0
           ? FilterClearButton(count: _selectedCount, onTap: _s.onClear)
           : null,
@@ -240,7 +240,9 @@ class _FilterTagPickerState extends State<FilterTagPicker> {
       return _hint(
         context,
         searching
-            ? (_loading ? 'catalog_searching_tags' : 'filter_tags_nothing_found')
+            ? (_loading
+                      ? 'catalog_searching_tags'
+                      : 'filter_tags_nothing_found')
                   .tr()
             : 'filter_tags_none'.tr(),
       );

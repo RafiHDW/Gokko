@@ -9,6 +9,7 @@ import 'package:path/path.dart' as path;
 
 import '../../core/services/character_bulk_import_service.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../catalog/widgets/catalog_imported_toast.dart';
 import 'character_import_persistence_provider.dart';
 import 'widgets/import_progress_dialog.dart';
 
@@ -113,10 +114,7 @@ Future<int> runCharacterBulkImport(
     // The dialog is still animating out with a listener attached, so let it
     // finish before the notifier goes away.
     unawaited(
-      Future<void>.delayed(
-        const Duration(milliseconds: 400),
-        progress.dispose,
-      ),
+      Future<void>.delayed(const Duration(milliseconds: 400), progress.dispose),
     );
   }
 
@@ -131,7 +129,13 @@ Future<int> runCharacterBulkImport(
       summary.write(' — $failed');
     }
     if (report.cancelled) summary.write(' (${'import_cancelled'.tr()})');
-    GlazeToast.show(context, summary.toString());
+    final only = report.imported == 1 ? report.lastImportedId : null;
+    GlazeToast.show(
+      context,
+      summary.toString(),
+      duration: only == null ? 2500 : 5000,
+      action: only == null ? null : startChatAction(context, only),
+    );
   } else if (report.cancelled) {
     GlazeToast.show(context, 'import_cancelled'.tr());
   } else if (report.lastError != null) {

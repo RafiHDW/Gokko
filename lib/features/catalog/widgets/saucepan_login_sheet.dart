@@ -9,11 +9,14 @@ import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../saucepan_account_provider.dart';
+import '../../../shared/widgets/glaze_expansion_tile.dart';
 
 /// Menu entry point for the "Saucepan Account" item. When already logged in it
 /// offers a log-out sheet; otherwise it opens the login form.
 Future<void> openSaucepanAccountSheet(
-    BuildContext context, WidgetRef ref) async {
+  BuildContext context,
+  WidgetRef ref,
+) async {
   if (!ref.read(saucepanAccountProvider).isLoggedIn) {
     await showSaucepanLoginSheet(context);
     return;
@@ -76,7 +79,7 @@ Future<void> showSaucepanLoginSheet(BuildContext context) {
   );
 }
 
-/// Handle + password login, with a "paste a bearer token instead" fallback.
+/// Username and password, with a token as the other way in under Advanced.
 /// Once a token is stored, pasting a `saucepan.ai/companion/…` URL into Import
 /// extracts the companion locally on-device (see `import_url_dialog`).
 class _SaucepanLoginForm extends ConsumerStatefulWidget {
@@ -91,7 +94,6 @@ class _SaucepanLoginFormState extends ConsumerState<_SaucepanLoginForm> {
   final _password = TextEditingController();
   final _token = TextEditingController();
   bool _busy = false;
-  bool _useToken = false;
   String? _error;
 
   @override
@@ -130,8 +132,9 @@ class _SaucepanLoginFormState extends ConsumerState<_SaucepanLoginForm> {
       setState(() => _error = 'error_handle_password_required'.tr());
       return;
     }
-    _run(() =>
-        ref.read(saucepanAccountProvider.notifier).login(handle, password));
+    _run(
+      () => ref.read(saucepanAccountProvider.notifier).login(handle, password),
+    );
   }
 
   void _saveToken() {
@@ -154,52 +157,54 @@ class _SaucepanLoginFormState extends ConsumerState<_SaucepanLoginForm> {
         children: [
           Text(
             'saucepan_login_hint'.tr(),
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: cs.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 16),
-          if (!_useToken) ...[
-            _field(_handle, 'saucepan_field_handle'.tr(), enabled: !_busy),
-            const SizedBox(height: 10),
-            _field(
-              _password,
-              'saucepan_field_password'.tr(),
-              obscure: true,
-              enabled: !_busy,
-            ),
-            const SizedBox(height: 16),
-            _primaryButton('saucepan_login_btn'.tr(), _busy ? null : _login),
-            const SizedBox(height: 8),
-            GlazeActionButton(
-              icon: Icons.key_rounded,
-              label: 'saucepan_use_token'.tr(),
-              expand: true,
-              onTap: _busy ? null : () => setState(() => _useToken = true),
-            ),
-          ] else ...[
-            _field(_token, 'saucepan_field_token'.tr(), enabled: !_busy),
-            const SizedBox(height: 16),
-            _primaryButton(
-              'saucepan_save_token'.tr(),
-              _busy ? null : _saveToken,
-            ),
-            const SizedBox(height: 8),
-            GlazeActionButton(
-              icon: Icons.login_rounded,
-              label: 'saucepan_use_handle'.tr(),
-              expand: true,
-              onTap: _busy ? null : () => setState(() => _useToken = false),
-            ),
-          ],
+          _field(_handle, 'saucepan_field_handle'.tr(), enabled: !_busy),
+          const SizedBox(height: 10),
+          _field(
+            _password,
+            'saucepan_field_password'.tr(),
+            obscure: true,
+            enabled: !_busy,
+          ),
+          const SizedBox(height: 16),
+          GlazeActionButton(
+            icon: Icons.login_rounded,
+            label: 'saucepan_login_btn'.tr(),
+            tone: GlazeActionTone.primary,
+            expand: true,
+            busy: _busy,
+            onTap: _login,
+          ),
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(
               _error!,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.error,
-                fontSize: 12,
+                fontSize: 13,
               ),
             ),
           ],
+          const SizedBox(height: 8),
+          GlazeExpansionTile(
+            title: Text('section_advanced'.tr()),
+            children: [
+              _field(_token, 'saucepan_field_token'.tr(), enabled: !_busy),
+              const SizedBox(height: 10),
+              GlazeActionButton(
+                icon: Icons.key_rounded,
+                label: 'saucepan_use_token'.tr(),
+                expand: true,
+                onTap: _busy ? null : _saveToken,
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -216,17 +221,6 @@ class _SaucepanLoginFormState extends ConsumerState<_SaucepanLoginForm> {
       obscureText: obscure,
       enabled: enabled,
       hint: hint,
-    );
-  }
-
-  Widget _primaryButton(String label, VoidCallback? onTap) {
-    return GlazeActionButton(
-      icon: Icons.login_rounded,
-      label: label,
-      tone: GlazeActionTone.primary,
-      expand: true,
-      busy: _busy,
-      onTap: onTap,
     );
   }
 }

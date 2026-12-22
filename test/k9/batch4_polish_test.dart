@@ -418,8 +418,6 @@ void main() {
           'saucepan_field_password',
           'saucepan_use_token',
           'saucepan_field_token',
-          'saucepan_save_token',
-          'saucepan_use_handle',
         ];
         for (final key in expectedKeys) {
           expect(en[key], isA<String>(), reason: 'Missing $key in en.json');

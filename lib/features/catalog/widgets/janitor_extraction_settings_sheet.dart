@@ -1,12 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import 'lorebook_build_settings.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 
-/// Settings for the lorebook build, opened from the gear in the lorebook
-/// capture sheet's header.
+/// Settings for the lorebook build, opened from the header of the lorebook
+/// capture sheet.
 ///
 /// Everything that decides *how* a lorebook is rebuilt into entries lives here:
 /// the connection and model the build runs on, how a long extraction is split
@@ -34,16 +35,18 @@ class JanitorExtractionSettingsSheet extends StatelessWidget {
       title: 'catalog_extraction_settings_title'.tr(),
       startExpanded: true,
       body: Builder(
-        builder: (inner) => ListView(
-          padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(inner).top + 12,
-            bottom: MediaQuery.paddingOf(inner).bottom + 24,
+        builder: (inner) => QuietMenuGroups(
+          child: ListView(
+            padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(inner).top + 12,
+              bottom: MediaQuery.paddingOf(inner).bottom + 24,
+            ),
+            children: const [
+              LorebookBuildLlmGroup(),
+              LorebookBuildSplitGroup(),
+              LorebookBuildPromptsGroup(),
+            ],
           ),
-          children: const [
-            LorebookBuildLlmGroup(),
-            LorebookBuildSplitGroup(),
-            LorebookBuildPromptsGroup(),
-          ],
         ),
       ),
     );

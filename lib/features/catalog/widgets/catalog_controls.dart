@@ -46,8 +46,8 @@ Map<String, String> _sortOptions(CatalogProvider p) => switch (p) {
 };
 
 /// Whether this provider can filter by token count. DataCat's API takes no
-/// token bounds, so the slider is hidden there rather than quietly ignored;
-/// JanitorAI's sheet leaves it out to stay short.
+/// token bounds and neither does JanitorAI's, so the sizes are hidden there
+/// rather than quietly ignored.
 bool catalogSupportsTokenRange(CatalogProvider p) =>
     p != CatalogProvider.datacat && p != CatalogProvider.janitor;
 
@@ -65,8 +65,8 @@ int catalogActiveFilterCount(CatalogState state) {
   // Only counted where the filter exists — a leftover token range from
   // another provider must not badge a provider that cannot apply it.
   if (catalogSupportsTokenRange(state.activeProvider)) {
-    if (f.minTokens != 29) count++;
-    if (f.maxTokens != 100000) count++;
+    // One size, one filter, whichever ends of the range it moves.
+    if (f.minTokens != 29 || f.maxTokens != 100000) count++;
   }
   // The Chub-only refinements share the same rule as NSFL: they only apply to
   // chub, so they only count toward chub's badge.
