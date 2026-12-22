@@ -1330,7 +1330,7 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `sync_conflict.dart` — the conflict shown to the user, and the check used without a base
 - `sync_queue.dart` — serial queue preventing duplicate uploads
 - `sync_binary_asset_syncer.dart` / `sync_image_hashes.dart` — pictures up and down, and their cached hashes
-- `sync_chat_pictures.dart` / `sync_chat_picture_codec.dart` — chat pictures as cloud files of their own, and their clean-up
+- `sync_chat_pictures.dart` — chat pictures as cloud files of their own. Beside it: `sync_chat_picture_codec.dart` (references in a chat), `_files.dart` (the files), `_ledger.dart` (what this device remembers), `_sweeper.dart` (clean-up)
 - `sync_deleted_pictures.dart` — pictures of deleted characters and personas, in the cloud and here
 - `sync_profile_puller.dart` — applies pulled characters and personas with their pictures
 - `sync_merged_parts.dart` — galleries (`sync_gallery_merge.dart`) and lorebook links (`sync_lorebook_links.dart`), which merge instead of conflicting

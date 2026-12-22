@@ -9,6 +9,8 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/utils/missing_picture.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_message_mapper.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_picture_codec.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_picture_files.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_picture_sweeper.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_pictures.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_publication.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_serialization.dart';
@@ -25,7 +27,7 @@ String url(int seed, {int length = 300, String type = 'png'}) =>
     'data:image/$type;base64,${base64Encode(bytes(seed, length))}';
 
 String cloudFile(int seed, {String type = 'png'}) =>
-    SyncChatPictures.pathOf(SyncChatPictureCodec.nameOf(bytes(seed), type));
+    SyncChatPictureFiles.pathOf(SyncChatPictureCodec.nameOf(bytes(seed), type));
 
 ChatMessage message(
   String id, {
@@ -72,12 +74,12 @@ void oldVersionPushesChat(SharedFakeCloud cloud, ChatSession session) =>
 void main() {
   late SharedFakeCloud cloud;
   setUp(() => cloud = SharedFakeCloud());
-  tearDown(() => SyncChatPictures.now = DateTime.now);
+  tearDown(() => SyncChatPictureSweeper.now = DateTime.now);
 
   Iterable<String> pictureUploads() =>
-      cloud.uploads.where((p) => p.startsWith(SyncChatPictures.folder));
+      cloud.uploads.where((p) => p.startsWith(SyncChatPictureFiles.folder));
   Iterable<String> pictureFiles() =>
-      cloud.files.keys.where((p) => p.startsWith(SyncChatPictures.folder));
+      cloud.files.keys.where((p) => p.startsWith(SyncChatPictureFiles.folder));
 
   group('there and back', () {
     test('attachments go up once, before the chat, and come back', () async {
@@ -296,7 +298,9 @@ void main() {
       final b = await syncedPeer('B', cloud);
       oldVersionPushesChat(cloud, a.chats.data['S']!);
       asBeforeVersion18(cloud, [a, b]);
-      cloud.files.removeWhere((p, _) => p.startsWith(SyncChatPictures.folder));
+      cloud.files.removeWhere(
+        (p, _) => p.startsWith(SyncChatPictureFiles.folder),
+      );
       cloud.uploads.clear();
       for (final d in [a, b, a, b]) {
         expect(await d.fullSync(), isEmpty);
@@ -491,7 +495,7 @@ void main() {
 
   group('clean-up', () {
     void later(Duration by) =>
-        SyncChatPictures.now = () => DateTime.now().add(by);
+        SyncChatPictureSweeper.now = () => DateTime.now().add(by);
 
     Future<Device> withUnused() async {
       final a = Device('A', cloud);
@@ -599,7 +603,7 @@ void main() {
 
     test('files that are not chat pictures are never touched', () async {
       final a = await withUnused();
-      final other = '${SyncChatPictures.folder}/notes.txt';
+      final other = '${SyncChatPictureFiles.folder}/notes.txt';
       cloud.files[other] = 'mine';
       later(const Duration(hours: 25));
       await a.push();
