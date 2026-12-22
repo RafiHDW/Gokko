@@ -73,9 +73,9 @@ Future<Object?> _find(PluginCall c) async {
 /// hence both `library.read.lorebooks` (the method's permission) and
 /// `messages`.
 ///
-/// `entry.probability` is the one rule the dry run does not reproduce: it
-/// reports a sub-100% entry as it would be at 100%, so the same chat does not
-/// flip between calls.
+/// The dry run does not roll dice, so the same chat does not flip between
+/// calls: a sub-100% `probability` is reported as 100%, and an inclusion group
+/// that is drawn at random as its heaviest entry.
 Future<Object?> _coverage(PluginCall c) async {
   await c.require(PluginPermission.messages);
   final result = await c.ref.read(
@@ -102,6 +102,9 @@ Future<Object?> _coverage(PluginCall c) async {
           'recursionPass': e.recursionPass,
           'stickyHeld': e.stickyHeld,
           'onCooldown': e.onCooldown,
+          'delayed': e.delayed,
+          'lostGroup': e.lostGroup,
+          'groupChance': e.groupChance,
         },
     ],
     'totalCandidates': result.totalCandidates,

@@ -88,7 +88,10 @@ String? memoryReasonShortLabel(String reason) => switch (reason) {
 /// matched — the row's colour and its greyed title already say that much.
 String? lorebookStatusShortLabel(CoverageEntry entry) {
   if (!entry.activated) {
-    return entry.onCooldown ? 'coverage_lore_short_cooldown'.tr() : null;
+    if (entry.onCooldown) return 'coverage_lore_short_cooldown'.tr();
+    if (entry.lostGroup) return 'coverage_lore_short_group'.tr();
+    if (_heldByDelay(entry)) return 'coverage_lore_short_delay'.tr();
+    return null;
   }
   return switch (entry.cutOff) {
     CoverageCutOff.budget => 'coverage_lore_short_cut_budget'.tr(),
@@ -97,13 +100,22 @@ String? lorebookStatusShortLabel(CoverageEntry entry) {
   };
 }
 
+/// The delay is the reason only for an entry that would be in otherwise.
+bool _heldByDelay(CoverageEntry entry) =>
+    entry.delayed && (entry.constant || entry.matchedKeys.isNotEmpty);
+
 /// Every sentence a lorebook coverage entry has earned, in reading order: the
 /// verdict first (in or out, and which cap cut it), then what qualifies it.
 List<String> lorebookCoverageReasons(CoverageEntry entry) => [
   if (!entry.activated)
-    entry.onCooldown
-        ? 'coverage_lore_status_cooldown'.tr()
-        : 'coverage_lore_status_inactive'.tr()
+    if (entry.onCooldown)
+      'coverage_lore_status_cooldown'.tr()
+    else if (entry.lostGroup)
+      'coverage_lore_status_group'.tr()
+    else if (_heldByDelay(entry))
+      'coverage_lore_status_delay'.tr()
+    else
+      'coverage_lore_status_inactive'.tr()
   else
     switch (entry.cutOff) {
       CoverageCutOff.budget => 'coverage_lore_status_cut_budget'.tr(),
@@ -116,5 +128,7 @@ List<String> lorebookCoverageReasons(CoverageEntry entry) => [
   if (entry.viaRecursion)
     'coverage_lore_status_recursion'.tr(args: ['${entry.recursionPass}']),
   if (entry.stickyHeld) 'coverage_lore_status_sticky'.tr(),
+  if (entry.groupChance != null)
+    'coverage_lore_status_group_chance'.tr(args: ['${entry.groupChance}']),
   'coverage_lore_position'.tr(args: [coveragePositionLabel(entry.position)]),
 ];

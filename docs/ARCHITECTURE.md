@@ -96,7 +96,10 @@ lib/
 │   │   ├── history_assembler.dart     # ChatMessage[] → PromptMessage[], macro application
 │   │   ├── context_calculator.dart    # Token budget: trims history from oldest end
 │   │   ├── fallback_prompt_builder.dart # Minimal prompt when no preset configured
-│   │   ├── lorebook_scanner.dart      # Keyword scan: sticky/cooldown/probability/recursion
+│   │   ├── lorebook_scanner.dart      # Scan result → prompt entries, per-book caps
+│   │   ├── lorebook_scan_engine.dart  # The scan itself: keys, probability, recursion passes
+│   │   ├── lorebook_groups.dart       # Inclusion groups: one entry per group
+│   │   ├── lorebook_timed_state.dart  # Sticky/cooldown/delay, read from the replies
 │   │   ├── lorebook_merger.dart       # Merges keyword + vector results, deduplicates
 │   │   ├── lorebook_coverage.dart     # Diagnostic: full coverage report per entry/key
 │   │   ├── lorebook_vector_search.dart # Cosine search + hybrid boost
@@ -937,7 +940,10 @@ INV-C5.
 ## 3. Lorebook System
 
 ### Files
-- `lorebook_scanner.dart` — keyword scan: sticky/cooldown/probability/character-filter/recursion
+- `lorebook_scan_engine.dart` — the scan both the prompt and the coverage preview run: character filter, timers, keys, inclusion groups, probability, recursion passes. Vector hits take part in it, so timers and groups apply to them too
+- `lorebook_timed_state.dart` — sticky, cooldown and delay, read from the replies already in the chat (INV-PS8a)
+- `lorebook_groups.dart` — picks one entry per inclusion group: sticky, then scoring, then a weighted draw
+- `lorebook_scanner.dart` — turns the scan into prompt entries and applies the per-book caps
 - `lorebook_merger.dart` — merges keyword + vector results, deduplicates by entry ID
 - `core/state/lorebook_embedding_provider.dart` — Riverpod composition for vector search and embedding. `embeddingConfigProvider` reads the preset selected on the API screen's **Embeddings** tab (`activeEmbeddingConfigProvider`, over the tab's own `embeddingPresetListProvider` list), independent of the chat presets; only the preset's "Use LLM API" toggle borrows an LLM endpoint, from the preset its *Endpoint from* row names (INV-PS2c)
 - `lorebook_coverage.dart` — diagnostic full coverage report
@@ -985,7 +991,7 @@ with no error to show for it.
   entry title in the query, key overlap, retrieval-hint token overlap.
 
 ### Recursive Scan Bounds
-- Max iterations: 5 when `recursiveScan == true`, else 1
+- Max passes: 10 when `recursiveScan == true`, else 1; entries matched on one pass feed the next
 - Prevents infinite loops from circular lorebook references
 
 ---
@@ -1127,10 +1133,10 @@ lorebook coverage tiles and past-turn manifest rows alike — so the collapsed
 line carries the entry's name and cost only and the reason has room to wrap.
 
 **Lorebook coverage** (`core/llm/lorebook_coverage.dart`,
-`state/lorebook_coverage_provider.dart`): a dry run of `scanLorebooks` for the
-diagnostics surfaces — same recursion, sticky/cooldown and per-book caps, so a
-reading matches the built prompt (`entry.probability` is the one rule it does
-not roll). One provider feeds both the context card and the Prompt Inspector's
+`state/lorebook_coverage_provider.dart`): a dry run for the diagnostics
+surfaces. It reads the same `runLorebookScan` as the prompt, so a reading matches
+the built prompt. Only the rolls differ: `entry.probability` counts as passed, and
+a group drawn at random shows its heaviest entry with the odds. One provider feeds both the context card and the Prompt Inspector's
 next-request coverage view, so a turn costs one scan and, with vectors
 configured, one embedding query. It answers for the request that has *not* been
 sent; a request that already ran answers from its own stored manifest

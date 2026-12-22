@@ -25,9 +25,9 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 2 | Editors overwrite newer data and bring back deleted items | Data loss | M | Test |
 | 3 | SillyTavern lorebooks fail to import | Feature broken | S | Fixed |
 | 4 | "AND ALL" and "NOT ALL" are swapped with SillyTavern | Wrong prompts | S/M | Fixed |
-| 5 | Lorebook entries with a cooldown never fire | Wrong prompts | M | Test |
+| 5 | Lorebook entries with a cooldown never fire | Wrong prompts | M | Fixed |
 | 6 | Lorebooks inside cards import with stricter rules | Wrong prompts | M | Fixed |
-| 7 | Lorebook group, delay and scoring options do nothing | Wrong prompts | M | Test |
+| 7 | Lorebook group, delay and scoring options do nothing | Wrong prompts | M | Fixed |
 | 8 | A connected preset's regexes are not used in the chat | Wrong display | S/M | Fixed |
 | 9 | Regex scripts share ids or vanish on import | Data loss | S | Fixed |
 | 10 | Quick toggles are lost | Lost edits | S/M | Fixed |
@@ -148,6 +148,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   chat. A smaller step is to leave the newest message out of the cooldown check.
 - **Size:** M. **Status:** confirmed (test): it never fired with the key in any of
   the last six messages. The same entry without a cooldown fired.
+- **Fixed** on 2026-12-22. Cooldown and sticky count from the reply the entry last
+  fired in, read from the entries each reply already records.
 
 ### 6. Lorebooks inside cards import with stricter rules
 
@@ -185,6 +187,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   controls and keep the values for export.
 - **Size:** M. **Status:** confirmed (test) for group and delay; the others by
   search.
+- **Fixed** on 2026-12-22. All five options work the way SillyTavern's do.
 
 ### 8. A connected preset's regexes are not used in the chat
 

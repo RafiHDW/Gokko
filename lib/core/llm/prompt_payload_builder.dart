@@ -22,6 +22,7 @@ import '../state/lorebook_provider.dart';
 import '../state/memory_settings_provider.dart';
 import '../state/summary_providers.dart';
 import 'generation_phase.dart';
+import 'lorebook_timed_state.dart';
 import 'memory_injection_service.dart';
 import 'memory_retrieval_mode.dart';
 import 'game_time.dart';
@@ -514,6 +515,9 @@ class PromptPayloadBuilder {
       lorebooks: lorebooks,
       lorebookSettings: lorebookSettings,
       lorebookActivations: lorebookActivations,
+      lorebookTimedState: session == null
+          ? null
+          : LorebookTimedState.fromMessages(session.messages, lorebooks),
       vectorEntries: vectorEntries,
       summaryContent: summaryContent,
       summarySegments: summarySegments,
@@ -707,6 +711,9 @@ class PromptPayloadBuilder {
       lorebooks: effectiveLorebooks,
       lorebookSettings: lorebookSettings,
       lorebookActivations: lorebookActivations,
+      lorebookTimedState: session == null
+          ? null
+          : LorebookTimedState.fromMessages(session.messages, effectiveLorebooks),
       vectorEntries: vectorEntries,
       summaryContent: summaryContent,
       memoryContent: memoryContent,

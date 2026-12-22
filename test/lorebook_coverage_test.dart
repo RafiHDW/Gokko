@@ -136,39 +136,33 @@ void main() {
   });
 
   test('the global entry cap reports a budget cut-off', () {
-    final result = run(
-      const [
-        Lorebook(
-          id: 'b',
-          name: 'Book',
-          entries: [
-            LorebookEntry(id: 'a', keys: ['castle'], order: 1, content: 'A'),
-            LorebookEntry(id: 'b', keys: ['castle'], order: 2, content: 'B'),
-          ],
-        ),
-      ],
-      settings: const LorebookGlobalSettings(maxInjectedEntries: 1),
-    );
+    final result = run(const [
+      Lorebook(
+        id: 'b',
+        name: 'Book',
+        entries: [
+          LorebookEntry(id: 'a', keys: ['castle'], order: 1, content: 'A'),
+          LorebookEntry(id: 'b', keys: ['castle'], order: 2, content: 'B'),
+        ],
+      ),
+    ], settings: const LorebookGlobalSettings(maxInjectedEntries: 1));
 
     expect(entryNamed(result, 'a').cutOff, isNull);
     expect(entryNamed(result, 'b').cutOff, CoverageCutOff.budget);
   });
 
   test('constant entries bypass the entry cap', () {
-    final result = run(
-      const [
-        Lorebook(
-          id: 'b',
-          name: 'Book',
-          entries: [
-            LorebookEntry(id: 'c1', constant: true, content: 'always'),
-            LorebookEntry(id: 'c2', constant: true, content: 'always too'),
-            LorebookEntry(id: 'k', keys: ['castle'], content: 'K'),
-          ],
-        ),
-      ],
-      settings: const LorebookGlobalSettings(maxInjectedEntries: 1),
-    );
+    final result = run(const [
+      Lorebook(
+        id: 'b',
+        name: 'Book',
+        entries: [
+          LorebookEntry(id: 'c1', constant: true, content: 'always'),
+          LorebookEntry(id: 'c2', constant: true, content: 'always too'),
+          LorebookEntry(id: 'k', keys: ['castle'], content: 'K'),
+        ],
+      ),
+    ], settings: const LorebookGlobalSettings(maxInjectedEntries: 1));
 
     expect(entryNamed(result, 'c1').cutOff, isNull);
     expect(entryNamed(result, 'c2').cutOff, isNull);
@@ -176,24 +170,44 @@ void main() {
   });
 
   test('a cooling entry stays out even though its key is in the message', () {
-    final result = run(const [
-      Lorebook(
-        id: 'b',
-        name: 'Book',
-        entries: [
-          LorebookEntry(
-            id: 'cool',
-            keys: ['castle'],
-            cooldown: 2,
-            content: 'C',
-          ),
-        ],
-      ),
-    ]);
+    final result = computeLorebookCoverage(
+      history: const [
+        ChatMessage(id: 'u1', role: 'user', content: 'the castle'),
+        ChatMessage(
+          id: 'a1',
+          role: 'assistant',
+          content: 'It looms.',
+          triggeredLorebooks: [
+            TriggeredEntry(id: 'cool', name: 'cool', lorebookId: 'b'),
+          ],
+        ),
+        ChatMessage(id: 'u2', role: 'user', content: 'the castle again'),
+      ],
+      char: null,
+      textToScan: 'the castle again',
+      chatId: null,
+      lorebooks: const [
+        Lorebook(
+          id: 'b',
+          name: 'Book',
+          entries: [
+            LorebookEntry(
+              id: 'cool',
+              keys: ['castle'],
+              cooldown: 3,
+              content: 'C',
+            ),
+          ],
+        ),
+      ],
+      globalSettings: const LorebookGlobalSettings(),
+      activations: const LorebookActivations(),
+    );
 
     final entry = entryNamed(result, 'cool');
     expect(entry.activated, isFalse);
     expect(entry.onCooldown, isTrue);
+    expect(entry.matchedKeys, ['castle']);
   });
 
   test('a hidden message cannot trigger an entry', () {
@@ -213,7 +227,9 @@ void main() {
         Lorebook(
           id: 'b',
           name: 'Book',
-          entries: [LorebookEntry(id: 'k', keys: ['castle'], content: 'K')],
+          entries: [
+            LorebookEntry(id: 'k', keys: ['castle'], content: 'K'),
+          ],
         ),
       ],
       globalSettings: const LorebookGlobalSettings(),
@@ -224,25 +240,22 @@ void main() {
   });
 
   test('an entry that ignores the budget is never cut off', () {
-    final result = run(
-      const [
-        Lorebook(
-          id: 'b',
-          name: 'Book',
-          entries: [
-            LorebookEntry(id: 'a', keys: ['castle'], order: 1, content: 'A'),
-            LorebookEntry(
-              id: 'free',
-              keys: ['castle'],
-              order: 2,
-              content: 'F',
-              ignoreBudget: true,
-            ),
-          ],
-        ),
-      ],
-      settings: const LorebookGlobalSettings(maxInjectedEntries: 1),
-    );
+    final result = run(const [
+      Lorebook(
+        id: 'b',
+        name: 'Book',
+        entries: [
+          LorebookEntry(id: 'a', keys: ['castle'], order: 1, content: 'A'),
+          LorebookEntry(
+            id: 'free',
+            keys: ['castle'],
+            order: 2,
+            content: 'F',
+            ignoreBudget: true,
+          ),
+        ],
+      ),
+    ], settings: const LorebookGlobalSettings(maxInjectedEntries: 1));
 
     expect(entryNamed(result, 'a').cutOff, isNull);
     expect(entryNamed(result, 'free').cutOff, isNull);
@@ -308,7 +321,9 @@ void main() {
       char: null,
       textToScan: message,
       chatId: null,
-      lorebooks: const [Lorebook(id: 'b', name: 'Book', entries: [entry])],
+      lorebooks: const [
+        Lorebook(id: 'b', name: 'Book', entries: [entry]),
+      ],
       globalSettings: const LorebookGlobalSettings(searchType: 'both'),
       activations: const LorebookActivations(),
       vectorEntries: const [entry],

@@ -119,6 +119,7 @@ final class StudioContextPreparer {
       vectorEntries: inputs.vectorEntries,
       macroContext: baseMacroContext,
       preScannedEntries: inputs.preScannedEntries,
+      timedState: inputs.lorebookTimedState,
     );
     final exactLorebookManifest = studioPreset == null
         ? null

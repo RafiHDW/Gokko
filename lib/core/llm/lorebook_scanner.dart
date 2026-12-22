@@ -1,15 +1,10 @@
-import 'dart:math';
-
-import 'package:flutter/foundation.dart';
-
 import '../models/character.dart';
 import '../models/chat_message.dart';
 import '../models/lorebook.dart';
-import 'glaze_matcher.dart';
-import 'lorebook_activation.dart';
-import 'lorebook_limits.dart';
+import 'lorebook_scan_engine.dart';
+import 'lorebook_timed_state.dart';
 
-final _rng = Random();
+export 'lorebook_scan_engine.dart' show lorebookScanSourceBuilds;
 
 class ScannedEntry {
   final String id;
@@ -66,15 +61,9 @@ class ScannedEntry {
   );
 }
 
-/// How many times a scan source has been built, across all scans.
-///
-/// The fix above is invisible from the outside — the same entries match — so
-/// this is how a test states it: scanning many entries must build the text
-/// once per distinct scan depth, not once per entry. Incremented only; a test
-/// resets it before measuring.
-@visibleForTesting
-int lorebookScanSourceBuilds = 0;
-
+/// The entries that go into a request, constants first, each half by order.
+/// [timedState] is where the chat stands with its timers; left out, it is read
+/// from [history].
 List<ScannedEntry> scanLorebooks({
   required List<ChatMessage> history,
   required Character? char,
@@ -83,250 +72,38 @@ List<ScannedEntry> scanLorebooks({
   required List<Lorebook> lorebooks,
   required LorebookGlobalSettings globalSettings,
   required LorebookActivations activations,
+  LorebookTimedState? timedState,
+  bool applyPerBookLimits = true,
+}) => scannedEntriesOf(
+  runLorebookScan(
+    history: history,
+    char: char,
+    textToScan: textToScan,
+    chatId: chatId,
+    lorebooks: lorebooks,
+    globalSettings: globalSettings,
+    activations: activations,
+    timedState: timedState,
+    rolls: const RandomLorebookScanRolls(),
+  ),
+  applyPerBookLimits: applyPerBookLimits,
+);
+
+/// The constant and key-matched entries of a finished scan. Entries only the
+/// vector search found are not among them: they are merged in separately.
+List<ScannedEntry> scannedEntriesOf(
+  List<LorebookCandidate> candidates, {
   bool applyPerBookLimits = true,
 }) {
-  final activeLorebooks = activeLorebooksFor(
-    lorebooks: lorebooks,
-    charId: char?.id,
-    charGroupId: char?.variantGroupId,
-    charWorld: char?.world,
-    chatId: chatId,
-    activations: activations,
-  );
+  final active = [
+    for (final candidate in candidates)
+      if (candidate.activated && candidate.source != LorebookHitSource.vector)
+        _toScanned(candidate),
+  ]..sort((a, b) => a.order.compareTo(b.order));
 
-  if (activeLorebooks.isEmpty) return [];
-
-  final allRelevantEntries = <ScannedEntry>[];
-  final relevantEntryKeys = <String>{};
-  final candidateEntries = <_CandidateEntry>[];
-  final visibleHistory = history
-      .where((message) => message.belongsInPrompt)
-      .toList(growable: false);
-  final historyByDepth = <int, String>{};
-  final lowerHistoryByDepth = <int, String>{};
-  // Every candidate entry scans the same text, and the text was rebuilt for
-  // each of them: a fresh lowercase pass over the recursion buffer plus a
-  // fresh concatenation with the history slice. With many entries that is the
-  // whole cost of a scan — the work is proportional to entries x characters
-  // when it only ever needed to be characters. Keyed by the two things it
-  // actually depends on.
-  final scanSourceByDepth = <(int, bool), String>{};
-  String? lowerScanText;
-
-  String historyTextFor(int depth, {required bool caseSensitive}) {
-    final cache = caseSensitive ? historyByDepth : lowerHistoryByDepth;
-    return cache.putIfAbsent(depth, () {
-      final start = visibleHistory.length > depth
-          ? visibleHistory.length - depth
-          : 0;
-      final text = visibleHistory
-          .skip(start)
-          .map((message) => message.content)
-          .join('\n');
-      return caseSensitive ? text : text.toLowerCase();
-    });
-  }
-
-  for (final lb in activeLorebooks) {
-    final lbSettings = lb.settings;
-    final lbScanDepth = lbSettings?.scanDepth;
-    final lbRecursiveScan = lbSettings?.recursiveScan;
-    final lbCaseSensitive = lbSettings?.caseSensitive;
-    final lbMatchWholeWords = lbSettings?.matchWholeWords;
-
-    for (final entry in lb.entries) {
-      if (!entry.enabled) continue;
-
-      if (char != null && entry.characterFilter != null) {
-        final filter = entry.characterFilter!;
-        if (filter.names.isNotEmpty) {
-          final charName = char.name.toLowerCase();
-          final isInCategory = filter.names.any(
-            (n) => charName.contains(n.toLowerCase()),
-          );
-          if (filter.isExclude && isInCategory) continue;
-          if (!filter.isExclude && !isInCategory) continue;
-        }
-      }
-
-      candidateEntries.add(
-        _CandidateEntry(
-          entry: entry,
-          lorebookName: lb.name,
-          lorebookId: lb.id,
-          scanDepth: lbScanDepth,
-          recursiveScan: lbRecursiveScan,
-          caseSensitive: lbCaseSensitive,
-          matchWholeWords: lbMatchWholeWords,
-          maxInjectedEntries: resolvePerBookEntryCap(
-            lbSettings?.maxInjectedEntries,
-          ),
-        ),
-      );
-    }
-  }
-
-  for (final c in candidateEntries) {
-    if (c.entry.constant) {
-      if (relevantEntryKeys.add(_candidateKey(c))) {
-        allRelevantEntries.add(_toScanned(c));
-      }
-    }
-  }
-
-  var changed = true;
-  var iteration = 0;
-  final maxIterations =
-      (candidateEntries.firstOrNull?.recursiveScan ??
-          globalSettings.recursiveScan)
-      ? 5
-      : 1;
-  var scanText = textToScan;
-
-  String scanSourceFor(int depth, {required bool caseSensitive}) {
-    return scanSourceByDepth.putIfAbsent((depth, caseSensitive), () {
-      lorebookScanSourceBuilds++;
-      final messages = historyTextFor(depth, caseSensitive: caseSensitive);
-      if (caseSensitive) return '$messages\n$scanText';
-      return '$messages\n${lowerScanText ??= scanText.toLowerCase()}';
-    });
-  }
-
-  // A matched entry appends its content to the recursion buffer, which every
-  // later entry in the same pass must see. Dropping the cache there is what
-  // keeps this identical to rebuilding it every time.
-  void scanTextChanged() {
-    scanSourceByDepth.clear();
-    lowerScanText = null;
-  }
-
-  while (changed && iteration < maxIterations) {
-    changed = false;
-    iteration++;
-
-    for (final c in candidateEntries) {
-      final entry = c.entry;
-      if (relevantEntryKeys.contains(_candidateKey(c))) {
-        continue;
-      }
-      if (entry.constant) continue;
-
-      final primaryKeys = entry.keys;
-      final secondaryKeys = entry.secondaryKeys;
-      final logic = entry.selectiveLogic;
-
-      final caseSensitive =
-          entry.caseSensitive ??
-          c.caseSensitive ??
-          globalSettings.caseSensitive;
-      final wholeWords = resolveWholeWords(
-        entry.matchWholeWords,
-        c.matchWholeWords != null
-            ? (c.matchWholeWords == 'true')
-            : globalSettings.matchWholeWords,
-        globalSettings.keySearchMode,
-      );
-
-      final scanDepth =
-          entry.scanDepth ?? c.scanDepth ?? globalSettings.scanDepth;
-      final temporalDepth = entry.sticky > entry.cooldown
-          ? entry.sticky
-          : entry.cooldown;
-      final effectiveScanDepth = temporalDepth > 0
-          ? scanDepth < temporalDepth
-                ? scanDepth
-                : temporalDepth
-          : scanDepth;
-
-      final scanSource = scanSourceFor(
-        effectiveScanDepth,
-        caseSensitive: caseSensitive,
-      );
-
-      bool isStickyActive = false;
-      bool isOnCooldown = false;
-
-      if (entry.sticky > 0 || entry.cooldown > 0) {
-        final temporalMax = entry.sticky > entry.cooldown
-            ? entry.sticky
-            : entry.cooldown;
-        for (var i = 1; i <= temporalMax; i++) {
-          final idx = visibleHistory.length - i;
-          if (idx < 0) break;
-          final histSource = caseSensitive
-              ? visibleHistory[idx].content
-              : visibleHistory[idx].content.toLowerCase();
-          final wasMatched = primaryKeys.any(
-            (key) =>
-                glazeCheckMatch(key, histSource, caseSensitive, wholeWords),
-          );
-          if (wasMatched) {
-            if (i <= entry.sticky) isStickyActive = true;
-            if (i <= entry.cooldown) isOnCooldown = true;
-            break;
-          }
-        }
-      }
-
-      if (isOnCooldown) continue;
-
-      final matchedPrimary =
-          isStickyActive ||
-          primaryKeys.any(
-            (key) =>
-                glazeCheckMatch(key, scanSource, caseSensitive, wholeWords),
-          );
-
-      if (matchedPrimary) {
-        bool secondaryMatches = true;
-
-        if (logic == 4 || secondaryKeys.isEmpty) {
-          secondaryMatches = true;
-        } else if (secondaryKeys.isNotEmpty) {
-          final matches = secondaryKeys.map(
-            (key) =>
-                glazeCheckMatch(key, scanSource, caseSensitive, wholeWords),
-          );
-          final anyMatch = matches.any((m) => m);
-          final allMatch = matches.every((m) => m);
-
-          switch (logic) {
-            case 0:
-              secondaryMatches = anyMatch;
-            case 1:
-              secondaryMatches = allMatch;
-            case 2:
-              secondaryMatches = !anyMatch;
-            case 3:
-              secondaryMatches = !allMatch;
-          }
-        }
-
-        if (secondaryMatches) {
-          if (entry.probability < 100) {
-            if (_randomPercent() > entry.probability) continue;
-          }
-
-          allRelevantEntries.add(_toScanned(c));
-          relevantEntryKeys.add(_candidateKey(c));
-
-          if (!entry.preventRecursion && iteration < maxIterations) {
-            scanText = '$scanText\n${entry.content.toLowerCase()}';
-            scanTextChanged();
-            changed = true;
-          }
-        }
-      }
-    }
-  }
-
-  allRelevantEntries.sort((a, b) => a.order.compareTo(b.order));
-
-  // Separate constant entries from keyword-triggered ones.
-  // Constant entries are always injected and do not count toward any cap.
-  final constantEntries = allRelevantEntries.where((e) => e.constant).toList();
-  var triggeredEntries = allRelevantEntries.where((e) => !e.constant).toList();
-
+  // Constant entries do not count toward any cap.
+  final constantEntries = active.where((e) => e.constant).toList();
+  var triggeredEntries = active.where((e) => !e.constant).toList();
   if (applyPerBookLimits) {
     triggeredEntries = applyLorebookPerBookLimits(triggeredEntries);
   }
@@ -354,9 +131,7 @@ List<ScannedEntry> applyLorebookPerBookLimits(List<ScannedEntry> entries) {
   return filtered;
 }
 
-int _randomPercent() => _rng.nextInt(100);
-
-ScannedEntry _toScanned(_CandidateEntry c) => ScannedEntry(
+ScannedEntry _toScanned(LorebookCandidate c) => ScannedEntry(
   id: c.entry.id,
   comment: c.entry.comment,
   content: c.entry.content,
@@ -368,28 +143,3 @@ ScannedEntry _toScanned(_CandidateEntry c) => ScannedEntry(
   maxInjectedEntries: c.maxInjectedEntries,
   ignoreBudget: c.entry.ignoreBudget,
 );
-
-String _candidateKey(_CandidateEntry candidate) =>
-    '${candidate.lorebookId}_${candidate.entry.id}';
-
-class _CandidateEntry {
-  final LorebookEntry entry;
-  final String lorebookName;
-  final String lorebookId;
-  final int? scanDepth;
-  final bool? recursiveScan;
-  final bool? caseSensitive;
-  final String? matchWholeWords;
-  final int? maxInjectedEntries;
-
-  const _CandidateEntry({
-    required this.entry,
-    required this.lorebookName,
-    required this.lorebookId,
-    this.scanDepth,
-    this.recursiveScan,
-    this.caseSensitive,
-    this.matchWholeWords,
-    this.maxInjectedEntries,
-  });
-}

@@ -7,6 +7,7 @@ import '../models/api_config.dart';
 import '../models/lorebook.dart';
 import '../models/memory_book.dart';
 import '../models/summary_block.dart' show SummarySegment;
+import 'lorebook_timed_state.dart';
 import '../models/ledger_prompt_injection_mode.dart';
 import '../models/ledger_prompt_injection_policy.dart';
 import 'prompt_builder.dart';
@@ -33,6 +34,11 @@ class PromptInputs {
   final List<Lorebook> lorebooks;
   final LorebookGlobalSettings lorebookSettings;
   final LorebookActivations lorebookActivations;
+
+  /// Lorebook timers for this request, read from the whole chat: [history]
+  /// no longer holds the messages a summary stands in for. Null falls back to
+  /// [history].
+  final LorebookTimedState? lorebookTimedState;
   final AuthorsNote? authorsNote;
   final String characterDepthPrompt;
   final int characterDepthPromptDepth;
@@ -88,6 +94,7 @@ class PromptInputs {
     this.lorebooks = const [],
     this.lorebookSettings = const LorebookGlobalSettings(),
     this.lorebookActivations = const LorebookActivations(),
+    this.lorebookTimedState,
     this.authorsNote,
     this.characterDepthPrompt = '',
     this.characterDepthPromptDepth = 4,
@@ -144,6 +151,7 @@ class PromptInputs {
     'lorebooks': lorebooks.map((l) => l.toJson()).toList(),
     'lorebookSettings': lorebookSettings.toJson(),
     'lorebookActivations': lorebookActivations.toJson(),
+    'lorebookTimedState': lorebookTimedState?.toJson(),
     'authorsNote': authorsNote?.toJson(),
     'characterDepthPrompt': characterDepthPrompt,
     'characterDepthPromptDepth': characterDepthPromptDepth,
@@ -211,6 +219,9 @@ class PromptInputs {
     ),
     lorebookActivations: LorebookActivations.fromJson(
       json['lorebookActivations'] as Map<String, dynamic>,
+    ),
+    lorebookTimedState: LorebookTimedState.fromJsonOrNull(
+      json['lorebookTimedState'],
     ),
     authorsNote: json['authorsNote'] != null
         ? AuthorsNote.fromJson(json['authorsNote'] as Map<String, dynamic>)

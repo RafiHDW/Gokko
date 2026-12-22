@@ -471,12 +471,12 @@
                 {
                     "id": "lorebook-temporal",
                     "name": "Sticky / Cooldown / Delay",
-                    "desc": "Three timing controls for entries. Sticky: the entry stays active for N turns after its keywords stop appearing. Cooldown: after triggering, the entry won't fire again for N turns. Delay: the entry won't activate at all until N turns have passed in the chat."
+                    "desc": "Three timing controls for entries. All three count messages, yours and the character's, so one exchange is 2. Sticky: once the entry fires, it stays active for N messages even if its keywords are gone. Cooldown: after the entry fires, it can't fire again for N messages; with Sticky set, the cooldown starts when Sticky ends. Delay: the entry can't activate until the chat has N messages."
                 },
                 {
                     "id": "lorebook-group",
                     "name": "Group Scoring",
-                    "desc": "Entries in the same named group compete: only the one with the highest weight activates, not all of them at once. Useful for mutually exclusive facts — for example, different weather descriptions for the same location."
+                    "desc": "Entries in the same named group compete: when several match, only one is added. It is picked at random, and a higher weight makes an entry more likely. With Group Scoring on, the entry that matched the most keywords wins, and the random pick only breaks ties. An entry can be in several groups, separated by commas. Useful for mutually exclusive facts — for example, different weather descriptions for the same location."
                 },
                 {
                     "id": "lorebook-recursion",

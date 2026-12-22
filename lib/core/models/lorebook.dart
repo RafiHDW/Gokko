@@ -28,7 +28,10 @@ abstract class LorebookEntry with _$LorebookEntry {
     @Default(0) int cooldown,
     @Default(0) int delay,
     @Default('') String group,
-    @Default(0) int groupProminence,
+
+    /// SillyTavern's group weight: the entry's share when its inclusion group
+    /// is drawn at random. A group where every weight is 0 draws evenly.
+    @Default(100) int groupProminence,
     LorebookCharacterFilter? characterFilter,
 
     /// The entry opts out of the entry caps: neither the book's own

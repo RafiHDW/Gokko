@@ -12,6 +12,7 @@ import '../models/ledger_prompt_injection_policy.dart';
 import 'context_calculator.dart';
 import 'history_assembler.dart';
 import 'lorebook_scanner.dart';
+import 'lorebook_timed_state.dart';
 import 'memory_excerpt_selector.dart';
 import 'memory_selector.dart';
 import 'prompt_builder.dart';
@@ -40,6 +41,7 @@ Map<String, dynamic> serializePayload(PromptPayload p) => {
   'lorebooks': p.lorebooks.map((l) => l.toJson()).toList(),
   'lorebookSettings': p.lorebookSettings.toJson(),
   'lorebookActivations': p.lorebookActivations.toJson(),
+  'lorebookTimedState': p.lorebookTimedState?.toJson(),
   'vectorEntries': p.vectorEntries.map((e) => e.toJson()).toList(),
   'authorsNote': p.authorsNote?.toJson(),
   'characterDepthPrompt': p.characterDepthPrompt,
@@ -145,6 +147,9 @@ PromptPayload deserializePayload(Map<String, dynamic> json) {
     ),
     lorebookActivations: LorebookActivations.fromJson(
       json['lorebookActivations'] as Map<String, dynamic>,
+    ),
+    lorebookTimedState: LorebookTimedState.fromJsonOrNull(
+      json['lorebookTimedState'],
     ),
     vectorEntries: (json['vectorEntries'] as List)
         .map((e) => LorebookEntry.fromJson(e as Map<String, dynamic>))
