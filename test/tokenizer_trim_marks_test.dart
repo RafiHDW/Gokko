@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,13 +27,15 @@ void main() {
 
   Future<void> pump(WidgetTester tester, List<ContextBarMark> marks) =>
       tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: TokenizerLayout(
-                breakdown: breakdown,
-                contextSize: 1000,
-                marks: marks,
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: TokenizerLayout(
+                  breakdown: breakdown,
+                  contextSize: 1000,
+                  marks: marks,
+                ),
               ),
             ),
           ),

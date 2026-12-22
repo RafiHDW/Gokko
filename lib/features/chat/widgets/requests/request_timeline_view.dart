@@ -8,6 +8,7 @@ import '../../../../shared/widgets/glaze_action_button.dart';
 import '../../../../shared/widgets/glaze_error_block.dart';
 import '../../../../shared/widgets/glaze_filter_chip_bar.dart';
 import '../../../../shared/widgets/glaze_spinner.dart';
+import '../../../../shared/widgets/menu_group.dart';
 import '../../chat_provider.dart';
 import '../../services/prompt_capture_view_service.dart';
 import '../../state/request_timeline.dart';
@@ -191,49 +192,63 @@ class RequestTimelineViewState extends ConsumerState<RequestTimelineView> {
     final shown = filter == null ? groups : _filterGroups(groups, filter);
     final restartAt = restartSeparatorIndex(shown, AppRuntime.startedAtMs);
 
-    return ListView(
-      padding: withInspectorBottomInset(
-        context,
-        const EdgeInsets.only(bottom: 24),
-      ),
-      children: [
-        RequestPreviewRow(onTap: () => _open(preview: true)),
-        MemoryListHeading(
-          'requests_sent'.tr(),
-          trailing: GlazeActionButton.iconOnly(
-            icon: Icons.refresh_rounded,
-            label: 'action_refresh'.tr(),
-            onTap: () => ref.invalidate(promptCaptureViewsProvider(sessionId)),
+    // The runs before and after the last start of the app.
+    Widget run(int from, int to) => MenuGroup(
+      items: [
+        for (final group in shown.sublist(from, to))
+          SentRequestRow(
+            group: group,
+            turnNumber: _turnNumber(messages, group),
+            replyPreview: _replyPreview(messages, group),
+            onOpen: (entry) => _open(capture: entry.capture),
           ),
-        ),
-        if (families.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: GlazeFilterChipBar<RequestStageFamily?>(
-              current: filter,
-              options: [null, ...families],
-              labelBuilder: (f) =>
-                  f == null ? 'filter_all'.tr() : requestFamilyLabel(f),
-              onSelected: (f) => setState(() => _familyFilter = f),
-            ),
-          ),
-        if (shown.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
-            child: MemoryRowPreview('requests_none_hint'.tr(), maxLines: 4),
-          )
-        else
-          for (final (index, group) in shown.indexed) ...[
-            if (index == restartAt)
-              MemoryListHeading('requests_before_restart'.tr()),
-            SentRequestRow(
-              group: group,
-              turnNumber: _turnNumber(messages, group),
-              replyPreview: _replyPreview(messages, group),
-              onOpen: (entry) => _open(capture: entry.capture),
-            ),
-          ],
       ],
+    );
+
+    return QuietMenuGroups(
+      child: ListView(
+        padding: withInspectorBottomInset(
+          context,
+          const EdgeInsets.only(bottom: 24),
+        ),
+        children: [
+          MenuGroup(
+            items: [RequestPreviewRow(onTap: () => _open(preview: true))],
+          ),
+          MemoryListHeading(
+            'requests_sent'.tr(),
+            trailing: GlazeActionButton.iconOnly(
+              icon: Icons.refresh_rounded,
+              label: 'action_refresh'.tr(),
+              onTap: () =>
+                  ref.invalidate(promptCaptureViewsProvider(sessionId)),
+            ),
+          ),
+          if (families.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GlazeFilterChipBar<RequestStageFamily?>(
+                current: filter,
+                options: [null, ...families],
+                labelBuilder: (f) =>
+                    f == null ? 'filter_all'.tr() : requestFamilyLabel(f),
+                onSelected: (f) => setState(() => _familyFilter = f),
+              ),
+            ),
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+              child: MemoryRowPreview('requests_none_hint'.tr(), maxLines: 4),
+            )
+          else if (restartAt == null)
+            run(0, shown.length)
+          else ...[
+            if (restartAt > 0) run(0, restartAt),
+            MemoryListHeading('requests_before_restart'.tr()),
+            run(restartAt, shown.length),
+          ],
+        ],
+      ),
     );
   }
 

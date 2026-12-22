@@ -90,7 +90,7 @@ void main() {
     final height = tester.view.physicalSize.height / tester.view.devicePixelRatio;
     expect(middle, inInclusiveRange(height * 0.35, height * 0.65));
     await app.tap(find.text('Add / Import'));
-    await app.tap(find.text('Create New Preset'));
+    await app.tap(find.text('Create new preset'));
     expect(find.text('New Preset'), findsWidgets);
     await app.back();
     expect(find.text('Setup'), findsWidgets);

@@ -7,7 +7,7 @@ import 'package:glaze_flutter/core/db/repositories/session_lorebook_evolution_re
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/services/card_rewriter/card_rewriter_contracts.dart';
-import 'package:glaze_flutter/features/cloud_sync/adapters/ext_blocks_sync_stores.dart';
+import 'package:glaze_flutter/features/cloud_sync/adapters/local_sync_stores.dart';
 
 void main() {
   const sessionId = 'session-1';

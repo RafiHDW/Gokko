@@ -6,7 +6,6 @@ import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
@@ -1562,22 +1561,20 @@ void main() {
         ),
       );
 
-      final tempBefore = Directory.systemTemp
-          .listSync()
-          .where((e) => p.basename(e.path).startsWith('glaze_restore_'))
-          .length;
-
-      await writeAndImport(archive, db, imageStorage);
+      // A folder of its own: other tests spill into the shared one.
+      final spills = await Directory.systemTemp.createTemp('spill_test_');
+      addTearDown(() => spills.delete(recursive: true));
+      await IOOverrides.runZoned(
+        () => writeAndImport(archive, db, imageStorage),
+        getSystemTempDirectory: () => spills,
+      );
 
       final rows = await db.select(db.characters).get();
       expect(rows.length, rowCount);
       expect(rows.first.description, filler);
       expect(
-        Directory.systemTemp
-            .listSync()
-            .where((e) => p.basename(e.path).startsWith('glaze_restore_'))
-            .length,
-        tempBefore,
+        spills.listSync(),
+        isEmpty,
         reason: 'the spill file should be deleted once the table is imported',
       );
     });

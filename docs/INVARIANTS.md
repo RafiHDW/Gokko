@@ -820,7 +820,7 @@ Session deletes record `SyncDeletionTracker.record('tracker_snapshot',
 sessionId)` so the cloud counterpart is deleted too.
 
 Code ref: `lib/core/services/backup/backup_exporter.dart:_knownTableNames`,
-`lib/features/cloud_sync/adapters/ext_blocks_sync_stores.dart:TrackerSnapshotSyncStore`,
+`lib/features/cloud_sync/adapters/local_sync_stores.dart:TrackerSnapshotSyncStore`,
 `lib/features/chat_history/chat_history_provider.dart:deleteSession`.
 
 ---

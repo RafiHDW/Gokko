@@ -73,7 +73,6 @@ void main() {
     expect(state.filters.nsfl, isTrue);
     expect(state.filters.tagIds, isEmpty);
     expect(state.filters.tagNames, isEmpty);
-    expect(state.filters.excludeTagNames, isEmpty);
     expect(state.filters.minTokens, 29);
     expect(state.filters.maxTokens, 100000);
     expect(state.filters.nsfwOnly, isFalse);

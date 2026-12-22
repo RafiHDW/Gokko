@@ -14,60 +14,14 @@ import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
-import '../../shared/widgets/glaze_scaffold.dart';
-import '../../shared/widgets/content_width.dart';
-import '../../shared/widgets/glaze_spinner.dart';
 import 'persona_list_provider.dart';
 
-/// Opens the editor for [existing], or for a new persona, from outside the
-/// Personas list: on desktop in a floating window of its own (opening one
-/// already open brings it to the front), elsewhere as a page pushed on
-/// [rootNavigator] or the nearest one.
-void openPersonaEditor(
-  BuildContext context, {
-  Persona? existing,
-  bool rootNavigator = true,
-}) {
-  final view = Uri(
-    path: 'persona-editor',
-    queryParameters: existing == null
-        ? {'new': generateId()}
-        : {'id': existing.id},
-  ).toString();
-  if (floatOnDesktop(context, view)) return;
-  Navigator.of(context, rootNavigator: rootNavigator).push(
-    MaterialPageRoute<void>(
-      builder: (_) => _PersonaEditorPage(existing: existing),
-    ),
-  );
-}
-
-/// The persona editor in a desktop floating window (`persona-editor`): the
-/// persona [personaId] names, or a new one when it is null.
-class PersonaEditorWindow extends ConsumerWidget {
-  final String? personaId;
-
-  const PersonaEditorWindow({super.key, this.personaId});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = personaId;
-    if (id == null) return const _PersonaEditorPage();
-    final personas = ref.watch(personaListProvider).value;
-    if (personas == null) return const Center(child: GlazeSpinner());
-    final persona = personas.where((p) => p.id == id).firstOrNull;
-    if (persona == null) return const SizedBox.shrink();
-    return _PersonaEditorPage(existing: persona);
-  }
-}
-
 /// The persona editor's form: the persona [existing] names, or a new one.
-/// Hosted in the Personas list's place (the way the Presets list hosts its
-/// editor), in a desktop window, or on a page of its own.
+/// Hosted in the Personas list's place, the way the Presets list hosts its
+/// editor.
 class PersonaEditorBody extends ConsumerStatefulWidget {
   final Persona? existing;
   const PersonaEditorBody({super.key, this.existing});
@@ -286,18 +240,3 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
 /// The title of the persona editor for [existing], or for a new persona.
 String personaEditorTitle(Persona? existing) =>
     (existing != null ? 'persona_edit_title' : 'persona_new_title').tr();
-
-class _PersonaEditorPage extends StatelessWidget {
-  final Persona? existing;
-  const _PersonaEditorPage({this.existing});
-
-  @override
-  Widget build(BuildContext context) {
-    return GlazeScaffold(
-      title: personaEditorTitle(existing),
-      maxBodyWidth: kContentMaxWidth,
-      onBack: () => Navigator.of(context).pop(),
-      body: PersonaEditorBody(existing: existing),
-    );
-  }
-}

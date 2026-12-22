@@ -490,7 +490,7 @@ isolate. That is what made a mass character import freeze and then run out of
 memory.
 
 Write batches through the repo's batch method (`CharacterRepo.putAll`,
-`LorebookRepo.putAll`, `CharacterRepo.setHiddenMany`) and refresh once:
+`LorebookRepo.putAll`) and refresh once:
 
 ```dart
 // NEVER (a loop over an import selection):

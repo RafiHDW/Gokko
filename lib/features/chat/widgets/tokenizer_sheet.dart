@@ -15,6 +15,7 @@ import '../../../features/settings/api_list_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../settings/api_settings_screen.dart';
 import '../../settings/tokenizer_labels.dart';
 import '../../settings/tokenizer_provider.dart';
@@ -22,7 +23,6 @@ import '../../../core/llm/tokenizer.dart';
 import '../chat_provider.dart';
 import '../state/cached_token_breakdown.dart';
 import 'requests/inspector_insets.dart';
-import 'memory/memory_books_controls.dart';
 import 'tokenizer_widgets.dart';
 
 class TokenizerSheet extends ConsumerStatefulWidget {
@@ -217,51 +217,57 @@ class _TokenizerSheetState extends ConsumerState<TokenizerSheet> {
       showApiSettingsSheet(context, focusSection: ApiSettingsSection.context),
     );
 
-    return ListView(
-      padding: withInspectorBottomInset(
-        context,
-        EdgeInsets.only(top: MediaQuery.paddingOf(context).top, bottom: 24),
-      ),
-      children: [
-        TokenizerLayout(
-          breakdown: bd,
-          contextSize: contextSize,
-          marks: _trimMarks(),
+    return QuietMenuGroups(
+      child: ListView(
+        padding: withInspectorBottomInset(
+          context,
+          EdgeInsets.only(top: MediaQuery.paddingOf(context).top, bottom: 24),
         ),
-        MemoryListHeading('context_how_counted'.tr()),
-        if (bd.cutoffIndex > 0 || anchorIndex >= 0)
-          HistoryCutRow(
-            cutoffCount: bd.cutoffIndex,
-            anchor: anchorIndex < 0
-                ? null
-                : (
-                    number: anchorIndex + 1,
-                    text: visibleMessages[anchorIndex].content,
-                    pinned: bd.historyAnchorPinned,
-                  ),
-            onOpenSettings: openSettings,
+        children: [
+          TokenizerLayout(
+            breakdown: bd,
+            contextSize: contextSize,
+            marks: _trimMarks(),
           ),
-        _tokenizerRow(openSettings),
-        if (hiddenCount > 0)
-          // Hiding is done by selecting messages in the chat; this is the only
-          // bulk way back, so it stays.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: GlazeActionButton(
-                icon: Icons.visibility_outlined,
-                label: 'action_unhide_all_count'.tr(args: ['$hiddenCount']),
-                onTap: () async {
-                  await ref
-                      .read(chatProvider(widget.charId).notifier)
-                      .unhideAllMessages();
-                  await _calculate();
-                },
+          MenuGroup(
+            header: 'context_how_counted'.tr(),
+            items: [
+              if (bd.cutoffIndex > 0 || anchorIndex >= 0)
+                HistoryCutRow(
+                  cutoffCount: bd.cutoffIndex,
+                  anchor: anchorIndex < 0
+                      ? null
+                      : (
+                          number: anchorIndex + 1,
+                          text: visibleMessages[anchorIndex].content,
+                          pinned: bd.historyAnchorPinned,
+                        ),
+                  onOpenSettings: openSettings,
+                ),
+              _tokenizerRow(openSettings),
+            ],
+          ),
+          if (hiddenCount > 0)
+            // Hiding is done by selecting messages in the chat; this is the only
+            // bulk way back, so it stays.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: GlazeActionButton(
+                  icon: Icons.visibility_outlined,
+                  label: 'action_unhide_all_count'.tr(args: ['$hiddenCount']),
+                  onTap: () async {
+                    await ref
+                        .read(chatProvider(widget.charId).notifier)
+                        .unhideAllMessages();
+                    await _calculate();
+                  },
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 

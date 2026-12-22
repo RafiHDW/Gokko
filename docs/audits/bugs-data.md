@@ -426,7 +426,7 @@ sync account was touched.
 - **Cause:** these replace data as "delete all, then insert one by one" without
   a transaction: tracker snapshots and values (`sync_engine.dart:1644,1664`),
   character folders and the memory graph
-  (`adapters/ext_blocks_sync_stores.dart`, `applyAll` and `applyBySessionId`).
+  (`adapters/local_sync_stores.dart`, `applyAll` and `applyBySessionId`).
   Character knowledge deletes outside its transaction.
 - **Fix:** one transaction per entity, with the parsing done before the delete.
 - **Checked:** read only. A later pull normally repairs it, unless this device

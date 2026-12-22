@@ -132,11 +132,11 @@
   "session_name_hint": "Chat name",
   "session_no_messages": "No messages yet",
   "preset_blocks_n": {
-    "one": "{} block",
-    "other": "{} blocks"
+    "one": "{} part",
+    "other": "{} parts"
   },
   "triggered_trim": "Trims the text",
-  "triggered_by_keyword": "found by keyword",
+  "triggered_by_keyword": "found by a trigger word",
   "triggered_by_meaning": "found by meaning",
   "authors_note_send": "Send the note",
   "authors_note_send_hint": "Off keeps the text and leaves the note out of the prompt, in every preset",

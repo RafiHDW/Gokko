@@ -31,8 +31,6 @@ const desktopFloatingViews = <String, String?>{
   'character-editor': null,
   // `?preset=<id>&block=<id>`: works on the preset editor it was opened from.
   'preset-block': null,
-  // `?id=<persona>`, or `?new=<id>` for a persona not yet created.
-  'persona-editor': null,
   'lorebook-editor': null,
   // `?id=<script>&scope=global|preset|studio[&preset=<id>]`.
   'regex-editor': null,

@@ -10,6 +10,7 @@ import '../../../features/personas/persona_list_provider.dart';
 import '../../../shared/widgets/used_by_sheet.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
+import '../chat_history/used_by_chat_label.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -65,7 +66,7 @@ class _PersonaConnectionsSheetState
             for (final id in chatIds)
               UsedByItem(
                 id: id,
-                label: _chatLabel(id),
+                label: usedByChatLabel(ref, id),
                 onRemove: () => setPersonaConnection(ref, 'chat', id, null),
               ),
           ],
@@ -79,15 +80,6 @@ class _PersonaConnectionsSheetState
     final chars = await ref.read(charactersProvider.future);
     final c = chars.where((c) => c.id == id).firstOrNull;
     return c?.name ?? id;
-  }
-
-  Future<String> _chatLabel(String sessionId) async {
-    final sessions = await ref.read(chatSessionOpsProvider.future);
-    final s = sessions.where((s) => s.sessionId == sessionId).firstOrNull;
-    if (s == null) return sessionId;
-    final chars = await ref.read(charactersProvider.future);
-    final char = chars.where((c) => c.id == s.characterId).firstOrNull;
-    return '${char?.name ?? s.characterId} #${s.sessionIndex}';
   }
 
   void _addCharacterConnection() async {

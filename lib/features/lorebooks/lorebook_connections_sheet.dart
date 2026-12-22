@@ -13,6 +13,7 @@ import '../../../shared/widgets/used_by_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
+import '../chat_history/used_by_chat_label.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 
 class LorebookConnectionsSheet extends ConsumerStatefulWidget {
@@ -72,7 +73,7 @@ class _LorebookConnectionsSheetState
         for (final id in chatIds)
           UsedByItem(
             id: id,
-            label: _chatLabel(id),
+            label: usedByChatLabel(ref, id),
             onRemove: () => _toggleActivation(lb.id, 'chat', id),
           ),
       ],
@@ -134,15 +135,6 @@ class _LorebookConnectionsSheetState
       map[targetId] = ids;
     }
     _commit(lbId, 'character', current.copyWith(character: map));
-  }
-
-  Future<String> _chatLabel(String sessionId) async {
-    final sessions = await ref.read(chatSessionOpsProvider.future);
-    final s = sessions.where((s) => s.sessionId == sessionId).firstOrNull;
-    if (s == null) return sessionId;
-    final chars = await ref.read(charactersProvider.future);
-    final char = chars.where((c) => c.id == s.characterId).firstOrNull;
-    return '${char?.name ?? s.characterId} #${s.sessionIndex}';
   }
 
   void _toggleActivation(String lbId, String scope, String targetId) {

@@ -23,7 +23,7 @@ import 'package:glaze_flutter/core/utils/cast_helpers.dart';
 import 'package:glaze_flutter/core/utils/sync_deletion_tracker.dart';
 import 'package:glaze_flutter/core/application/session_deletion_store.dart';
 import 'package:glaze_flutter/core/application/character_deletion_store.dart';
-import 'package:glaze_flutter/features/cloud_sync/adapters/ext_blocks_sync_stores.dart';
+import 'package:glaze_flutter/features/cloud_sync/adapters/local_sync_stores.dart';
 import 'package:glaze_flutter/features/cloud_sync/adapters/plugin_sync_store.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_manifest_parser.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_package_reader.dart';

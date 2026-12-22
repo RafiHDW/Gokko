@@ -208,7 +208,6 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
   CatalogFilters get _none => CatalogFilters(
     sort: widget.filters.sort,
     window: widget.filters.window,
-    excludeTagNames: widget.filters.excludeTagNames,
   );
 
   @override

@@ -45,8 +45,6 @@ Future<void> setActiveApiConfig(WidgetRef ref, String? id) async {
 /// `ApiConfig.embeddingLlmPresetId`, or the active LLM preset when it is empty.
 final activeEmbeddingPresetIdProvider = StateProvider<String?>((ref) => null);
 
-final _activeIdInitializedProvider = Provider<bool>((ref) => false);
-
 final activeApiConfigProvider = Provider<ApiConfig?>((ref) {
   final list = ref.watch(apiListProvider).value;
   final id = ref.watch(activeApiPresetIdProvider);
@@ -83,13 +81,10 @@ class ApiListNotifier extends AsyncNotifier<List<ApiConfig>>
       for (final config in configs)
         if (config.mode != kEmbeddingPresetMode) config,
     ];
-    final initialized = ref.read(_activeIdInitializedProvider);
-    if (!initialized) {
-      final prefs = await ref.read(sharedPreferencesProvider.future);
-      final savedId = prefs.getString('activeApiConfigId');
-      if (savedId != null && chatConfigs.any((c) => c.id == savedId)) {
-        ref.read(activeApiPresetIdProvider.notifier).state = savedId;
-      }
+    final prefs = await ref.read(sharedPreferencesProvider.future);
+    final savedId = prefs.getString('activeApiConfigId');
+    if (savedId != null && chatConfigs.any((c) => c.id == savedId)) {
+      ref.read(activeApiPresetIdProvider.notifier).state = savedId;
     }
     return chatConfigs;
   }

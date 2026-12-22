@@ -172,7 +172,7 @@ void main() {
     gate.completeError(StateError('fixture'));
     await f.settle();
     await f.tap(find.text('Retry'));
-    expect(find.text('No dialogs yet'), findsOneWidget);
+    expect(find.text('No chats yet'), findsOneWidget);
     await f.tap(find.text('Find a character'));
     expect(
       f.container.read(routerProvider).routeInformationProvider.value.uri.path,

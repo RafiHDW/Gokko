@@ -403,7 +403,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final sessionName = session != null
         ? (customSessionName != null && customSessionName.isNotEmpty
               ? customSessionName
-              : 'Session #${session.sessionIndex + 1}')
+              : 'session_name'.tr(
+                  namedArgs: {'id': '${session.sessionIndex + 1}'},
+                ))
         : 'status_connecting'.tr();
 
     final appSettings = ref.watch(appSettingsProvider).value;

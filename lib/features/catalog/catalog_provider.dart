@@ -378,7 +378,6 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
   CatalogFilters _stripForTimeline(CatalogFilters filters) => filters.copyWith(
     tagIds: const [],
     tagNames: const [],
-    excludeTagNames: const [],
     minTokens: 29,
     maxTokens: 100000,
     nsfwOnly: false,
