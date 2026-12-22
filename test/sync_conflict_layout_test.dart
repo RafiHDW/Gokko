@@ -23,7 +23,11 @@ void main() {
     name: 'Tracker values for a very long session name',
   );
 
-  Future<void> pumpRow(WidgetTester tester, double width) {
+  Future<void> pumpRow(
+    WidgetTester tester,
+    double width, [
+    SyncConflict? other,
+  ]) {
     return tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -33,7 +37,7 @@ void main() {
               child: SizedBox(
                 width: width,
                 child: SyncConflictRow(
-                  conflict: conflict,
+                  conflict: other ?? conflict,
                   enabled: true,
                   onLocal: () {},
                   onCloud: () {},
@@ -60,6 +64,26 @@ void main() {
     );
     expect(nameRect.width, greaterThan(250));
     expect(nameRect.bottom, lessThanOrEqualTo(firstButtonRect.top));
+  });
+
+  testWidgets('an item of a collection says what it is', (tester) async {
+    await pumpRow(tester, 320);
+    expect(find.text('sync_kind_lorebook'), findsNothing);
+    await pumpRow(
+      tester,
+      320,
+      SyncConflict(
+        key: 'lorebooks:lorebooks/items/L1',
+        type: 'lorebooks',
+        id: 'lorebooks',
+        item: 'items/L1',
+        name: 'Kingdoms',
+        localEntry: conflict.localEntry,
+        cloudEntry: conflict.cloudEntry,
+      ),
+    );
+    expect(find.text('Kingdoms'), findsOneWidget);
+    expect(find.text('sync_kind_lorebook'), findsOneWidget);
   });
 
   testWidgets('wide conflict row keeps actions beside the name', (

@@ -44,38 +44,37 @@ void main() {
       expect(b.lorebookIds, ['L1', 'L2', 'LB']);
     });
 
-    test('its pull asks, and choosing the cloud copy converges with the '
-        'retry', () async {
+    test('its pull combines both, and converges with the retry', () async {
       final cloud = SharedFakeCloud();
       final (a, b) = await interrupted(cloud);
       b.lorebooks.data['LB'] = lorebook('LB');
       await b.push();
-      expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
-      expect(b.lorebookIds, ['L1', 'L2', 'LB'], reason: 'nothing applied yet');
-      await b.resolveEach('cloud');
-      expect(b.lorebookIds, ['L1', 'L2', 'LA']);
+      expect(await b.pull(), isEmpty);
+      const all = ['L1', 'L2', 'LA', 'LB'];
+      expect(b.lorebookIds, all);
 
       expect((await a.push()).needsPull, 0, reason: 'the retry publishes');
       expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA']);
-      expect(await b.pull(), isEmpty);
+      expect(await b.fullSync(), isEmpty);
       expect((await b.push()).needsPull, 0);
       final c = await syncedPeer('C', cloud);
-      expect(c.lorebookIds, ['L1', 'L2', 'LA']);
+      expect(c.lorebookIds, all);
     });
 
     test('choosing the local copy replaces it on purpose, and the retry then '
         'asks instead of overwriting', () async {
       final cloud = SharedFakeCloud();
       final (a, b) = await interrupted(cloud);
-      b.lorebooks.data['LB'] = lorebook('LB');
+      b.lorebooks.data['LA'] = lorebook('LA', 'B');
       expect(await b.pull(), isNotEmpty);
       await b.resolveEach('local');
-      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LB']);
+      expect(cloud.singletonNames('lorebooks')['LA'], 'B');
 
+      a.lorebooks.data['LA'] = lorebook('LA', 'A');
       expect((await a.push()).needsPull, greaterThan(0));
-      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LB']);
-      expect(keys(await a.pull()), [entryKey('lorebooks', 'lorebooks')]);
-      expect(a.lorebookIds, ['L1', 'L2', 'LA']);
+      expect(cloud.singletonNames('lorebooks')['LA'], 'B');
+      expect(keys(await a.pull()), ['lorebooks:lorebooks/items/LA']);
+      expect(a.lorebooks.data['LA']!.name, 'A');
     });
 
     test('the retry before anyone else publishes, and the next push from '
@@ -89,10 +88,10 @@ void main() {
             .entries[entryKey('lorebooks', 'lorebooks')]!
             .hash,
       );
-      b.lorebooks.data['LB'] = lorebook('LB');
+      b.lorebooks.data['LA'] = lorebook('LA', 'B');
       expect((await b.push()).needsPull, greaterThan(0));
       expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA']);
-      expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
+      expect(keys(await b.pull()), ['lorebooks:lorebooks/items/LA']);
     });
 
     test('a device with no local edits only pulls, and gets the change once '
@@ -113,9 +112,9 @@ void main() {
         final cloud = SharedFakeCloud();
         final (_, b) = await interrupted(cloud);
         b.characters.data['X'] = character('X', name: 'B', updatedAt: nowMs());
-        b.lorebooks.data['LB'] = lorebook('LB');
+        b.lorebooks.data['LA'] = lorebook('LA', 'B');
         final conflicts = await b.fullSync();
-        expect(keys(conflicts), [entryKey('lorebooks', 'lorebooks')]);
+        expect(keys(conflicts), ['lorebooks:lorebooks/items/LA']);
         // The character file was untouched, so B's edit went up as usual.
         expect(cloud.read('character', 'X')!['name'], 'B');
         expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA']);
@@ -290,10 +289,8 @@ void main() {
       // B's own push (it uploaded Q) neither replaced nor removed A's notice.
       expect(cloud.read('character', 'Q'), isNotNull);
       expect(cloud.files.keys, containsAll(notices));
-      expect(
-        keys(await b.pull()),
-        contains(entryKey('lorebooks', 'lorebooks')),
-      );
+      expect(await b.fullSync(), isEmpty);
+      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA', 'LB']);
     });
 
     test('notices: removed by a successful push, kept by a failed one, and '
@@ -437,20 +434,21 @@ void main() {
     test(
       'a local conflict choice cannot replace a later interrupted edit',
       () async {
+        const l1 = 'lorebooks:lorebooks/items/L1';
         final c = SharedFakeCloud();
         final a = await seededDevice(c);
         final b = await syncedPeer('B', c);
-        a.lorebooks.data['LA'] = lorebook('LA');
+        a.lorebooks.data['L1'] = lorebook('L1', 'A');
         await a.push();
-        b.lorebooks.data['LB'] = lorebook('LB');
-        expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
-        a.lorebooks.data['LA2'] = lorebook('LA2');
+        b.lorebooks.data['L1'] = lorebook('L1', 'B');
+        expect(keys(await b.pull()), [l1]);
+        a.lorebooks.data['L1'] = lorebook('L1', 'A2');
         await interrupt(a, c);
         await b.resolveAll('local');
-        expect(c.singletonIds('lorebooks'), contains('LA2'));
-        expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
+        expect(c.singletonNames('lorebooks')['L1'], 'A2');
+        expect(keys(await b.pull()), [l1]);
         await b.resolveAll('cloud');
-        expect(b.lorebookIds, contains('LA2'));
+        expect(b.lorebooks.data['L1']!.name, 'A2');
         expect(await b.fullSync(), isEmpty);
       },
     );
@@ -527,10 +525,8 @@ void main() {
         expect(b.lorebookIds, contains('LB'));
       }
       c.files[path] = original;
-      expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
-      await b.resolveEach('cloud');
       expect(await b.fullSync(), isEmpty);
-      expect(c.singletonIds('lorebooks'), contains('LA'));
+      expect(c.singletonIds('lorebooks'), containsAll(['LA', 'LB']));
     });
     test('local disappears after announcement', () async {
       final c = SharedFakeCloud();
@@ -563,14 +559,14 @@ void main() {
         b.presets.data['R2'] = preset('R2');
         await interrupt(b, c);
         b.characters.data['Y'] = character('Y', name: 'later');
-        b.lorebooks.data['LB'] = lorebook('LB');
-        expect(keys(await b.pull()), [entryKey('lorebooks', 'lorebooks')]);
+        b.lorebooks.data['LA'] = lorebook('LA', 'B');
+        expect(keys(await b.pull()), ['lorebooks:lorebooks/items/LA']);
         await b.resolveAll('local');
         expect(c.read('character', 'Y')!['name'], 'later');
-        expect(c.singletonIds('lorebooks'), contains('LB'));
+        expect(c.singletonNames('lorebooks')['LA'], 'B');
         expect(pending(c), foreign);
         expect(await b.fullSync(), isEmpty);
-        expect(keys(await a.pull()), [entryKey('lorebooks', 'lorebooks')]);
+        expect(keys(await a.pull()), ['lorebooks:lorebooks/items/LA']);
       },
     );
 

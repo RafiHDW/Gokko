@@ -195,23 +195,24 @@ void main() {
       },
     );
 
-    test('3a: edits to different lorebooks are an explicit conflict, never a '
-        'silent loss (full sync A, B, A)', () async {
-      final cloud = SharedFakeCloud();
-      final a = await seededDevice(cloud);
-      final b = await syncedPeer('B', cloud);
-      a.lorebooks.data['LA'] = lorebook('LA');
-      b.lorebooks.data['LB'] = lorebook('LB');
+    test(
+      '3a: edits to different lorebooks combine (full sync A, B, A)',
+      () async {
+        final cloud = SharedFakeCloud();
+        final a = await seededDevice(cloud);
+        final b = await syncedPeer('B', cloud);
+        a.lorebooks.data['LA'] = lorebook('LA');
+        b.lorebooks.data['LB'] = lorebook('LB');
 
-      expect(await a.fullSync(), isEmpty);
-      final conflicts = await b.fullSync();
-      expect(keys(conflicts), [entryKey('lorebooks', 'lorebooks')]);
-      expect(await a.fullSync(), isEmpty);
-
-      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA']);
-      expect(a.lorebookIds, ['L1', 'L2', 'LA']);
-      expect(b.lorebookIds, ['L1', 'L2', 'LB'], reason: 'kept until chosen');
-    });
+        for (final d in [a, b, a]) {
+          expect(await d.fullSync(), isEmpty);
+        }
+        const all = ['L1', 'L2', 'LA', 'LB'];
+        expect(cloud.singletonIds('lorebooks'), all);
+        expect(a.lorebookIds, all);
+        expect(b.lorebookIds, all);
+      },
+    );
 
     for (final choice in ['cloud', 'local']) {
       for (final perRow in [false, true]) {
@@ -220,8 +221,8 @@ void main() {
           final cloud = SharedFakeCloud();
           final a = await seededDevice(cloud);
           final b = await syncedPeer('B', cloud);
-          a.lorebooks.data['LA'] = lorebook('LA');
-          b.lorebooks.data['LB'] = lorebook('LB');
+          a.lorebooks.data['L1'] = lorebook('L1', 'A');
+          b.lorebooks.data['L1'] = lorebook('L1', 'B');
           await a.fullSync();
           expect(await b.fullSync(), isNotEmpty);
 
@@ -230,9 +231,8 @@ void main() {
           } else {
             await b.resolveAll(choice);
           }
-          final kept = choice == 'cloud' ? 'LA' : 'LB';
-          expect(b.lorebookIds, ['L1', 'L2', kept]);
-          expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', kept]);
+          final kept = {'L1': choice == 'cloud' ? 'A' : 'B', 'L2': 'L2'};
+          expect(cloud.singletonNames('lorebooks'), kept);
 
           for (var round = 0; round < 2; round++) {
             expect(await a.fullSync(), isEmpty);
@@ -240,25 +240,27 @@ void main() {
             expect((await a.push()).needsPull, 0);
             expect((await b.push()).needsPull, 0);
           }
-          expect(a.lorebookIds, ['L1', 'L2', kept]);
-          expect(b.lorebookIds, ['L1', 'L2', kept]);
+          for (final d in [a, b]) {
+            expect({
+              for (final book in d.lorebooks.data.values) book.id: book.name,
+            }, kept);
+          }
         });
       }
     }
 
-    test('3b: pull first, then a whole-collection conflict keeps the local '
-        'list', () async {
+    test('3b: pull first, then a book changed on both sides stays as it is '
+        'here', () async {
       final cloud = SharedFakeCloud();
       final a = await seededDevice(cloud);
       final b = await syncedPeer('B', cloud);
-      a.lorebooks.data['LA'] = lorebook('LA');
-      b.lorebooks.data['LB'] = lorebook('LB');
+      a.lorebooks.data['L1'] = lorebook('L1', 'A');
+      b.lorebooks.data['L1'] = lorebook('L1', 'B');
 
       expect(await a.pull(), isEmpty, reason: 'A\'s edit is local-only');
       await a.push();
-      final conflicts = await b.pull();
-      expect(keys(conflicts), [entryKey('lorebooks', 'lorebooks')]);
-      expect(b.lorebookIds, ['L1', 'L2', 'LB']);
+      expect(keys(await b.pull()), ['lorebooks:lorebooks/items/L1']);
+      expect(b.lorebooks.data['L1']!.name, 'B');
     });
 
     test('3c (control): an edit made after the other device pushed is a '
@@ -716,8 +718,8 @@ void main() {
     for (final mode in ['pull', 'fullSync']) {
       for (final older in [false, true]) {
         final dated = older ? 'dated an hour earlier' : 'dated now';
-        test('$mode keeps local-only data and a local copy $dated, as '
-            'conflicts', () async {
+        test('$mode keeps local-only data, and a local copy $dated as a '
+            'conflict', () async {
           final cloud = SharedFakeCloud();
           await seededDevice(cloud);
           final b = await unsyncedWithData(
@@ -728,14 +730,8 @@ void main() {
               ? await b.pull()
               : await b.fullSync();
 
-          expect(
-            keys(conflicts),
-            containsAll([
-              entryKey('lorebooks', 'lorebooks'),
-              entryKey('character', 'X'),
-            ]),
-          );
-          expect(b.lorebookIds, ['LB']);
+          expect(keys(conflicts), [entryKey('character', 'X')]);
+          expect(b.lorebookIds, ['L1', 'L2', 'LB']);
           expect(b.characters.data['X']!.name, 'Local unique');
           // Nothing was replaced in the cloud either.
           expect(cloud.singletonIds('lorebooks'), ['L1', 'L2']);
@@ -754,11 +750,11 @@ void main() {
       expect(await b.pull(), isNotEmpty);
       await b.resolveEach('cloud');
 
-      expect(b.lorebookIds, ['L1', 'L2']);
+      expect(b.lorebookIds, ['L1', 'L2', 'LB']);
       expect(b.characters.data['X']!.name, 'X');
       expect(await b.pull(), isEmpty);
       expect((await b.push()).needsPull, 0);
-      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2']);
+      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LB']);
     });
 
     test('choosing the local copies uploads them and peers follow', () async {
@@ -768,11 +764,10 @@ void main() {
       expect(await b.pull(), isNotEmpty);
       await b.resolveEach('local');
 
-      // The whole collection is kept as chosen; merging items is PR-3.
-      expect(cloud.singletonIds('lorebooks'), ['LB']);
+      expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LB']);
       expect(cloud.read('character', 'X')!['name'], 'Local unique');
       expect(await a.pull(), isEmpty);
-      expect(a.lorebookIds, ['LB']);
+      expect(a.lorebookIds, ['L1', 'L2', 'LB']);
       expect(a.characters.data['X']!.name, 'Local unique');
       expect(await b.pull(), isEmpty);
     });
@@ -859,24 +854,6 @@ void main() {
     });
   });
 
-  group('later PRs (documented, not part of PR-1)', () {
-    test(
-      'PR-3: edits to different lorebooks merge without a conflict',
-      () async {
-        final cloud = SharedFakeCloud();
-        final a = await seededDevice(cloud);
-        final b = await syncedPeer('B', cloud);
-        a.lorebooks.data['LA'] = lorebook('LA');
-        b.lorebooks.data['LB'] = lorebook('LB');
-        await a.fullSync();
-        expect(await b.fullSync(), isEmpty);
-        expect(cloud.singletonIds('lorebooks'), ['L1', 'L2', 'LA', 'LB']);
-      },
-      skip: 'PR-3: item-level merge of collection singletons',
-    );
-
-  });
-
   group('durable deletions', () {
     test(
       'PR-2 (5d): a deleted character is removed on a synced peer',
@@ -891,18 +868,15 @@ void main() {
       },
     );
 
-    test(
-      'PR-2 (5e): a peer does not resurrect a deleted character',
-      () async {
-        final cloud = SharedFakeCloud();
-        final a = await seededDevice(cloud);
-        final b = await syncedPeer('B', cloud);
-        await a.deleteCharacter('X');
-        await a.push();
-        await b.fullSync();
-        await a.pull();
-        expect(a.characterIds, isEmpty);
-      },
-    );
+    test('PR-2 (5e): a peer does not resurrect a deleted character', () async {
+      final cloud = SharedFakeCloud();
+      final a = await seededDevice(cloud);
+      final b = await syncedPeer('B', cloud);
+      await a.deleteCharacter('X');
+      await a.push();
+      await b.fullSync();
+      await a.pull();
+      expect(a.characterIds, isEmpty);
+    });
   });
 }

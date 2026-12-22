@@ -87,6 +87,18 @@ class SyncConflictRow extends StatelessWidget {
           stamp < 100000000000 ? stamp * 1000 : stamp,
         );
 
+  /// What the conflict is about, where the name alone does not say.
+  static String? _kind(SyncConflict conflict) => conflict.item == null
+      ? null
+      : switch (conflict.type) {
+          'lorebooks' => 'sync_kind_lorebook',
+          'api_presets' => 'sync_kind_connection',
+          'theme_presets' => 'sync_kind_preset',
+          'ui_themes' => 'sync_kind_theme',
+          'folders' || 'character_folders' => 'sync_kind_folder',
+          _ => null,
+        }?.tr();
+
   static String _side(BuildContext context, String label, int stamp) {
     final time = _time(stamp);
     if (time == null) return label;
@@ -111,6 +123,8 @@ class SyncConflictRow extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
+        if (_kind(conflict) case final kind?)
+          Text(kind, style: syncNoteStyle(context)),
         Text(
           '${_side(context, 'sync_side_here'.tr(), conflict.localEntry.updatedAt)}\n'
           '${_side(context, 'sync_side_cloud'.tr(), conflict.cloudEntry.updatedAt)}',
