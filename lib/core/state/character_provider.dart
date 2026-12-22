@@ -452,8 +452,9 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
       ref.invalidate(lorebooksProvider);
     }
 
+    final avatarsInUse = await repo.getAvatarPaths();
     for (final character in characters) {
-      await _cleanupFiles(character);
+      await _cleanupFiles(character, avatarsInUse);
     }
   }
 
@@ -491,12 +492,13 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
     }
   }
 
-  Future<void> _cleanupFiles(Character character) async {
+  Future<void> _cleanupFiles(
+    Character character,
+    Set<String> avatarsInUse,
+  ) async {
     try {
       if (character.avatarPath != null && character.avatarPath!.isNotEmpty) {
-        final stillReferenced = (await ref.read(characterRepoProvider).getAll())
-            .any((item) => item.avatarPath == character.avatarPath);
-        if (!stillReferenced) {
+        if (!avatarsInUse.contains(character.avatarPath)) {
           final resolved =
               resolveGlazeFilePath(character.avatarPath!) ??
               character.avatarPath!;

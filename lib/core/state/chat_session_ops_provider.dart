@@ -4,10 +4,11 @@ import '../../features/chat/chat_session_service.dart';
 import '../models/chat_message.dart';
 import 'db_provider.dart';
 
-class ChatSessionOps extends AsyncNotifier<List<ChatSession>> {
+/// Every chat, as the small facts a list needs. Messages stay in the database.
+class ChatSessionOps extends AsyncNotifier<List<SessionMetadata>> {
   @override
-  Future<List<ChatSession>> build() async {
-    return ref.read(chatRepoProvider).getAllSessions();
+  Future<List<SessionMetadata>> build() async {
+    return ref.read(chatRepoProvider).getAllSessionMetadata();
   }
 
   Future<void> saveSession(ChatSession session) async {
@@ -34,6 +35,7 @@ class ChatSessionOps extends AsyncNotifier<List<ChatSession>> {
   }
 }
 
-final chatSessionOpsProvider = AsyncNotifierProvider<ChatSessionOps, List<ChatSession>>(
-  ChatSessionOps.new,
-);
+final chatSessionOpsProvider =
+    AsyncNotifierProvider<ChatSessionOps, List<SessionMetadata>>(
+      ChatSessionOps.new,
+    );

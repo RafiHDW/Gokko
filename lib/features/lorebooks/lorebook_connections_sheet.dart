@@ -242,7 +242,7 @@ class _LorebookConnectionsSheetState
 
   Future<String> _chatLabel(String sessionId) async {
     final sessions = ref.read(chatSessionOpsProvider).value ?? [];
-    final s = sessions.where((s) => s.id == sessionId).firstOrNull;
+    final s = sessions.where((s) => s.sessionId == sessionId).firstOrNull;
     if (s == null) return sessionId;
     final chars = ref.read(charactersProvider).value ?? [];
     final char = chars.where((c) => c.id == s.characterId).firstOrNull;
@@ -321,7 +321,7 @@ class _LorebookConnectionsSheetState
         .toSet();
 
     final available = sessions
-        .where((s) => !existingIds.contains(s.id))
+        .where((s) => !existingIds.contains(s.sessionId))
         .toList();
     if (available.isEmpty) {
       GlazeToast.show(context, 'lorebook_no_unbound_chats'.tr());
