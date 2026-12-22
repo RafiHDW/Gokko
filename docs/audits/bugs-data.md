@@ -42,8 +42,8 @@ sync account was touched.
 | D18 | Sync fails on short network problems instead of retrying | Confirmed (code) | S | 4 |
 | D19 | An interrupted pull can leave trackers or folders half empty | Confirmed (code) | M | 4 |
 | D20 | A keyless restore can put a key in the wrong profile | Fixed | S | 2 |
-| D21 | A crash while saving can leave a broken image | Confirmed (code) | S | 5 |
-| D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Confirmed (test) | M | 5 |
+| D21 | A crash while saving can leave a broken image | Fixed | S | 5 |
+| D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Fixed | M | 5 |
 | D23 | Deleted characters leave files behind, here and in the cloud | Importers fixed, rest confirmed (code) | M | 4 |
 | D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Export fixed, rest confirmed (code) | L | 5, 6 |
 | D25 | Dead code and outdated docs | Confirmed (code) | S | 5 |
@@ -159,8 +159,14 @@ sync account was touched.
   rename stored `[]`.
 - **Fixed:** entries are read one by one. Those this version cannot read are kept as
   they are through saves and sync. A book whose stored entries are no list at all
-  is not uploaded. Other repositories were not changed. Tests:
-  `test/lorebook_unreadable_entries_test.dart`.
+  is not uploaded. Tests: `test/lorebook_unreadable_entries_test.dart`.
+- **Other repositories (fixed later):** memory books, summaries, Studio presets,
+  author's notes, chat and global variables and character extensions had the same
+  pattern and now keep what they cannot read. Characters, presets, personas and API
+  connections do not have it: reading a bad row fails. Fallbacks in indexes and
+  bookkeeping that the app rebuilds were left. Upload still leaves out unreadable
+  memory book entries and Studio preset parts. Tests:
+  `test/unreadable_stored_data_test.dart`.
 
 ### D6. API keys leave the device with "include API keys" off
 
@@ -418,6 +424,8 @@ sync account was touched.
 - **Fix:** write to a temp file and rename. Use `CharacterRepo.mutate` and the
   shared id generator. Check bounds in the PNG reader.
 - **Checked:** read only.
+- **Fixed:** as proposed. Importing a cut-off PNG now says that the file is
+  incomplete. Tests: `test/image_write_safety_test.dart`.
 
 ### D22. An interrupted upgrade from v0.7.0 stops the app opening its data
 
@@ -436,6 +444,11 @@ sync account was touched.
 - **Checked:** with the leftover table present, opening failed twice in a row
   with the same SQL error; the same database without it upgraded. A database
   marked 999 was opened and rewritten to 147.
+- **Fixed:** the whole upgrade is one transaction, after a single safety copy, and
+  five rebuild steps accept what an older version left halfway (two more than found
+  here: `studio_config_rows` in v99 and v101). A newer database is refused with a
+  message. Older builds already released still lower the version. Tests:
+  `test/database_upgrade_safety_test.dart`, `test/library_too_new_app_test.dart`.
 
 ### D23. Deleted characters leave files behind, here and in the cloud
 

@@ -114,6 +114,7 @@ integrity helpers are split into these `app_db.dart` parts:
 - `migrations/upgrade_v101_v131.dart`
 - `migrations/database_integrity.dart`
 - `migrations/studio_legacy.dart`
+- `migrations/atomic_upgrade.dart`
 
 All schema changes must update the registration/migration path in
 `app_db.dart`. Bump the schema version and add a guarded `from -> to` migration
@@ -128,6 +129,27 @@ its table exists, and `Migrator.createTable` does not create `@TableIndex`
 indexes. `test/db_release_fixture_migration_test.dart` upgrades databases
 written by released builds and requires the result to match a fresh install;
 add a fixture for every stable release.
+
+**An upgrade is one transaction.** `_upgradeAtomically`
+(`migrations/atomic_upgrade.dart`) runs every step, the integrity pass and the
+new `user_version` together, so a killed app starts again from the old library.
+Builds before this rule could be cut off halfway: a step that rebuilds a table
+through a temporary name uses `_renameForRebuild` or `_finishRebuild`, which
+accept what such a run left behind.
+
+**A copy is made first.** `UpgradeSafetyCopy` writes `glaze-before-upgrade.db`
+next to `glaze.db` with `VACUUM INTO`, which includes the write-ahead log. There
+is only ever one, from before the latest upgrade. Its API keys are sealed before
+it gets its name, or at a later start when the secure store was down. A copy that
+cannot be made does not stop the upgrade, and an upgrade that fills the disk
+deletes the copy and runs once more. To go back by hand: close the app, move
+`glaze.db` and any `glaze.db-journal`, `-wal` or `-shm` aside, rename the copy to
+`glaze.db`, and start the version it was made by.
+
+**A newer database is refused.** The opener throws
+`DatabaseFromNewerVersionException` before it writes anything, and `main.dart`
+shows `LibraryTooNewApp` instead of the app. Switching to a branch with a lower
+schema version therefore needs another data folder or the copy above.
 
 Migration history:
 - v18: added `characters.picksHash`
@@ -284,6 +306,25 @@ Migration history:
 - v145: added `api_configs.tool_calling` BOOLEAN DEFAULT 0 and
   `api_configs.disabled_tool_groups_json` TEXT DEFAULT `'[]'` (per-connection
   model tool calling; see `lib/features/model_tools/`).
+
+---
+
+## Unreadable stored data is kept
+
+A value this build cannot read, for example from a newer version through sync or a
+restore, may be shown as missing. The next save must not make that permanent:
+
+- Lists (lorebook entries, memory book entries and drafts, summary blocks) are read
+  one item at a time with `UnreadableItems`. The rest stays in the stored list.
+- Single values (author's note, memory book settings, parts of a Studio preset) keep
+  their stored text when the value to save is only the fallback.
+- Variable scopes and character extensions throw instead of merging into an empty
+  map (`decodeStoredVariables`). Unreadable global variables are set aside under
+  their own preference key.
+
+Never return an empty value from a catch block in a repository that also writes
+that column. Tests: `test/unreadable_stored_data_test.dart`,
+`test/lorebook_unreadable_entries_test.dart`.
 
 ---
 

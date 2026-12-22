@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -64,6 +65,35 @@ class _BusyStorage extends ImageStorageService {
   }
 }
 
+/// A file on a disk with room for half of what is written to it.
+class _FullDiskFile implements File {
+  _FullDiskFile(this._file);
+  final File _file;
+
+  @override
+  Future<File> writeAsBytes(
+    List<int> bytes, {
+    FileMode mode = FileMode.write,
+    bool flush = false,
+  }) async {
+    await _file.writeAsBytes(bytes.take(bytes.length ~/ 2).toList());
+    throw FileSystemException('No space left on device', _file.path);
+  }
+
+  @override
+  Future<FileSystemEntity> delete({bool recursive = false}) => _file.delete();
+
+  @override
+  Future<bool> exists() => _file.exists();
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('${invocation.memberName}');
+}
+
 void main() {
   late Directory temp;
   late ImageStorageService storage;
@@ -75,21 +105,35 @@ void main() {
   tearDown(() => temp.delete(recursive: true));
 
   group('writing', () {
-    test('never shows a half-written file under its real name', () async {
-      final path = p.join(temp.path, 'a.png');
-      final before = Uint8List(4 << 20)..fillRange(0, 4 << 20, 1);
-      final after = Uint8List(4 << 20)..fillRange(0, 4 << 20, 2);
-      await File(path).writeAsBytes(before);
+    test('a disk that fills up halfway keeps the old picture', () async {
+      final path = p.join(temp.path, 'avatars', 'c1.png');
+      await storage.saveAvatar('c1', _png());
+      final before = File(path).readAsBytesSync();
 
-      var done = false;
-      final write = writeFileAtomically(path, after).then((_) => done = true);
-      while (!done) {
-        // A reader sees the old file or the new one, always whole.
-        expect(File(path).lengthSync(), before.length);
-        await Future<void>.delayed(Duration.zero);
-      }
-      await write;
-      expect(await File(path).readAsBytes(), after);
+      await IOOverrides.runZoned(
+        () => expectLater(
+          storage.saveAvatar(
+            'c1',
+            img.encodePng(img.Image(width: 9, height: 9)),
+          ),
+          throwsA(isA<FileSystemException>()),
+        ),
+        createFile: (path) => _FullDiskFile(Zone.root.run(() => File(path))),
+      );
+
+      expect(File(path).readAsBytesSync(), before);
+      expect(
+        Directory(p.join(temp.path, 'avatars')).listSync(),
+        hasLength(1),
+        reason: 'the half-written file is removed',
+      );
+    });
+
+    test('replaces an earlier file', () async {
+      final path = p.join(temp.path, 'a.png');
+      await writeFileAtomically(path, [1, 2, 3]);
+      await writeFileAtomically(path, [4]);
+      expect(await File(path).readAsBytes(), [4]);
       expect(temp.listSync(), hasLength(1));
     });
 
