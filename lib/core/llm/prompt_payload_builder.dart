@@ -173,7 +173,6 @@ class PromptPayloadBuilder {
     throwIfAborted();
     onPhase?.call(GenerationPhase.preparing);
     final charRepo = _ref.read(characterRepoProvider);
-    final personaRepo = _ref.read(personaRepoProvider);
     final lorebookRepo = _ref.read(lorebookRepoProvider);
 
     final effectiveCharId = session?.characterId ?? charId;
@@ -225,19 +224,13 @@ class PromptPayloadBuilder {
       throw StateError('No chat API config available');
     }
 
-    final personas = await personaRepo.getAll();
-    throwIfAborted();
-    final connections = _ref.read(personaConnectionsProvider);
-    final activePersonaId = _ref.read(activePersonaIdProvider);
     final sessionId = session?.id;
-
-    final persona = getEffectivePersona(
-      personas,
-      effectiveCharId,
-      sessionId,
-      activePersonaId,
-      connections,
+    final persona = await loadEffectivePersona(
+      _ref,
+      charId: effectiveCharId,
+      sessionId: sessionId,
     );
+    throwIfAborted();
 
     final sourceLorebooks = await lorebookRepo.getAll();
     final effectiveLorebooks = session == null

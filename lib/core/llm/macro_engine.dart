@@ -251,13 +251,18 @@ class MacroResult {
   });
 }
 
-MacroResult replaceMacros(String text, MacroContext ctx) {
+/// Dice for the macros of one stored text: the same [key] always throws the
+/// same numbers, on every turn and after a restart.
+Random stableMacroRandom(String key) => Random(_simpleHash(key));
+
+/// [random] is what `{{random}}` and `{{roll}}` throw; new dice when null.
+MacroResult replaceMacros(String text, MacroContext ctx, {Random? random}) {
   var result = text;
   final sessionVars = Map<String, String>.from(ctx.sessionVars);
   var pickCount = 0;
   final globalVars = Map<String, String>.from(ctx.globalVars);
   var varsChanged = false;
-  final random = Random();
+  final dice = random ?? Random();
 
   result = result.replaceAllMapped(
     RegExp(r'\{\{\s*\/\/\s*\}\}[\s\S]*?\{\{\s*\/\/\/\s*\}\}'),
@@ -435,7 +440,7 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
         ctx.st,
         charName: resolvedCharName,
         userName: ctx.userName,
-        random: random,
+        random: dice,
       );
     },
   ).evaluate(result);

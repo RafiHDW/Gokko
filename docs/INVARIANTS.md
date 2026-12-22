@@ -849,8 +849,7 @@ only while `lease.isCurrent`.
 
 ### INV-ST10: Memory Graph (entity extraction + salience) is DISABLED
 
-`MemoryPostTurnService.runPostTurn` is a **no-op** — only the cadence
-counter is incremented. The heuristic `MemoryEntityExtractor` (relies on
+Nothing is written for it after a reply. The heuristic `MemoryEntityExtractor` (relies on
 `[A-Z][a-z]` proper-noun detection) does not work for Cyrillic text and
 produces garbage entities. The 4 graph tables
 (`memory_entity_rows`, `memory_salience_rows`, `memory_cadence_rows`,
@@ -1274,7 +1273,8 @@ Within a single `MacroEngine.replaceMacros()` call, macros resolve in this order
 6. Session variable macros (`setvar`/`getvar`)
 7. Global variable macros (`setglobalvar`/`getglobalvar`)
 8. Custom named macros
-9. `{{random::}}` / `{{pick::}}`
+9. `{{random::}}` / `{{pick::}}` — in a chat message `{{random}}` and `{{roll}}` keep
+   one result for good (`stableMacroRandom`, keyed on message and swipe)
 10. Dice `{{roll::}}`
 11. Date/Time
 12. Escape handling

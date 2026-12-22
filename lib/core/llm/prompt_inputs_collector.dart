@@ -62,7 +62,6 @@ class PromptInputsCollector {
     String? guidanceText,
   }) async {
     final charRepo = _ref.read(characterRepoProvider);
-    final personaRepo = _ref.read(personaRepoProvider);
     final lorebookRepo = _ref.read(lorebookRepoProvider);
 
     final sourceCharacter = await charRepo.getById(charId);
@@ -83,17 +82,11 @@ class PromptInputsCollector {
       sessionId: session?.id,
     );
 
-    final personas = await personaRepo.getAll();
-    final connections = _ref.read(personaConnectionsProvider);
-    final activePersonaId = _ref.read(activePersonaIdProvider);
     final sessionId = session?.id;
-
-    final persona = getEffectivePersona(
-      personas,
-      charId,
-      sessionId,
-      activePersonaId,
-      connections,
+    final persona = await loadEffectivePersona(
+      _ref,
+      charId: charId,
+      sessionId: sessionId,
     );
 
     final sourceLorebooks = await lorebookRepo.getAll();

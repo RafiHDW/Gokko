@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../db/repositories/preset_repo.dart';
 import '../models/preset.dart';
 import 'active_selection_provider.dart';
 import 'db_provider.dart';
@@ -72,17 +73,37 @@ Future<Preset?> loadEffectivePreset(
   required String charId,
   required String? sessionId,
 }) async {
-  final globalPresetId = ref.read(activePresetIdProvider);
-  final connections = ref.read(presetConnectionsProvider);
-  final prefs = ref.read(sharedPreferencesProvider.future);
-  final presets = await ref.read(presetRepoProvider).getAll();
-  return getEffectivePreset(
-    applyStoredPresetOrder(presets, await prefs),
-    charId,
-    sessionId,
-    globalPresetId,
-    connections,
+  return findEffectivePreset(
+    ref.read(presetRepoProvider),
+    charId: charId,
+    sessionId: sessionId,
+    globalPresetId: ref.read(activePresetIdProvider),
+    connections: ref.read(presetConnectionsProvider),
+    prefs: ref.read(sharedPreferencesProvider.future),
   );
+}
+
+/// What [getEffectivePreset] picks out of the whole library, read by id: a
+/// library can be megabytes, and a reply needs one preset of it. Only when none
+/// of the ids exists is the library read, for its first preset.
+Future<Preset?> findEffectivePreset(
+  PresetRepo repo, {
+  required String charId,
+  required String? sessionId,
+  required String? globalPresetId,
+  required PresetConnections connections,
+  required Future<SharedPreferences> prefs,
+}) async {
+  final ids = {
+    connections.chat[sessionId],
+    connections.character[charId],
+    globalPresetId,
+  }.nonNulls;
+  for (final id in ids) {
+    final preset = await repo.getById(id);
+    if (preset != null) return preset;
+  }
+  return applyStoredPresetOrder(await repo.getAll(), await prefs).firstOrNull;
 }
 
 typedef EffectivePresetChatKey = ({String charId, String? sessionId});

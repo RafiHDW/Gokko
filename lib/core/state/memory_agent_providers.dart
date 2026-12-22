@@ -8,7 +8,6 @@ import '../llm/aux_llm_client.dart';
 import '../llm/memory_graph_builder.dart';
 import '../llm/memory_provenance.dart';
 import '../llm/memory_cadence_service.dart';
-import '../llm/memory_post_turn_service.dart';
 import '../llm/memory_agentic_service.dart';
 import '../llm/memory_studio_service.dart';
 import '../llm/post_cleaner_service.dart';
@@ -40,12 +39,6 @@ final memoryProvenanceIndexProvider =
 /// Cadence service for gating post-turn work.
 final memoryCadenceServiceProvider = Provider<MemoryCadenceService>((ref) {
   return MemoryCadenceService(ref.watch(memoryCadenceRepoProvider));
-});
-
-/// Post-turn pipeline service. Fire-and-forget after assistant response.
-/// Currently a no-op (entity graph disabled) — only cadence counter runs.
-final memoryPostTurnServiceProvider = Provider<MemoryPostTurnService>((ref) {
-  return MemoryPostTurnService(ref.watch(memoryCadenceServiceProvider));
 });
 
 /// Agentic memory service (Phase 10). Read-only searchMemory tool.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../models/persona.dart';
 import 'active_selection_provider.dart';
+import 'db_provider.dart';
 import '../../features/personas/persona_list_provider.dart';
 
 Persona? getEffectivePersona(
@@ -31,6 +32,27 @@ Persona? getEffectivePersona(
     if (p != null) return p;
   }
   return personas.isNotEmpty ? personas.first : null;
+}
+
+/// What [getEffectivePersona] picks out of all personas, read by id. Only when
+/// none of the ids exists are all of them read, for the first one.
+Future<Persona?> loadEffectivePersona(
+  Ref ref, {
+  required String charId,
+  required String? sessionId,
+}) async {
+  final repo = ref.read(personaRepoProvider);
+  final connections = ref.read(personaConnectionsProvider);
+  final ids = {
+    connections.chat[sessionId],
+    connections.character[charId],
+    ref.read(activePersonaIdProvider),
+  }.nonNulls;
+  for (final id in ids) {
+    final persona = await repo.getById(id);
+    if (persona != null) return persona;
+  }
+  return (await repo.getAll()).firstOrNull;
 }
 
 typedef EffectivePersonaChatKey = ({String charId, String? sessionId});

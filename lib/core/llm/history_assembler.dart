@@ -25,7 +25,14 @@ class HistoryAssembler {
       final withoutImagePaths = ImageTagMarkup.reduceBlocksToInstructions(
         msg.content,
       );
-      final macroResult = replaceMacros(withoutImagePaths, macroCtx);
+      // `{{random}}` and `{{roll}}` in a message keep their first result:
+      // thrown anew each turn, the past changed under the model, and the
+      // provider's prompt cache was lost from that message on.
+      final macroResult = replaceMacros(
+        withoutImagePaths,
+        macroCtx,
+        random: stableMacroRandom('${msg.id}_${msg.swipeId}'),
+      );
       final normalized = _normalizeUnderscoreEmphasis(macroResult.text);
       messages.add(
         PromptMessage(
