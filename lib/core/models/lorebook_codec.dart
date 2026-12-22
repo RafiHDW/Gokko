@@ -1,6 +1,5 @@
-import 'dart:convert';
-
 import 'lorebook.dart';
+import 'unreadable_items.dart';
 
 /// Reads and writes lorebooks without losing entries this build cannot read,
 /// such as ones written by a newer app version. Those travel along as raw JSON
@@ -9,16 +8,8 @@ abstract final class LorebookCodec {
   /// Splits a stored list into the entries this build reads and the rest.
   static ({List<LorebookEntry> entries, List<Object?> unreadable})
   decodeEntries(List<dynamic> raw) {
-    final entries = <LorebookEntry>[];
-    final unreadable = <Object?>[];
-    for (final item in raw) {
-      try {
-        entries.add(LorebookEntry.fromJson(item as Map<String, dynamic>));
-      } catch (_) {
-        unreadable.add(item);
-      }
-    }
-    return (entries: entries, unreadable: unreadable);
+    final decoded = UnreadableItems.decode(raw, LorebookEntry.fromJson);
+    return (entries: decoded.items, unreadable: decoded.unreadable);
   }
 
   /// [entries] followed by what this build could not read.
@@ -50,23 +41,10 @@ abstract final class LorebookCodec {
 
   /// What to keep when [book] replaces a stored one holding [stored]
   /// unreadable entries. An entry [book] has under the same id wins.
-  static List<Object?> mergeUnreadable(Lorebook book, List<Object?> stored) {
-    if (stored.isEmpty) return book.unreadableEntries;
-    final ids = {for (final e in book.entries) e.id};
-    final raw = <String>{};
-    for (final item in book.unreadableEntries) {
-      if (_idOf(item) case final id?) ids.add(id);
-      raw.add(jsonEncode(item));
-    }
-    return [
-      ...book.unreadableEntries,
-      for (final item in stored)
-        if (!ids.contains(_idOf(item)) && !raw.contains(jsonEncode(item))) item,
-    ];
-  }
-
-  static String? _idOf(Object? item) {
-    final id = item is Map ? item['id'] : null;
-    return id is String ? id : null;
-  }
+  static List<Object?> mergeUnreadable(Lorebook book, List<Object?> stored) =>
+      UnreadableItems.merge(
+        book.entries.map((e) => e.id),
+        book.unreadableEntries,
+        stored,
+      );
 }

@@ -8,6 +8,7 @@ import '../tables.dart';
 import '../../models/chat_message.dart';
 import '../../models/memory_book.dart';
 import '../../models/memory_entry_revisions.dart';
+import '../../models/unreadable_items.dart';
 import '../../services/memory_prompt_presets.dart';
 import '../../state/memory_settings_provider.dart';
 import '../../utils/time_helpers.dart';
@@ -80,8 +81,11 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
   @override
   Future<void> put(MemoryBook book) => transaction(() => _put(book));
 
+  /// Stored entries, drafts and settings this build cannot read are kept, even
+  /// when [book] does not know about them.
   Future<void> _put(MemoryBook book) async {
-    final existing = await getBySessionId(book.sessionId);
+    final row = await _rowOf(book.sessionId);
+    final existing = row == null ? null : _rowToModel(row);
     final priorEntries = {
       for (final entry in existing?.entries ?? const <MemoryEntry>[])
         entry.id: entry,
@@ -115,12 +119,33 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
       MemoryBookRowsCompanion.insert(
         sessionId: sanitized.sessionId,
         entriesJson: Value(
-          jsonEncode(sanitized.entries.map((e) => e.toJson()).toList()),
+          jsonEncode([
+            for (final entry in sanitized.entries) entry.toJson(),
+            ...UnreadableItems.merge(
+              sanitized.entries.map((entry) => entry.id),
+              sanitized.unreadableEntries,
+              existing?.unreadableEntries ?? const [],
+            ),
+          ]),
         ),
         pendingDraftsJson: Value(
-          jsonEncode(sanitized.pendingDrafts.map((d) => d.toJson()).toList()),
+          jsonEncode([
+            for (final draft in sanitized.pendingDrafts) draft.toJson(),
+            ...UnreadableItems.merge(
+              sanitized.pendingDrafts.map((draft) => draft.id),
+              sanitized.unreadableDrafts,
+              existing?.unreadableDrafts ?? const [],
+            ),
+          ]),
         ),
-        settingsJson: Value(jsonEncode(sanitized.settings.toJson())),
+        settingsJson: Value(
+          // What unreadable settings are shown as is no choice of the reader.
+          row != null &&
+                  _parseSettings(row.settingsJson) == null &&
+                  sanitized.settings == const MemoryBookSettings()
+              ? row.settingsJson
+              : jsonEncode(sanitized.settings.toJson()),
+        ),
         lastProcessedMessageCount: Value(sanitized.lastProcessedMessageCount),
         updatedAt: Value(currentTimestampSeconds()),
       ),
@@ -689,6 +714,9 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
             .where((draft) => isRetained(draft.messageIds))
             .map((draft) => draft.copyWith(id: '${draft.id}@$toSessionId'))
             .toList(),
+        // There is no telling which messages these came from.
+        unreadableEntries: const [],
+        unreadableDrafts: const [],
         // Derived indexes are intentionally not copied. Reprocessing the
         // retained history is safer than inheriting an opaque source cursor.
         lastProcessedMessageCount: 0,
@@ -705,49 +733,45 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
 
   @override
   Future<MemoryBook?> getBySessionId(String sessionId) async {
-    final row = await (select(
-      memoryBookRows,
-    )..where((t) => t.sessionId.equals(sessionId))).getSingleOrNull();
+    final row = await _rowOf(sessionId);
     if (row == null) return null;
     return _rowToModel(row);
   }
 
-  MemoryBook _rowToModel(MemoryBookRow row) {
-    List<MemoryEntry> entries;
-    try {
-      final list = jsonDecode(row.entriesJson) as List<dynamic>;
-      entries = list
-          .map((e) => MemoryEntry.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      entries = [];
-    }
+  Future<MemoryBookRow?> _rowOf(String sessionId) => (select(
+    memoryBookRows,
+  )..where((t) => t.sessionId.equals(sessionId))).getSingleOrNull();
 
-    List<MemoryDraft> pendingDrafts;
+  /// Null when [json] cannot be read.
+  static MemoryBookSettings? _parseSettings(String json) {
+    if (json.isEmpty) return const MemoryBookSettings();
     try {
-      final list = jsonDecode(row.pendingDraftsJson) as List<dynamic>;
-      pendingDrafts = list
-          .map((e) => MemoryDraft.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      pendingDrafts = [];
-    }
-
-    MemoryBookSettings settings;
-    try {
-      settings = MemoryBookSettings.fromJson(
-        jsonDecode(row.settingsJson) as Map<String, dynamic>,
+      return MemoryBookSettings.fromJson(
+        jsonDecode(json) as Map<String, dynamic>,
       );
     } catch (_) {
-      settings = const MemoryBookSettings();
+      return null;
     }
+  }
+
+  MemoryBook _rowToModel(MemoryBookRow row) {
+    final entries = UnreadableItems.decodeText(
+      row.entriesJson,
+      MemoryEntry.fromJson,
+    );
+    final drafts = UnreadableItems.decodeText(
+      row.pendingDraftsJson,
+      MemoryDraft.fromJson,
+    );
 
     return MemoryBook(
       id: 'memorybook_${row.sessionId}',
       sessionId: row.sessionId,
-      entries: entries,
-      pendingDrafts: pendingDrafts,
-      settings: settings,
+      entries: entries.items,
+      unreadableEntries: entries.unreadable,
+      pendingDrafts: drafts.items,
+      unreadableDrafts: drafts.unreadable,
+      settings: _parseSettings(row.settingsJson) ?? const MemoryBookSettings(),
       lastProcessedMessageCount: row.lastProcessedMessageCount,
       updatedAt: row.updatedAt,
     );

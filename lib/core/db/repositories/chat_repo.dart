@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:drift/drift.dart';
 
 import '../app_db.dart';
+import 'stored_variables.dart';
 import '../../debug/perf_debug.dart';
 import '../../llm/prompt/exact_lorebook_manifest.dart';
 import 'lorebook_use_manifest_repo.dart';
@@ -568,9 +569,10 @@ FROM chat_session_previews''';
       final sessionVarsJson = updated.sessionVars.isNotEmpty
           ? jsonEncode(updated.sessionVars)
           : null;
-      final authorsNoteJson = updated.authorsNote != null
-          ? jsonEncode(updated.authorsNote!.toJson())
-          : null;
+      final authorsNoteJson = _encodeAuthorsNote(
+        updated.authorsNote,
+        row.authorsNoteJson,
+      );
       final lastScrollAnchorJson = updated.lastScrollAnchor.isNotEmpty
           ? jsonEncode(updated.lastScrollAnchor)
           : null;
@@ -662,9 +664,10 @@ FROM chat_session_previews''';
       final sessionVarsJson = updated.sessionVars.isNotEmpty
           ? jsonEncode(updated.sessionVars)
           : null;
-      final authorsNoteJson = updated.authorsNote != null
-          ? jsonEncode(updated.authorsNote!.toJson())
-          : null;
+      final authorsNoteJson = _encodeAuthorsNote(
+        updated.authorsNote,
+        row.authorsNoteJson,
+      );
       final lastScrollAnchorJson = updated.lastScrollAnchor.isNotEmpty
           ? jsonEncode(updated.lastScrollAnchor)
           : null;
@@ -754,7 +757,7 @@ FROM chat_session_previews''';
         throw StateError('Chat session "$sessionId" was not found');
       }
 
-      final current = _decodeJsonMap(row.sessionVarsJson);
+      final current = decodeStoredVariables(row.sessionVarsJson);
       final updated = update(Map<String, dynamic>.from(current));
       await (_db.update(
         _db.chatSessions,
@@ -1424,6 +1427,13 @@ FROM chat_session_previews''';
         ),
       );
 
+  /// [note] as text. [stored] stays when it shows as no note only because this
+  /// build cannot read it.
+  String? _encodeAuthorsNote(AuthorsNote? note, String? stored) {
+    if (note != null) return jsonEncode(note.toJson());
+    return _parseAuthorsNote(stored) == null ? stored : null;
+  }
+
   AuthorsNote? _parseAuthorsNote(String? json) {
     if (json == null || json.isEmpty) return null;
     try {
@@ -1436,15 +1446,6 @@ FROM chat_session_previews''';
       }
     } catch (_) {}
     return null;
-  }
-
-  Map<String, dynamic> _decodeJsonMap(String? text) {
-    if (text == null || text.isEmpty) return <String, dynamic>{};
-    try {
-      final decoded = jsonDecode(text);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {}
-    return <String, dynamic>{};
   }
 }
 

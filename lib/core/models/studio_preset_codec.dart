@@ -353,6 +353,18 @@ abstract final class StudioPresetCodec {
     ]);
   }
 
+  /// Throws when [source] is text that [decodePreset] would answer with the
+  /// default runtime settings.
+  static void checkRuntimeJson(String source) {
+    final decoded = decodePreset({
+      'agents': const <Object>[],
+      'runtime': jsonDecode(source),
+    });
+    if (decoded.warnings.isNotEmpty) {
+      throw FormatException(decoded.warnings.first);
+    }
+  }
+
   static Map<String, dynamic> encodeRuntime(StudioRuntimeSettings runtime) =>
       _jsonMap(runtime.toJson());
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../llm/tokenizer.dart';
 import '../utils/cast_helpers.dart';
 import 'chat_message.dart';
+import 'unreadable_items.dart';
 
 /// One piece of a chat's summary.
 ///
@@ -143,10 +144,34 @@ class SummaryBlock {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return const [];
-      return [for (final item in decoded) ?SummaryBlock.fromJson(item)];
+      return UnreadableItems.decode(decoded, _read).items;
     } catch (_) {
       return const [];
     }
+  }
+
+  static SummaryBlock _read(Map<String, dynamic> json) =>
+      SummaryBlock.fromJson(json) ??
+      (throw const FormatException('Not a summary block'));
+
+  /// [next], an encoded list that replaces [stored], with what [decodeList]
+  /// could not read in [stored] behind it.
+  static String keepUnreadable(String next, String? stored) {
+    if (stored == null || stored.trim().isEmpty) return next;
+    final unreadable = UnreadableItems.decodeText(stored, _read).unreadable;
+    if (unreadable.isEmpty) return next;
+    final items = jsonDecode(next) as List;
+    return jsonEncode([
+      ...items,
+      ...UnreadableItems.merge(
+        [
+          for (final item in items)
+            if (item case {'id': final String id}) id,
+        ],
+        const [],
+        unreadable,
+      ),
+    ]);
   }
 }
 
