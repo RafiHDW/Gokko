@@ -18,33 +18,29 @@ import '../../core/utils/time_helpers.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
-import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/content_width.dart';
-import '../../shared/widgets/glaze_switch.dart';
-import '../../shared/widgets/glaze_text_field.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/folder_name_dialog.dart';
-import '../../shared/widgets/generic_editor.dart';
-import '../../shared/widgets/help_tip.dart';
+import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'preset_cover_service.dart';
 import 'preset_deletion.dart';
 import 'preset_image.dart';
 import 'preset_list_provider.dart';
+import 'preset_part_editors.dart';
 import 'preset_export.dart';
 import 'widgets/preset_block_group_row.dart';
 import 'widgets/preset_block_row.dart';
-import 'widgets/preset_dashboard_card.dart';
+import 'widgets/preset_identity.dart';
 import 'widgets/preset_options_sheet.dart';
 import '../../core/state/summary_providers.dart';
 import '../chat/chat_provider.dart';
+import '../chat/widgets/authors_note_sheet.dart' show syncAuthorsNoteEnabled;
 import '../settings/app_settings_provider.dart';
-import '../chat/widgets/authors_note_sheet.dart';
-import '../chat/widgets/memory_sheet.dart';
 import '../regex/regex_sheet.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 
@@ -250,7 +246,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   late final _charPrefixCtrl = TextEditingController(
     text: widget.preset?.charPrefix ?? '',
   );
-  bool _showAdvanced = false;
   int? _expandedBlockIndex;
 
   double? _savedScrollOffset;
@@ -562,7 +557,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     // Author's Note edits per-preset role/depth/insertion here; its content
     // (session-scoped) is shown and edited via the linked chat note sheet.
     if (block.id == 'authors_note') {
-      return _AuthorsNoteBlockEditor(
+      return AuthorsNotePartEditor(
         key: ValueKey(block.id),
         block: block,
         charId: widget.charId,
@@ -574,7 +569,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     // preset-level prompts, so it gets the same treatment as the other
     // blocks whose content is not in `block.content`.
     if (block.id == 'guided_generation') {
-      return _GuidedGenerationBlockEditor(
+      return GuidedPartEditor(
         key: ValueKey(block.id),
         block: block,
         generationPrompt:
@@ -590,14 +585,14 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     // Summary: per-preset role/depth/insertion/prefix here; content (session-
     // scoped, in the summary repo) is shown and edited via the chat sheet.
     if (block.id == 'summary') {
-      return _SummaryBlockEditor(
+      return SummaryPartEditor(
         key: ValueKey(block.id),
         block: block,
         charId: widget.charId,
         onSave: replace,
       );
     }
-    return _BlockEditorInline(
+    return PresetPartEditor(
       key: ValueKey(block.id),
       block: block,
       onSave: replace,
@@ -622,25 +617,45 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             MediaQuery.paddingOf(context).bottom +
             MediaQuery.viewInsetsOf(context).bottom,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildDashboard(),
-          _buildAdvancedToggle(),
-          if (_showAdvanced) _buildAdvancedPanel(),
-          const SizedBox(height: 60),
-        ],
+      child: QuietMenuGroups(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildIdentity(),
+            _buildParts(),
+            _buildAdvanced(),
+            const SizedBox(height: 60),
+          ],
+        ),
       ),
     );
   }
 
-  // ─── Dashboard card ──────────────────────────────────────────────────────
+  Widget _buildIdentity() {
+    // A disabled folder takes its blocks out of the prompt, so they must not
+    // be counted either.
+    final tokens = applyPresetFolderEnablement(_activeBlocks, _blockFolders)
+        .where((b) => b.enabled && b.content.isNotEmpty)
+        .fold(0, (sum, b) => sum + estimateTokens(b.content));
+    final name = _nameCtrl.text.trim();
+    return PresetIdentity(
+      cover: resolvePresetCoverImage(
+        presetId: _currentId,
+        imagePath: _imagePath,
+      ),
+      onCoverTap: _pickImage,
+      title: name.isEmpty ? 'new_preset'.tr() : name,
+      subtitle: [
+        if (_author.isNotEmpty) 'preset_by'.tr(args: [_author]),
+        'preset_tokens'.tr(args: ['$tokens']),
+      ].join(' · '),
+      onRename: _showRenameDialog,
+      onMenu: _showOptionsMenu,
+    );
+  }
 
-  Widget _buildDashboard() {
-    final displayName = _nameCtrl.text.trim().isEmpty
-        ? 'new_preset'.tr()
-        : _nameCtrl.text.trim();
-    final addBlockAtTop =
+  Widget _buildParts() {
+    final addAtTop =
         ref.watch(appSettingsProvider).value?.addBlockAtTop ?? false;
     final regexCount = ref.watch(
       presetListProvider.select(
@@ -652,58 +667,35 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             0,
       ),
     );
-    final cover = resolvePresetCoverImage(
-      presetId: _currentId,
-      imagePath: _imagePath,
+    final active = _activeBlocks;
+    final add = MenuItem(
+      icon: Icons.add_rounded,
+      label: 'add_block'.tr(),
+      onTap: _addBlock,
     );
-
-    final activeBlocks = _activeBlocks;
-    final stashedCount = _blocks.length - activeBlocks.length;
-    // A disabled folder takes its blocks out of the prompt, so they must not
-    // be counted either.
-    final tokens = applyPresetFolderEnablement(activeBlocks, _blockFolders)
-        .where((b) => b.enabled && b.content.isNotEmpty)
-        .fold(0, (sum, b) => sum + estimateTokens(b.content));
-
-    final onCover = cover != null;
-
-    return PresetDashboardCard(
-      coverImage: cover,
-      onCoverTap: _pickImage,
-      title: displayName,
-      subtitle: _author.isNotEmpty ? 'by $_author' : null,
-      onTitleTap: _showRenameDialog,
-      onMenuTap: _showOptionsMenu,
-      utilsLeading: [
-        PresetUtilButton(
-          icon: Icons.archive_outlined,
-          count: stashedCount,
-          tooltip: 'stash'.tr(),
-          onTap: _showStashSheet,
-          onCover: onCover,
-        ),
-        // The count bubbles overhang each button (top/right by 4), so the two
-        // buttons need a gap or the first button's bubble sits on the second.
-        const SizedBox(width: 8),
-        PresetUtilButton(
-          icon: Icons.code,
-          count: regexCount,
-          tooltip: 'regex_preset_scripts'.tr(),
+    return MenuGroup(
+      header: 'preset_parts'.tr(),
+      description: 'preset_parts_desc'.tr(),
+      items: [
+        if (addAtTop) add,
+        if (active.isNotEmpty) _buildBlockList(active),
+        if (!addAtTop) add,
+        if (active.length < _blocks.length)
+          MenuItem(
+            key: const Key('preset_put_away'),
+            icon: Icons.archive_outlined,
+            label: 'stash'.tr(),
+            value: '${_blocks.length - active.length}',
+            onTap: _showStashSheet,
+          ),
+        MenuItem(
+          key: const Key('preset_regex'),
+          icon: Icons.code_rounded,
+          label: 'preset_regex_rules'.tr(),
+          value: '$regexCount',
           onTap: _showRegexSheet,
-          onCover: onCover,
         ),
       ],
-      utilsTrailing: [
-        PresetStatBadge(
-          icon: Icons.description,
-          label: '${tokens}t',
-          onCover: onCover,
-        ),
-      ],
-      // Add block row position follows the app setting (top or bottom).
-      addBlockAtTop: addBlockAtTop,
-      blockList: activeBlocks.isNotEmpty ? _buildBlockList(activeBlocks) : null,
-      onAddBlock: _addBlock,
     );
   }
 
@@ -737,7 +729,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
 
   Widget _buildBlockRow(List<PresetBlockGroup> rows, int index) {
     final row = rows[index];
-    final isLast = index == rows.length - 1;
     if (row.isFolder) {
       final folder = row.folder!;
       return PresetBlockGroupRow(
@@ -746,13 +737,11 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
         // An empty folder is drawn after the block rows and owns no slot in
         // the block order, so there is nothing to drag it through.
         dragIndex: row.children.isEmpty ? null : index,
-        isLast: isLast,
         onToggleFolder: (enabled) => _toggleFolder(folder, enabled),
         onOptions: () => _showFolderOptions(folder),
         onEdit: _openBlockEditorFor,
         onToggleBlock: _setBlockEnabled,
         onSelectBlock: (blockId) => _selectFolderBlock(folder, blockId),
-        onStash: (block) => _stashBlock(block.id),
         onMoveBlockIn: (blockId) => _moveBlockIntoFolder(blockId, folder),
       );
     }
@@ -761,11 +750,9 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       key: ValueKey(block.id),
       block: block,
       index: index,
-      isLast: isLast,
       moveDragData: _blockFolders.isEmpty ? null : block.id,
       onEdit: () => _openBlockEditorFor(block),
       onToggle: (enabled) => _setBlockEnabled(block, enabled),
-      onStash: block.isStatic ? null : () => _stashBlock(block.id),
     );
   }
 
@@ -996,192 +983,100 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
 
   // ─── Advanced settings ───────────────────────────────────────────────────
 
-  Widget _buildAdvancedToggle() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: GlassSurface(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => setState(() => _showAdvanced = !_showAdvanced),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Text(
-                'section_advanced_settings'.tr(),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: context.cs.onSurfaceVariant,
-                ),
-              ),
-              const Spacer(),
-              AnimatedRotation(
-                turns: _showAdvanced ? 0.5 : 0,
-                duration: const Duration(milliseconds: 300),
-                child: Icon(
-                  Icons.expand_more,
-                  color: context.cs.onSurfaceVariant,
-                  size: 20,
-                ),
-              ),
-            ],
+  Widget _buildAdvanced() => MenuCollapsibleSection(
+    key: const Key('preset_advanced'),
+    label: 'section_advanced'.tr(),
+    children: [
+      MenuGroup(
+        items: [
+          MenuSwitchItem(
+            label: 'label_parse_inline_reasoning'.tr(),
+            description: 'desc_parse_inline_reasoning'.tr(),
+            helpTerm: 'preset-reasoning-inline',
+            value: _parseInlineReasoning,
+            onChanged: (v) => _set(() => _parseInlineReasoning = v),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdvancedPanel() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _advancedGroup(_buildReasoningSection()),
-        _advancedGroup(_buildNoAssistantSection()),
-        _advancedGroup(_buildImpersonationSection()),
-      ],
-    );
-  }
-
-  /// One bordered card inside Advanced Settings.
-  Widget _advancedGroup(List<Widget> children) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: GlassSurface(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.cs.outline),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _buildReasoningSection() {
-    return [
-      const _SectionLabel('Reasoning', helpTerm: 'preset-reasoning'),
-      const SizedBox(height: 8),
-      _SettingsToggle(
-        label: 'label_parse_inline_reasoning'.tr(),
-        description: 'desc_parse_inline_reasoning'.tr(),
-        value: _parseInlineReasoning,
-        helpTerm: 'preset-reasoning-inline',
-        onChanged: (v) {
-          setState(() => _parseInlineReasoning = v);
-          _scheduleSave();
-        },
-      ),
-      if (_parseInlineReasoning) ...[
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: GlazeTextField(
-                controller: _reasoningStartCtrl,
-                hint: '<think>',
-              ),
+          if (_parseInlineReasoning) ...[
+            MenuFieldItem(
+              label: 'preset_reasoning_start'.tr(),
+              controller: _reasoningStartCtrl,
+              placeholder: '<think>',
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: GlazeTextField(
-                controller: _reasoningEndCtrl,
-                hint: '</think>',
-              ),
+            MenuFieldItem(
+              label: 'preset_reasoning_end'.tr(),
+              controller: _reasoningEndCtrl,
+              placeholder: '</think>',
             ),
           ],
-        ),
-      ],
-    ];
-  }
-
-  List<Widget> _buildImpersonationSection() {
-    return [
-      _SectionLabel('section_impersonation'.tr()),
-      const SizedBox(height: 8),
-      Text(
-        'preset_impersonation_desc'.tr(),
-        style: TextStyle(color: context.cs.onSurfaceVariant, fontSize: 12),
-      ),
-      const SizedBox(height: 8),
-      GlazeTextField(
-        controller: _impersonationPromptCtrl,
-        hint: '[Write {{user}}\'s next message.]',
-        minLines: 2,
-        maxLines: 5,
-      ),
-    ];
-  }
-
-  /// The Vue preset's "Prompt Postprocessing" group: NoAssistant and the
-  /// settings it reads.
-  List<Widget> _buildNoAssistantSection() {
-    return [
-      _SectionLabel('section_postprocessing'.tr()),
-      const SizedBox(height: 8),
-      _SettingsToggle(
-        label: 'label_no_assistant'.tr(),
-        description: 'desc_no_assistant'.tr(),
-        value: _noAssistant,
-        helpTerm: 'preset-noassistant',
-        onChanged: (v) {
-          setState(() => _noAssistant = v);
-          _scheduleSave();
-        },
-      ),
-      if (_noAssistant) ...[
-        const SizedBox(height: 12),
-        _SettingsSelector(
-          label: 'label_merge_role'.tr(),
-          description: 'desc_merge_role'.tr(),
-          value: 'role_$_mergeRole'.tr(),
-          onTap: () => _pickRole(
-            title: 'label_merge_role'.tr(),
-            roles: NoAssistantMergeRole.all,
-            current: _mergeRole,
-            label: (role) => 'role_$role'.tr(),
-            onPicked: (role) => _mergeRole = role,
+          MenuFieldItem(
+            label: 'section_impersonation'.tr(),
+            description: 'preset_impersonation_desc'.tr(),
+            controller: _impersonationPromptCtrl,
+            placeholder: '[Write {{user}}\'s next message.]',
+            keyboardType: TextInputType.multiline,
+            minLines: 2,
+            maxLines: 5,
           ),
-        ),
-        const SizedBox(height: 12),
-        _labeledField(
-          label: 'label_stop_string'.tr(),
-          description: 'desc_stop_string'.tr(),
-          helpTerm: 'preset-stopstring',
-          controller: _stopStringCtrl,
-          hint: '{{user}}:',
-        ),
-        const SizedBox(height: 12),
-        _labeledField(
-          label: 'label_user_prefix'.tr(),
-          description: 'desc_user_prefix'.tr(),
-          controller: _userPrefixCtrl,
-          hint: '{{user}}: ',
-        ),
-        const SizedBox(height: 12),
-        _labeledField(
-          label: 'label_char_prefix'.tr(),
-          description: 'desc_char_prefix'.tr(),
-          controller: _charPrefixCtrl,
-          hint: '{{char}}: ',
-        ),
-        const SizedBox(height: 12),
-        _SettingsSelector(
-          label: 'label_squash_role'.tr(),
-          description: 'desc_squash_role'.tr(),
-          value: _squashRoleLabel(_squashRole),
-          onTap: () => _pickRole(
-            title: 'label_squash_role'.tr(),
-            roles: NoAssistantSquashRole.all,
-            current: _squashRole,
-            label: _squashRoleLabel,
-            onPicked: (role) => _squashRole = role,
+          MenuSwitchItem(
+            label: 'label_no_assistant'.tr(),
+            description: 'desc_no_assistant'.tr(),
+            helpTerm: 'preset-noassistant',
+            value: _noAssistant,
+            onChanged: (v) => _set(() => _noAssistant = v),
           ),
-        ),
-      ],
-    ];
+          if (_noAssistant) ...[
+            MenuSelectorItem(
+              label: 'label_merge_role'.tr(),
+              description: 'desc_merge_role'.tr(),
+              currentValue: 'role_$_mergeRole'.tr(),
+              onTap: () => _pickRole(
+                title: 'label_merge_role'.tr(),
+                roles: NoAssistantMergeRole.all,
+                current: _mergeRole,
+                label: (role) => 'role_$role'.tr(),
+                onPicked: (role) => _mergeRole = role,
+              ),
+            ),
+            MenuSelectorItem(
+              label: 'label_squash_role'.tr(),
+              description: 'desc_squash_role'.tr(),
+              currentValue: _squashRoleLabel(_squashRole),
+              onTap: () => _pickRole(
+                title: 'label_squash_role'.tr(),
+                roles: NoAssistantSquashRole.all,
+                current: _squashRole,
+                label: _squashRoleLabel,
+                onPicked: (role) => _squashRole = role,
+              ),
+            ),
+            MenuFieldItem(
+              label: 'label_user_prefix'.tr(),
+              description: 'desc_user_prefix'.tr(),
+              controller: _userPrefixCtrl,
+              placeholder: '{{user}}: ',
+            ),
+            MenuFieldItem(
+              label: 'label_char_prefix'.tr(),
+              description: 'desc_char_prefix'.tr(),
+              controller: _charPrefixCtrl,
+              placeholder: '{{char}}: ',
+            ),
+            MenuFieldItem(
+              label: 'label_stop_string'.tr(),
+              description: 'desc_stop_string'.tr(),
+              helpTerm: 'preset-stopstring',
+              controller: _stopStringCtrl,
+              placeholder: '{{user}}:',
+            ),
+          ],
+        ],
+      ),
+    ],
+  );
+
+  void _set(VoidCallback change) {
+    setState(change);
+    _scheduleSave();
   }
 
   String _squashRoleLabel(String role) => switch (role) {
@@ -1211,27 +1106,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
               _scheduleSave();
             },
           ),
-      ],
-    );
-  }
-
-  Widget _labeledField({
-    required String label,
-    required String description,
-    required TextEditingController controller,
-    required String hint,
-    String? helpTerm,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SettingsCaption(
-          label: label,
-          description: description,
-          helpTerm: helpTerm,
-        ),
-        const SizedBox(height: 8),
-        GlazeTextField(controller: controller, hint: hint),
       ],
     );
   }
@@ -1313,7 +1187,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
                 BottomSheetItem(
                   icon: presetBlockRoleIcon(block.role),
                   label: block.name,
-                  hint: block.enabled ? null : 'Disabled',
+                  hint: block.enabled ? null : 'part_off'.tr(),
                   onTap: () {
                     Navigator.of(context, rootNavigator: true).pop();
                     final index = _blocks.indexWhere((b) => b.id == block.id);
@@ -1739,150 +1613,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   }
 }
 
-// ─── _SectionLabel ───────────────────────────────────────────────────────────
-
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  final String? helpTerm;
-  const _SectionLabel(this.text, {this.helpTerm});
-
-  @override
-  Widget build(BuildContext context) {
-    final label = Text(
-      text,
-      style: TextStyle(
-        fontSize: 13,
-        color: context.cs.onSurfaceVariant,
-        fontWeight: FontWeight.w500,
-      ),
-    );
-    if (helpTerm == null) return label;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        label,
-        HelpTip(term: helpTerm!),
-      ],
-    );
-  }
-}
-
-// ─── _SettingsToggle ─────────────────────────────────────────────────────────
-
-class _SettingsToggle extends StatelessWidget {
-  final String label;
-  final String description;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final String? helpTerm;
-
-  const _SettingsToggle({
-    required this.label,
-    required this.description,
-    required this.value,
-    required this.onChanged,
-    this.helpTerm,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SettingsCaption(
-            label: label,
-            description: description,
-            helpTerm: helpTerm,
-          ),
-        ),
-        GlazeSwitch(value: value, onChanged: onChanged),
-      ],
-    );
-  }
-}
-
-// ─── _SettingsSelector ───────────────────────────────────────────────────────
-
-/// A setting picked from a sheet: caption on the left, current value and a
-/// chevron on the right.
-class _SettingsSelector extends StatelessWidget {
-  final String label;
-  final String description;
-  final String value;
-  final VoidCallback onTap;
-
-  const _SettingsSelector({
-    required this.label,
-    required this.description,
-    required this.value,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Row(
-        children: [
-          Expanded(
-            child: _SettingsCaption(label: label, description: description),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(fontSize: 14, color: context.cs.primary),
-          ),
-          Icon(Icons.chevron_right, color: context.cs.onSurfaceVariant),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── _SettingsCaption ────────────────────────────────────────────────────────
-
-class _SettingsCaption extends StatelessWidget {
-  final String label;
-  final String description;
-  final String? helpTerm;
-
-  const _SettingsCaption({
-    required this.label,
-    required this.description,
-    this.helpTerm,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final labelWidget = Text(
-      label,
-      style: TextStyle(fontSize: 14, color: context.cs.onSurface),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (helpTerm != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              labelWidget,
-              HelpTip(term: helpTerm!),
-            ],
-          )
-        else
-          labelWidget,
-        const SizedBox(height: 2),
-        Text(
-          description,
-          style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-        ),
-      ],
-    );
-  }
-}
-
 // ─── PresetBlockEditorWindow ────────────────────────────────────────────────────
 
 /// The preset a `preset-block` window [view] edits a block of, or null for
@@ -1916,507 +1646,4 @@ class PresetBlockEditorWindow extends StatelessWidget {
       close: () => popDesktopWindow(context),
     );
   }
-}
-
-// ─── _BlockEditorInline ─────────────────────────────────────────────────────────
-
-/// Editor for one prompt block. Stash and Delete are not here: they are handed
-/// to the host's header via [PresetBlockEditorActions].
-class _BlockEditorInline extends StatelessWidget {
-  final PresetBlock block;
-  final ValueChanged<PresetBlock> onSave;
-
-  const _BlockEditorInline({
-    super.key,
-    required this.block,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final config = [
-      GenericEditorSection(
-        title: null,
-        fields: [
-          GenericEditorField(
-            key: 'name',
-            label: 'placeholder_block_name'.tr(),
-            type: 'text',
-          ),
-          GenericEditorField(
-            key: 'role',
-            label: 'label_role'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'System', 'value': 'system'},
-              {'label': 'User', 'value': 'user'},
-              {'label': 'Assistant', 'value': 'assistant'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'insertionMode',
-            label: 'label_insertion'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'Relative', 'value': 'relative'},
-              {'label': 'Depth', 'value': 'depth'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'depth',
-            label: 'label_depth'.tr(),
-            type: 'select',
-            options: List.generate(
-              20,
-              (i) => {'label': '${i + 1}', 'value': i + 1},
-            ),
-            showIf: (item) => item['insertionMode'] == 'depth',
-          ),
-          GenericEditorField(
-            key: 'appendToLastMessage',
-            label: 'label_append_last_user'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'No', 'value': false},
-              {'label': 'Yes', 'value': true},
-            ],
-          ),
-          GenericEditorField(
-            key: 'sendEmptyBlock',
-            label: 'label_send_empty_block'.tr(),
-            type: 'switch',
-            showIf: (item) => item['appendToLastMessage'] != true,
-          ),
-          GenericEditorField(
-            key: 'content',
-            label: 'section_content'.tr(),
-            type: 'textarea',
-            rows: 5,
-            expandable: true,
-          ),
-        ],
-      ),
-    ];
-
-    return GenericEditor(
-      item: block.toJson(),
-      config: config,
-      scrollable: true,
-      // In a desktop window the content takes the window's remaining height.
-      fillField: 'content',
-      onChanged: (values) {
-        onSave(PresetBlock.fromJson(values));
-      },
-    );
-  }
-}
-
-// ─── _AuthorsNoteBlockEditor ────────────────────────────────────────────────────
-
-/// Inline editor for the `authors_note` block. Edits the per-preset settings
-/// (role / insertion mode / depth) on the block itself, while the note's
-/// content + enabled are session-scoped: shown here read-only and edited via the
-/// linked chat note sheet. Outside a chat ([charId] == null) a hint is shown.
-class _AuthorsNoteBlockEditor extends ConsumerWidget {
-  final PresetBlock block;
-  final String? charId;
-
-  /// The preset being edited, so the note sheet this links to edits the same
-  /// block rather than the one the open chat happens to resolve to. Null for
-  /// a preset that has not been saved yet.
-  final String? presetId;
-  final ValueChanged<PresetBlock> onSave;
-
-  const _AuthorsNoteBlockEditor({
-    super.key,
-    required this.block,
-    required this.charId,
-    required this.presetId,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final note = charId == null
-        ? null
-        : ref.watch(chatProvider(charId!)).value?.session?.authorsNote;
-    final content = note?.content ?? '';
-
-    final config = [
-      GenericEditorSection(
-        title: null,
-        fields: [
-          GenericEditorField(
-            key: 'role',
-            label: 'label_role'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'System', 'value': 'system'},
-              {'label': 'User', 'value': 'user'},
-              {'label': 'Assistant', 'value': 'assistant'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'insertionMode',
-            label: 'label_insertion'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'Relative', 'value': 'relative'},
-              {'label': 'Depth', 'value': 'depth'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'depth',
-            label: 'label_depth'.tr(),
-            type: 'select',
-            options: List.generate(
-              20,
-              (i) => {'label': '${i + 1}', 'value': i + 1},
-            ),
-            showIf: (item) => item['insertionMode'] == 'depth',
-          ),
-        ],
-      ),
-    ];
-
-    return Material(
-      type: MaterialType.transparency,
-      child: ListView(
-        padding: EdgeInsets.only(
-          top: MediaQuery.paddingOf(context).top + 16,
-          bottom:
-              MediaQuery.paddingOf(context).bottom + editorTrailingGap(context),
-        ),
-        children: [
-          _linkedSessionContentCard(
-            context,
-            charId: charId,
-            content: content,
-            hint:
-                "Author's note content is tied to a chat. Open a chat to edit it.",
-            onEdit: () =>
-                showAuthorsNoteSheet(context, charId, presetId: presetId),
-          ),
-          GenericEditor(
-            item: block.toJson(),
-            config: config,
-            scrollable: false,
-            onChanged: (values) => onSave(PresetBlock.fromJson(values)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── _SummaryBlockEditor ────────────────────────────────────────────────────────
-
-/// Inline editor for the `summary` block. Edits per-preset settings (role /
-/// insertion mode / depth / prefix) on the block; the summary content is
-/// session-scoped (stored in the summary repo), shown here and edited via the
-/// linked chat summary sheet. Outside a chat ([charId] == null) a hint is shown.
-class _SummaryBlockEditor extends ConsumerWidget {
-  final PresetBlock block;
-  final String? charId;
-  final ValueChanged<PresetBlock> onSave;
-
-  const _SummaryBlockEditor({
-    super.key,
-    required this.block,
-    required this.charId,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final sessionId = charId == null
-        ? null
-        : ref.watch(chatProvider(charId!)).value?.session?.id;
-    final content = sessionId == null
-        ? ''
-        : (ref.watch(summaryContentProvider(sessionId)).value ?? '');
-
-    final config = [
-      GenericEditorSection(
-        title: null,
-        fields: [
-          GenericEditorField(
-            key: 'role',
-            label: 'label_role'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'System', 'value': 'system'},
-              {'label': 'User', 'value': 'user'},
-              {'label': 'Assistant', 'value': 'assistant'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'insertionMode',
-            label: 'label_insertion'.tr(),
-            type: 'select',
-            options: [
-              {
-                'label': 'injection_in_place'.tr(),
-                'value': summaryInPlaceInsertion,
-              },
-              {'label': 'Relative', 'value': 'relative'},
-              {'label': 'Depth', 'value': 'depth'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'depth',
-            label: 'label_depth'.tr(),
-            type: 'select',
-            options: List.generate(
-              20,
-              (i) => {'label': '${i + 1}', 'value': i + 1},
-            ),
-            showIf: (item) => item['insertionMode'] == 'depth',
-          ),
-        ],
-      ),
-    ];
-
-    return Material(
-      type: MaterialType.transparency,
-      child: ListView(
-        padding: EdgeInsets.only(
-          top: MediaQuery.paddingOf(context).top + 16,
-          bottom:
-              MediaQuery.paddingOf(context).bottom + editorTrailingGap(context),
-        ),
-        children: [
-          _linkedSessionContentCard(
-            context,
-            charId: charId,
-            content: content,
-            hint: 'hint_summary_needs_chat'.tr(),
-            onEdit: () => showMemorySheet(context, charId!),
-          ),
-          GenericEditor(
-            item: block.toJson(),
-            config: config,
-            scrollable: false,
-            onChanged: (values) => onSave(PresetBlock.fromJson(values)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Editor for the Guided Generation block.
-///
-/// A 1:1 port of the Vue editor's special case for this block: an explanatory
-/// line, the generation prompt, the impersonation prompt, and then the same
-/// role/insertion/depth the other blocks carry. Both prompts belong to the
-/// preset rather than to the block, so they are handed back separately.
-class _GuidedGenerationBlockEditor extends StatelessWidget {
-  final PresetBlock block;
-  final String generationPrompt;
-  final String impersonationPrompt;
-  final void Function(
-    PresetBlock block,
-    String generation,
-    String impersonation,
-  )
-  onSave;
-
-  const _GuidedGenerationBlockEditor({
-    super.key,
-    required this.block,
-    required this.generationPrompt,
-    required this.impersonationPrompt,
-    required this.onSave,
-  });
-
-  static const _generationKey = 'guidedGenerationPrompt';
-  static const _impersonationKey = 'guidedImpersonationPrompt';
-
-  @override
-  Widget build(BuildContext context) {
-    final config = [
-      GenericEditorSection(
-        title: 'block_guided_generation'.tr(),
-        fields: [
-          GenericEditorField(
-            key: 'info',
-            label: '',
-            type: 'info',
-            text: 'guided_generation_block_hint'.tr(),
-          ),
-          GenericEditorField(
-            key: _generationKey,
-            label: 'label_guided_generation_prompt'.tr(),
-            type: 'textarea',
-            rows: 2,
-            expandable: true,
-          ),
-          GenericEditorField(
-            key: _impersonationKey,
-            label: 'label_guided_impersonation_prompt'.tr(),
-            type: 'textarea',
-            rows: 2,
-            expandable: true,
-          ),
-          GenericEditorField(
-            key: 'role',
-            label: 'label_role'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'System', 'value': 'system'},
-              {'label': 'User', 'value': 'user'},
-              {'label': 'Assistant', 'value': 'assistant'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'insertionMode',
-            label: 'label_insertion'.tr(),
-            type: 'select',
-            options: [
-              {'label': 'Relative', 'value': 'relative'},
-              {'label': 'Depth', 'value': 'depth'},
-            ],
-          ),
-          GenericEditorField(
-            key: 'depth',
-            label: 'label_depth'.tr(),
-            type: 'select',
-            options: List.generate(
-              20,
-              (i) => {'label': '${i + 1}', 'value': i + 1},
-            ),
-            showIf: (item) => item['insertionMode'] == 'depth',
-          ),
-        ],
-      ),
-    ];
-
-    return Material(
-      type: MaterialType.transparency,
-      child: GenericEditor(
-        item: {
-          ...block.toJson(),
-          _generationKey: generationPrompt,
-          _impersonationKey: impersonationPrompt,
-        },
-        config: config,
-        onChanged: (values) {
-          // The two prompts are not block fields, so they are lifted back out
-          // before the rest is read as a block — `PresetBlock.fromJson` would
-          // drop them, and the preset would silently keep its old text.
-          final generation = (values[_generationKey] ?? '').toString();
-          final impersonation = (values[_impersonationKey] ?? '').toString();
-          final blockJson = Map<String, dynamic>.from(values)
-            ..remove(_generationKey)
-            ..remove(_impersonationKey);
-          onSave(PresetBlock.fromJson(blockJson), generation, impersonation);
-        },
-      ),
-    );
-  }
-}
-
-// ─── shared content card ─────────────────────────────────────────────────────
-
-/// Card showing the chat-scoped content of a linked block (Author's Note /
-/// Summary) with an "Edit content" action, or a hint when no chat is active.
-Widget _linkedSessionContentCard(
-  BuildContext context, {
-  required String? charId,
-  required String content,
-  required String hint,
-  required VoidCallback onEdit,
-}) {
-  return Padding(
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-    child: GlassSurface(
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: context.cs.outline),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'section_content'.tr(),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: context.cs.onSurface,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  'preset_content_from_chat'.tr(),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (charId == null)
-              Text(
-                hint,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: context.cs.onSurfaceVariant,
-                ),
-              )
-            else ...[
-              Text(
-                content.isEmpty ? 'Empty' : content,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: content.isEmpty
-                      ? context.cs.onSurfaceVariant
-                      : context.cs.onSurface.withValues(alpha: 0.9),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Material(
-                color: context.cs.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: onEdit,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.edit_outlined,
-                          size: 18,
-                          color: context.cs.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'preset_edit_content'.tr(),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: context.cs.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
 }

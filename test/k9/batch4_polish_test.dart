@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +15,6 @@ import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/plugins/screens/plugin_detail_screen.dart';
 import 'package:glaze_flutter/features/plugins/screens/plugins_screen.dart';
-import 'package:glaze_flutter/features/presets/widgets/preset_dashboard_card.dart';
 import 'package:glaze_flutter/features/presets/widgets/preset_small_badge.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_colors.dart';
@@ -294,92 +292,29 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Preset badges use surfaceContainerHighest in dark mode and PresetUtilButton is keyboard-focusable',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(412, 320));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        var utilTaps = 0;
-        final theme = AppTheme.dark(kGlazeDefault);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: _themeWithRoboto(theme),
-            home: Scaffold(
-              body: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        PresetSmallBadge(
-                          icon: Icons.token_outlined,
-                          label: '1.2k',
-                        ),
-                        SizedBox(width: 8),
-                        PresetStatBadge(
-                          icon: Icons.bolt_rounded,
-                          label: '2 req/turn',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    PresetUtilButton(
-                      icon: Icons.code,
-                      count: 3,
-                      tooltip: 'Regex scripts',
-                      onTap: () => utilTaps++,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    testWidgets('PresetSmallBadge uses surfaceContainerHighest in dark mode', (
+      tester,
+    ) async {
+      final theme = AppTheme.dark(kGlazeDefault);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _themeWithRoboto(theme),
+          home: const Scaffold(
+            body: PresetSmallBadge(icon: Icons.token_outlined, label: '1.2k'),
           ),
-        );
-        await tester.pump();
-
-        final smallContainer = tester.widget<Container>(
-          find.descendant(
-            of: find.byType(PresetSmallBadge),
-            matching: find.byType(Container),
-          ),
-        );
-        final smallDec = smallContainer.decoration! as BoxDecoration;
-        expect(smallDec.color, theme.colorScheme.surfaceContainerHighest);
-
-        final statContainer = tester.widget<Container>(
-          find.descendant(
-            of: find.byType(PresetStatBadge),
-            matching: find.byType(Container),
-          ),
-        );
-        final statDec = statContainer.decoration! as BoxDecoration;
-        expect(statDec.color, theme.colorScheme.surfaceContainerHighest);
-
-        // Keyboard focus + Enter activates PresetUtilButton and satisfies
-        // labeledTapTargetGuideline.
-        final semHandle = tester.ensureSemantics();
-        try {
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          final utilSemantics = tester.getSemantics(
-            find.byType(PresetUtilButton),
-          );
-          expect(utilSemantics.label, 'Regex scripts (3)');
-          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-          await tester.pump();
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          await tester.pump();
-          expect(utilTaps, 1);
-        } finally {
-          semHandle.dispose();
-        }
-
-        await _capturePreview('batch4-preset-badges-dark');
-      },
-    );
+        ),
+      );
+      final box = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(PresetSmallBadge),
+          matching: find.byType(Container),
+        ),
+      );
+      expect(
+        (box.decoration! as BoxDecoration).color,
+        theme.colorScheme.surfaceContainerHighest,
+      );
+    });
 
     testWidgets(
       'CharacterGalleryView error state renders GlazeErrorBlock and retry action',

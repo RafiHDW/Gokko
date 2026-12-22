@@ -36,7 +36,6 @@ void main() {
   }) => PresetBlockGroupRow(
     group: groupPresetBlocks(blocks, [kind]).single,
     dragIndex: 0,
-    isLast: true,
     onToggleFolder: onToggleFolder ?? (_) {},
     onOptions: onOptions ?? () {},
     onEdit: onEdit ?? (_) {},
@@ -73,7 +72,7 @@ void main() {
     var opened = false;
     await tester.pumpWidget(_host(row(onOptions: () => opened = true)));
 
-    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
     await tester.pumpAndSettle();
     expect(opened, isTrue);
   });
@@ -108,8 +107,7 @@ void main() {
     );
 
     // Collapsed, the subtitle names the pick instead of counting.
-    expect(find.text('roleplay'), findsOneWidget);
-    expect(find.text('studio_badge_pick_one'), findsOneWidget);
+    expect(find.text('studio_badge_pick_one: roleplay'), findsOneWidget);
 
     await tester.tap(find.text('Narrative Styles'));
     await tester.pumpAndSettle();
@@ -128,7 +126,7 @@ void main() {
     await tester.tap(find.text('Narrative Styles'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.edit_outlined).last);
+    await tester.tap(find.text('ao3'));
     await tester.pumpAndSettle();
     expect(edited?.id, 'ao3');
   });
@@ -139,7 +137,6 @@ void main() {
         PresetBlockGroupRow(
           group: groupPresetBlocks(const [], const [folder]).single,
           dragIndex: null,
-          isLast: true,
           onToggleFolder: (_) {},
           onOptions: () {},
           onEdit: (_) {},

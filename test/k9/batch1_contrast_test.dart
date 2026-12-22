@@ -12,7 +12,6 @@ import 'package:glaze_flutter/features/catalog/widgets/catalog_comments_section.
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
-import 'package:glaze_flutter/shared/widgets/connection_sheet_widgets.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_action_button.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_bottom_sheet.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_error_dialog.dart';
@@ -341,7 +340,7 @@ void main() {
     });
 
     testWidgets(
-      'P1: Shared controls (MenuGroup, FilterChipBar, ConnectionScopeChip, PickerSearchField, ListControls) use theme tokens',
+      'P1: Shared controls (MenuGroup, FilterChipBar, PickerSearchField, ListControls) use theme tokens',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(412, 640));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -375,12 +374,6 @@ void main() {
                       options: const ['a', 'b'],
                       labelBuilder: (v) => 'Option $v',
                       onSelected: (_) {},
-                    ),
-                    const SizedBox(height: 12),
-                    const ConnectionScopeChip(
-                      label: 'Global',
-                      selected: false,
-                      color: Color(0xFF34C759),
                     ),
                     const SizedBox(height: 12),
                     PickerSearchField(

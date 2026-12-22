@@ -7,9 +7,7 @@ import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/chat_session_ops_provider.dart';
 import '../../../features/personas/persona_list_provider.dart';
-import '../../../shared/widgets/connection_sheet_widgets.dart';
-import '../../../shared/widgets/header_title.dart';
-import '../../../shared/widgets/sheet_view.dart';
+import '../../../shared/widgets/used_by_sheet.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -49,79 +47,29 @@ class _PersonaConnectionsSheetState
       data: (personas) {
         final persona = personas.where((p) => p.id == widget.personaId).firstOrNull ?? Persona(id: widget.personaId, name: 'tab_personas'.tr());
 
-        return SheetView(
-          titleWidget: HeaderTitle(
-                  "${'header_connections'.tr()}: ${persona.name}",
- help: 'connections',
-),
-          showBack: true,
-          fitContent: true,
-          // Builder so `MediaQuery.paddingOf` reads the inset SheetView injects
-          // *inside* itself (real safe-area top + floating header height). Using
-          // the outer state `context` here would only see the safe-area top, so
-          // the floating title overlapped the first section.
-          body: Builder(
-            builder: (context) => ListView(
-            shrinkWrap: true,
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 4,
-              bottom: 16 + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
-              ConnectionSection(
-                icon: Icons.public,
-                title: 'label_global'.tr(),
-                child: ConnectionToggleRow(
-                  label: 'label_global_enabled'.tr(),
-                  value: isGlobal,
-                  onChanged: (v) {
-                    setActivePersona(ref, v ? widget.personaId : null);
-                  },
-                ),
+        return UsedBySheet(
+          name: persona.name,
+          everywhere: isGlobal,
+          onEverywhere: (v) =>
+              setActivePersona(ref, v ? widget.personaId : null),
+          characters: [
+            for (final id in charIds)
+              UsedByItem(
+                id: id,
+                label: _charName(id),
+                onRemove: () => setPersonaConnection(ref, 'character', id, null),
               ),
-              ConnectionSection(
-                icon: Icons.person,
-                title: 'header_characters'.tr(),
-                onAdd: () => _addCharacterConnection(),
-                child: charIds.isEmpty
-                    ? ConnectionEmptyHint('no_char_connections'.tr())
-                    : Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: charIds
-                            .map((id) => ConnectionChip(
-                                  id: id,
-                                  futureLabel: _charName(id),
-                                  onRemove: () => setPersonaConnection(
-                                    ref, 'character', id, null,
-                                  ),
-                                ))
-                            .toList(),
-                      ),
+          ],
+          onAddCharacter: _addCharacterConnection,
+          chats: [
+            for (final id in chatIds)
+              UsedByItem(
+                id: id,
+                label: _chatLabel(id),
+                onRemove: () => setPersonaConnection(ref, 'chat', id, null),
               ),
-              ConnectionSection(
-                icon: Icons.chat,
-                title: 'tab_dialogs'.tr(),
-                onAdd: () => _addChatConnection(),
-                child: chatIds.isEmpty
-                    ? ConnectionEmptyHint('no_chat_connections'.tr())
-                    : Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: chatIds
-                            .map((id) => ConnectionChip(
-                                  id: id,
-                                  futureLabel: _chatLabel(id),
-                                  onRemove: () => setPersonaConnection(
-                                    ref, 'chat', id, null,
-                                  ),
-                                ))
-                            .toList(),
-                      ),
-              ),
-            ],
-            ),
-          ),
+          ],
+          onAddChat: _addChatConnection,
         );
       },
     );

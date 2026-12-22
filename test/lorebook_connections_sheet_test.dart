@@ -9,7 +9,7 @@ import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/lorebook_provider.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_connections_sheet.dart';
-import 'package:glaze_flutter/shared/widgets/connection_sheet_widgets.dart';
+import 'package:glaze_flutter/shared/widgets/used_by_sheet.dart';
 
 /// Removing a lorebook's connections, for a book that is also globally on.
 void main() {
@@ -74,7 +74,7 @@ void main() {
   Future<void> removeFirst(WidgetTester tester) async {
     await tester.tap(
       find.descendant(
-        of: find.byType(ConnectionChip).first,
+        of: find.byType(UsedByRow).first,
         matching: find.byIcon(Icons.close),
       ),
     );
@@ -103,7 +103,7 @@ void main() {
     await editBook(tester);
     await settle(tester);
 
-    expect(find.byType(ConnectionChip), findsNothing);
+    expect(find.byType(UsedByRow), findsNothing);
     expect(container.read(lorebookActivationsProvider).character, isEmpty);
     final book = (await tester.runAsync(stored))!;
     expect(book.activationTargetId, isNull);
