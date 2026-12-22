@@ -12,11 +12,6 @@ class MemoryTabStore {
     'memory_sheet_last_tab',
   );
 
-  /// Approved / Scan-drafts tabs inside the Memory Books tab.
-  static const MemoryTabStore memoryBooks = MemoryTabStore(
-    'memory_books_last_tab',
-  );
-
   final String key;
 
   const MemoryTabStore(this.key);

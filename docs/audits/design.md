@@ -313,6 +313,15 @@ Character editor, persona editor, details, variations.
 Memory, memory settings, summary settings, entry editor. Off / Suggest /
 Automatic, one Advanced section, one save model.
 
+**Done** on 2026-12-22. New memories has four choices, not three: "Mark only"
+is what the app always did out of the box (suggestions line up, the model is
+asked on a tap), and folding it into Suggest would have started spending
+requests for everyone. The three stored switches stay as they were. Summary and
+memory keep a settings page each, since each opens from its own tab. The entry
+editor keeps Save: its text is long and has no undo. Author's Notes is done
+too; the Inspector, requests, triggered items, statistics and tokenizer rows go
+with batch 8.
+
 **6. Prompt editors**
 Preset editor and its parts, lorebook list, entries, entry and settings, regex
 list and editor. One shared editor pattern with name first and Advanced last.

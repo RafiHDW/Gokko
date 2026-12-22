@@ -12,10 +12,6 @@ import 'memory_books_controls.dart';
 class MemoryEntryCard extends StatelessWidget {
   final MemoryEntry entry;
 
-  /// Says the memory is approved. For the search results, where memories and
-  /// drafts share one list.
-  final bool showStatus;
-
   /// Null outside selection.
   final bool? selected;
 
@@ -30,7 +26,6 @@ class MemoryEntryCard extends StatelessWidget {
     required this.onDelete,
     this.onSelect,
     this.selected,
-    this.showStatus = false,
   });
 
   bool get _isActive =>
@@ -91,11 +86,6 @@ class MemoryEntryCard extends StatelessWidget {
               icon: Icons.build_circle_outlined,
               label: 'memory_entry_outdated'.tr(),
               problem: true,
-            )
-          else if (showStatus)
-            MemoryRowState(
-              icon: Icons.check_circle_outline_rounded,
-              label: 'memory_books_status_approved'.tr(),
             ),
           if (entry.content.isNotEmpty) MemoryRowPreview(entry.content),
         ],

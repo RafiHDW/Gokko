@@ -13,11 +13,12 @@ import '../../../core/services/summary_preamble.dart';
 import '../../../core/services/summary_prompt_presets.dart';
 import '../../../core/state/preset_resolution.dart';
 import '../../../core/state/summary_providers.dart';
+import '../../../core/utils/autosave.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/editor_actions.dart';
 import '../../../shared/widgets/fullscreen_editor.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/list_controls.dart';
 import '../../../shared/widgets/menu_group.dart';
@@ -32,15 +33,7 @@ import '../../../shared/widgets/glaze_sheet.dart';
 
 /// Everything about the summary except the summary itself.
 ///
-/// The Summary tab used to be one long form: the text, the master switch (in
-/// the sheet header, as a bare `Switch`), the prompt template, the auto
-/// compaction and the injection point, all in one scroll. Only the first of
-/// those is read or edited day to day. They live behind the header's settings
-/// button now, the way the Memory Books tab's do, so the tab itself is the
-/// summary and the one button that rewrites it.
-///
-/// Values are buffered and written on Save — same contract as
-/// `MemoryGenerationSettingsSheet`.
+/// A change is saved as it is made, as in `MemoryGenerationSettingsSheet`.
 class SummarySettingsSheet extends ConsumerStatefulWidget {
   final String charId;
   final String sessionId;
@@ -120,11 +113,21 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
   List<MemoryPromptPreset> _loadedMergePrompts = const [];
   List<MemoryPromptPreset> _loadedShortenPrompts = const [];
 
-  /// What was loaded, so Save writes only what actually changed. Writing the
-  /// prompt unconditionally would be harmless; writing the compaction
-  /// settings or the preset back is not — both are global state other chats
-  /// read.
+  /// What is stored, so only what changed is written: the compaction settings
+  /// and the preset are global state other chats read.
   late _SummarySettings _loaded;
+
+  late final Autosave _autosave = Autosave(
+    write: _write,
+    onError: (error) {
+      if (!mounted) return;
+      GlazeErrorDialog.show(
+        context,
+        error,
+        prefix: 'error_save_failed_prefix'.tr(),
+      );
+    },
+  );
 
   @override
   void initState() {
@@ -134,6 +137,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
 
   @override
   void dispose() {
+    _autosave.dispose();
     _scrollController.dispose();
     _preambleText.dispose();
     _tailTokens.dispose();
@@ -211,11 +215,13 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     depth: _depth,
   );
 
-  /// Writes what changed, then closes. The writes come first on purpose: they
-  /// go through `ref`, and a `ref` whose widget has been popped throws.
-  Future<void> _save() async {
+  /// Writes what changed since the last write.
+  Future<void> _write() async {
     final current = _current();
     final loaded = _loaded;
+    final prompts = _customPrompts;
+    final mergePrompts = _customMergePrompts;
+    final shortenPrompts = _customShortenPrompts;
 
     if (current.enabled != loaded.enabled) {
       // Writes through `syncSummaryEnabled`, which also flips the `summary`
@@ -249,24 +255,24 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     if (current.preamble != loaded.preamble) {
       await ref.read(summaryPreambleProvider.notifier).save(current.preamble);
     }
-    if (!identical(_customPrompts, _loadedPrompts)) {
-      await ref
-          .read(summaryCustomPromptsProvider.notifier)
-          .save(_customPrompts);
+    if (!identical(prompts, _loadedPrompts)) {
+      await ref.read(summaryCustomPromptsProvider.notifier).save(prompts);
     }
-    if (!identical(_customMergePrompts, _loadedMergePrompts)) {
+    if (!identical(mergePrompts, _loadedMergePrompts)) {
       await ref
           .read(summaryCustomMergePromptsProvider.notifier)
-          .save(_customMergePrompts);
+          .save(mergePrompts);
     }
-    if (!identical(_customShortenPrompts, _loadedShortenPrompts)) {
+    if (!identical(shortenPrompts, _loadedShortenPrompts)) {
       await ref
           .read(summaryCustomShortenPromptsProvider.notifier)
-          .save(_customShortenPrompts);
+          .save(shortenPrompts);
     }
     await _saveBlockSettings(current, loaded);
-    if (!mounted) return;
-    Navigator.pop(context);
+    _loaded = current;
+    _loadedPrompts = prompts;
+    _loadedMergePrompts = mergePrompts;
+    _loadedShortenPrompts = shortenPrompts;
   }
 
   /// Writes role / insertion mode / depth back onto the effective preset's
@@ -347,7 +353,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
             value: unit,
           ),
       ],
-      onSelect: (value) => setState(
+      onSelect: (value) => _edit(
         () => _compaction = _compaction.copyWith(
           manualTailUnit: value as SummaryManualTailUnit,
         ),
@@ -367,7 +373,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
             value: unit,
           ),
       ],
-      onSelect: (value) => setState(
+      onSelect: (value) => _edit(
         () => _compaction = _compaction.copyWith(
           autoTailFloorUnit: value as SummaryManualTailUnit,
         ),
@@ -375,27 +381,19 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     );
   }
 
-  bool get _dirty {
-    if (_loading) return false;
-    final now = _current();
-    return now.enabled != _loaded.enabled ||
-        now.compaction != _loaded.compaction ||
-        now.ownPrompt != _loaded.ownPrompt ||
-        now.selection != _loaded.selection ||
-        now.preamble != _loaded.preamble ||
-        now.role != _loaded.role ||
-        now.insertionMode != _loaded.insertionMode ||
-        now.depth != _loaded.depth ||
-        !identical(_customPrompts, _loadedPrompts) ||
-        !identical(_customMergePrompts, _loadedMergePrompts) ||
-        !identical(_customShortenPrompts, _loadedShortenPrompts);
+  void _edit(VoidCallback change) {
+    setState(change);
+    _autosave.changed();
   }
 
-  Future<bool> _mayLeave() async =>
-      !_dirty || await confirmEditorDiscard(context);
+  Future<bool> _mayLeave() async {
+    await _autosave.flush();
+    return true;
+  }
 
   Future<void> _back() async {
-    if (await _mayLeave() && mounted) Navigator.pop(context);
+    await _autosave.flush();
+    if (mounted) Navigator.pop(context);
   }
 
   @override
@@ -408,7 +406,6 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
         onBack: _back,
         confirmDismiss: _mayLeave,
         scrollController: _scrollController,
-        actions: [if (!_loading) editorSaveAction(_save)],
         // Builder, not this build's `context`: SheetView reports its measured
         // header height as MediaQuery padding to its body subtree only.
         body: _loading
@@ -422,102 +419,25 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
                   ),
                   children: [
                     MenuGroup(
-                      header: 'settings_group_general'.tr(),
-                      helpTerm: 'summary',
-                      headerIcon: Icons.tune_rounded,
                       items: [
                         MenuSwitchItem(
-                          label: 'label_enabled'.tr(),
+                          label: 'summary_use'.tr(),
+                          helpTerm: 'summary',
                           description: 'summary_enabled_hint'.tr(),
                           value: _enabled,
-                          onChanged: (v) => setState(() => _enabled = v),
+                          onChanged: (v) => _edit(() => _enabled = v),
                         ),
-                        MenuItem(
-                          icon: Icons.cable_rounded,
-                          label: 'memory_books_generation_connection'.tr(),
-                          subtitle: 'summary_connection_hint'.tr(),
-                          onTap: _openApiSettings,
-                        ),
-                      ],
-                    ),
-                    _outlookGroup(),
-                    MenuGroup(
-                      header: 'summary_manual_section'.tr(),
-                      helpTerm: 'summary-compact',
-                      headerIcon: Icons.compress_rounded,
-                      description: 'summary_manual_tail_hint'.tr(),
-                      items: [
-                        MenuSelectorItem(
-                          label: 'summary_manual_tail_label'.tr(),
-                          helpTerm: 'summary-compact',
-                          currentValue: _tailUnitLabel(
-                            _compaction.manualTailUnit,
-                          ),
-                          onTap: _pickTailUnit,
-                        ),
-                        if (_compaction.manualTailUnit ==
-                            SummaryManualTailUnit.percent)
-                          MenuRangeItem(
-                            label: 'summary_manual_tail_percent_label'.tr(),
-                            unit: '%',
-                            description: 'summary_manual_tail_percent_hint'
-                                .tr(),
-                            value: _compaction.manualTailPercent.toDouble(),
-                            min: SummaryCompactionSettings.minManualTailPercent
-                                .toDouble(),
-                            max: SummaryCompactionSettings.maxManualTailPercent
-                                .toDouble(),
-                            divisions:
-                                SummaryCompactionSettings.maxManualTailPercent -
-                                SummaryCompactionSettings.minManualTailPercent,
-                            decimalPlaces: 0,
-                            editableValue: true,
-                            onChanged: (v) => setState(
-                              () => _compaction = _compaction.copyWith(
-                                manualTailPercent: v.round(),
-                              ),
-                            ),
-                          )
-                        else
-                          MenuFieldItem(
-                            label: 'summary_manual_tail_tokens_label'.tr(),
-                            description: 'summary_manual_tail_tokens_hint'.tr(),
-                            controller: _tailTokens,
-                            placeholder:
-                                '${const SummaryCompactionSettings().manualTailTokens}',
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            // An empty or zero field keeps the last number.
-                            onChanged: (text) {
-                              final v = int.tryParse(text) ?? 0;
-                              if (v < 1) return;
-                              setState(
-                                () => _compaction = _compaction.copyWith(
-                                  manualTailTokens: v,
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                    MenuGroup(
-                      header: 'summary_auto_section'.tr(),
-                      helpTerm: 'summary-auto',
-                      headerIcon: Icons.autorenew_rounded,
-                      items: [
                         MenuSwitchItem(
                           label: 'summary_auto_label'.tr(),
                           description: 'summary_auto_hint'.tr(),
                           value: _compaction.autoEnabled,
-                          onChanged: (v) => setState(
+                          onChanged: (v) => _edit(
                             () => _compaction = _compaction.copyWith(
                               autoEnabled: v,
                             ),
                           ),
                         ),
-                        if (_compaction.autoEnabled) ...[
+                        if (_compaction.autoEnabled)
                           MenuRangeItem(
                             label: 'summary_trigger_label'.tr(),
                             helpTerm: 'summary-auto',
@@ -533,7 +453,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
                                 SummaryCompactionSettings.minTriggerPercent,
                             decimalPlaces: 0,
                             editableValue: true,
-                            onChanged: (v) => setState(
+                            onChanged: (v) => _edit(
                               () => _compaction = _compaction.copyWith(
                                 triggerPercent: v.round(),
                                 // The line a run compacts to never sits above
@@ -545,271 +465,308 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
                               ),
                             ),
                           ),
-                          MenuRangeItem(
-                            label: 'summary_compact_to_label'.tr(),
-                            helpTerm: 'summary-auto',
-                            unit: '%',
-                            description: 'summary_compact_to_hint'.tr(),
-                            value: _compaction.compactToPercent.toDouble(),
-                            min: SummaryCompactionSettings.minCompactToPercent
-                                .toDouble(),
-                            max: _compaction.triggerPercent.toDouble(),
-                            divisions:
-                                _compaction.triggerPercent -
-                                SummaryCompactionSettings.minCompactToPercent,
-                            decimalPlaces: 0,
-                            editableValue: true,
-                            onChanged: (v) => setState(
-                              () => _compaction = _compaction.copyWith(
-                                compactToPercent: v.round().clamp(
-                                  SummaryCompactionSettings.minCompactToPercent,
-                                  _compaction.triggerPercent,
-                                ),
-                              ),
-                            ),
-                          ),
-                          MenuSelectorItem(
-                            label: 'summary_auto_floor_label'.tr(),
-                            helpTerm: 'summary-auto',
-                            description: 'summary_auto_floor_hint'.tr(),
-                            currentValue: _tailUnitLabel(
-                              _compaction.autoTailFloorUnit,
-                            ),
-                            onTap: _pickFloorUnit,
-                          ),
-                          if (_compaction.autoTailFloorUnit ==
-                              SummaryManualTailUnit.percent)
-                            MenuRangeItem(
-                              label: 'summary_manual_tail_percent_label'.tr(),
-                              unit: '%',
-                              value: _compaction.autoTailFloorPercent
-                                  .toDouble(),
-                              min: SummaryCompactionSettings
-                                  .minManualTailPercent
-                                  .toDouble(),
-                              max: SummaryCompactionSettings
-                                  .maxManualTailPercent
-                                  .toDouble(),
-                              divisions:
-                                  SummaryCompactionSettings
-                                      .maxManualTailPercent -
-                                  SummaryCompactionSettings
-                                      .minManualTailPercent,
-                              decimalPlaces: 0,
-                              editableValue: true,
-                              onChanged: (v) => setState(
-                                () => _compaction = _compaction.copyWith(
-                                  autoTailFloorPercent: v.round(),
-                                ),
-                              ),
-                            )
-                          else
-                            MenuFieldItem(
-                              label: 'summary_manual_tail_tokens_label'.tr(),
-                              controller: _floorTokens,
-                              placeholder:
-                                  '${const SummaryCompactionSettings().autoTailFloorTokens}',
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              // An empty or zero field keeps the last number.
-                              onChanged: (text) {
-                                final v = int.tryParse(text) ?? 0;
-                                if (v < 1) return;
-                                setState(
-                                  () => _compaction = _compaction.copyWith(
-                                    autoTailFloorTokens: v,
-                                  ),
-                                );
-                              },
-                            ),
-                        ],
                       ],
                     ),
+                    _outlookGroup(),
                     MenuCollapsibleSection(
-                      label: 'summary_blocks_section'.tr(),
-                      helpTerm: 'summary-merge',
+                      key: const Key('summary_advanced'),
+                      label: 'section_advanced'.tr(),
                       children: [
                         MenuGroup(
                           items: [
-                            MenuRangeItem(
-                              label: 'summary_block_target_label'.tr(),
-                              helpTerm: 'summary-merge',
-                              description: 'summary_block_target_hint'.tr(),
-                              value: _compaction.blockTargetTokens.toDouble(),
-                              min: SummaryCompactionSettings
-                                  .minBlockTargetTokens
-                                  .toDouble(),
-                              max: SummaryCompactionSettings
-                                  .maxBlockTargetTokens
-                                  .toDouble(),
-                              divisions: 38,
-                              decimalPlaces: 0,
-                              editableValue: true,
-                              onChanged: (v) => setState(
-                                () => _compaction = _compaction.copyWith(
-                                  blockTargetTokens: v.round(),
-                                ),
-                              ),
-                            ),
-                            MenuRangeItem(
-                              label: 'summary_merge_label'.tr(),
-                              helpTerm: 'summary-merge',
-                              unit: '%',
-                              description: 'summary_merge_hint'.tr(),
-                              value: _compaction.mergePercent.toDouble(),
-                              min: SummaryCompactionSettings.minMergePercent
-                                  .toDouble(),
-                              max: SummaryCompactionSettings.maxMergePercent
-                                  .toDouble(),
-                              divisions:
-                                  SummaryCompactionSettings.maxMergePercent -
-                                  SummaryCompactionSettings.minMergePercent,
-                              decimalPlaces: 0,
-                              editableValue: true,
-                              onChanged: (v) => setState(
-                                () => _compaction = _compaction.copyWith(
-                                  mergePercent: v.round(),
-                                ),
-                              ),
+                            MenuItem(
+                              icon: Icons.cable_rounded,
+                              label: 'memory_books_generation_connection'.tr(),
+                              subtitle: 'summary_connection_hint'.tr(),
+                              onTap: _openApiSettings,
                             ),
                           ],
                         ),
+                        _manualGroup(),
+                        if (_compaction.autoEnabled) _autoLimitsGroup(),
+                        _blocksGroup(),
+                        _promptsGroup(),
+                        if (_presetId != null) _injectionGroup(),
                       ],
                     ),
-                    MenuCollapsibleSection(
-                      key: const Key('summary_prompts'),
-                      label: 'summary_prompts_section'.tr(),
-                      helpTerm: 'summary-prompts',
-                      children: [
-                        MenuGroup(
-                          items: [
-                            MenuSelectorItem(
-                              key: const Key('summary_prompt_retell'),
-                              label: 'summary_prompt_retell_label'.tr(),
-                              currentValue: _ownPrompt != null
-                                  ? 'summary_prompt_chat_own'.tr()
-                                  : _retellPreset().label,
-                              description: _ownPrompt != null
-                                  ? 'summary_prompt_chat_own_hint'.tr()
-                                  : 'summary_prompt_retell_hint'.tr(),
-                              onTap: _pickRetell,
-                            ),
-                            MenuSelectorItem(
-                              key: const Key('summary_prompt_merge'),
-                              label: 'summary_prompt_merge_label'.tr(),
-                              currentValue: _mergePreset().label,
-                              description: 'summary_prompt_merge_hint'.tr(),
-                              onTap: _pickMerge,
-                            ),
-                            MenuSelectorItem(
-                              key: const Key('summary_prompt_shorten'),
-                              label: 'summary_prompt_shorten_label'.tr(),
-                              currentValue: _shortenPreset().label,
-                              description: 'summary_prompt_shorten_hint'.tr(),
-                              onTap: _pickShorten,
-                            ),
-                            MenuSwitchItem(
-                              key: const Key('summary_preamble'),
-                              label: 'summary_preamble_label'.tr(),
-                              helpTerm: 'summary-prompts',
-                              description: 'summary_preamble_hint'.tr(),
-                              value: _preambleOn,
-                              onChanged: (v) => setState(() => _preambleOn = v),
-                            ),
-                            if (_preambleOn)
-                              MenuFieldItem(
-                                fieldKey: const Key('summary_preamble_text'),
-                                label: 'summary_preamble_text_label'.tr(),
-                                controller: _preambleText,
-                                placeholder: SummaryPreamble.defaultText,
-                                keyboardType: TextInputType.multiline,
-                                minLines: 3,
-                                maxLines: 8,
-                                // The reset button shows only while the text differs.
-                                onChanged: (_) => setState(() {}),
-                                onReset:
-                                    _preambleText.text ==
-                                        SummaryPreamble.defaultText
-                                    ? null
-                                    : () => setState(
-                                        () => _preambleText.text =
-                                            SummaryPreamble.defaultText,
-                                      ),
-                                onExpand: _expandPreamble,
-                              ),
-                            MenuItem(
-                              key: const Key('summary_view_current_prompts'),
-                              icon: Icons.visibility_outlined,
-                              label: 'summary_prompt_view_current'.tr(),
-                              onTap: _viewPrompts,
-                            ),
-                            MenuItem(
-                              key: const Key('summary_prompt_macros'),
-                              icon: Icons.data_object_rounded,
-                              label: 'summary_prompt_macros'.tr(),
-                              onTap: _showMacros,
-                            ),
-                            MenuItem(
-                              key: const Key('summary_manage_prompts'),
-                              icon: Icons.edit_note_rounded,
-                              label: 'memory_prompt_manage'.tr(),
-                              trailing: Icon(
-                                Icons.chevron_right,
-                                size: 22,
-                                color: context.cs.onSurfaceVariant.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
-                              onTap: _managePrompts,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    if (_presetId != null)
-                      MenuCollapsibleSection(
-                        label: 'label_injection_point'.tr(),
-                        helpTerm: 'summary-injection',
-                        children: [
-                          MenuGroup(
-                            items: [
-                              MenuSelectorItem(
-                                label: 'label_role'.tr(),
-                                currentValue: _roleLabel(_role),
-                                onTap: _pickRole,
-                              ),
-                              MenuSelectorItem(
-                                key: const Key('summary_insertion'),
-                                label: 'label_insertion'.tr(),
-                                helpTerm: 'summary-injection',
-                                currentValue: _insertionLabel(_insertionMode),
-                                description: 'summary_insertion_hint'.tr(),
-                                onTap: _pickInsertion,
-                              ),
-                              if (_insertionMode == 'depth')
-                                MenuRangeItem(
-                                  label: 'label_depth'.tr(),
-                                  value: _depth.toDouble(),
-                                  min: 1,
-                                  max: 20,
-                                  divisions: 19,
-                                  decimalPlaces: 0,
-                                  editableValue: true,
-                                  onChanged: (v) =>
-                                      setState(() => _depth = v.round()),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
                   ],
                 ),
               ),
       ),
     );
   }
+
+  Widget _manualGroup() => MenuGroup(
+    header: 'summary_manual_section'.tr(),
+    helpTerm: 'summary-compact',
+    description: 'summary_manual_tail_hint'.tr(),
+    items: [
+      MenuSelectorItem(
+        label: 'summary_manual_tail_label'.tr(),
+        helpTerm: 'summary-compact',
+        currentValue: _tailUnitLabel(_compaction.manualTailUnit),
+        onTap: _pickTailUnit,
+      ),
+      if (_compaction.manualTailUnit == SummaryManualTailUnit.percent)
+        MenuRangeItem(
+          label: 'summary_manual_tail_percent_label'.tr(),
+          unit: '%',
+          description: 'summary_manual_tail_percent_hint'.tr(),
+          value: _compaction.manualTailPercent.toDouble(),
+          min: SummaryCompactionSettings.minManualTailPercent.toDouble(),
+          max: SummaryCompactionSettings.maxManualTailPercent.toDouble(),
+          divisions:
+              SummaryCompactionSettings.maxManualTailPercent -
+              SummaryCompactionSettings.minManualTailPercent,
+          decimalPlaces: 0,
+          editableValue: true,
+          onChanged: (v) => _edit(
+            () => _compaction = _compaction.copyWith(
+              manualTailPercent: v.round(),
+            ),
+          ),
+        )
+      else
+        MenuFieldItem(
+          label: 'summary_manual_tail_tokens_label'.tr(),
+          description: 'summary_manual_tail_tokens_hint'.tr(),
+          controller: _tailTokens,
+          placeholder: '${const SummaryCompactionSettings().manualTailTokens}',
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          // An empty or zero field keeps the last number.
+          onChanged: (text) {
+            final v = int.tryParse(text) ?? 0;
+            if (v < 1) return;
+            _edit(
+              () => _compaction = _compaction.copyWith(manualTailTokens: v),
+            );
+          },
+        ),
+    ],
+  );
+
+  Widget _autoLimitsGroup() => MenuGroup(
+    header: 'summary_auto_section'.tr(),
+    helpTerm: 'summary-auto',
+    items: [
+      MenuRangeItem(
+        label: 'summary_compact_to_label'.tr(),
+        helpTerm: 'summary-auto',
+        unit: '%',
+        description: 'summary_compact_to_hint'.tr(),
+        value: _compaction.compactToPercent.toDouble(),
+        min: SummaryCompactionSettings.minCompactToPercent.toDouble(),
+        max: _compaction.triggerPercent.toDouble(),
+        divisions:
+            _compaction.triggerPercent -
+            SummaryCompactionSettings.minCompactToPercent,
+        decimalPlaces: 0,
+        editableValue: true,
+        onChanged: (v) => _edit(
+          () => _compaction = _compaction.copyWith(
+            compactToPercent: v.round().clamp(
+              SummaryCompactionSettings.minCompactToPercent,
+              _compaction.triggerPercent,
+            ),
+          ),
+        ),
+      ),
+      MenuSelectorItem(
+        label: 'summary_auto_floor_label'.tr(),
+        helpTerm: 'summary-auto',
+        description: 'summary_auto_floor_hint'.tr(),
+        currentValue: _tailUnitLabel(_compaction.autoTailFloorUnit),
+        onTap: _pickFloorUnit,
+      ),
+      if (_compaction.autoTailFloorUnit == SummaryManualTailUnit.percent)
+        MenuRangeItem(
+          label: 'summary_manual_tail_percent_label'.tr(),
+          unit: '%',
+          value: _compaction.autoTailFloorPercent.toDouble(),
+          min: SummaryCompactionSettings.minManualTailPercent.toDouble(),
+          max: SummaryCompactionSettings.maxManualTailPercent.toDouble(),
+          divisions:
+              SummaryCompactionSettings.maxManualTailPercent -
+              SummaryCompactionSettings.minManualTailPercent,
+          decimalPlaces: 0,
+          editableValue: true,
+          onChanged: (v) => _edit(
+            () => _compaction = _compaction.copyWith(
+              autoTailFloorPercent: v.round(),
+            ),
+          ),
+        )
+      else
+        MenuFieldItem(
+          label: 'summary_manual_tail_tokens_label'.tr(),
+          controller: _floorTokens,
+          placeholder:
+              '${const SummaryCompactionSettings().autoTailFloorTokens}',
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          // An empty or zero field keeps the last number.
+          onChanged: (text) {
+            final v = int.tryParse(text) ?? 0;
+            if (v < 1) return;
+            _edit(
+              () => _compaction = _compaction.copyWith(autoTailFloorTokens: v),
+            );
+          },
+        ),
+    ],
+  );
+
+  Widget _blocksGroup() => MenuGroup(
+    header: 'summary_blocks_section'.tr(),
+    helpTerm: 'summary-merge',
+    items: [
+      MenuRangeItem(
+        label: 'summary_block_target_label'.tr(),
+        helpTerm: 'summary-merge',
+        description: 'summary_block_target_hint'.tr(),
+        value: _compaction.blockTargetTokens.toDouble(),
+        min: SummaryCompactionSettings.minBlockTargetTokens.toDouble(),
+        max: SummaryCompactionSettings.maxBlockTargetTokens.toDouble(),
+        divisions: 38,
+        decimalPlaces: 0,
+        editableValue: true,
+        onChanged: (v) => _edit(
+          () =>
+              _compaction = _compaction.copyWith(blockTargetTokens: v.round()),
+        ),
+      ),
+      MenuRangeItem(
+        label: 'summary_merge_label'.tr(),
+        helpTerm: 'summary-merge',
+        unit: '%',
+        description: 'summary_merge_hint'.tr(),
+        value: _compaction.mergePercent.toDouble(),
+        min: SummaryCompactionSettings.minMergePercent.toDouble(),
+        max: SummaryCompactionSettings.maxMergePercent.toDouble(),
+        divisions:
+            SummaryCompactionSettings.maxMergePercent -
+            SummaryCompactionSettings.minMergePercent,
+        decimalPlaces: 0,
+        editableValue: true,
+        onChanged: (v) => _edit(
+          () => _compaction = _compaction.copyWith(mergePercent: v.round()),
+        ),
+      ),
+    ],
+  );
+
+  Widget _promptsGroup() => MenuGroup(
+    header: 'summary_prompts_section'.tr(),
+    helpTerm: 'summary-prompts',
+    items: [
+      MenuSelectorItem(
+        key: const Key('summary_prompt_retell'),
+        label: 'summary_prompt_retell_label'.tr(),
+        currentValue: _ownPrompt != null
+            ? 'summary_prompt_chat_own'.tr()
+            : _retellPreset().label,
+        description: _ownPrompt != null
+            ? 'summary_prompt_chat_own_hint'.tr()
+            : 'summary_prompt_retell_hint'.tr(),
+        onTap: _pickRetell,
+      ),
+      MenuSelectorItem(
+        key: const Key('summary_prompt_merge'),
+        label: 'summary_prompt_merge_label'.tr(),
+        currentValue: _mergePreset().label,
+        description: 'summary_prompt_merge_hint'.tr(),
+        onTap: _pickMerge,
+      ),
+      MenuSelectorItem(
+        key: const Key('summary_prompt_shorten'),
+        label: 'summary_prompt_shorten_label'.tr(),
+        currentValue: _shortenPreset().label,
+        description: 'summary_prompt_shorten_hint'.tr(),
+        onTap: _pickShorten,
+      ),
+      MenuSwitchItem(
+        key: const Key('summary_preamble'),
+        label: 'summary_preamble_label'.tr(),
+        helpTerm: 'summary-prompts',
+        description: 'summary_preamble_hint'.tr(),
+        value: _preambleOn,
+        onChanged: (v) => _edit(() => _preambleOn = v),
+      ),
+      if (_preambleOn)
+        MenuFieldItem(
+          fieldKey: const Key('summary_preamble_text'),
+          label: 'summary_preamble_text_label'.tr(),
+          controller: _preambleText,
+          placeholder: SummaryPreamble.defaultText,
+          keyboardType: TextInputType.multiline,
+          minLines: 3,
+          maxLines: 8,
+          // The reset button shows only while the text differs.
+          onChanged: (_) => _edit(() {}),
+          onReset: _preambleText.text == SummaryPreamble.defaultText
+              ? null
+              : () => _edit(
+                  () => _preambleText.text = SummaryPreamble.defaultText,
+                ),
+          onExpand: _expandPreamble,
+        ),
+      MenuItem(
+        key: const Key('summary_view_current_prompts'),
+        icon: Icons.visibility_outlined,
+        label: 'summary_prompt_view_current'.tr(),
+        onTap: _viewPrompts,
+      ),
+      MenuItem(
+        key: const Key('summary_prompt_macros'),
+        icon: Icons.data_object_rounded,
+        label: 'summary_prompt_macros'.tr(),
+        onTap: _showMacros,
+      ),
+      MenuItem(
+        key: const Key('summary_manage_prompts'),
+        icon: Icons.edit_note_rounded,
+        label: 'memory_prompt_manage'.tr(),
+        trailing: Icon(
+          Icons.chevron_right,
+          size: 22,
+          color: context.cs.onSurfaceVariant.withValues(alpha: 0.5),
+        ),
+        onTap: _managePrompts,
+      ),
+    ],
+  );
+
+  Widget _injectionGroup() => MenuGroup(
+    header: 'label_injection_point'.tr(),
+    helpTerm: 'summary-injection',
+    items: [
+      MenuSelectorItem(
+        label: 'label_role'.tr(),
+        currentValue: _roleLabel(_role),
+        onTap: _pickRole,
+      ),
+      MenuSelectorItem(
+        key: const Key('summary_insertion'),
+        label: 'label_insertion'.tr(),
+        helpTerm: 'summary-injection',
+        currentValue: _insertionLabel(_insertionMode),
+        description: 'summary_insertion_hint'.tr(),
+        onTap: _pickInsertion,
+      ),
+      if (_insertionMode == 'depth')
+        MenuRangeItem(
+          label: 'label_depth'.tr(),
+          value: _depth.toDouble(),
+          min: 1,
+          max: 20,
+          divisions: 19,
+          decimalPlaces: 0,
+          editableValue: true,
+          onChanged: (v) => _edit(() => _depth = v.round()),
+        ),
+    ],
+  );
 
   /// The switch and the field as one setting. An emptied field falls back to
   /// the default text rather than leaving the switch on with nothing behind
@@ -827,7 +784,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     initialValue: _preambleText.text,
     hintText: SummaryPreamble.defaultText,
     onChanged: (value) {
-      if (mounted) setState(() => _preambleText.text = value);
+      if (mounted) _edit(() => _preambleText.text = value);
     },
   );
 
@@ -852,7 +809,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       builtIn: SummaryPromptPresets.builtIn,
       custom: _customPrompts,
       activeKey: _ownPrompt != null ? null : _retellPreset().key,
-      onPick: (preset) => setState(() {
+      onPick: (preset) => _edit(() {
         _selection = _selection.copyWith(retellKey: preset.key);
         _ownPrompt = null;
       }),
@@ -866,9 +823,8 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       builtIn: SummaryMergePromptPresets.builtIn,
       custom: _customMergePrompts,
       activeKey: _mergePreset().key,
-      onPick: (preset) => setState(
-        () => _selection = _selection.copyWith(mergeKey: preset.key),
-      ),
+      onPick: (preset) =>
+          _edit(() => _selection = _selection.copyWith(mergeKey: preset.key)),
     );
   }
 
@@ -879,9 +835,8 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       builtIn: SummaryShortenPromptPresets.builtIn,
       custom: _customShortenPrompts,
       activeKey: _shortenPreset().key,
-      onPick: (preset) => setState(
-        () => _selection = _selection.copyWith(shortenKey: preset.key),
-      ),
+      onPick: (preset) =>
+          _edit(() => _selection = _selection.copyWith(shortenKey: preset.key)),
     );
   }
 
@@ -977,7 +932,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       ),
     );
     if (!mounted || result == null) return;
-    setState(() {
+    _edit(() {
       _customPrompts = result;
       // A deleted preset leaves the selection on the built-in default.
       _selection = _selection.copyWith(retellKey: _retellPreset().key);
@@ -995,7 +950,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       ),
     );
     if (!mounted || result == null) return;
-    setState(() {
+    _edit(() {
       _customMergePrompts = result;
       _selection = _selection.copyWith(mergeKey: _mergePreset().key);
     });
@@ -1012,7 +967,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
       ),
     );
     if (!mounted || result == null) return;
-    setState(() {
+    _edit(() {
       _customShortenPrompts = result;
       _selection = _selection.copyWith(shortenKey: _shortenPreset().key);
     });
@@ -1050,7 +1005,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
             value: role,
           ),
       ],
-      onSelect: (value) => setState(() => _role = value as String),
+      onSelect: (value) => _edit(() => _role = value as String),
     );
   }
 
@@ -1066,7 +1021,7 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
             value: mode,
           ),
       ],
-      onSelect: (value) => setState(() => _insertionMode = value as String),
+      onSelect: (value) => _edit(() => _insertionMode = value as String),
     );
   }
 }

@@ -14,8 +14,8 @@ import 'helpers/pump_localized.dart';
 /// The panel counts its queue with `.plural()`, which needs a real locale, so
 /// these assert on the English copy rather than on key names.
 const _hint =
-    'Auto-generate is off, so new drafts are created and wait here until you '
-    'generate them.';
+    'They wait here until you ask for them. To have them written for you, '
+    'set New memories to Suggest in the settings.';
 
 Future<void> _pumpPanel(
   WidgetTester tester, {
@@ -63,7 +63,7 @@ void main() {
 
     testWidgets('the queue and its action are untouched', (tester) async {
       await _pumpPanel(tester, autoGenerateEnabled: false);
-      expect(find.text('3 drafts need generation'), findsOneWidget);
+      expect(find.text('3 suggestions are not written yet'), findsOneWidget);
       expect(find.byType(GlazeActionButton), findsOneWidget);
     });
   });

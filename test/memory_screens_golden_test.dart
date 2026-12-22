@@ -219,8 +219,9 @@ void main() {
     addTearDown(db.close);
     await _pump(
       tester,
-      const MemoryGenerationSettingsSheet(
-        settings: MemoryBookSettings(),
+      MemoryGenerationSettingsSheet(
+        onSave: (_) async {},
+        settings: const MemoryBookSettings(),
         sessionId: _sessionId,
       ),
       overrides: [
@@ -261,8 +262,9 @@ void main() {
     addTearDown(db.close);
     await _pump(
       tester,
-      const MemoryGenerationSettingsSheet(
-        settings: MemoryBookSettings(vectorSearchEnabled: true),
+      MemoryGenerationSettingsSheet(
+        onSave: (_) async {},
+        settings: const MemoryBookSettings(vectorSearchEnabled: true),
         sessionId: _sessionId,
       ),
       overrides: [
@@ -270,7 +272,7 @@ void main() {
       ],
     );
     await tester.dragUntilVisible(
-      find.text('Поиск и совпадения'),
+      find.text('Дополнительно'),
       find.byType(ListView).first,
       const Offset(0, -300),
     );

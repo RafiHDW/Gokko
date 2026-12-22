@@ -5,20 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/item_edits.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
+import '../../../shared/state/preset_sort.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_filter_chip_bar.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
-import '../../../shared/widgets/glaze_tab_bar.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/selection_bar.dart';
-import '../../../shared/widgets/swipe_tab_switcher.dart';
-import '../../../shared/widgets/tab_slide_switcher.dart';
 import '../../memory/controllers/memory_book_controller.dart';
 import '../../memory/state/auto_run_backoff_provider.dart';
 import '../../memory/state/memory_book_revision_provider.dart';
@@ -29,32 +28,12 @@ import 'memory/memory_books_toolbar.dart';
 import 'memory/memory_draft_card.dart';
 import 'memory/memory_entry_card.dart';
 import 'memory/memory_list.dart';
-import 'memory/memory_tab_store.dart';
 import 'memory_entry_editor_sheet.dart';
 import 'memory_generation_settings_sheet.dart';
 
-/// What an approved entry can be narrowed to. The counters that used to be
-/// three read-only tiles are these chips: the number is still on screen, and
-/// it now does something.
-enum _EntryFilter { all, active, needsRebuild }
-
-/// The same for drafts — the three states a draft is actually triaged by.
-enum _DraftFilter { all, ready, needsGeneration, failed }
-
-/// One row of the cross-tab search results: an approved entry or a draft, so
-/// the two can be ordered together and rendered through one list body.
-class _SearchHit {
-  final MemoryEntry? entry;
-  final MemoryDraft? draft;
-
-  const _SearchHit.entry(MemoryEntry this.entry) : draft = null;
-  const _SearchHit.draft(MemoryDraft this.draft) : entry = null;
-
-  bool get isEntry => entry != null;
-  String get id => entry?.id ?? draft!.id;
-  String get title => entry?.title ?? draft!.title;
-  int get createdAt => entry?.createdAt ?? draft!.createdAt;
-}
+/// What the list can be narrowed to. [problems] is a memory whose messages
+/// changed or a suggestion that failed; it is offered only while there is one.
+enum _Filter { all, waiting, remembered, problems }
 
 /// What the host sheet drives from its own chrome: the settings button in the
 /// header and the extended FAB over the list. The tab owns the controller, so
@@ -82,14 +61,12 @@ class MemoryBooksActions {
   bool sameChrome(MemoryBooksActions other) => selecting == other.selecting;
 }
 
-/// Memory Books tab of the Memory sheet: approved memories and the drafts
-/// waiting for a decision, as two lists of rows.
+/// What this chat remembers, as one list: suggestions waiting for a decision
+/// first, then the memories, newest first.
 ///
-/// The tab strip is pinned above the list, so it stays reachable while
-/// scrolling and stays off `TopEdgeBlur`'s raster path; the configuration, the
-/// toolbar and the rows scroll under it. The search button on its right swaps
-/// that strip for a search bar, and the list below it for one that spans both
-/// tabs. Expects a bounded height from its host.
+/// The filters are pinned above the list with the search button at their
+/// right; searching swaps them for a search bar. Expects a bounded height from
+/// its host.
 class MemoryBooksTab extends ConsumerStatefulWidget {
   final String sessionId;
   final String charId;
@@ -112,28 +89,19 @@ class MemoryBooksTab extends ConsumerStatefulWidget {
 }
 
 class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
-  static const int _tabCount = 2;
-  static const int _tabApproved = 0;
-  static const MemoryTabStore _tabStore = MemoryTabStore.memoryBooks;
-
   late final MemoryBookController _ctrl;
   late final TextEditingController _searchCtrl;
   late final FocusNode _searchFocus;
-  int _tabIndex = _tabApproved;
+  _Filter _filter = _Filter.all;
 
-  /// Whether the pinned row is the search bar rather than the tab strip.
-  /// While it is, the list underneath is neither tab: it is everything the
-  /// query matches, approved memories and drafts together.
+  /// Whether the pinned row is the search bar rather than the filters.
   bool _searching = false;
 
   String _query = '';
 
-  /// Picked rows of the tab on screen; null outside selection. Ids of drafts
-  /// on the drafts tab, of memories on the other.
+  /// Picked rows, suggestions and memories alike; null outside selection.
   Set<String>? _selected;
   bool _batchBusy = false;
-  _EntryFilter _entryFilter = _EntryFilter.all;
-  _DraftFilter _draftFilter = _DraftFilter.all;
 
   /// The generation failure this tab has already put in a toast. Failures are
   /// published as state rather than handed to a callback, because the request
@@ -160,13 +128,8 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
   }
 
   Future<void> _load() async {
-    // Both reads are independent, so the prefs round-trip runs alongside the
-    // book load instead of delaying it.
-    final bookLoad = _ctrl.load();
-    final storedTab = await _tabStore.load(_tabCount);
-    await bookLoad;
-    if (!mounted) return;
-    setState(() => _tabIndex = storedTab);
+    await _ctrl.load();
+    if (mounted) setState(() {});
   }
 
   @override
@@ -176,22 +139,11 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     super.dispose();
   }
 
-  /// Switching sub-tabs also persists the choice, so reopening the sheet comes
-  /// up on the list that was last in use.
-  void _setTab(int index) {
-    if (index == _tabIndex) return;
-    setState(() {
-      _tabIndex = index;
-      _selected = null;
-    });
-    unawaited(_tabStore.save(index));
-  }
-
-  /// Swaps the tab strip for the search bar. The tab the reader was on is
-  /// kept, not reset — closing the search puts them back on it.
   void _openSearch() {
     setState(() {
       _searching = true;
+      // A search looks through everything.
+      _filter = _Filter.all;
       _selected = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -207,6 +159,7 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     _searchFocus.unfocus();
     setState(() {
       _searching = false;
+      _selected = null;
       _query = '';
     });
   }
@@ -223,54 +176,48 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     return keys.any((key) => key.toLowerCase().contains(needle));
   }
 
-  bool _passesEntryFilter(MemoryEntry entry) => switch (_entryFilter) {
-    _EntryFilter.all => true,
-    _EntryFilter.active => entry.status == 'active',
-    _EntryFilter.needsRebuild => entry.status == 'needs_rebuild',
-  };
+  static bool _outdated(MemoryEntry entry) =>
+      entry.status == 'needs_rebuild' ||
+      entry.sourceManifest?.invalidated == true;
 
-  bool _passesDraftFilter(MemoryDraft draft) => switch (_draftFilter) {
-    _DraftFilter.all => true,
-    _DraftFilter.ready => draft.content.isNotEmpty,
-    _DraftFilter.needsGeneration =>
-      draft.content.isEmpty && draft.status == 'pending_generation',
-    _DraftFilter.failed => draft.status == 'needs_regeneration',
-  };
+  static bool _failed(MemoryDraft draft) =>
+      draft.status == 'needs_regeneration';
 
-  String _entryFilterLabel(_EntryFilter filter, List<MemoryEntry> entries) {
-    final count = switch (filter) {
-      _EntryFilter.all => entries.length,
-      _EntryFilter.active => entries.where((e) => e.status == 'active').length,
-      _EntryFilter.needsRebuild =>
-        entries.where((e) => e.status == 'needs_rebuild').length,
-    };
-    final label = switch (filter) {
-      _EntryFilter.all => 'memory_books_filter_all'.tr(),
-      _EntryFilter.active => 'memory_books_filter_active'.tr(),
-      _EntryFilter.needsRebuild => 'memory_books_filter_rebuild'.tr(),
-    };
-    return '$label $count';
-  }
+  Iterable<MemoryEntry> _visibleEntries(List<MemoryEntry> entries) =>
+      entries.where(
+        (entry) =>
+            switch (_filter) {
+              _Filter.all || _Filter.remembered => true,
+              _Filter.waiting => false,
+              _Filter.problems => _outdated(entry),
+            } &&
+            _matchesQuery(entry.title, entry.content, entry.keys),
+      );
 
-  String _draftFilterLabel(_DraftFilter filter, List<MemoryDraft> drafts) {
-    final count = switch (filter) {
-      _DraftFilter.all => drafts.length,
-      _DraftFilter.ready => drafts.where((d) => d.content.isNotEmpty).length,
-      _DraftFilter.needsGeneration =>
-        drafts
-            .where((d) => d.content.isEmpty && d.status == 'pending_generation')
-            .length,
-      _DraftFilter.failed =>
-        drafts.where((d) => d.status == 'needs_regeneration').length,
-    };
-    final label = switch (filter) {
-      _DraftFilter.all => 'memory_books_filter_all'.tr(),
-      _DraftFilter.ready => 'memory_books_filter_ready'.tr(),
-      _DraftFilter.needsGeneration => 'memory_books_filter_drafts'.tr(),
-      _DraftFilter.failed => 'memory_books_filter_failed'.tr(),
-    };
-    return '$label $count';
-  }
+  Iterable<MemoryDraft> _visibleDrafts(List<MemoryDraft> drafts) =>
+      drafts.where(
+        (draft) =>
+            switch (_filter) {
+              _Filter.all || _Filter.waiting => true,
+              _Filter.remembered => false,
+              _Filter.problems => _failed(draft),
+            } &&
+            _matchesQuery(draft.title, draft.content, draft.keys),
+      );
+
+  /// Newest first: a chat's memory grows at the end.
+  static List<T> _newestFirst<T>(
+    Iterable<T> items, {
+    required String Function(T) idOf,
+    required String Function(T) nameOf,
+    required int Function(T) createdAtOf,
+  }) => sortPresetItems(
+    items.toList(),
+    const PresetSortState(mode: PresetSortMode.dateAdded),
+    idOf: idOf,
+    nameOf: nameOf,
+    createdAtOf: createdAtOf,
+  );
 
   // ─── Build ───────────────────────────────────────────────────────
 
@@ -331,24 +278,29 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
         // the pinned controls start below it so they do not sit under the
         // blurred strip the sheet paints over the top of its body.
         SizedBox(height: MediaQuery.paddingOf(context).top + 8),
-        _buildPinnedControls(curatedEntries, scanDrafts),
-        Expanded(
+        Padding(
+          // The filter bar brings its own inset at the start.
+          padding: EdgeInsets.fromLTRB(_searching ? 16 : 1, 0, 16, 0),
           child: _searching
-              ? _buildSearchResults(curatedEntries, scanDrafts)
-              : _buildTabbedList(
-                  entries: curatedEntries,
-                  drafts: scanDrafts,
-                  pendingGeneration: draftsNeedingGen.length,
-                  isGenerating: isGenerating,
-                ),
+              ? _buildSearchBar()
+              : _buildFilters(curatedEntries, scanDrafts),
+        ),
+        Expanded(
+          child: _buildList(
+            entries: curatedEntries,
+            drafts: scanDrafts,
+            pendingGeneration: draftsNeedingGen.length,
+            isGenerating: isGenerating,
+          ),
         ),
       ],
     );
     if (selected == null) return list;
-    // What can be picked is what the tab shows: a filter narrows "all".
-    final shown = _tabIndex == _tabApproved
-        ? [for (final e in _visibleEntries(curatedEntries)) e.id]
-        : [for (final d in _visibleDrafts(scanDrafts)) d.id];
+    // What can be picked is what is shown: a filter narrows "all".
+    final shown = [
+      for (final d in _visibleDrafts(scanDrafts)) d.id,
+      for (final e in _visibleEntries(curatedEntries)) e.id,
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -378,20 +330,6 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
       ),
     );
   }
-
-  Iterable<MemoryEntry> _visibleEntries(List<MemoryEntry> entries) =>
-      entries.where(
-        (entry) =>
-            _passesEntryFilter(entry) &&
-            _matchesQuery(entry.title, entry.content, entry.keys),
-      );
-
-  Iterable<MemoryDraft> _visibleDrafts(List<MemoryDraft> drafts) =>
-      drafts.where(
-        (draft) =>
-            _passesDraftFilter(draft) &&
-            _matchesQuery(draft.title, draft.content, draft.keys),
-      );
 
   // ─── Selection ───────────────────────────────────────────────────
 
@@ -482,66 +420,93 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
   Future<void> _deleteSelected() async {
     final ids = [...?_selected];
     if (ids.isEmpty) return;
-    final drafts = _tabIndex != _tabApproved;
+    final entryIds = {...?_ctrl.book?.entries.map((e) => e.id)};
     final confirmed = await confirmMemoryDelete(
       context,
       title: 'memory_delete_n'.plural(ids.length),
-      description: drafts
-          ? 'memory_delete_drafts_hint'.tr()
-          : 'memory_delete_entries_hint'.tr(),
+      description: ids.any(entryIds.contains)
+          ? 'memory_delete_entries_hint'.tr()
+          : 'memory_delete_drafts_hint'.tr(),
     );
     if (!confirmed || !mounted) return;
-    await _batch(ids, drafts ? _ctrl.deleteDraft : _ctrl.deleteEntry);
+    await _batch(
+      ids,
+      (id) =>
+          entryIds.contains(id) ? _ctrl.deleteEntry(id) : _ctrl.deleteDraft(id),
+    );
   }
 
-  /// The two-tab body: one list, showing whichever tab is selected, with the
-  /// batch panel and the status filter scrolling above it.
-  Widget _buildTabbedList({
+  /// Suggestions, then memories, each under its heading. Rows are built as
+  /// they scroll in: a long chat can hold hundreds.
+  Widget _buildList({
     required List<MemoryEntry> entries,
     required List<MemoryDraft> drafts,
     required int pendingGeneration,
     required bool isGenerating,
   }) {
-    return SwipeTabSwitcher(
-      index: _tabIndex,
-      length: _tabCount,
-      onChanged: _setTab,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          0,
-          4,
-          0,
-          // Clears the nav bar and the extended FAB the host floats over the
-          // bottom of this list.
-          MediaQuery.paddingOf(context).bottom + 88,
+    final waiting = _newestFirst<MemoryDraft>(
+      _visibleDrafts(drafts),
+      idOf: (draft) => draft.id,
+      nameOf: (draft) => draft.title,
+      createdAtOf: (draft) => draft.createdAt,
+    );
+    final remembered = _newestFirst<MemoryEntry>(
+      _visibleEntries(entries),
+      idOf: (entry) => entry.id,
+      nameOf: (entry) => entry.title,
+      createdAtOf: (entry) => entry.createdAt ?? 0,
+    );
+    final note = _searching ? null : _buildAutoRunNote(isGenerating);
+    final queued =
+        !_searching &&
+        waiting.isNotEmpty &&
+        (pendingGeneration > 0 || isGenerating);
+    final nothing = entries.isEmpty && drafts.isEmpty;
+    final head = <Widget>[
+      ?note,
+      if (waiting.isNotEmpty) ...[
+        MemoryListHeading(
+          'memory_list_waiting'.tr(),
+          hint: 'memory_list_waiting_hint'.tr(),
         ),
-        children: [
-          if (_tabIndex != _tabApproved) ?_buildAutoRunNote(isGenerating),
-          // Drafts only. On the approved tab there is nothing to generate, so
-          // this was a panel about the other list.
-          if (_tabIndex != _tabApproved &&
-              (pendingGeneration > 0 || isGenerating))
-            MemoryBatchPanel(
-              pendingCount: pendingGeneration,
-              isGenerating: isGenerating,
-              // The global settings, not the book's snapshot: the global copy
-              // is what `MemoryDraftStage` actually gates auto-generation on.
-              autoGenerateEnabled: ref
-                  .watch(memoryGlobalSettingsProvider)
-                  .autoGenerateEnabled,
-              onGenerateBatch: _batchGenerate,
-            ),
-          // Under the batch panel, not above it: the filter narrows the list
-          // it sits on top of, and the panel is about the queue.
-          _buildFilters(entries, drafts),
-          TabSlideSwitcher(
-            index: _tabIndex,
-            child: _tabIndex == _tabApproved
-                ? _buildApprovedTab(entries)
-                : _buildDraftsTab(drafts),
+        if (queued)
+          MemoryBatchPanel(
+            pendingCount: pendingGeneration,
+            isGenerating: isGenerating,
+            // The global settings, not the book's snapshot: they are what
+            // `MemoryDraftStage` gates writing on.
+            autoGenerateEnabled: ref
+                .watch(memoryGlobalSettingsProvider)
+                .autoGenerateEnabled,
+            onGenerateBatch: _batchGenerate,
           ),
-        ],
+      ],
+    ];
+    final middle = <Widget>[
+      if (remembered.isNotEmpty)
+        MemoryListHeading('memory_list_remembered'.tr())
+      else if (waiting.isEmpty)
+        MemoryEmptyState(
+          message: nothing
+              ? 'memory_books_empty_approved'.tr()
+              : 'memory_books_empty_filtered'.tr(),
+          actions: nothing && !_searching ? _emptyActions() : const [],
+        ),
+    ];
+    final secondStart = head.length + waiting.length;
+    final entriesStart = secondStart + middle.length;
+    return ListView.builder(
+      padding: EdgeInsets.only(
+        // Clears the nav bar and the FAB the host floats over the list.
+        bottom: MediaQuery.paddingOf(context).bottom + 88,
       ),
+      itemCount: entriesStart + remembered.length,
+      itemBuilder: (context, i) => switch (i) {
+        _ when i < head.length => head[i],
+        _ when i < secondStart => _buildDraftCard(waiting[i - head.length]),
+        _ when i < entriesStart => middle[i - secondStart],
+        _ => _buildEntryCard(remembered[i - entriesStart]),
+      },
     );
   }
 
@@ -577,43 +542,34 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     );
   }
 
-  /// The one pinned row above the list: the tab strip with a search button on
-  /// its right, or — once that button is pressed — the search bar that takes
-  /// the row's place, with the cross that gives it back.
-  ///
-  /// The strip is [GlazeTabBarStyle.underline], not the default pill: the host
-  /// sheet already carries a filled pill strip for Summary/Books directly
-  /// above this one, and two identical controls stacked read as one broken
-  /// control. Underline is the kit's answer for a strip that heads a surface
-  /// it does not own.
-  Widget _buildPinnedControls(
-    List<MemoryEntry> entries,
-    List<MemoryDraft> drafts,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: _searching ? _buildSearchBar() : _buildTabStrip(entries, drafts),
-    );
-  }
-
-  Widget _buildTabStrip(List<MemoryEntry> entries, List<MemoryDraft> drafts) {
+  Widget _buildFilters(List<MemoryEntry> entries, List<MemoryDraft> drafts) {
+    final problems =
+        entries.where(_outdated).length + drafts.where(_failed).length;
+    String label(_Filter filter) => switch (filter) {
+      _Filter.all =>
+        '${'memory_books_filter_all'.tr()} ${entries.length + drafts.length}',
+      _Filter.waiting => '${'memory_filter_waiting'.tr()} ${drafts.length}',
+      _Filter.remembered =>
+        '${'memory_filter_remembered'.tr()} ${entries.length}',
+      _Filter.problems => '${'memory_filter_problems'.tr()} $problems',
+    };
     return Row(
       children: [
         Expanded(
-          child: GlazeTabBar(
-            style: GlazeTabBarStyle.underline,
-            tabs: [
-              GlazeTabItem(
-                label: 'memory_books_tab_approved'.tr(
-                  args: ['${entries.length}'],
-                ),
-              ),
-              GlazeTabItem(
-                label: 'memory_tab_drafts'.tr(args: ['${drafts.length}']),
-              ),
+          child: GlazeFilterChipBar<_Filter>(
+            current: _filter,
+            options: [
+              for (final filter in _Filter.values)
+                if (filter != _Filter.problems ||
+                    problems > 0 ||
+                    _filter == filter)
+                  filter,
             ],
-            activeIndex: _tabIndex,
-            onChanged: _setTab,
+            labelBuilder: label,
+            onSelected: (filter) => setState(() {
+              _filter = filter;
+              _selected = null;
+            }),
           ),
         ),
         const SizedBox(width: 8),
@@ -626,7 +582,7 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     );
   }
 
-  /// The search bar that replaces the strip. The cross sits where the search
+  /// The search bar that replaces the filters. The cross sits where the search
   /// button was, so the control the reader just pressed is the control that
   /// undoes it.
   Widget _buildSearchBar() {
@@ -639,7 +595,11 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
             hint: 'memory_books_search_hint'.tr(),
             isDense: true,
             textInputAction: TextInputAction.search,
-            onChanged: (value) => setState(() => _query = value.trim()),
+            onChanged: (value) => setState(() {
+              _query = value.trim();
+              // What scrolled out of the results must not stay picked.
+              _selected = null;
+            }),
           ),
         ),
         const SizedBox(width: 8),
@@ -649,96 +609,6 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
           onTap: _closeSearch,
         ),
       ],
-    );
-  }
-
-  /// Search results: one list across both tabs, approved memories and then the
-  /// drafts, each row saying which it is under its title. Searching for a
-  /// memory you half remember is not a question about which tab it ended up on,
-  /// so the tab filters and the batch panel stay out of it.
-  Widget _buildSearchResults(
-    List<MemoryEntry> entries,
-    List<MemoryDraft> drafts,
-  ) {
-    final hits = <_SearchHit>[
-      for (final entry in entries)
-        if (_matchesQuery(entry.title, entry.content, entry.keys))
-          _SearchHit.entry(entry),
-      for (final draft in drafts)
-        if (_matchesQuery(draft.title, draft.content, draft.keys))
-          _SearchHit.draft(draft),
-    ];
-    return MemoryListBody<_SearchHit>(
-      scrollable: true,
-      items: hits,
-      idOf: (hit) => hit.id,
-      nameOf: (hit) => hit.title,
-      createdAtOf: (hit) => hit.createdAt,
-      emptyMessage: entries.isEmpty && drafts.isEmpty
-          ? 'memory_books_empty_approved'.tr()
-          : 'memory_books_empty_filtered'.tr(),
-      padding: EdgeInsets.fromLTRB(
-        0,
-        8,
-        0,
-        // Clears the nav bar and the extended FAB the host floats over the
-        // bottom of this list.
-        MediaQuery.paddingOf(context).bottom + 88,
-      ),
-      rowBuilder: (context, hit) => hit.isEntry
-          ? _buildEntryCard(hit.entry!, keyPrefix: 'entry-')
-          : _buildDraftCard(hit.draft!),
-    );
-  }
-
-  /// The status filter, scrolling with the list rather than pinned: it belongs
-  /// to the list it narrows, and under the batch panel rather than above it.
-  Widget _buildFilters(List<MemoryEntry> entries, List<MemoryDraft> drafts) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: _tabIndex == _tabApproved
-          ? GlazeFilterChipBar<_EntryFilter>(
-              current: _entryFilter,
-              options: _EntryFilter.values,
-              labelBuilder: (filter) => _entryFilterLabel(filter, entries),
-              onSelected: (filter) => setState(() => _entryFilter = filter),
-            )
-          : GlazeFilterChipBar<_DraftFilter>(
-              current: _draftFilter,
-              options: _DraftFilter.values,
-              labelBuilder: (filter) => _draftFilterLabel(filter, drafts),
-              onSelected: (filter) => setState(() => _draftFilter = filter),
-            ),
-    );
-  }
-
-  Widget _buildApprovedTab(List<MemoryEntry> entries) {
-    final visible = _visibleEntries(entries).toList();
-    return MemoryListBody<MemoryEntry>(
-      items: visible,
-      idOf: (entry) => entry.id,
-      nameOf: (entry) => entry.title,
-      createdAtOf: (entry) => entry.createdAt ?? 0,
-      emptyMessage: entries.isEmpty
-          ? 'memory_books_empty_approved'.tr()
-          : 'memory_books_empty_filtered'.tr(),
-      emptyActions: entries.isEmpty ? _emptyActions() : const [],
-      rowBuilder: (context, entry) => _buildEntryCard(entry),
-    );
-  }
-
-  Widget _buildDraftsTab(List<MemoryDraft> drafts) {
-    final visible = _visibleDrafts(drafts).toList();
-    return MemoryListBody<MemoryDraft>(
-      items: visible,
-      idOf: (draft) => draft.id,
-      nameOf: (draft) => draft.title,
-      createdAtOf: (draft) => draft.createdAt,
-      emptyMessage: drafts.isEmpty
-          ? 'memory_drafts_empty'.tr()
-          : 'memory_books_empty_filtered'.tr(),
-      emptyActions: drafts.isEmpty ? [_emptyActions().first] : const [],
-      rowBuilder: (context, draft) => _buildDraftCard(draft),
     );
   }
 
@@ -755,30 +625,23 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     ),
   ];
 
-  /// One approved entry row, shared by the approved tab and the search results.
-  /// The key prefix keeps an approved draft (which keeps its id as an entry)
-  /// from colliding with the draft row it came from in the combined search list.
-  Widget _buildEntryCard(MemoryEntry entry, {String keyPrefix = ''}) {
-    return MemoryEntryCard(
-      key: ValueKey('$keyPrefix${entry.id}'),
-      entry: entry,
-      showStatus: keyPrefix.isNotEmpty,
-      selected: _searching ? null : _selected?.contains(entry.id),
-      onSelect: _searching ? null : () => _toggle(entry.id),
-      onEdit: () => _editEntry(entry),
-      onDelete: () => _deleteEntry(entry),
-    );
-  }
+  Widget _buildEntryCard(MemoryEntry entry) => MemoryEntryCard(
+    key: ValueKey('entry-${entry.id}'),
+    entry: entry,
+    selected: _selected?.contains(entry.id),
+    onSelect: () => _toggle(entry.id),
+    onEdit: () => _editEntry(entry),
+    onDelete: () => _deleteEntry(entry),
+  );
 
   Widget _buildDraftCard(MemoryDraft draft) {
     final jobs = ref.watch(memoryDraftJobsProvider);
     return MemoryDraftCard(
-      // Prefixed because the search results put entries and drafts in one
-      // list, and an approved draft keeps its id as the entry's.
+      // Prefixed: an approved suggestion keeps its id as the memory's.
       key: ValueKey('draft-${draft.id}'),
       draft: draft,
-      selected: _searching ? null : _selected?.contains(draft.id),
-      onSelect: _searching ? null : () => _toggle(draft.id),
+      selected: _selected?.contains(draft.id),
+      onSelect: () => _toggle(draft.id),
       isGenerating: jobs.isGenerating(widget.sessionId, draft.id),
       generatingSince: jobs.startedAt(widget.sessionId, draft.id),
       onGenerate: () => _generateDraft(draft.id),
@@ -872,23 +735,35 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
   }
 
   void _openSettings() async {
-    final currentSettings = _ctrl.globalSettingsAsBookSettings();
-    final newResult = await MemoryGenerationSettingsSheet.show(
+    await MemoryGenerationSettingsSheet.show(
       context,
-      settings: currentSettings,
+      settings: _ctrl.globalSettingsAsBookSettings(),
       sessionId: widget.sessionId,
+      onSave: _saveSettings,
     );
-    if (newResult != null && mounted) {
-      await _ctrl.updateSettings(newResult.settings, newResult.vectorThreshold);
-      // The generation slot is global app state, not part of the book, so it
-      // is written where the Agents tab writes it — the sheet only buffers it.
+    if (mounted) setState(() {});
+  }
+
+  /// Writes what changed over the settings as they are now, so a change that
+  /// arrived meanwhile (from sync, say) is kept.
+  Future<void> _saveSettings(MemorySettingsEdit edit) async {
+    final (:before, :after) = edit;
+    if (before.settings != after.settings ||
+        before.vectorThreshold != after.vectorThreshold) {
+      final settings = MemoryBookSettings.fromJson(
+        mergeJsonEdits(
+          _ctrl.globalSettingsAsBookSettings().toJson(),
+          before.settings.toJson(),
+          after.settings.toJson(),
+        ),
+      );
+      await _ctrl.updateSettings(settings, after.vectorThreshold);
+    }
+    if (before.memoryBookApi != after.memoryBookApi) {
       final pipeline = ref.read(pipelineSettingsProvider);
-      if (pipeline.memoryBookApi != newResult.memoryBookApi) {
-        await ref
-            .read(pipelineSettingsProvider.notifier)
-            .save(pipeline.copyWith(memoryBookApi: newResult.memoryBookApi));
-      }
-      if (mounted) setState(() {});
+      await ref
+          .read(pipelineSettingsProvider.notifier)
+          .save(pipeline.copyWith(memoryBookApi: after.memoryBookApi));
     }
   }
 

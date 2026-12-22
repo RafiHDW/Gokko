@@ -161,7 +161,7 @@ Future<void> _openSheet(WidgetTester tester, _Harness harness) async {
       await tester.pump(const Duration(milliseconds: 80));
     }
   });
-  await tester.tap(find.text('memory_tab_drafts'.tr(args: ['1'])));
+  await tester.tap(find.text('${'memory_filter_waiting'.tr()} 1'));
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
 }

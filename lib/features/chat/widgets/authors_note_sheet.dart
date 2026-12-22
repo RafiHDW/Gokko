@@ -309,6 +309,17 @@ class _AuthorsNoteSheetState extends ConsumerState<AuthorsNoteSheet> {
               bottom: MediaQuery.paddingOf(innerContext).bottom + 24,
             ),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 4, 28, 12),
+                child: Text(
+                  'authors_note_about'.tr(),
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: context.cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
               if (_hasSession) ...[
                 // A row that names what it switches. It was a bare switch in
                 // the header, which said neither what nor for which chat.
@@ -336,7 +347,15 @@ class _AuthorsNoteSheetState extends ConsumerState<AuthorsNoteSheet> {
               ] else
                 const _NoSessionHint(),
               if (preset != null && block != null)
-                _buildInjectionGroup(preset, block),
+                // Outside a chat this is all the sheet has: not folded then.
+                if (_hasSession)
+                  MenuCollapsibleSection(
+                    key: const Key('authors_note_advanced'),
+                    label: 'section_advanced'.tr(),
+                    children: [_buildInjectionGroup(preset, block)],
+                  )
+                else
+                  _buildInjectionGroup(preset, block),
             ],
           ),
         ),

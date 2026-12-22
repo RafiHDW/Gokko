@@ -48,22 +48,20 @@
   "memory_draft_discard": "Discard",
   "memory_draft_failed": "Could not be written.",
   "memory_draft_unwritten": "Not written yet",
-  "memory_draft_ready": "Read it, then approve it to add it to memory.",
+  "memory_draft_ready": "Read it, then keep it to add it to memory.",
   "memory_add": "Add memories",
   "memory_write_all": "Write them",
-  "memory_tab_drafts": "Drafts ({})",
-  "memory_drafts_empty": "No drafts. Scan the chat to find stretches no memory covers yet.",
   "memory_selected_n": {
     "one": "{} selected",
     "other": "{} selected"
   },
   "memory_approve_n": {
-    "one": "Approve {} draft",
-    "other": "Approve {} drafts"
+    "one": "Keep {} suggestion",
+    "other": "Keep {} suggestions"
   },
   "memory_write_n": {
-    "one": "Write {} draft",
-    "other": "Write {} drafts"
+    "one": "Write {} suggestion",
+    "other": "Write {} suggestions"
   },
   "memory_delete_n": {
     "one": "Delete {} item",
@@ -72,7 +70,7 @@
   "memory_delete_drafts_hint": "The text is lost. The messages stay in the chat and can be scanned again.",
   "memory_delete_entries_hint": "The character stops remembering it. The messages stay in the chat.",
   "memory_edit_title": "Edit memory",
-  "memory_edit_draft_title": "Edit draft",
+  "memory_edit_draft_title": "Edit suggestion",
   "memory_new_title": "New memory",
   "summary_select_merge": "Select to merge",
   "summary_draft_use": "Use this version",
@@ -86,7 +84,6 @@
   "summary_note_new": "Add a note",
   "summary_merge_hint_pick": "Pick two or more blocks of the same level that follow each other.",
   "summary_covered": "{n} of {total} messages retold",
-  "memory_section_writing": "Prompt and connection",
   "memory_graph_rebuild": "Read the memories again",
   "memory_graph_empty": "No names found yet. Read the memories to collect who and what they mention.",
   "memory_graph_people": "People",
