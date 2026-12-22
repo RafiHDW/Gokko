@@ -66,6 +66,7 @@ class LibraryFixture {
     String id, {
     String? name,
     String? displayName,
+    String? description,
     bool fav = false,
     int createdAt = 0,
     String? avatarPath,
@@ -80,6 +81,7 @@ class LibraryFixture {
           id: id,
           name: name ?? id,
           displayName: displayName,
+          description: description,
           fav: fav,
           createdAt: createdAt,
           avatarPath: avatarPath,

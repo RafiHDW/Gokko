@@ -312,6 +312,11 @@ and the editors. Mostly shared widgets. Do this before batches 4–7.
 **4. Characters and personas** · F4
 Character editor, persona editor, details, variations.
 
+**Done** on 2026-12-22. A new character saves by itself as soon as it has a
+name; only a nameless draft asks before it is thrown away. The variations list
+marks "Last used" instead of "active": a group has no active variation, only the
+one last chatted with. The persona's "Used by" sheet was already the shared one.
+
 **5. Memory and summary**
 Memory, memory settings, summary settings, entry editor. Off / Suggest /
 Automatic, one Advanced section, one save model.

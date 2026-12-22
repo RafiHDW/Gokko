@@ -40,7 +40,7 @@ void main() {
 
   for (final save in [false, true]) {
     testWidgets(
-      'new avatar and thumbnail survive only a saved draft (save=$save)',
+      'new avatar and thumbnail survive only a named draft (save=$save)',
       (tester) async {
         final dir = Directory.systemTemp.createTempSync('editor_avatar');
         addTearDown(() => dir.deleteSync(recursive: true));
@@ -71,7 +71,9 @@ void main() {
 
         if (save) {
           await tester.enterText(find.byType(EditableText).first, 'Ada');
-          await library.tap(find.byTooltip('Save'));
+          await tester.pump(const Duration(seconds: 1));
+          await library.settle();
+          await library.back();
         } else {
           await library.back();
           await library.tap(find.text('Discard changes'));

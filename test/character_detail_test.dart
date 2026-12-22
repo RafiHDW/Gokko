@@ -290,7 +290,7 @@ void main() {
     await l.tap(
       find.descendant(
         of: find.byType(CharacterVariationsSheet),
-        matching: _card('Winter'),
+        matching: find.text('Winter'),
       ),
     );
     expect(_in(DetailHeader, 'Winter'), findsOneWidget);
@@ -321,7 +321,7 @@ void main() {
     await l.tap(
       find.descendant(
         of: find.byType(CharacterVariationsSheet),
-        matching: _card('Winter'),
+        matching: find.text('Winter'),
       ),
     );
     await l.tap(_fab('Resume').last);
@@ -471,7 +471,7 @@ void main() {
     expect(_in(DetailSessions, 'Chat 1'), findsNothing);
     final header = find.descendant(
       of: find.byType(DetailSessions),
-      matching: find.textContaining('Sessions', findRichText: true),
+      matching: find.textContaining('Chats', findRichText: true),
     );
     await tester.ensureVisible(header);
     await l.tap(header);

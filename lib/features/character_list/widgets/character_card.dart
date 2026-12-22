@@ -6,9 +6,7 @@ import '../../../core/models/character.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/ui_scale.dart';
-import '../../../shared/utils/variant_label.dart';
 import '../../../shared/widgets/dust_disintegration.dart';
-import '../../../shared/widgets/variation_chip.dart';
 import '../character_actions.dart';
 import '../character_detail_launcher.dart';
 import '../character_selection_provider.dart';
@@ -22,21 +20,11 @@ import 'character_cover.dart';
 class CharacterCard extends ConsumerStatefulWidget {
   final Character character;
 
-  /// True when this card stands for one variation inside the variations sheet
-  /// rather than for a whole group. A tap opens that variation, and since the
-  /// sheet has no selection the card carries a menu of its own.
-  final bool inVariationsGrid;
-
   /// Turns the card into a picker entry: a tap hands the character to this
   /// callback instead of opening it, and there is no menu or selection.
   final ValueChanged<Character>? onPick;
 
-  const CharacterCard({
-    super.key,
-    required this.character,
-    this.inVariationsGrid = false,
-    this.onPick,
-  });
+  const CharacterCard({super.key, required this.character, this.onPick});
 
   @override
   ConsumerState<CharacterCard> createState() => _CharacterCardState();
@@ -49,8 +37,7 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
   DustParticles? _dust;
 
   Character get character => widget.character;
-  bool get _selectable => !widget.inVariationsGrid && widget.onPick == null;
-  bool get _hasOwnMenu => widget.inVariationsGrid && widget.onPick == null;
+  bool get _selectable => widget.onPick == null;
 
   @override
   void initState() {
@@ -101,8 +88,7 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
           characterSelectionProvider.select((s) => s.contains(character.id)),
         );
     final stats = variantGroupStatsOf(ref, characterGroupId(character));
-    // In the variations sheet every card would repeat the group's own count.
-    final variations = widget.inVariationsGrid ? 1 : stats.count;
+    final variations = stats.count;
     final radius = context.glazeBorderRadius(kCoverRadius);
 
     return RepaintBoundary(
@@ -125,15 +111,7 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
             ),
             if (variations > 1)
               _corner(left: 4, child: VariationCountBadge(variations)),
-            if (_hasOwnMenu)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: CoverMenuButton(
-                  onPressed: () => _showVariationMenu(stats.anyFav),
-                ),
-              )
-            else if (selecting)
+            if (selecting)
               _corner(right: 6, child: CoverSelectionCheck(selected: selected))
             else if (stats.anyFav)
               _corner(right: 6, child: const CoverFavoriteMark()),
@@ -172,13 +150,7 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.inVariationsGrid) ...[
-                VariationChip(name: variantLabel(character), maxWidth: 140),
-                const SizedBox(height: 4),
-              ],
-              CoverTitle(characterDisplayName(character)),
-            ],
+            children: [CoverTitle(characterDisplayName(character))],
           ),
         ),
       ],
@@ -195,20 +167,12 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
     required int variations,
     required bool isFavorite,
   }) {
-    final VoidCallback? onMenu;
-    if (_selectable) {
-      onMenu = _toggleSelected;
-    } else if (_hasOwnMenu) {
-      onMenu = () => _showVariationMenu(isFavorite);
-    } else {
-      onMenu = null;
-    }
+    final onMenu = _selectable ? _toggleSelected : null;
     return Semantics(
       button: true,
       selected: selecting ? selected : null,
       label: [
         characterDisplayName(character),
-        if (widget.inVariationsGrid) variantLabel(character),
         if (variations > 1) 'variations_count'.plural(variations),
         if (isFavorite) 'folder_favorites'.tr(),
       ].join(', '),
@@ -238,9 +202,6 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
   void _toggleSelected() =>
       ref.read(characterSelectionProvider.notifier).toggle(character.id);
 
-  void _showVariationMenu(bool isFavorite) =>
-      showVariationActions(context, ref, character, isFavorite: isFavorite);
-
   /// A group asks which variation first; a single character opens directly.
   void _open() {
     final onPick = widget.onPick;
@@ -251,7 +212,7 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
     final groupId = characterGroupId(character);
     final count =
         ref.read(variantGroupStatsProvider).value?[groupId]?.count ?? 1;
-    if (!widget.inVariationsGrid && count > 1) {
+    if (count > 1) {
       openCharacterVariations(
         context,
         groupId: groupId,

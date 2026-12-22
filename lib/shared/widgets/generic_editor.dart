@@ -9,7 +9,6 @@ import '../theme/app_colors.dart';
 import '../utils/sized_picture.dart';
 import 'fullscreen_editor.dart';
 import 'glaze_bottom_sheet.dart';
-import 'glass_surface.dart';
 import 'menu_group.dart';
 import '../theme/ui_scale.dart';
 
@@ -75,12 +74,11 @@ class GenericEditorSection {
 class GenericEditor extends StatefulWidget {
   final Map<String, dynamic> item;
   final List<GenericEditorSection> config;
+
+  /// A small picture beside the first field, tapped to change it.
   final bool showAvatar;
   final String avatarField;
 
-  /// Defaults to the localized `hint_change_avatar` when not supplied — it
-  /// cannot be a constructor default because `.tr()` is not a constant.
-  final String? avatarHint;
   final String avatarPlaceholder;
   final Future<void> Function()? onAvatarTap;
   final void Function(Map<String, dynamic> values) onChanged;
@@ -105,7 +103,6 @@ class GenericEditor extends StatefulWidget {
     required this.config,
     this.showAvatar = false,
     this.avatarField = 'avatarPath',
-    this.avatarHint,
     this.avatarPlaceholder = '?',
     this.onAvatarTap,
     required this.onChanged,
@@ -134,6 +131,9 @@ class _GenericEditorState extends State<GenericEditor> {
 
   /// Whether [GenericEditor.fillField] stretches in this build.
   bool _filling = false;
+
+  /// Where the section list scrolls to.
+  final Map<String, GlobalKey> _sectionKeys = {};
 
   @override
   void initState() {
@@ -462,20 +462,15 @@ class _GenericEditorState extends State<GenericEditor> {
   // ── Build ──────────────────────────────────────────────────────────────────────
 
   /// Width from which a scrollable editor switches to its desktop layout: the
-  /// avatar in a column of its own beside the fields, and the fields held to
-  /// a readable width instead of stretching across the whole window.
+  /// fields held to a readable width instead of stretching across the whole
+  /// window, with a list of the sections beside a long form.
   static const double _wideBreakpoint = 720;
 
-  /// Width of the avatar column in the wide layout.
-  static const double _avatarPaneWidth = 300;
+  /// Width of the section list in the wide layout.
+  static const double _railWidth = 200;
 
   /// Widest the field column grows in the wide layout.
   static const double _fieldsMaxWidth = 760;
-
-  /// Largest the avatar card gets on a narrow desktop panel (the right sidebar,
-  /// a sheet window), where the phone's full-width square would dwarf the
-  /// fields.
-  static const double _narrowDesktopAvatarMax = 320;
 
   @override
   Widget build(BuildContext context) =>
@@ -499,10 +494,7 @@ class _GenericEditorState extends State<GenericEditor> {
           padding: widget.padding ?? EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.showAvatar) _buildAvatarCard(),
-              ...sections,
-            ],
+            children: [...sections],
           ),
         ),
       );
@@ -536,13 +528,7 @@ class _GenericEditorState extends State<GenericEditor> {
             );
           }
           if (!_desktop || width < _wideBreakpoint) {
-            return ListView(
-              padding: padding,
-              children: [
-                if (widget.showAvatar) _buildAvatarCard(),
-                ...sections,
-              ],
-            );
+            return ListView(padding: padding, children: [...sections]);
           }
           return _buildWide(width, padding, sections);
         },
@@ -574,22 +560,20 @@ class _GenericEditorState extends State<GenericEditor> {
     );
   }
 
-  /// Desktop layout: fields centered at a readable width; with an avatar, the
-  /// avatar stays pinned in a column on the left while the fields scroll.
+  /// Desktop layout: fields centered at a readable width. A form with several
+  /// titled sections gets a list of them on the left that scrolls to each.
   ///
   /// The field list still spans to the right edge, so its scrollbar and the
   /// mouse wheel work from anywhere on that side, not just over the fields.
-  Widget _buildWide(
-    double width,
-    EdgeInsets padding,
-    List<Widget> sections,
-  ) {
-    final contentWidth = widget.showAvatar
-        ? _avatarPaneWidth + _fieldsMaxWidth
-        : _fieldsMaxWidth;
+  Widget _buildWide(double width, EdgeInsets padding, List<Widget> sections) {
+    final titles = [
+      for (final section in widget.config)
+        if (_titleOf(section) case final title?) title,
+    ];
+    final rail = titles.length > 2 && width >= _railWidth + _wideBreakpoint;
+    final contentWidth = _fieldsMaxWidth + (rail ? _railWidth : 0);
     final gutter = ((width - contentWidth) / 2).clamp(0.0, double.infinity);
-
-    if (!widget.showAvatar) {
+    if (!rail) {
       return ListView(
         padding: padding.copyWith(
           left: padding.left + gutter,
@@ -598,31 +582,72 @@ class _GenericEditorState extends State<GenericEditor> {
         children: sections,
       );
     }
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(width: gutter + padding.left),
         SizedBox(
-          width: _avatarPaneWidth,
+          width: _railWidth,
           child: SingleChildScrollView(
             padding: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
-            child: _buildAvatarCard(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final title in titles) _railItem(title)],
+            ),
           ),
         ),
         Expanded(
-          child: ListView(
+          // Built whole: the list on the left scrolls to any part of it.
+          child: SingleChildScrollView(
             padding: EdgeInsets.only(
               top: padding.top,
               bottom: padding.bottom,
               right: gutter + padding.right,
             ),
-            children: sections,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, section) in sections.indexed)
+                  KeyedSubtree(
+                    key: _keyOf(_titleOf(widget.config[i])),
+                    child: section,
+                  ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
+
+  String? _titleOf(GenericEditorSection section) =>
+      section.title ?? (section.advanced ? 'section_advanced'.tr() : null);
+
+  Key? _keyOf(String? title) =>
+      title == null ? null : _sectionKeys.putIfAbsent(title, GlobalKey.new);
+
+  Widget _railItem(String title) => TextButton(
+    onPressed: () {
+      final target = _sectionKeys[title]?.currentContext;
+      if (target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    },
+    style: TextButton.styleFrom(
+      foregroundColor: context.cs.onSurfaceVariant,
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: context.glazeBorderRadius(10),
+      ),
+    ),
+    child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+  );
 
   Widget _buildSection(GenericEditorSection section) {
     final visibleFields = section.fields
@@ -634,12 +659,19 @@ class _GenericEditorState extends State<GenericEditor> {
     final group = MenuGroup(
       header: section.advanced ? null : section.title,
       description: section.description,
-      headerVariant: MenuGroupHeaderVariant.accentCaps,
       items: [
         for (final field in visibleFields)
-          fills(field)
-              ? Expanded(child: _buildFieldItem(field))
-              : _buildFieldItem(field),
+          if (fills(field))
+            Expanded(child: _buildFieldItem(field))
+          else if (widget.showAvatar && field == widget.config.first.fields[0])
+            Row(
+              children: [
+                _buildAvatar(),
+                Expanded(child: _buildFieldItem(field)),
+              ],
+            )
+          else
+            _buildFieldItem(field),
       ],
     );
     if (section.advanced) {
@@ -738,7 +770,9 @@ class _GenericEditorState extends State<GenericEditor> {
               text: greets[i],
               maxLines: _desktop ? 5 : 3,
               onEdit: () => _openGreetingEditor(i),
-              onDelete: () => _confirmDeleteGreeting(i),
+              onDelete: greets.length == 1 && greets[i].isEmpty
+                  ? null
+                  : () => _confirmDeleteGreeting(i),
             ),
           ),
         Padding(
@@ -757,11 +791,13 @@ class _GenericEditorState extends State<GenericEditor> {
                   children: [
                     Icon(Icons.add, size: 20, color: context.cs.primary),
                     const SizedBox(width: 8),
-                    Text(
-                      'action_add_greeting'.tr(),
-                      style: TextStyle(
-                        color: context.cs.primary,
-                        fontWeight: FontWeight.w500,
+                    Flexible(
+                      child: Text(
+                        'action_add_greeting'.tr(),
+                        style: TextStyle(
+                          color: context.cs.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -774,116 +810,67 @@ class _GenericEditorState extends State<GenericEditor> {
     );
   }
 
-  Widget _buildAvatarCard() {
+  Widget _buildAvatar() {
+    final cs = context.cs;
     final avatarPath = _localItem[widget.avatarField] as String?;
-    final card = Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: GlassSurface(
-        onTap: widget.onAvatarTap,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.cs.outlineVariant),
-        child: Stack(
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Container(
-                color: context.cs.surfaceContainerHighest,
-                child: avatarPath != null && avatarPath.isNotEmpty
-                    ? LayoutBuilder(
-                        builder: (context, box) => Image(
-                          image: sizedPicture(
-                            context,
-                            resolveGlazeThumbnailPath(avatarPath)!,
-                            box.maxWidth,
-                          ),
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    : Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              const Color(0xFF66CCFF),
-                              context.cs.primary,
-                            ],
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          widget.avatarPlaceholder.toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 96,
-                            fontWeight: FontWeight.w500,
-                          ),
+    const size = 88.0;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 0, 8),
+      child: Tooltip(
+        message: 'hint_change_avatar'.tr(),
+        child: Material(
+          color: cs.surfaceContainerHighest,
+          borderRadius: context.glazeBorderRadius(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            onTap: widget.onAvatarTap,
+            child: SizedBox.square(
+              dimension: size,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (avatarPath != null && avatarPath.isNotEmpty)
+                    Ink.image(
+                      image: sizedPicture(
+                        context,
+                        resolveGlazeThumbnailPath(avatarPath)!,
+                        size,
+                      ),
+                      fit: BoxFit.cover,
+                    )
+                  else
+                    Center(
+                      child: Text(
+                        widget.avatarPlaceholder.toUpperCase(),
+                        style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 34,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: Container(
+                      margin: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.all(5),
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.photo_camera_outlined,
+                        size: 15,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.black54, Colors.transparent],
-                  ),
-                ),
-                child: Text(
-                  'avatar'.tr(),
-                  style: TextStyle(
-                    color: Color(0xE6FFFFFF),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 30, 16, 20),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [Colors.black54, Colors.transparent],
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  widget.avatarHint ?? 'hint_change_avatar'.tr(),
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
-    );
-    if (!_desktop) return card;
-    // Desktop: never wider than a portrait-sized card, whatever column it
-    // lands in — the phone's full-width square turned into a poster on a
-    // desktop panel.
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: _narrowDesktopAvatarMax + 32,
-        ),
-        child: card,
       ),
     );
   }
@@ -896,7 +883,9 @@ class _GreetingCard extends StatelessWidget {
   final String text;
   final int maxLines;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
+
+  /// Null for the only one, with nothing in it to delete.
+  final VoidCallback? onDelete;
 
   const _GreetingCard({
     required this.index,
@@ -910,11 +899,8 @@ class _GreetingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final deleteColor = context.cs.error;
     return Material(
-      color: context.cs.outlineVariant.withValues(alpha: 0.08),
-      shape: RoundedRectangleBorder(
-        borderRadius: context.glazeBorderRadius(12),
-        side: BorderSide(color: context.cs.outlineVariant),
-      ),
+      color: context.cs.surface.withValues(alpha: 0.5),
+      borderRadius: context.glazeBorderRadius(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
@@ -943,19 +929,20 @@ class _GreetingCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     onPressed: onEdit,
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    color: deleteColor,
-                    tooltip: 'action_delete'.tr(),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: onDelete,
-                  ),
+                  if (onDelete != null)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      color: deleteColor,
+                      tooltip: 'action_delete'.tr(),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onDelete,
+                    ),
                 ],
               ),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text(
-                  text.isEmpty ? 'action_add_greeting'.tr() : text,
+                  text.isEmpty ? 'greeting_empty'.tr() : text,
                   style: TextStyle(
                     fontSize: 14,
                     color: text.isEmpty

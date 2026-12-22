@@ -197,7 +197,7 @@ void main() {
     );
 
     testWidgets(
-      'Character editor: new character uses explicit Save & discard guard; existing autosaves ($tag)',
+      'Character editor: saves by itself once named, asks before losing a nameless draft ($tag)',
       (tester) async {
         final container = await openApp(
           tester,
@@ -216,18 +216,16 @@ void main() {
           },
         );
 
-        // 1. New character: explicit Save and discard prompt.
+        // 1. New character: asks before losing a draft without a name, and
+        // saves by itself once it has one.
         container.read(routerProvider).go('/character/create');
         await pumpNavigation(tester);
         await pumpNavigation(tester);
 
-        expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-        expect(find.text('Basic Info'), findsOneWidget);
-        expect(find.text('Character'), findsOneWidget);
-        expect(find.text('First Messages'), findsOneWidget);
-        expect(find.text('Prompt Blocks'), findsOneWidget);
+        expect(find.byIcon(Icons.check_rounded), findsNothing);
+        expect(find.text('First messages'), findsWidgets);
 
-        await tester.enterText(find.byType(TextField).first, 'Kael');
+        await tester.enterText(find.byType(TextField).at(1), 'A wanderer.');
         await pumpNavigation(tester);
         await _capturePreview('character-editor-$tag');
 
@@ -237,28 +235,31 @@ void main() {
         expect(find.text('Discard changes?'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await pumpNavigation(tester);
-        expect(find.text('Kael'), findsOneWidget);
+        expect(find.text('A wanderer.'), findsOneWidget);
 
-        // Explicit Save persists the new character.
-        await tester.tap(find.byIcon(Icons.check_rounded));
+        await tester.enterText(find.byType(TextField).first, 'Kael');
+        await tester.pump(const Duration(milliseconds: 1200));
         await pumpNavigation(tester);
         await pumpNavigation(tester);
+        // Kept, so leaving asks nothing.
+        await tester.binding.handlePopRoute();
+        await pumpNavigation(tester);
+        expect(find.text('Discard changes?'), findsNothing);
 
         final allChars = await tester.runAsync(
           () => container.read(characterRepoProvider).getAll(),
         );
-        expect(allChars!.any((c) => c.name == 'Kael'), isTrue);
+        final kael = allChars!.singleWhere((c) => c.name == 'Kael');
+        expect(kael.description, 'A wanderer.');
 
-        // 2. Existing character: no Save button, autosaves across tabs.
+        // 2. Existing character: autosaves.
         container.read(routerProvider).go('/character/c-existing/edit');
         await pumpNavigation(tester);
         await pumpNavigation(tester);
         expect(find.byIcon(Icons.check_rounded), findsNothing);
 
-        await tester.tap(find.text('Character').last);
-        await pumpNavigation(tester);
         await tester.enterText(
-          find.byType(TextField).first,
+          find.byType(TextField).at(1),
           'Updated starlight cartographer.',
         );
         await tester.pump(const Duration(milliseconds: 1200));
@@ -272,7 +273,7 @@ void main() {
         // Close before the debounce fires. The last draft must still reach
         // the repository, including significant line breaks.
         const draft = '  Sky notes.\n\n';
-        await tester.enterText(find.byType(TextField).first, draft);
+        await tester.enterText(find.byType(TextField).at(1), draft);
         expect(find.text(draft), findsOneWidget);
         // Remove the subtree immediately. The externally owned container
         // remains alive, as it does when the editor's route closes.

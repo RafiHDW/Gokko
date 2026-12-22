@@ -324,7 +324,7 @@ void main() {
       expect(find.text('Mira'), findsOneWidget);
       await t.longPress(find.text('Mira'));
       await f.settle();
-      expect(find.text('New Session'), findsOneWidget);
+      expect(find.text('New chat'), findsOneWidget);
       expect(find.text('Edit character'), findsOneWidget);
       await f.back();
       await f.tap(find.text('Mira'));
