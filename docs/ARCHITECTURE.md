@@ -627,7 +627,7 @@ the snapshot for the current anchor).
 
 **Dynamic content:**
 - `{{summary}}` — live summary blocks; the messages they cover are left out of the history (INV-S6). The `summary` preset block can instead send them in place of those messages (`in_place` insertion)
-- `{{memory}}` — triggered memory book entries. Memory can enter the prompt three ways: a dedicated `memory` ("Memory Book") preset block (addable from the editor, resolves like the macro), the `{{memory}}` macro, or — with `injectionTarget='hard_block'` (default) — an auto-injected "Memory Book" system message. With `injectionTarget='macro'` and no `{{memory}}` macro or `memory` block present, memory is dropped and `memoryMacroMissing` is flagged. See INV-PS5.
+- `{{memory}}` — triggered memory book entries. Memory can enter the prompt three ways: a dedicated `memory` ("Memory Book") preset block (addable from the editor, resolves like the macro), the `{{memory}}` macro, or — with `injectionTarget='hard_block'` (default) — an auto-injected "Memory Book" block. The block and the hard message both end up right before the newest user message, not in front of the chat, so the provider's prompt cache keeps the history. With `injectionTarget='macro'` and no `{{memory}}` macro or `memory` block present, memory is dropped and `memoryMacroMissing` is flagged. See INV-PS5.
 - `{{lorebooks}}` — triggered lorebook content
 - `{{guidance}}` — guided swipe instruction
 
@@ -726,7 +726,9 @@ compatibility backfill into `messageRange`.
 recent-message lag, and creates only complete fixed-size ranges. The post-turn
 `MemoryDraftStage` and manual **Scan chat** create drafts from complete ranges.
 When `autoGenerateEnabled` is enabled, the post-turn stage immediately fills
-newly created drafts through the configured Memory Book LLM. Generated drafts
+newly created drafts through the configured Memory Book LLM, and with
+`autoApproveEnabled` turns them into entries at once. Both are on by default;
+settings saved before that keep them off. Otherwise generated drafts
 remain `pending_approval` until the user accepts them. Approval copies content,
 keys, message provenance, and range into an active `MemoryEntry`; vector indexing
 is best-effort when enabled. Manual **Scan chat** keeps its explicit review and

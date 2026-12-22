@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -59,7 +60,11 @@ Future<_Harness> _seed({
   String draftContent = '',
   bool hideMessage = false,
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  // Drafts that wait for approval: saved by themselves, they leave the list
+  // these tests look at.
+  SharedPreferences.setMockInitialValues({
+    'memorySettings': jsonEncode({'autoApproveEnabled': false}),
+  });
   ChatSessionService.clearCache();
   final db = AppDatabase.forTesting(NativeDatabase.memory());
   final generation = Completer<MemoryDraft>();
@@ -86,6 +91,7 @@ Future<_Harness> _seed({
     await db.close();
   });
 
+  await container.read(memoryGlobalSettingsProvider.notifier).load();
   await container
       .read(characterRepoProvider)
       .put(Character(id: _charId, name: 'Alice'));

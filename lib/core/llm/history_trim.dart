@@ -8,7 +8,8 @@ abstract final class HistoryTrimMode {
   ///
   /// The oldest message in the prompt moves forward on almost every turn, so
   /// the request prefix differs from the last one and a provider's prefix cache
-  /// misses every time. Correct and simple; the default.
+  /// misses every time. Correct and simple; what a connection
+  /// saved before stepped became the default keeps.
   static const String sliding = 'sliding';
 
   /// Drop a block at a time and hold the start of the history still between
@@ -18,7 +19,9 @@ abstract final class HistoryTrimMode {
   /// enough to leave headroom ([kSteppedRefillTarget]); for the many turns it
   /// takes to spend that headroom the prefix is byte-identical, so
   /// [markStablePrefixCacheControl] can mark a deep breakpoint and the provider
-  /// serves the prefix from cache. One big miss instead of one per turn.
+  /// serves the prefix from cache. One big miss instead of one per turn. The
+  /// default for a new connection. Automatic compaction starts below the trim
+  /// trigger, so with it on this only steps in when a compaction failed.
   static const String stepped = 'stepped';
 
   static const List<String> all = [sliding, stepped];

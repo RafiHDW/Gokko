@@ -176,6 +176,25 @@ class MemorySettingsDraft {
     }
   }
 
+  /// The recommended values, keeping what is a choice rather than a tuning:
+  /// whether Memory Books are on at all, the drafting prompt, and search by
+  /// meaning, which only works where an embedding model is set up.
+  MemoryBookSettings recommendedSettings(MemoryBookSettings base) {
+    final defaults = MemorySettingsDraft.from(
+      const MemoryBookSettings(),
+      vectorThreshold: vectorThreshold,
+    );
+    final settings = defaults
+        .toSettings(base)
+        .copyWith(
+          enabled: enabled,
+          promptPreset: promptPreset,
+          vectorSearchEnabled: vectorSearchEnabled,
+        );
+    defaults.dispose();
+    return settings;
+  }
+
   MemoryBookSettings toSettings(MemoryBookSettings base) => base.copyWith(
     enabled: enabled,
     memoryMode: memoryMode,

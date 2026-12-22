@@ -9,68 +9,45 @@ import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
 import '../../../core/utils/autosave.dart';
 import '../../settings/api_settings_screen.dart';
-import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/menu_group.dart';
-import '../../../shared/widgets/sheet_view.dart';
+import '../../../shared/widgets/recommended_settings.dart';
 import 'custom_prompt_manager_sheet.dart';
 import 'memory/settings/memory_api_section.dart';
 import 'memory/settings/memory_capture_tab.dart';
 import 'memory/settings/memory_retrieval_tab.dart';
 import 'memory/settings/memory_selection_tab.dart';
 import 'memory/settings/memory_settings_draft.dart';
-import '../../../shared/widgets/glaze_sheet.dart';
 
-/// Memory settings: the choices most people make first, everything else under
-/// one Advanced section.
+/// The Memories half of the memory settings: the choices most people make
+/// first, everything else under one Advanced section.
 ///
 /// The edit is buffered in [MemorySettingsDraft] and handed to [onSave] as it
 /// is made. The connection block ([MemoryApiSections]) binds the same slot the
 /// API settings do.
-class MemoryGenerationSettingsSheet extends ConsumerStatefulWidget {
+class MemoryBooksSettingsForm extends ConsumerStatefulWidget {
   final MemoryBookSettings settings;
-  final String? sessionId;
+  final ScrollController? scrollController;
 
   /// Stores an edit. Called once per change, never twice at a time.
   final Future<void> Function(MemorySettingsEdit edit) onSave;
 
-  const MemoryGenerationSettingsSheet({
+  const MemoryBooksSettingsForm({
     super.key,
     required this.settings,
     required this.onSave,
-    this.sessionId,
+    this.scrollController,
   });
 
-  static Future<void> show(
-    BuildContext context, {
-    required MemoryBookSettings settings,
-    required Future<void> Function(MemorySettingsEdit edit) onSave,
-    String? sessionId,
-  }) {
-    return showGlazeSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (_) => MemoryGenerationSettingsSheet(
-        settings: settings,
-        onSave: onSave,
-        sessionId: sessionId,
-      ),
-    );
-  }
-
   @override
-  ConsumerState<MemoryGenerationSettingsSheet> createState() =>
-      _MemoryGenerationSettingsSheetState();
+  ConsumerState<MemoryBooksSettingsForm> createState() =>
+      MemoryBooksSettingsFormState();
 }
 
-class _MemoryGenerationSettingsSheetState
-    extends ConsumerState<MemoryGenerationSettingsSheet> {
-  late final MemorySettingsDraft _draft;
-  final ScrollController _scrollController = ScrollController();
+class MemoryBooksSettingsFormState
+    extends ConsumerState<MemoryBooksSettingsForm> {
+  late MemorySettingsDraft _draft;
 
   /// The form as it was last stored.
   late MemorySettingsValues _saved;
@@ -101,7 +78,6 @@ class _MemoryGenerationSettingsSheetState
   @override
   void dispose() {
     _autosave.dispose();
-    _scrollController.dispose();
     _draft.dispose();
     super.dispose();
   }
@@ -114,6 +90,21 @@ class _MemoryGenerationSettingsSheetState
   void _onChanged() {
     setState(() {});
     _autosave.changed();
+  }
+
+  static final _recommendedThreshold =
+      const MemoryGlobalSettings().vectorThreshold;
+
+  void _resetToRecommended() {
+    final old = _draft;
+    _draft = MemorySettingsDraft.from(
+      old.recommendedSettings(widget.settings),
+      vectorThreshold: _recommendedThreshold,
+      memoryBookApi: old.memoryBookApi,
+    );
+    _onChanged();
+    // The budget field drops this controller with the rebuild just asked for.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   MemorySettingsValues _values() => (
@@ -129,18 +120,20 @@ class _MemoryGenerationSettingsSheetState
     _saved = now;
   }
 
-  Future<bool> _mayLeave() async {
-    await _autosave.flush();
-    return true;
-  }
-
-  Future<void> _back() async {
-    await _autosave.flush();
-    if (mounted) Navigator.pop(context);
-  }
+  /// Stores what is still waiting. The page calls it before it closes.
+  Future<void> flush() => _autosave.flush();
 
   @override
   Widget build(BuildContext context) {
+    // The Summary half opens the same connection slot. What it leaves behind is
+    // taken over, unless this form holds a change of its own to it.
+    ref.listen(pipelineSettingsProvider.select((s) => s.memoryBookApi), (
+      _,
+      slot,
+    ) {
+      if (_draft.memoryBookApi != _saved.memoryBookApi) return;
+      _takeSlot(slot);
+    });
     final capture = MemoryCaptureSections(
       draft: _draft,
       customPrompts: _customPrompts,
@@ -167,51 +160,40 @@ class _MemoryGenerationSettingsSheetState
     );
 
     return QuietMenuGroups(
-      child: SheetView(
-        title: 'memory_books_settings_title'.tr(),
-        showBack: true,
-        canPop: false,
-        onBack: _back,
-        confirmDismiss: _mayLeave,
-        scrollController: _scrollController,
-        // Builder, not this build's `context`: SheetView reports its measured
-        // header height as MediaQuery padding *to its body subtree*, so reading
-        // it from the context that creates the SheetView returns zero and the
-        // first row lays out underneath the header.
-        body: Builder(
-          builder: (bodyContext) => ListView(
-            controller: _scrollController,
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(bodyContext).top + 12,
-              bottom: MediaQuery.paddingOf(bodyContext).bottom + 24,
-            ),
+      child: ListView(
+        controller: widget.scrollController,
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 12,
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
+        children: [
+          RecommendedSettingsNote(
+            'memory_recommended_note'.tr(),
+            footnote: 'memory_recommended_footnote'.tr(),
+          ),
+          ...capture.build(context),
+          MenuCollapsibleSection(
+            key: const Key('memory_advanced'),
+            label: 'section_advanced'.tr(),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
-                child: Text(
-                  'memory_settings_scope'.tr(),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              ...capture.build(context),
-              MenuCollapsibleSection(
-                key: const Key('memory_advanced'),
-                label: 'section_advanced'.tr(),
-                children: [
-                  ...capture.advancedSections(context),
-                  ...api.build(context),
-                  ...capture.promptSections(context),
-                  ...selection.budgetSections(context),
-                  ...selection.selectorSections(context),
-                  ...retrieval.placementSections(context),
-                ],
-              ),
+              ...capture.advancedSections(context),
+              ...api.build(context),
+              ...capture.promptSections(context),
+              ...selection.budgetSections(context),
+              ...selection.selectorSections(context),
+              ...retrieval.placementSections(context),
             ],
           ),
-        ),
+          ResetToRecommendedRow(
+            key: const Key('memory_reset_recommended'),
+            description: 'memory_recommended_reset_hint'.tr(),
+            isRecommended:
+                _draft.toSettings(widget.settings) ==
+                    _draft.recommendedSettings(widget.settings) &&
+                _draft.vectorThreshold == _recommendedThreshold,
+            onReset: _resetToRecommended,
+          ),
+        ],
       ),
     );
   }
@@ -226,7 +208,10 @@ class _MemoryGenerationSettingsSheetState
       focusSection: ApiSettingsSection.memoryBook,
     );
     if (!mounted) return;
-    final slot = ref.read(pipelineSettingsProvider).memoryBookApi;
+    _takeSlot(ref.read(pipelineSettingsProvider).memoryBookApi);
+  }
+
+  void _takeSlot(MemoryBookApiSettings slot) {
     setState(() => _draft.memoryBookApi = slot);
     _saved = (
       settings: _saved.settings,

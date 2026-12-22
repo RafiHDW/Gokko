@@ -16,15 +16,22 @@ import '../../settings/app_settings_provider.dart';
 /// the session. Returns true when the caller may proceed and false when the
 /// user backed out. When the `confirmMessageDelete` setting is off the old
 /// immediate delete is kept and this returns true without showing the sheet.
+///
+/// [following] is how many messages after the one being deleted go with it.
 Future<bool> confirmMessageDeletion(
   BuildContext context,
   WidgetRef ref, {
   String? sessionId,
+  int following = 0,
 }) async {
   final settings = ref.read(appSettingsProvider).value;
   if (settings?.confirmMessageDelete == false) return true;
 
-  final warning = <String>['delete_messages_warning_base'.tr()];
+  final warning = <String>[
+    following > 0
+        ? 'delete_messages_warning_following_n'.plural(following)
+        : 'delete_messages_warning_base'.tr(),
+  ];
   if (await _memoryBookInUse(ref, sessionId)) {
     warning.add('delete_messages_warning_memory'.tr());
   }

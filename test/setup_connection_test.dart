@@ -365,6 +365,55 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('a reset puts Advanced on the recommended values and leaves the '
+      'rest of the connection', (tester) async {
+    final app = await open(
+      tester,
+      configs: [
+        harbour.copyWith(
+          historyTrimMode: 'sliding',
+          cacheControlTtl: '1h',
+          cacheBreakpointMode: 'depth',
+          maxTokens: 900,
+          contextSize: 64000,
+        ),
+        quill,
+      ],
+    );
+    final row = find.descendant(
+      of: find.byKey(const Key('api_reset_recommended')),
+      matching: find.text('Reset to recommended'),
+    );
+    if (row.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text('Advanced'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey('api-llm')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.ensureVisible(find.text('Advanced'));
+      await app.settle();
+      await app.tap(find.text('Advanced'));
+    }
+    await tester.ensureVisible(row);
+    await app.settle();
+    await app.tap(row);
+    await app.tap(find.text('Reset'));
+
+    final config = (await stored(app, 'harbour'))!;
+    expect(config.historyTrimMode, 'stepped');
+    expect(config.cacheBreakpointMode, 'stable_prefix');
+    expect(config.maxTokens, 900);
+    expect(config.contextSize, 64000);
+    expect(config.model, harbour.model);
+    expect(config.apiKey, harbour.apiKey);
+    await app.finish();
+  });
+
   testWidgets('each half opens on its own settings', (tester) async {
     final app = await open(tester);
     expect(

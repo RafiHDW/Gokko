@@ -116,7 +116,11 @@ class ApiConfigDraft {
       topK: supportsTopK ? values.topK : 0,
       frequencyPenalty: supportsPenalties ? values.frequencyPenalty : 0.0,
       presencePenalty: supportsPenalties ? values.presencePenalty : 0.0,
-      cacheControlTtl: supportsPromptCache ? values.cacheControlTtl : 'off',
+      // `auto` marks nothing where it is not supported, and has to survive a
+      // trip through such a protocol.
+      cacheControlTtl: supportsPromptCache || values.cacheControlTtl == 'auto'
+          ? values.cacheControlTtl
+          : 'off',
       // Every first-party protocol normalizes message shape inside its own
       // converter, so the control is offered for custom endpoints only. Clear
       // it elsewhere rather than let a hidden setting reshape the prompt.

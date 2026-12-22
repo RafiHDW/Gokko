@@ -204,6 +204,36 @@ class SummaryGenerationService {
   /// changes faster than it is retold.
   static const _maxIdleSteps = 3;
 
+  /// Most blocks one automatic merge squeezes into one. Merging the whole
+  /// chain at once cost the story most of its detail in a single step.
+  static const _maxMergeBlocks = 4;
+
+  /// How many times its own size a level-1 block may retell. A large window
+  /// frees tens of thousands of tokens in one run; retold as a single block
+  /// that was thirty to one, which leaves names and little else.
+  static const _maxSourcePerBlock = 10;
+
+  /// Blocks a backlog is split into at the most before each takes a larger
+  /// bite instead: the first run over a chat that was long already should not
+  /// send dozens of requests.
+  static const _maxBacklogBlocks = 6;
+
+  /// Tokens of messages one block retells, for a run with [backlogTokens] of
+  /// history outside its tail. Never past [inputCap], what the summarizer can
+  /// read at once.
+  @visibleForTesting
+  static int sourceCapFor({
+    required int backlogTokens,
+    required int inputCap,
+    required SummaryCompactionSettings settings,
+  }) => math.min(
+    inputCap,
+    math.max(
+      settings.blockTargetTokens * _maxSourcePerBlock,
+      backlogTokens ~/ _maxBacklogBlocks,
+    ),
+  );
+
   /// Compacts [session] until the prompt is under the line it compacts to:
   /// the trigger starts a run, the line ends it. [force]
   /// ignores the trigger and the minimum run size, keeps only the manual tail
@@ -250,6 +280,7 @@ class SummaryGenerationService {
       var discarded = 0;
       int? firstHistory;
       int? firstTail;
+      int? sourceCap;
 
       for (var step = 0; force || step < _maxSteps; step++) {
         if (cancelToken?.isCancelled == true) break;
@@ -264,6 +295,7 @@ class SummaryGenerationService {
             blocks,
             messages,
             maxInputTokens: inputCap,
+            maxBlocks: _maxMergeBlocks,
           );
           if (parts.isNotEmpty) {
             onProgress?.call(
@@ -308,11 +340,17 @@ class SummaryGenerationService {
             : settings.manualTailBudget(_contextSize(budget));
         firstHistory ??= counts.historyTokens;
         firstTail ??= tailBudget;
+        // Set once: the backlog shrinks with every block.
+        sourceCap ??= sourceCapFor(
+          backlogTokens: counts.historyTokens - tailBudget,
+          inputCap: inputCap,
+          settings: settings,
+        );
         final plan = SummaryChain.planSource(
           blocks: blocks,
           messages: messages,
           tailBudgetTokens: tailBudget,
-          maxSourceTokens: inputCap,
+          maxSourceTokens: sourceCap,
         );
         if (plan.source.isEmpty) break;
         final overflow = used > budget.total;

@@ -17,13 +17,13 @@ abstract class ApiConfig with _$ApiConfig {
     @Default('') String apiKey,
     @Default('') String model,
     @Default('chat') String mode,
-    @Default(1500) int maxTokens,
+    @Default(4000) int maxTokens,
     @Default(32000) int contextSize,
 
     /// How history is cut once it stops fitting — `sliding` or `stepped`.
     /// See [HistoryTrimMode]; it is a cache property of the connection, which
     /// is why it sits next to the window it is cut against.
-    @Default('sliding') String historyTrimMode,
+    @Default('stepped') String historyTrimMode,
 
     /// Stepped mode only: how full the prompt may get before the anchor
     /// moves, and how much of the context window a move gives back — both
@@ -64,8 +64,12 @@ abstract class ApiConfig with _$ApiConfig {
     /// while [embeddingUseSame] is on. Empty means "whichever connection the
     /// LLM tab is currently on", the behaviour before the row existed.
     @Default('') String embeddingLlmPresetId,
-    @Default('off') String cacheControlTtl,
-    @Default('depth') String cacheBreakpointMode,
+
+    /// `off`, `5min`, `1h`, or `auto`: five minutes where the provider bills
+    /// marked prefixes (Anthropic, and Claude through OpenRouter) and nothing
+    /// anywhere else, so no other server gets a field it may refuse.
+    @Default('auto') String cacheControlTtl,
+    @Default('stable_prefix') String cacheBreakpointMode,
     @Default('openrouter') String sessionIdMode,
 
     /// SillyTavern-style prompt post-processing applied to the finished
@@ -109,6 +113,11 @@ abstract class ApiConfig with _$ApiConfig {
 
 Map<String, dynamic> _normalizeApiConfigJson(Map<String, dynamic> json) {
   final normalized = Map<String, dynamic>.from(json)
+    // A connection saved before these defaults changed keeps the old ones.
+    ..putIfAbsent('maxTokens', () => 1500)
+    ..putIfAbsent('historyTrimMode', () => 'sliding')
+    ..putIfAbsent('cacheControlTtl', () => 'off')
+    ..putIfAbsent('cacheBreakpointMode', () => 'depth')
     ..putIfAbsent('showNativeReasoning', () => json['omitReasoning'] != true)
     ..putIfAbsent(
       'reasoningHistoryCount',

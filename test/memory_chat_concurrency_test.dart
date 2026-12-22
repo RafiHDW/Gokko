@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_generation_service.dart';
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_session_service.dart';
@@ -118,7 +120,10 @@ void main() {
   var harnessSequence = 0;
 
   Future<_Harness> createHarness(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    // Drafts that wait for approval: the tests look at them after they land.
+    SharedPreferences.setMockInitialValues({
+      'memorySettings': jsonEncode({'autoApproveEnabled': false}),
+    });
     ChatSessionService.clearCache();
     final fixtureId = ++harnessSequence;
     final charId = 'c$fixtureId';
@@ -169,6 +174,7 @@ void main() {
       sessionId: sessionId,
       pendingDrafts: const [initialDraft],
     );
+    await container.read(memoryGlobalSettingsProvider.notifier).load();
     await container
         .read(characterRepoProvider)
         .put(Character(id: charId, name: 'Alice'));

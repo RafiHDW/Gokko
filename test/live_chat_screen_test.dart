@@ -19,6 +19,7 @@ import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_menu_button.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_page_header.dart';
 import 'package:glaze_flutter/features/chat/widgets/composer_attachments.dart';
+import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
 import 'package:glaze_flutter/features/chat/widgets/prompt_inspector_sheet.dart';
 import 'package:glaze_flutter/features/presets/preset_list_screen.dart';
 import 'package:glaze_flutter/features/regex/regex_sheet.dart';
@@ -125,6 +126,31 @@ void main() {
     await f.library.settle();
     expect(draft(f), 'One\nTwo\nThree\nFour');
     expectNoReset(f);
+    await f.library.finish();
+  });
+
+  testWidgets('a menu opened while the chat loads still opens its page', (
+    t,
+  ) async {
+    final f = await LiveChatFixture.create(t);
+    await f.open();
+    final loaded = f.state;
+    // The header stands on its own while there is no chat to show.
+    // ignore: invalid_use_of_protected_member
+    f.notifier.state = AsyncError('still loading', StackTrace.empty);
+    await f.library.settle();
+    await f.library.tap(
+      find.descendant(
+        of: find.byType(ChatPageHeader),
+        matching: find.byIcon(Icons.more_vert_rounded),
+      ),
+    );
+    // The chat arrives under the open menu, and takes the header with it.
+    // ignore: invalid_use_of_protected_member
+    f.notifier.state = AsyncData(loaded);
+    await f.library.settle();
+    await f.library.tap(find.text(ChatMenuAction.memory.labelKey.tr()).last);
+    expect(find.byType(MemorySheet), findsOneWidget);
     await f.library.finish();
   });
 

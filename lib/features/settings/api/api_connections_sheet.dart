@@ -89,7 +89,8 @@ class ApiConnectionsSheet {
         hint: 'onboarding_provider_other_sub'.tr(),
         onTap: () => _create(
           'settings_new_config_title'.tr(),
-          (id, name) => ApiConfig(id: id, name: name, mode: 'chat'),
+          (id, name) =>
+              ApiConfig(id: id, name: name, mode: 'chat', stream: true),
         ),
       ),
     ],

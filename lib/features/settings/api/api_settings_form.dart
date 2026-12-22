@@ -157,6 +157,45 @@ class ApiSettingsForm extends ChangeNotifier {
     now: true,
   );
 
+  ApiConfig _recommendedAdvanced(ApiConfig v) => ApiConfigDraft.normalizeValues(
+    v.copyWith(
+      firstChunkTimeoutOverridesNetwork:
+          apiDefaults.firstChunkTimeoutOverridesNetwork,
+      historyTrimMode: apiDefaults.historyTrimMode,
+      historyTrimTriggerPercent: apiDefaults.historyTrimTriggerPercent,
+      historyTrimStepPercent: apiDefaults.historyTrimStepPercent,
+      tokenizer: apiDefaults.tokenizer,
+      cacheControlTtl: apiDefaults.cacheControlTtl,
+      cacheBreakpointMode: apiDefaults.cacheBreakpointMode,
+      sessionIdMode: apiDefaults.sessionIdMode,
+      excludeReasoningFromContextBudget:
+          apiDefaults.excludeReasoningFromContextBudget,
+      useSystemInstruction: apiDefaults.useSystemInstruction,
+      // The address is a field of its own; the session id depends on it.
+      endpoint: endpoint.text.trim(),
+    ),
+  ).copyWith(endpoint: v.endpoint);
+
+  static final _recommendedTimeout =
+      '${apiDefaults.firstChunkTimeoutMs ~/ 1000}';
+  static final _recommendedReasoningCount =
+      '${apiDefaults.reasoningHistoryCount}';
+
+  /// Whether the Advanced section is already what [resetAdvanced] makes it.
+  bool get advancedIsRecommended =>
+      firstChunkTimeout.text.trim() == _recommendedTimeout &&
+      reasoningHistoryCount.text.trim() == _recommendedReasoningCount &&
+      ApiConfigDraft.normalizeValues(values) == _recommendedAdvanced(values);
+
+  /// Puts the Advanced section back on the recommended values. The message
+  /// layout and the extra parameters stay: a server that needed them still
+  /// does, and would refuse the next message without them.
+  void resetAdvanced() {
+    firstChunkTimeout.text = _recommendedTimeout;
+    reasoningHistoryCount.text = _recommendedReasoningCount;
+    edit(_recommendedAdvanced, now: true);
+  }
+
   void setModel(String id) {
     model.text = id;
     flush();

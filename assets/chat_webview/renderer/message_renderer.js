@@ -42,7 +42,7 @@ import { DEFAULT_TYPING_TEXT } from './typing_phase.js';
  *     .msg-footer
  *       .msg-meta            — gen-stat (full layout only)
  *       .msg-center-controls — .msg-switcher / .msg-regenerate-pill (newest reply)
- *       .msg-trailing-actions (> .msg-edit-btn .msg-copy-btn .msg-regenerate .msg-delete-btn .msg-actions-btn) or .edit-buttons
+ *       .msg-trailing-actions (> .msg-edit-btn .msg-delete-btn .msg-copy-btn .msg-regenerate .msg-actions-btn) or .edit-buttons
  *   .guided-swipe-container (toggled by bridge)
  * ============================================================ */
 
@@ -829,6 +829,13 @@ if (messageData.isEditing) classes.push('editing');
         iconHtml: ICON.edit,
       }));
       trailing.appendChild(this._createInlineAction({
+        className: 'msg-delete-btn',
+        action: 'delete-message',
+        messageId: m.id,
+        labelKey: 'delete',
+        iconHtml: ICON.trash,
+      }));
+      trailing.appendChild(this._createInlineAction({
         className: 'msg-copy-btn',
         action: 'copy-message',
         messageId: m.id,
@@ -838,15 +845,6 @@ if (messageData.isEditing) classes.push('editing');
       if (showRegen) {
         trailing.appendChild(this._createRegenerateButton(m.id));
       }
-
-      trailing.appendChild(this._createInlineAction({
-        className: 'msg-delete-btn',
-        action: 'delete-message',
-        messageId: m.id,
-        labelKey: 'delete',
-        iconHtml: ICON.trash,
-      }));
-
       trailing.appendChild(this._createInlineAction({
         className: 'msg-actions-btn',
         action: 'open-actions',
@@ -891,7 +889,7 @@ if (messageData.isEditing) classes.push('editing');
     if (!visible) {
       button?.remove();
     } else if (!button) {
-      row.querySelector('.msg-delete-btn').before(this._createRegenerateButton(section.dataset.messageId));
+      row.querySelector('.msg-actions-btn').before(this._createRegenerateButton(section.dataset.messageId));
     }
   }
 

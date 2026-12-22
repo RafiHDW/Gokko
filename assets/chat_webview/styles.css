@@ -886,18 +886,27 @@
     inset: -5px 0;
   }
 }
-/* A phone keeps the row to one line: Copy and Delete are in the menu. */
+/* A phone keeps the row to one line: Copy is in the menu. */
 @media (pointer: coarse) and (max-width: 767px) {
-  .msg-trailing-actions > .msg-copy-btn,
-  .msg-trailing-actions > .msg-delete-btn { display: none; }
+  .msg-trailing-actions > .msg-copy-btn { display: none; }
   .msg-trailing-actions .msg-inline-action { width: 44px; height: 44px; }
   .msg-regenerate-pill { gap: 5px; padding: 0 10px 0 8px; }
   .message-section.char[data-is-last] .msg-footer { gap: 4px; }
 }
+/* The newest reply's row has the switcher and Regenerate too: its icons are as
+   narrow as the switcher's arrows there, still 44px tall. */
+@media (pointer: coarse) and (max-width: 399px) {
+  .message-section.char[data-is-last] .msg-trailing-actions .msg-inline-action { width: 36px; }
+}
 /* The word matters more than its glyph where only one of them fits. */
-@media (pointer: coarse) and (max-width: 340px) {
+@media (pointer: coarse) and (max-width: 379px) {
   .msg-regenerate-pill { padding: 0 8px; }
   .msg-regenerate-pill svg { display: none; }
+}
+/* No room for Delete either: it is in the menu. */
+@media (pointer: coarse) and (max-width: 340px) {
+  .message-section.char[data-is-last] .msg-trailing-actions .msg-inline-action { width: 44px; }
+  .message-section.char[data-is-last] .msg-trailing-actions > .msg-delete-btn { display: none; }
 }
 .msg-inline-action:hover {
   color: var(--text-black, #fff);
@@ -910,7 +919,9 @@
 }
 .msg-copy-btn[data-copied="1"] .copy-icon { display: none; }
 .msg-copy-btn[data-copied="1"] .copied-icon { display: block; }
-.msg-delete-btn:hover {
+/* Red at rest too: it sits right beside Edit. */
+.msg-inline-action.msg-delete-btn { color: #e5484d; }
+.msg-inline-action.msg-delete-btn:hover {
   color: #ff6b6b;
   border-color: rgba(255, 107, 107, 0.45);
 }

@@ -15,9 +15,9 @@ abstract class MemoryGlobalSettings with _$MemoryGlobalSettings {
     @Default(true) bool enabled,
     @Default('fast') String memoryMode,
     @Default(true) bool autoCreateEnabled,
-    @Default(false) bool autoGenerateEnabled,
-    @Default(false) bool autoApproveEnabled,
-    @Default(7) int maxInjectedEntries,
+    @Default(true) bool autoGenerateEnabled,
+    @Default(true) bool autoApproveEnabled,
+    @Default(5) int maxInjectedEntries,
     @Default(true) bool memoryExcerptingEnabled,
     @Default('hybrid') String memoryPackingMode,
     @Default(500) int memoryExcerptTokensPerChunk,
@@ -62,7 +62,13 @@ abstract class MemoryGlobalSettings with _$MemoryGlobalSettings {
 /// values were misleadingly named because the "summary" prefix was
 /// about *where* memory goes, not about the summary feature itself.
 Map<String, dynamic> _migrateLegacyValuesInPlace(Map<String, dynamic> json) {
-  var result = json;
+  // Settings saved before these defaults changed keep what they meant then.
+  var result = {
+    'autoGenerateEnabled': false,
+    'autoApproveEnabled': false,
+    'maxInjectedEntries': 7,
+    ...json,
+  };
   final raw = result['injectionTarget'];
   if (raw == 'summary_block') {
     result = {...result, 'injectionTarget': 'hard_block'};

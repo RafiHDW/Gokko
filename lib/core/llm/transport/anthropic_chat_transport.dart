@@ -637,6 +637,10 @@ class AnthropicChatTransport implements ChatTransport {
 
   static String? _resolveTtl(String cacheControlTtl) {
     switch (cacheControlTtl) {
+      // The five-minute write costs a quarter more than plain input and a
+      // read a tenth of it, so one reply in four sent within five minutes
+      // already pays for the marks.
+      case 'auto':
       case '5min':
         return '5m';
       case '1h':

@@ -1018,6 +1018,9 @@ PromptResult _assembleMessages({
   final finalMessages = <PromptMessage>[];
   orderContinuityContextBlocks(messages);
   placeInPlaceSummary(messages, inPlaceSummary);
+  if (payload.sourceWindowVisibleMessageIds.isEmpty) {
+    placeRecalledContextNearNewest(messages);
+  }
   var historySeen = 0;
   for (final msg in messages) {
     if (msg.isHistory) {
@@ -1051,6 +1054,21 @@ PromptResult _assembleMessages({
           globalVars: currentGlobalVars,
           regexScripts: regexScripts,
         );
+  final noAssistant = NoAssistantOptions.of(
+    payload.preset,
+    charName: char.name,
+    userName: persona?.name ?? 'User',
+  );
+  if (noAssistant == null) {
+    int tokens(List<PromptMessage> list) =>
+        list.fold(0, (sum, m) => sum + estimateTokens(m.content));
+    final folded = foldRecalledContext(finalMessagesWithRegex);
+    if (folded.length != finalMessagesWithRegex.length) {
+      breakdown = breakdown.withMemoryOverhead(
+        tokens(folded) - tokens(finalMessagesWithRegex),
+      );
+    }
+  }
   final injectionReports = _transformLorebookAssemblyReports(
     reports: assemblyReports,
     regexScripts: regexScripts,
@@ -1086,11 +1104,7 @@ PromptResult _assembleMessages({
               buildApiMessages(
                 finalMessagesWithRegex,
                 reasoningHistoryCount: payload.apiConfig.reasoningHistoryCount,
-                noAssistant: NoAssistantOptions.of(
-                  payload.preset,
-                  charName: char.name,
-                  userName: persona?.name ?? 'User',
-                ),
+                noAssistant: noAssistant,
               ),
             ),
           ),

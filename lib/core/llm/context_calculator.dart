@@ -284,6 +284,18 @@ class ContextCalculator {
       }
     }
 
+    // No anchor to hold: the chat is new to this mode, or a compaction covered
+    // the anchor along with everything before it. When the whole history fits
+    // there is nothing to step over, and cutting it to the refill level would
+    // drop messages no summary has retold.
+    final held =
+        anchorId != null &&
+        anchorId.isNotEmpty &&
+        messages.any((m) => m.sourceMessageId == anchorId);
+    if (!held && _historyTokens(messages) <= room) {
+      return (messages, 0, false);
+    }
+
     // Re-anchor with headroom: the freed share is what the following turns
     // grow into, and how long the prefix — and the cache with it — holds still.
     if (target > 0) {
@@ -491,6 +503,33 @@ class TokenBreakdown {
       lorebookReserveTokens: lorebookReserveTokens,
       memoryTokens: memoryTokens,
       vectorLoreTokens: tokens,
+      fixedTotal: fixedTotal + tokens,
+      remaining: remaining - tokens,
+      visibleMessageIds: visibleMessageIds,
+    );
+  }
+
+  /// This breakdown with [tokens] more of recalled memory: what its tags cost
+  /// once it is written into a user message.
+  TokenBreakdown withMemoryOverhead(int tokens) {
+    if (tokens == 0) return this;
+    return TokenBreakdown(
+      sourceTokens: {
+        ...sourceTokens,
+        'memory': (sourceTokens['memory'] ?? 0) + tokens,
+      },
+      macroTokens: macroTokens,
+      staticTotal: staticTotal,
+      historyBudget: historyBudget,
+      historyTokens: historyTokens,
+      totalTokens: totalTokens + tokens,
+      cutoffIndex: cutoffIndex,
+      trimmedHistory: trimmedHistory,
+      historyAnchorId: historyAnchorId,
+      historyAnchorPinned: historyAnchorPinned,
+      lorebookReserveTokens: lorebookReserveTokens,
+      memoryTokens: memoryTokens + tokens,
+      vectorLoreTokens: vectorLoreTokens,
       fixedTotal: fixedTotal + tokens,
       remaining: remaining - tokens,
       visibleMessageIds: visibleMessageIds,

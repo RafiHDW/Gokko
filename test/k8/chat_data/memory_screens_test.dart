@@ -6,10 +6,11 @@ import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/summary_block.dart';
 import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
 import 'package:glaze_flutter/core/state/summary_providers.dart';
-import 'package:glaze_flutter/features/chat/widgets/memory_generation_settings_sheet.dart';
+import 'package:glaze_flutter/features/chat/widgets/memory_books_settings_form.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_graph_panel.dart';
+import 'package:glaze_flutter/features/chat/widgets/memory_settings_page.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
-import 'package:glaze_flutter/features/chat/widgets/summary_settings_sheet.dart';
+import 'package:glaze_flutter/features/chat/widgets/summary_settings_form.dart';
 
 import 'package:glaze_flutter/features/memory/state/auto_run_backoff_provider.dart';
 
@@ -249,14 +250,85 @@ void main() {
     tester,
   ) async {
     await open(tester, MemoryTab.summary);
-    await tester.tap(find.byTooltip('Summary settings'));
+    await tester.tap(find.byTooltip('Memory settings'));
     await settle(tester);
     await preview('summary-settings-412');
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester);
     expect(find.text('Discard changes?'), findsNothing);
-    expect(find.text('Summary settings'), findsNothing);
+    expect(find.text('Memory settings'), findsNothing);
   });
+
+  testWidgets('the settings of both halves are one page', (tester) async {
+    final fx = await open(tester, MemoryTab.summary);
+    await tester.tap(find.byTooltip('Memory settings'));
+    await settle(tester);
+    // Opens on the half it was opened from, at full height.
+    expect(find.text('Use the summary'), findsOneWidget);
+    expect(find.byType(MemoryBooksSettingsForm), findsNothing);
+    expect(tester.getTopLeft(find.byType(MemorySettingsPage)).dy, 0);
+    expect(find.text("I've already set these up for you"), findsOneWidget);
+    expect(find.text('— Rafi'), findsOneWidget);
+
+    // A change on each half, then straight out: both are stored.
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MemorySettingsPage),
+        matching: find.text('Memories'),
+      ),
+    );
+    await settle(tester);
+    await preview('memory-settings-page-books');
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(MemoryBooksSettingsForm),
+            matching: find.byType(Switch),
+          )
+          .first,
+    );
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
+    await settle(tester);
+    expect(find.byType(MemorySettingsPage), findsNothing);
+    expect((await real(tester, fx.book)).settings.enabled, isFalse);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MemorySheet)),
+    );
+    expect(
+      await real(
+        tester,
+        () => container
+            .read(summaryServiceProvider)
+            .isSummaryEnabled(memSessionId),
+      ),
+      isFalse,
+    );
+  });
+
+  for (final (name, brightness, locale) in [
+    ('dark', Brightness.dark, const Locale('en')),
+    ('light-ru', Brightness.light, const Locale('ru')),
+  ]) {
+    testWidgets('the author note fits, $name', (tester) async {
+      final fx = await seedMemory(tester);
+      await pumpK8(
+        tester,
+        sheetHost(
+          const MemorySettingsPage(charId: memCharId, sessionId: memSessionId),
+        ),
+        overrides: fx.overrides,
+        size: const Size(360, 780),
+        brightness: brightness,
+        locale: locale,
+      );
+      expect(find.text('— Rafi'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await preview('memory-settings-page-$name');
+    });
+  }
 
   testWidgets('the graph lists who and what the memories mention', (
     tester,
@@ -274,16 +346,54 @@ void main() {
     await preview('memory-graph-412');
   });
 
+  testWidgets('a reset puts memory back on the recommended values', (
+    tester,
+  ) async {
+    final fx = await seedMemory(tester);
+    final saved = <MemorySettingsEdit>[];
+    await pumpK8(
+      tester,
+      sheetHost(
+        MemoryBooksSettingsForm(
+          settings: const MemoryBookSettings(
+            autoGenerateEnabled: false,
+            autoApproveEnabled: false,
+            maxInjectedEntries: 12,
+            promptPreset: 'mine',
+          ),
+          onSave: (edit) async => saved.add(edit),
+        ),
+      ),
+      overrides: fx.overrides,
+      size: const Size(412, 2700),
+    );
+    await tapText(tester, 'Reset to recommended');
+    await tapText(tester, 'Reset');
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final after = saved.last.after.settings;
+    expect(after.autoGenerateEnabled, isTrue);
+    expect(after.autoApproveEnabled, isTrue);
+    expect(after.maxInjectedEntries, 5);
+    // A choice of the reader's, not a tuning.
+    expect(after.promptPreset, 'mine');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 5));
+    await closeK8(tester);
+  });
+
   testWidgets('settings unfolded', (tester) async {
     final fx = await seedMemory(tester);
     final saved = <MemorySettingsEdit>[];
     await pumpK8(
       tester,
       sheetHost(
-        MemoryGenerationSettingsSheet(
-          settings: const MemoryBookSettings(),
+        MemoryBooksSettingsForm(
+          settings: const MemoryBookSettings(
+            autoGenerateEnabled: false,
+            autoApproveEnabled: false,
+          ),
           onSave: (edit) async => saved.add(edit),
-          sessionId: memSessionId,
         ),
       ),
       overrides: fx.overrides,
@@ -303,7 +413,7 @@ void main() {
     await pumpK8(
       tester,
       sheetHost(
-        const SummarySettingsSheet(charId: memCharId, sessionId: memSessionId),
+        const SummarySettingsForm(charId: memCharId, sessionId: memSessionId),
       ),
       overrides: fx.overrides,
       size: const Size(412, 2600),

@@ -59,6 +59,7 @@ PromptPayload _payload({
       name: 'API',
       contextSize: contextSize,
       maxTokens: 100,
+      historyTrimMode: 'sliding',
     ),
     memorySelection: selection,
     memoryInjectionTarget: 'hard_block',

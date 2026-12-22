@@ -440,7 +440,8 @@ additionally requires `session.messages.last` to be a non-error assistant /
 character message. A user message must never trigger it.
 
 Whether it compacts is decided by tokens, never by a message count: once the
-prompt passes `SummaryCompactionSettings.triggerPercent` of what it may use,
+prompt passes `SummaryCompactionSettings.triggerPercent` (75 by default) of what
+it may use, runs retell until it is under `compactToPercent` (50 by default):
 the oldest summarizable messages outside the fresh tail (the rest of the
 window, and at least `SummaryChain.minTailMessages`) are retold as a level-1
 block. A run that would not make the block meaningfully shorter than its source
@@ -454,7 +455,12 @@ than `summaryShortenMinGainPercent` of its text is the last; a block that
 still comes back no shorter than its source is rejected. Once the live blocks
 take more than
 `mergePercent` of the window, adjacent blocks of one level are merged a level
-up and the merged ones are archived. A retelling aims at the block size or a
+up and the merged ones are archived, at most `_maxMergeBlocks` at a time so one
+step does not flatten the whole story. A block retells at most ten times its
+own size (`sourceCapFor`), more only when a long backlog would otherwise take
+dozens of requests. The gap between the two lines is what keeps the provider's
+prompt cache alive: every run rewrites the front of the history once. A
+retelling aims at the block size or a
 third of its messages, whichever is less; a merge at the block size or half of
 its parts (`mergeTargetFor`), since the parts are summaries already.
 
@@ -969,6 +975,16 @@ other system block:
   placement and wrapper tags. If neither sink is present but memory
   was selected, the memory is dropped and `memoryMacroMissing` is set
   in `memoryCoverage` so the Memory Activity card can warn the user.
+
+**Final position.** `placeRecalledContextNearNewest` moves the `memory` and
+`recalled_messages` blocks, wherever the first two mechanisms put them, to right
+before the newest user message, after `placeInPlaceSummary`. The picked entries
+change with nearly every reply; in front of the history they cost the provider's
+prompt cache the whole chat each time. `foldRecalledContext` then writes them
+into that user message when the request is built, since some local servers refuse
+a system message inside the chat. A Studio prompt (canon blocks present, or a
+source window set) is left alone, and so is a `{{memory}}` macro in the preset's
+own text. Covered by `test/memory_placement_test.dart`.
 
 Summary injection is independent and unchanged: the `{{summary}}`
 macro resolves to `MacroContext.summaryContent` (user-authored

@@ -157,6 +157,11 @@ abstract class AppSettings with _$AppSettings {
     /// entries and other data derived from the deleted point onward, so the
     /// user confirms before it happens. Off restores the old immediate delete.
     @Default(true) bool confirmMessageDelete,
+
+    /// Whether deleting one message also deletes every message after it, so
+    /// the chat goes on from the point before it. A multi-selection still
+    /// deletes only what was selected.
+    @Default(false) bool deleteFollowingMessages,
     @Default('en') String language,
     @Default(false) bool virtualKeyboardSend,
     // Retired with Our Picks. Still stored, synced and backed up so older
@@ -257,6 +262,7 @@ abstract final class AppSettingsPreferences {
     'allowMessageScripts',
     'allowExternalMedia',
     'confirmMessageDelete',
+    'deleteFollowingMessages',
     'language',
     'virtualKeyboardSend',
     'showOurPicks',
@@ -317,6 +323,9 @@ abstract final class AppSettingsPreferences {
       confirmMessageDelete:
           _coerceBool(prefs.get('confirmMessageDelete')) ??
           defaults.confirmMessageDelete,
+      deleteFollowingMessages:
+          _coerceBool(prefs.get('deleteFollowingMessages')) ??
+          defaults.deleteFollowingMessages,
       language: supportedAppLanguages.contains(savedLanguage)
           ? savedLanguage!
           : defaults.language,
@@ -389,6 +398,7 @@ abstract final class AppSettingsPreferences {
       'allowMessageScripts': normalized.allowMessageScripts,
       'allowExternalMedia': normalized.allowExternalMedia,
       'confirmMessageDelete': normalized.confirmMessageDelete,
+      'deleteFollowingMessages': normalized.deleteFollowingMessages,
       'language': normalized.language,
       'virtualKeyboardSend': normalized.virtualKeyboardSend,
       'showOurPicks': normalized.showOurPicks,
@@ -545,6 +555,7 @@ abstract final class AppSettingsPreferences {
       allowMessageScripts: values['allowMessageScripts'] as bool,
       allowExternalMedia: values['allowExternalMedia'] as bool,
       confirmMessageDelete: values['confirmMessageDelete'] as bool,
+      deleteFollowingMessages: values['deleteFollowingMessages'] as bool,
       language: values['language'] as String,
       virtualKeyboardSend: values['virtualKeyboardSend'] as bool,
       showOurPicks: values['showOurPicks'] as bool,
