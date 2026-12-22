@@ -89,9 +89,21 @@ skipped or forgotten.
 ## Releases
 
 A release is made by hand: run *Build Release (Publish)*
-(`.github/workflows/build-release.yml`) on `main`. When a release turns out to
-be broken, revert the squashed commit of the offending feature on `main` and
-release again — that is what squash-merging buys.
+(`.github/workflows/build-release.yml`) on `main`. *Draft* is ticked by default:
+
+1. The run makes a draft release that only people with write access can see. It
+   has no tag yet, and the in-app update check does not find it.
+2. Download the files from the draft and try them.
+3. Press *Publish release* on GitHub. That creates the tag and makes it public.
+
+A draft does not use up its version number. Building again in the same month
+updates the same draft: its files, commit and notes are replaced, so edit the
+notes last. Untick *Draft* to publish straight from the run. A draft is never
+announced in the Telegram group.
+
+When a release turns out to be broken, revert the squashed commit of the
+offending feature on `main` and release again — that is what squash-merging
+buys.
 
 **Switched off in this fork.** `auto-release.yml`, `build-branch.yml` and
 `release-article.yml` came from upstream and are kept as `*.yml.disabled`, so
@@ -160,7 +172,8 @@ selector.
 | *Build Release (Publish)* | `.github/workflows/build-release.yml` | The same set, plus a tagged GitHub Release carrying them as assets |
 
 **Platform selection.** Each workflow has an *Android (APK)* / *Windows (ZIP)* /
-*iOS (IPA)* / *Linux (pacman + tar.zst)* checkbox, all on by default. An unchecked
+*iOS (IPA)* / *Linux (pacman + tar.zst)* checkbox. Android and Windows are on by
+default in *Build Release (Publish)*, iOS and Linux are off. An unchecked
 platform does not build at all, so it costs no runner time and is absent from the
 release and the Telegram post. Unchecking every platform leaves nothing to do and
 the run stops after the metadata job.
