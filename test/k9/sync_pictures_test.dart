@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/retrying_cloud_adapter.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_queue.dart';
 import 'package:glaze_flutter/features/cloud_sync/sync_models.dart';
 
@@ -302,11 +303,16 @@ void main() {
       },
     );
 
-    test('the queue tries a failed picture again', () async {
+    test('a failed picture is tried again', () async {
       a.setAvatar('X', [1, 2, 3]);
       final flaky = _FlakyCloud(avatarX);
-      final device = Device('F', flaky, images: a.images)
-        ..characters.data.addAll(a.characters.data);
+      final device = Device(
+        'F',
+        flaky,
+        images: a.images,
+        through: (cloud) =>
+            RetryingCloudAdapter(cloud, _Login(), sleep: (_) async {}),
+      )..characters.data.addAll(a.characters.data);
       await device.push();
       expect(flaky.attempts, 2);
       expect(flaky.files.keys, contains(entryX));
@@ -373,6 +379,11 @@ void main() {
       expect(cloud.uploads, contains(avatarX));
     });
   });
+}
+
+class _Login extends Fake implements CloudCredentials {
+  @override
+  String? get accessToken => 'token';
 }
 
 /// Fails the first upload of [path] the way a dropped connection does.

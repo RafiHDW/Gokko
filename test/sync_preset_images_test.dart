@@ -50,6 +50,9 @@ class FakeAdapter implements CloudAdapter {
   Future<void> deleteFile(String path) => throw UnimplementedError('deleteFile');
 
   @override
+  Future<void> trash(String path) => deleteFile(path);
+
+  @override
   Future<void> deleteFolder(String path) =>
       throw UnimplementedError('deleteFolder');
 

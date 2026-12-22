@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import '../utils/missing_picture.dart';
+
 part 'chat_message.freezed.dart';
 part 'chat_message.g.dart';
 
@@ -254,7 +256,14 @@ extension ChatMessagePromptVisibility on ChatMessage {
 /// between [ChatMessage.imagePath] and [ChatMessage.extraImagePaths] exists
 /// only so old sessions keep rendering.
 extension ChatMessageAttachments on ChatMessage {
+  /// Without pictures cloud sync has not brought here yet: those are only
+  /// for the chat page ([storedAttachments]), never for a model.
   List<String> get attachments => [
+    for (final path in storedAttachments)
+      if (!MissingPicture.isReference(path)) path,
+  ];
+
+  List<String> get storedAttachments => [
     if (imagePath?.isNotEmpty == true) imagePath!,
     for (final path in extraImagePaths)
       if (path.isNotEmpty) path,

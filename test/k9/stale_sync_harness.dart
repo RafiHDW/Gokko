@@ -91,6 +91,26 @@ class SharedFakeCloud implements CloudAdapter {
 
   @override
   Future<void> deleteFile(String path) async => files.remove(path);
+
+  /// What went to the trash: path to bytes. A folder takes its files along.
+  final Map<String, String> trashed = {};
+  final Set<String> trashFailures = {};
+  void Function(String path)? afterTrash;
+
+  @override
+  Future<void> trash(String path) async {
+    if (trashFailures.contains(path)) throw Exception('trash failed: $path');
+    final gone = [
+      for (final p in files.keys)
+        if (p == path || p.startsWith('$path/')) p,
+    ];
+    if (gone.isEmpty) throw CloudFileNotFoundException(path);
+    for (final p in gone) {
+      trashed[p] = files.remove(p)!;
+      afterTrash?.call(p);
+    }
+  }
+
   @override
   Future<void> deleteFolder(String path) async =>
       files.removeWhere((k, _) => k.startsWith(path));
@@ -199,22 +219,46 @@ class StudioPresetStore extends _MapStore<StudioPreset>
     implements SyncStudioPresetStore {
   @override
   Future<void> put(StudioPreset preset) async => data[preset.id] = preset;
+
+  final Map<String, Map<String, Object?>> parts = {};
+  @override
+  Future<Map<String, Object?>?> unreadableParts(String id) async =>
+      parts[id] ?? const {};
+  @override
+  Future<void> putWithParts(
+    StudioPreset preset,
+    Map<String, Object?> parts,
+  ) async {
+    await put(preset);
+    this.parts[preset.id] = parts;
+  }
 }
 
 class ChatStore implements SyncChatStore {
   final Map<String, ChatSession> data = {};
   @override
+  Future<ChatSession?> mutateSession({
+    required String sessionId,
+    required ChatSession? Function(ChatSession session) mutate,
+  }) async {
+    final session = data[sessionId];
+    final changed = session == null ? null : mutate(session);
+    return changed == null ? null : data[sessionId] = changed;
+  }
+
+  static SessionMetadata metadataOf(ChatSession s) => SessionMetadata(
+    sessionId: s.id,
+    characterId: s.characterId,
+    sessionIndex: s.sessionIndex,
+    updatedAt: s.updatedAt,
+    messageCount: s.messages.length,
+    lastMessageContent: s.messages.lastOrNull?.content ?? '',
+    lastMessageTimestamp: 0,
+  );
+
+  @override
   Future<List<SessionMetadata>> getAllSessionMetadata() async => [
-    for (final s in data.values)
-      SessionMetadata(
-        sessionId: s.id,
-        characterId: s.characterId,
-        sessionIndex: s.sessionIndex,
-        updatedAt: s.updatedAt,
-        messageCount: s.messages.length,
-        lastMessageContent: '',
-        lastMessageTimestamp: 0,
-      ),
+    for (final s in data.values) metadataOf(s),
   ];
   @override
   Future<ChatSession?> getById(String id) async => data[id];
@@ -305,6 +349,13 @@ class _SessionRowStore {
   Future<List<Map<String, dynamic>>> getBySessionId(String sid) async =>
       data[sid] ?? [];
   Future<void> deleteBySessionId(String sid) async => data.remove(sid);
+  Future<void> applyBySessionId(
+    String sid,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    data[sid] = List.of(rows);
+  }
+
   Future<void> insertRaw(Map<String, dynamic> row) async =>
       data.putIfAbsent(row['sessionId'] as String? ?? '', () => []).add(row);
 }
@@ -444,7 +495,7 @@ class Device {
   );
 
   late final SyncEngine _engine = SyncEngine(
-    cloud,
+    _through?.call(cloud) ?? cloud,
     PrefsManifestProvider(_builder),
     characters,
     chats,
@@ -478,7 +529,10 @@ class Device {
     Duration.zero,
   );
 
-  Device(this.name, this.cloud, {ImageStore? images})
+  /// What stands between the engine and [cloud].
+  final CloudAdapter Function(CloudAdapter cloud)? _through;
+
+  Device(this.name, this.cloud, {ImageStore? images, this._through})
     : images = images ?? ImageStore();
 
   static const _linksKey = 'lorebookActivations';

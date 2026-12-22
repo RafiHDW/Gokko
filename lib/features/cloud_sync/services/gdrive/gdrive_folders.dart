@@ -76,6 +76,29 @@ class GDriveFolders {
     return parentId;
   }
 
+  /// The folder at [path] when it exists. Unlike [ensureFolder] it makes none.
+  Future<String?> findFolder(String path) async {
+    final cached = _folderIdCache[path];
+    if (cached != null) return cached;
+    final token = await _getAccessToken();
+    var parentId = 'root';
+    var current = '';
+    for (final part in path.split('/').where((s) => s.isNotEmpty)) {
+      current += '/$part';
+      final id =
+          _folderIdCache[current] ??
+          await _findFolderByName(part, parentId, token);
+      if (id == null) return null;
+      _folderIdCache[current] = parentId = id;
+    }
+    return parentId;
+  }
+
+  /// Drops what is remembered of the folder at [path] and everything in it.
+  void forget(String path) => _folderIdCache.removeWhere(
+    (key, _) => key == path || key.startsWith('$path/'),
+  );
+
   Future<String> resolvePathToParent(String path) async {
     final parts = path.split('/').where((s) => s.isNotEmpty).toList();
     if (parts.length < 2) return await getGlazeFolderId();

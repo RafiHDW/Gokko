@@ -10,20 +10,27 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/services/deep_link_service.dart';
 import '../../../../core/services/oauth_state.dart';
 import '../oauth_local_server.dart';
+import '../retrying_cloud_adapter.dart';
 import '../../sync_config.dart';
 import '../../../../core/services/credentials/secret_prefs.dart';
 
-class DropboxAuth {
+class DropboxAuth implements CloudCredentials {
   static const _authBase = 'https://www.dropbox.com/oauth2/authorize';
   static const _tokenUrl = 'https://api.dropboxapi.com/oauth2/token';
   static const _revokeUrl = 'https://api.dropboxapi.com/2/auth/token/revoke';
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 60),
-    ),
-  );
+  DropboxAuth({Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 60),
+            ),
+          );
+
+  final Dio _dio;
+  Future<void>? _refreshing;
 
   String? _accessToken;
   String? _refreshToken;
@@ -32,6 +39,7 @@ class DropboxAuth {
   String? _uid;
   String? _codeVerifier;
 
+  @override
   String? get accessToken => _accessToken;
   bool get isConnected => _accessToken != null && _refreshToken != null;
 
@@ -141,11 +149,26 @@ class DropboxAuth {
     if (_accessToken == null) throw StateError('Not authenticated');
     if (_expiresAt != null &&
         DateTime.now().millisecondsSinceEpoch >= _expiresAt!) {
-      await _refreshAccessToken();
-      await _persistTokens();
+      await _refreshOnce();
     }
     return _accessToken!;
   }
+
+  @override
+  Future<void> refreshRejected(String? rejected) async {
+    if (rejected == null || rejected != _accessToken) return;
+    await _refreshOnce();
+  }
+
+  /// Requests run side by side; one refresh serves all of them.
+  Future<void> _refreshOnce() => _refreshing ??= () async {
+    try {
+      await _refreshAccessToken();
+      await _persistTokens();
+    } finally {
+      _refreshing = null;
+    }
+  }();
 
   Future<void> _persistTokens() async {
     final prefs = await SharedPreferences.getInstance();

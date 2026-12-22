@@ -20,6 +20,13 @@ abstract class SyncChatStore {
   Future<List<SessionMetadata>> getAllSessionMetadata();
   Future<ChatSession?> getById(String id);
   Future<void> put(ChatSession s);
+
+  /// Changes the stored chat in one transaction. Null when there is none, or
+  /// [mutate] returned null.
+  Future<ChatSession?> mutateSession({
+    required String sessionId,
+    required ChatSession? Function(ChatSession session) mutate,
+  });
   Future<void> delete(String id);
 }
 
@@ -80,14 +87,24 @@ abstract class SyncTrackerSnapshotStore {
   Future<List<String>> getAllSessionIds();
   Future<List<Map<String, dynamic>>> getBySessionId(String sessionId);
   Future<void> deleteBySessionId(String sessionId);
-  Future<void> insertRaw(Map<String, dynamic> snapshot);
+
+  /// Replaces everything of [sessionId] with [rows], all of it or nothing.
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  );
 }
 
 abstract class SyncTrackerValueStore {
   Future<List<String>> getAllSessionIds();
   Future<List<Map<String, dynamic>>> getBySessionId(String sessionId);
   Future<void> deleteBySessionId(String sessionId);
-  Future<void> insertRaw(Map<String, dynamic> tracker);
+
+  /// Replaces everything of [sessionId] with [rows], all of it or nothing.
+  Future<void> applyBySessionId(
+    String sessionId,
+    List<Map<String, dynamic>> rows,
+  );
 }
 
 abstract class SyncStudioConfigStore {
@@ -102,6 +119,14 @@ abstract class SyncStudioPresetStore {
   Future<StudioPreset?> getById(String id);
   Future<void> put(StudioPreset preset);
   Future<void> delete(String id);
+
+  /// The stored parts this build cannot read, by the names in
+  /// `StudioPresetParts`. Null when one is not even JSON, so there is no
+  /// telling what it held.
+  Future<Map<String, Object?>?> unreadableParts(String id);
+
+  /// [put], with [parts] stored where [preset] has blanks for them.
+  Future<void> putWithParts(StudioPreset preset, Map<String, Object?> parts);
 }
 
 abstract class SyncChatSummaryStore {

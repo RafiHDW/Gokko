@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/memory_book.dart';
+import '../../../core/models/memory_book_codec.dart';
 import '../../../core/services/credentials/connection_keys.dart';
 import '../../../core/services/credentials/credential_filter.dart';
 import '../../../core/utils/image_tag_markup.dart';
@@ -118,13 +119,27 @@ class SyncSerialization {
     try {
       canonical = MemoryBook.fromJson(json).toJson();
     } catch (_) {
-      // Hashed as it is.
+      // `toJson` of the model leaves its entries as objects, which are hashed
+      // as they are.
+      if (json['entries'] is! List<MemoryEntry>) canonical = _readable(json);
     }
     return computeSyncHash({
       'sessionId': canonical['sessionId'],
       'entries': canonical['entries'] ?? <dynamic>[],
       'settings': const <String, dynamic>{},
     });
+  }
+
+  /// [book] without what this build cannot read: its own hash of the book
+  /// leaves that out as well.
+  static Map<String, dynamic> _readable(Map<String, dynamic> book) {
+    try {
+      return MemoryBookCodec.decodeBook(
+        jsonDecode(jsonEncode(book)) as Map<String, dynamic>,
+      ).toJson();
+    } catch (_) {
+      return book;
+    }
   }
 
   static final _defaultMemorySettings = const MemoryBookSettings().toJson();

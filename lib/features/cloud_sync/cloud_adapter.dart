@@ -9,6 +9,11 @@ abstract class CloudAdapter {
   Future<Uint8List> downloadBinary(String path);
   Future<void> deleteFile(String path);
   Future<void> deleteFolder(String path);
+
+  /// Moves the file or folder at [path], with everything in it, to where the
+  /// service lets the user bring it back from. Creates nothing on the way and
+  /// throws [CloudFileNotFoundException] when there is nothing there.
+  Future<void> trash(String path);
   Future<List<CloudFileInfo>> listFolder(String path);
   Future<Map<String, dynamic>?> getAccountInfo();
   Future<void> invalidateFolderCache();

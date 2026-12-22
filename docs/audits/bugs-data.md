@@ -36,15 +36,15 @@ sync account was touched.
 | D12 | An image that failed to upload is never retried | Fixed | M | 3 |
 | D13 | Memory book settings never sync | Fixed | S | 3 |
 | D14 | Edits to two different lorebooks force an all-or-nothing choice | Confirmed (test) | L | 6 |
-| D15 | Chat pictures are uploaded although sync means to strip them | Confirmed (test) | M | 4 |
+| D15 | Chat pictures are uploaded although sync means to strip them | Fixed | M | 4 |
 | D16 | Pictures made by older builds are missing after a restore | Fixed | S | 2 |
-| D17 | "Sync done" appears while conflicts are waiting | Confirmed (code) | S | 4 |
-| D18 | Sync fails on short network problems instead of retrying | Confirmed (code) | S | 4 |
-| D19 | An interrupted pull can leave trackers or folders half empty | Confirmed (code) | M | 4 |
+| D17 | "Sync done" appears while conflicts are waiting | Fixed | S | 4 |
+| D18 | Sync fails on short network problems instead of retrying | Fixed | S | 4 |
+| D19 | An interrupted pull can leave trackers or folders half empty | Fixed | M | 4 |
 | D20 | A keyless restore can put a key in the wrong profile | Fixed | S | 2 |
 | D21 | A crash while saving can leave a broken image | Fixed | S | 5 |
 | D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Fixed | M | 5 |
-| D23 | Deleted characters leave files behind, here and in the cloud | Importers fixed, rest confirmed (code) | M | 4 |
+| D23 | Deleted characters leave files behind, here and in the cloud | Fixed | M | 4 |
 | D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Partly fixed | L | 5, 6 |
 | D25 | Dead code and outdated docs | Fixed outside sync | S | 5 |
 
@@ -353,6 +353,14 @@ sync account was touched.
   test), and keep local image blocks when a pull updates a chat.
 - **Checked:** a real session kept its image path and inline data in the cloud
   file; the same session decoded to maps was stripped.
+- **Fixed:** differently from the proposal. Each picture is a cloud file named by its
+  content (`chat_pictures/`), uploaded once, before the chat that refers to it, and put
+  back on a pull (`SyncChatPictures`). That includes the files of finished image blocks. A
+  pull never takes a picture from a message that has one here, so a device on an older
+  version cannot remove them. One that is not in the cloud shows a note and is looked
+  for on every pull. Unused files go to the cloud's trash after a day, once every chat is
+  known not to use them. The stripper is gone.
+  Tests: `test/cloud_sync/sync_chat_pictures_test.dart`.
 
 ### D16. Pictures made by older builds are missing after a restore
 
@@ -379,6 +387,8 @@ sync account was touched.
 - **Fix:** use the same conflict message in both cases, and put wipe and
   disconnect behind the lock.
 - **Checked:** read only.
+- **Fixed:** as proposed. Wipe and disconnect refuse with an error while a sync runs.
+  Tests: `test/cloud_sync/sync_operation_lock_test.dart`.
 
 ### D18. Sync fails on short network problems instead of retrying
 
@@ -394,6 +404,10 @@ sync account was touched.
 - **Fix:** decide on `DioException.type`, the status code and `Retry-After`.
   Force a refresh after a 401.
 - **Checked:** read only.
+- **Fixed:** as proposed, in `RetryingCloudAdapter` and `CloudRetryPolicy`: whole cloud
+  operations are repeated, each tried at most five times, so a create whose answer got
+  lost is found and not made twice. A wait of over a minute ends the sync.
+  Tests: `test/cloud_sync/cloud_retry_test.dart`.
 
 ### D19. An interrupted pull can leave trackers or folders half empty
 
@@ -409,6 +423,8 @@ sync account was touched.
 - **Fix:** one transaction per entity, with the parsing done before the delete.
 - **Checked:** read only. A later pull normally repairs it, unless this device
   pushes first.
+- **Fixed:** as proposed, also for lorebooks, presets and API connections.
+  Tests: `test/cloud_sync/pull_replaces_whole_entities_test.dart`.
 
 ### D20. A keyless restore can put a key in the wrong profile
 
@@ -480,6 +496,13 @@ sync account was touched.
 - **Checked:** read only.
 - **Fixed (importers only):** `clearLibraryTables` empties every table but the Studio
   presets, which no other app's backup can replace. A new table is covered by default.
+- **Fixed (sync):** `SyncDeletedPictures`. Once the deletion is published, the item's
+  picture folder goes to the cloud's trash, only when the cloud lists the item as deleted,
+  it does not exist here and no other push brings it back. A device that receives the
+  deletion removes the avatar, thumbnail and gallery files nothing else shows. Still
+  open: single images removed from a gallery stay in the cloud, and deleting a persona
+  leaves its avatar file on the device it was deleted on.
+  Tests: `test/cloud_sync/sync_deleted_pictures_test.dart`.
 
 ### D24. Large libraries: slow sync, slow deletes, memory-heavy backup
 
@@ -547,7 +570,7 @@ discard someone's work, and most are small.
 1. **Stop data loss:** D1, D2, D3, D4, D5. Done.
 2. **Backup and import accuracy:** D6, D10, D11, D16, D20.
 3. **Sync carries everything:** D7, D8, D9, D12, D13. Done.
-4. **Sync holds up when interrupted:** D15, D17, D18, D19, D23.
+4. **Sync holds up when interrupted:** D15, D17, D18, D19, D23. Done.
 5. **Storage safety and cleanup:** D21, D22, D25, and the export paging, bulk
    delete and session list parts of D24.
 6. **Larger work, one PR each:** D14, and the sync manifest part of D24.

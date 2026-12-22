@@ -8,6 +8,7 @@
   "lorebook_entries_enable": "Enable entries",
   "lorebook_book_card_custom": "Own settings for this lorebook",
   "lorebook_book_card_global": "Follows the global settings",
+  "chat_picture_missing": "Picture not synced yet",
   "sync_wipe_last_title": "One last check",
   "sync_wipe_title": "Delete the cloud copy?",
   "sync_disconnect_title": "Disconnect {}?",

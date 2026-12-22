@@ -10,18 +10,21 @@ import 'gdrive_folders.dart';
 
 class GDriveAdapter implements CloudAdapter {
   final GDriveAuth _auth;
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 60),
-    ),
-  );
+  final Dio _dio;
   late final GDriveFolders _folders;
   late final GDriveFiles _files;
 
-  GDriveAdapter(this._auth) {
-    _folders = GDriveFolders(_auth.getValidToken);
-    _files = GDriveFiles(_folders, _auth.getValidToken);
+  GDriveAdapter(this._auth, {Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 60),
+            ),
+          ) {
+    _folders = GDriveFolders(_auth.getValidToken, dio: dio);
+    _files = GDriveFiles(_folders, _auth.getValidToken, dio: dio);
   }
 
   @override
@@ -58,6 +61,9 @@ class GDriveAdapter implements CloudAdapter {
 
   @override
   Future<void> deleteFolder(String path) => _folders.deleteFolder(path);
+
+  @override
+  Future<void> trash(String path) => _files.trash(path);
 
   @override
   Future<List<CloudFileInfo>> listFolder(String path) async {
