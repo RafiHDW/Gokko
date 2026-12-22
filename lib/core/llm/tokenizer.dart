@@ -113,5 +113,3 @@ String _cacheKey(String text) {
   if (text.length <= 128) return text;
   return md5.convert(utf8.encode(text)).toString();
 }
-
-void clearTokenCache() => _tokenCache.clear();

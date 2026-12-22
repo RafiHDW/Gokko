@@ -39,9 +39,7 @@ class FlutterBackupImporter extends BackupHelpers {
   /// back from disk instead of being materialised in memory.
   static const int _spillToDiskBytes = 8 * 1024 * 1024;
 
-  @override
   final AppDatabase db;
-  @override
   final ImageStorageService imageStorage;
   final ImportCancellationToken _cancel;
   final List<Map<String, dynamic>> _legacyStudioRuntimeRows = [];
@@ -117,11 +115,6 @@ class FlutterBackupImporter extends BackupHelpers {
       _legacyStudioRuntimeRows.clear();
     }
   }
-
-  Future<void> import(
-    Map<String, dynamic> data, {
-    void Function(String stage)? onProgress,
-  }) => importFromLegacyJson(data, onProgress: onProgress);
 
   Future<void> _importFromZip(
     Archive archive, {

@@ -40,16 +40,6 @@ class SessionLorebookEvolutionRepo {
 
   final AppDatabase db;
 
-  Stream<List<SessionLorebookEvolutionRow>> watchBySessionId(String sessionId) {
-    return (db.select(db.sessionLorebookEvolutionRows)
-          ..where((row) => row.chatSessionId.equals(sessionId))
-          ..orderBy([
-            (row) => OrderingTerm.asc(row.lorebookId),
-            (row) => OrderingTerm.asc(row.entryId),
-          ]))
-        .watch();
-  }
-
   Future<List<Lorebook>> applyOverlays({
     required String sessionId,
     required List<Lorebook> lorebooks,
@@ -135,24 +125,6 @@ class SessionLorebookEvolutionRepo {
       lorebooks: effective,
       overlayTargets: knownTargets,
     );
-  }
-
-  Future<Map<String, SessionLorebookEvolutionRow>> getByTargets({
-    required String sessionId,
-    required Iterable<(String lorebookId, String entryId)> targets,
-  }) async {
-    final keys = targets
-        .map((target) => '${target.$1}\u0000${target.$2}')
-        .toSet();
-    if (sessionId.isEmpty || keys.isEmpty) return const {};
-    final rows = await (db.select(
-      db.sessionLorebookEvolutionRows,
-    )..where((row) => row.chatSessionId.equals(sessionId))).get();
-    return {
-      for (final row in rows)
-        if (keys.contains('${row.lorebookId}\u0000${row.entryId}'))
-          '${row.lorebookId}\u0000${row.entryId}': row,
-    };
   }
 
   Future<SessionLorebookEvolutionRow?> getByTarget({

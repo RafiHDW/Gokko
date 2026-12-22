@@ -10,12 +10,6 @@ const _cookieKey = 'gz_cf_clearance_janitor';
 const _expiryKey = 'gz_cf_expiry_janitor';
 const _uaKey = 'gz_cf_ua_janitor';
 
-/// Browser UA passed in every Dio request to janitorai.com.
-/// Must match what the challenge WebView sends, otherwise CF rejects the cookie.
-const cfBrowserUA =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
-
 /// Coordinates the Cloudflare Turnstile challenge for janitorai.com.
 ///
 /// Flow:
@@ -31,28 +25,10 @@ class CfChallengeService {
   /// `true` while waiting for the UI WebView to obtain `cf_clearance`.
   final isPending = ValueNotifier<bool>(false);
 
-  String? _cached;
   String? _savedUA;
   Completer<String?>? _pending;
 
-  /// The UA that the challenge WebView used — must match subsequent API requests.
-  String? get activeUA => _savedUA;
-
   void setWebViewUA(String ua) => _savedUA = ua;
-
-  /// Returns the cached `cf_clearance` cookie if still within TTL, else null.
-  Future<String?> getCookie() async {
-    if (_cached != null) return _cached;
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getSecret(_cookieKey);
-    final expiry = prefs.getInt(_expiryKey) ?? 0;
-    if (stored != null && DateTime.now().millisecondsSinceEpoch < expiry) {
-      _cached = stored;
-      _savedUA ??= prefs.getString(_uaKey);
-      return stored;
-    }
-    return null;
-  }
 
   /// Signals the UI to show the challenge WebView and waits until
   /// [completeChallengeWith] is called. Concurrent callers share the same wait.
@@ -73,7 +49,9 @@ class CfChallengeService {
           return null;
         },
       );
-      _cfLog('solve() — completed, cookie=${result != null ? 'present' : 'null'}');
+      _cfLog(
+        'solve() — completed, cookie=${result != null ? 'present' : 'null'}',
+      );
       return result;
     } finally {
       isPending.value = false;
@@ -87,7 +65,9 @@ class CfChallengeService {
       _cfLog('completeChallengeWith() — no pending challenge, ignoring');
       return;
     }
-    _cfLog('completeChallengeWith() — cookie=${cookie != null ? 'present' : 'null'}');
+    _cfLog(
+      'completeChallengeWith() — cookie=${cookie != null ? 'present' : 'null'}',
+    );
     if (cookie != null) unawaited(_persist(cookie));
     _pending!.complete(cookie);
   }
@@ -98,7 +78,6 @@ class CfChallengeService {
   /// cf_clearance cookie that will be issued by the next challenge.
   void invalidate() {
     _cfLog('invalidate() called');
-    _cached = null;
     SharedPreferences.getInstance().then((p) {
       p.remove(_cookieKey);
       p.remove(_expiryKey);
@@ -106,7 +85,6 @@ class CfChallengeService {
   }
 
   Future<void> _persist(String value) async {
-    _cached = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setSecret(_cookieKey, value);
     if (_savedUA != null) await prefs.setString(_uaKey, _savedUA!);

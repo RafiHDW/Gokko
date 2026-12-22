@@ -157,18 +157,6 @@ class GlazeToast {
       isError: true,
     );
   }
-
-  static void errorWithCopy(BuildContext context, String prefix, Object err) {
-    final text = '$prefix${formatError(err)}';
-    show(
-      context,
-      text,
-      duration: 8000,
-      position: ToastPosition.top,
-      isError: true,
-      showCopyButton: true,
-    );
-  }
 }
 
 // ── Internal state tracker ────────────────────────────────────────────────────

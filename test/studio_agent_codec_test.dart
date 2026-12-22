@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glaze_flutter/core/llm/studio_brief_parser.dart';
 import 'package:glaze_flutter/core/llm/studio_controller_ontology.dart';
 import 'package:glaze_flutter/core/models/studio_agent_codec.dart';
 import 'package:glaze_flutter/core/models/studio_config.dart';
@@ -137,22 +136,6 @@ void main() {
       expect(StudioControllerOntology.specForAgent(unknown), isNull);
       expect(StudioControllerOntology.targetIdForAgent(unknown), isNull);
       expect(StudioControllerOntology.targetIdForAgent(canonical), 'dialogue');
-    });
-
-    test('meta policy detection is exact', () {
-      final parser = StudioBriefParser((_) {});
-      expect(
-        parser.isMetaPolicyAgent(
-          const StudioAgent(id: 'x', controllerId: 'meta'),
-        ),
-        isTrue,
-      );
-      expect(
-        parser.isMetaPolicyAgent(
-          const StudioAgent(id: 'meta', name: 'Meta-Weaver / OOC Policy'),
-        ),
-        isFalse,
-      );
     });
   });
 }

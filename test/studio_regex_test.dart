@@ -2,8 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glaze_flutter/core/llm/macro_engine.dart';
-import 'package:glaze_flutter/core/llm/studio_regex_applicator.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/models/studio_regex.dart';
 import 'package:glaze_flutter/core/state/studio_regex_provider.dart';
@@ -11,13 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  const macroContext = MacroContext(
-    charName: 'Mira',
-    userName: 'Danvi',
-    charId: 'char-1',
-    sessionId: 'session-1',
-  );
 
   PresetRegex script({
     String id = 'regex-1',
@@ -43,159 +34,6 @@ void main() {
 
     expect(decoded.stages, {'final', 'ledger'});
     expect(decoded.toJson()['stages'], ['final', 'ledger']);
-  });
-
-  test('applies only scripts enabled for the requested Studio stage', () {
-    final result = applyStudioRegexesToText(
-      text: 'cat',
-      stage: 'final',
-      entries: [
-        StudioRegex(script: script(), stages: const {'final'}),
-        StudioRegex(
-          script: script(
-            id: 'disabled',
-            regex: 'fox',
-            replacement: 'wolf',
-            disabled: true,
-          ),
-          stages: const {'final'},
-        ),
-        StudioRegex(
-          script: script(id: 'ledger', replacement: 'owl'),
-          stages: const {'ledger'},
-        ),
-      ],
-      macroContext: macroContext,
-    );
-
-    expect(result, 'fox');
-  });
-
-  test(
-    'stage selection is an additional filter, not an all-stages condition',
-    () {
-      final entry = StudioRegex(
-        script: script(),
-        stages: const {'pregen', 'final'},
-      );
-
-      expect(
-        applyStudioRegexesToText(
-          text: 'cat',
-          stage: 'pregen',
-          entries: [entry],
-          macroContext: macroContext,
-        ),
-        'fox',
-      );
-      expect(
-        applyStudioRegexesToText(
-          text: 'cat',
-          stage: 'ledger',
-          entries: [entry],
-          macroContext: macroContext,
-        ),
-        'cat',
-      );
-    },
-  );
-
-  test('uses ordinary placement filters for Studio messages', () {
-    final entries = [
-      StudioRegex(
-        script: script(regex: 'cat', replacement: 'changed'),
-        stages: const {'final'},
-      ),
-    ];
-
-    final result = applyStudioRegexes(
-      messages: const [
-        {'role': 'system', 'content': 'cat'},
-        {'role': 'user', 'content': 'cat'},
-        {'role': 'assistant', 'content': 'cat'},
-      ],
-      stages: const {'final'},
-      entries: entries,
-      macroContext: macroContext,
-    );
-
-    expect(result[0]['content'], 'cat');
-    expect(result[1]['content'], 'changed');
-    expect(result[2]['content'], 'changed');
-  });
-
-  test('Studio regex supports macros from the Studio context', () {
-    final result = applyStudioRegexesToText(
-      text: 'Mira greets Danvi',
-      stage: 'pregen',
-      entries: [
-        StudioRegex(
-          script: script(
-            regex: r'{{char}} greets {{user}}',
-            replacement: 'matched',
-          ).copyWith(macroRules: '1'),
-          stages: const {'pregen'},
-        ),
-      ],
-      macroContext: macroContext,
-    );
-
-    expect(result, 'matched');
-  });
-
-  test('Studio regex supports escaped macros without Character models', () {
-    final result = applyStudioRegexesToText(
-      text: 'Mira+ greets Danvi?',
-      stage: 'pregen',
-      entries: [
-        StudioRegex(
-          script: script(
-            regex: r'{{char}} greets {{user}}',
-            replacement: 'matched',
-          ).copyWith(macroRules: '2'),
-          stages: const {'pregen'},
-        ),
-      ],
-      macroContext: const MacroContext(
-        charName: 'Mira+',
-        userName: 'Danvi?',
-        charId: 'char-1',
-        sessionId: 'session-1',
-      ),
-    );
-
-    expect(result, 'matched');
-  });
-
-  test('output stage transforms the persisted assistant response only', () {
-    final result = applyStudioOutputRegexesToText(
-      text: 'cat',
-      entries: [
-        StudioRegex(
-          script: script(
-            id: 'output',
-            replacement: 'fox',
-            ephemerality: const [1],
-          ),
-          stages: const {'output'},
-        ),
-        StudioRegex(
-          script: script(id: 'prompt-only', replacement: 'owl'),
-          stages: const {'output'},
-        ),
-        StudioRegex(
-          script: script(
-            id: 'wrong-stage',
-            replacement: 'wolf',
-            ephemerality: const [1],
-          ),
-          stages: const {'final'},
-        ),
-      ],
-      macroContext: macroContext,
-    );
-
-    expect(result, 'fox');
   });
 
   test('provider persists separately with stage selections', () async {

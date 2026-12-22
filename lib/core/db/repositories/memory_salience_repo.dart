@@ -11,13 +11,6 @@ class MemorySalienceRepo {
 
   const MemorySalienceRepo(this.db);
 
-  Future<MemorySalience?> getByEntryId(String entryId) {
-    return (db.select(db.memorySalienceRows)
-          ..where((row) => row.memoryEntryId.equals(entryId)))
-        .getSingleOrNull()
-        .then((row) => row == null ? null : _rowToModel(row));
-  }
-
   Future<List<MemorySalience>> getBySessionId(String sessionId) {
     return (db.select(db.memorySalienceRows)
           ..where((row) => row.chatSessionId.equals(sessionId)))
@@ -44,12 +37,6 @@ class MemorySalienceRepo {
             createdAt: Value(salience.createdAt),
           ),
         );
-  }
-
-  Future<void> deleteByEntryId(String entryId) {
-    return (db.delete(
-      db.memorySalienceRows,
-    )..where((row) => row.memoryEntryId.equals(entryId))).go();
   }
 
   Future<void> deleteBySessionId(String sessionId) {

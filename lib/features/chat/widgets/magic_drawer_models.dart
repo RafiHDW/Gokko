@@ -108,47 +108,4 @@ class MagicDrawerStats {
     this.memoryCoverage = const {},
     this.triggeredMemories = const [],
   });
-
-  MagicDrawerStats copyWith({
-    int? promptTokens,
-    int? approximateHistoryTokens,
-    int? contextSize,
-    int? characterTokens,
-    int? presetTokens,
-    int? personaTokens,
-    int? summaryTokens,
-    int? vectorLoreTokens,
-    int? keywordLoreTokens,
-  }) {
-    return MagicDrawerStats(
-      character: character,
-      activePreset: activePreset,
-      activePresetDisplayName: activePresetDisplayName,
-      activePersona: activePersona,
-      apiConfig: apiConfig,
-      session: session,
-      sessionCount: sessionCount,
-      messageCount: messageCount,
-      lorebookEntryCount: lorebookEntryCount,
-      memoryEntryCount: memoryEntryCount,
-      regexCount: regexCount,
-      summaryChars: summaryChars,
-      promptTokens: promptTokens ?? this.promptTokens,
-      approximateHistoryTokens:
-          approximateHistoryTokens ?? this.approximateHistoryTokens,
-      contextSize: contextSize ?? this.contextSize,
-      characterTokens: characterTokens ?? this.characterTokens,
-      presetTokens: presetTokens ?? this.presetTokens,
-      personaTokens: personaTokens ?? this.personaTokens,
-      summaryTokens: summaryTokens ?? this.summaryTokens,
-      vectorLoreTokens: vectorLoreTokens ?? this.vectorLoreTokens,
-      keywordLoreTokens: keywordLoreTokens ?? this.keywordLoreTokens,
-      summaryContent: summaryContent,
-      memoryContent: memoryContent,
-      memoryMacroContent: memoryMacroContent,
-      memoryInjectionTarget: memoryInjectionTarget,
-      memoryCoverage: memoryCoverage,
-      triggeredMemories: triggeredMemories,
-    );
-  }
 }

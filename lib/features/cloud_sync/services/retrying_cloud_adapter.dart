@@ -83,9 +83,6 @@ class RetryingCloudAdapter implements CloudAdapter {
   }
 
   @override
-  Future<bool> isConnected() => inner.isConnected();
-
-  @override
   Future<void> ensureFolder(String path) =>
       _run(() => inner.ensureFolder(path));
 

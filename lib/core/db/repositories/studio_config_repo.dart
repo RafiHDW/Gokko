@@ -32,23 +32,6 @@ class StudioConfigRepo implements SyncStudioConfigStore {
     return rows.map(_rowToModel).toList(growable: false);
   }
 
-  /// The profile new sessions inherit — the newest one, created on demand.
-  ///
-  /// Used by the global Studio slot settings, which have no session to scope
-  /// to. Deliberately not called on read: creating a row just because a
-  /// settings screen was opened would bind every unbound session to an empty
-  /// profile.
-  Future<StudioConfig> ensureDefaultProfile() async {
-    final profiles = await getAll();
-    if (profiles.isNotEmpty) return profiles.first;
-    const id = 'studio_profile_default';
-    final now = currentTimestampSeconds();
-    const profile = StudioConfig(sessionId: id, enabled: true);
-    final stamped = profile.copyWith(createdAt: now, updatedAt: now);
-    await upsert(stamped);
-    return stamped;
-  }
-
   @override
   Future<StudioConfig?> getById(String id) => getBySessionId(id);
 

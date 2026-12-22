@@ -628,15 +628,6 @@ class LedgerReconciliationRunRepo {
         _db.ledgerReconciliationEffects,
       )..where((row) => row.runId.equals(runId))).getSingleOrNull();
 
-  Future<List<LedgerReconciliationEffectRow>> readEffects(String sessionId) =>
-      (_db.select(_db.ledgerReconciliationEffects)
-            ..where((row) => row.sessionId.equals(sessionId))
-            ..orderBy([
-              (row) => OrderingTerm.asc(row.createdAt),
-              (row) => OrderingTerm.asc(row.runId),
-            ]))
-          .get();
-
   Future<ReconciliationEffectValidation> validateEffect(
     LedgerReconciliationSuccessfulRunRow run,
   ) async {

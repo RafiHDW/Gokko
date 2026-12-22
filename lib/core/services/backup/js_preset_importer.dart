@@ -9,9 +9,7 @@ import '../image_storage_service.dart';
 import 'backup_helpers.dart';
 
 class JsPresetImporter extends BackupHelpers {
-  @override
   final AppDatabase db;
-  @override
   final ImageStorageService imageStorage;
 
   /// What could not be brought over, for the end of the restore.
@@ -20,7 +18,9 @@ class JsPresetImporter extends BackupHelpers {
   JsPresetImporter(this.db, this.imageStorage);
 
   Future<void> importPresets(
-      Map<String, dynamic> kv, Map<String, dynamic> ls) async {
+    Map<String, dynamic> kv,
+    Map<String, dynamic> ls,
+  ) async {
     final presetList = <Map<String, dynamic>>[];
 
     for (final source in [kv, ls]) {
@@ -66,7 +66,9 @@ class JsPresetImporter extends BackupHelpers {
     for (final presetJson in presetList) {
       try {
         final preset = mapJsPreset(presetJson);
-        await db.into(db.presets).insertOnConflictUpdate(
+        await db
+            .into(db.presets)
+            .insertOnConflictUpdate(
               PresetsCompanion.insert(
                 presetId: preset.id,
                 name: preset.name,
@@ -79,7 +81,10 @@ class JsPresetImporter extends BackupHelpers {
     }
   }
 
-  Future<void> importTheme(Map<String, dynamic> ls, Map<String, dynamic> kv) async {
+  Future<void> importTheme(
+    Map<String, dynamic> ls,
+    Map<String, dynamic> kv,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
 
     final themeState = ls['gz_theme_state'];
@@ -114,7 +119,11 @@ class JsPresetImporter extends BackupHelpers {
 
     if (presetsList == null || presetsList.isEmpty) return;
 
-    final activeId = (ls['gz_theme_active_preset'] ?? kv['gz_theme_active_preset'] ?? 'default').toString();
+    final activeId =
+        (ls['gz_theme_active_preset'] ??
+                kv['gz_theme_active_preset'] ??
+                'default')
+            .toString();
     final storage = await ThemePresetStorage.create();
     final compat = storage.savedChoices;
     final imported = <ThemePreset>[];

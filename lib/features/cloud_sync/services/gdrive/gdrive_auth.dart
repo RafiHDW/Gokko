@@ -42,7 +42,6 @@ class GDriveAuth implements CloudCredentials {
 
   @override
   String? get accessToken => _accessToken;
-  String? get folderId => _folderId;
   bool get isConnected => _accessToken != null && _refreshToken != null;
 
   void loadTokens(Map<String, dynamic>? tokens) {

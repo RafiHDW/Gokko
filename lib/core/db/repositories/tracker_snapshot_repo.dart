@@ -6,7 +6,6 @@ import '../../models/historical_message_window.dart';
 
 import '../../models/tracker.dart';
 import '../../models/tracker_snapshot.dart';
-import '../../llm/game_time.dart';
 import '../../utils/time_helpers.dart';
 import '../app_db.dart';
 
@@ -124,45 +123,6 @@ class TrackerSnapshotRepo {
     return row == null ? null : _rowToModel(row);
   }
 
-  /// Replaces the complete clock tuple at an existing anchor while preserving
-  /// every unrelated tracker and the snapshot's identity/commit metadata.
-  Future<void> replaceGameClock({
-    required TrackerSnapshot snapshot,
-    required GameTimeState clock,
-    String provenance = 'manual_clock_edit',
-  }) async {
-    if (clock.format() == null) {
-      throw ArgumentError('A complete valid game clock is required');
-    }
-    final existingByName = {
-      for (final tracker in snapshot.trackers) tracker.name: tracker,
-    };
-    final values = <String, String>{
-      GameTimeState.timeKey: clock.time!,
-      GameTimeState.dateKey: clock.date!,
-      GameTimeState.dayKey: '${clock.day}',
-    };
-    final trackers = snapshot.trackers
-        .where((tracker) => !values.containsKey(tracker.name))
-        .toList();
-    for (final entry in values.entries) {
-      final existing = existingByName[entry.key];
-      trackers.add(
-        Tracker(
-          sessionId: snapshot.sessionId,
-          name: entry.key,
-          value: entry.value,
-          scope: existing?.scope ?? 'ledger',
-          provenance: provenance,
-          basisRevisionNumber: existing?.basisRevisionNumber ?? 0,
-          basisRevisionHash: existing?.basisRevisionHash ?? '',
-          updatedAt: existing?.updatedAt ?? snapshot.createdAt,
-        ),
-      );
-    }
-    await upsert(snapshot.copyWith(trackers: trackers));
-  }
-
   /// Fetch the latest committed snapshot for [sessionId] (the accepted state
   /// the next generation should build on). Returns `null` if there are no
   /// committed snapshots (e.g. a brand-new session).
@@ -241,21 +201,6 @@ class TrackerSnapshotRepo {
           ..where((t) => t.swipeId.equals(swipeId))
           ..where((t) => t.agentSwipeId.equals(agentSwipeId)))
         .write(const TrackerSnapshotsCompanion(committed: Value(1)));
-  }
-
-  /// Marks and returns the latest snapshot for [sessionId] as committed.
-  /// Callers that maintain another provenance-anchored store can use the exact
-  /// returned anchor instead of guessing by timestamp.
-  Future<TrackerSnapshot?> commitLatest(String sessionId) async {
-    final latest = await getLatest(sessionId);
-    if (latest == null) return null;
-    await commit(
-      sessionId: sessionId,
-      messageId: latest.messageId,
-      swipeId: latest.swipeId,
-      agentSwipeId: latest.agentSwipeId,
-    );
-    return latest;
   }
 
   /// Delete all snapshots for a message (across all swipes/agent-swipes).

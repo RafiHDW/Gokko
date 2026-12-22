@@ -47,7 +47,6 @@ abstract class SyncManifestProvider {
   });
   Future<SyncManifest> readLocalManifest();
   Future<void> writeLocalManifest(SyncManifest manifest);
-  Future<void> clearLocalManifest();
   Future<void> clearDeleted(Set<String> keys);
   Future<String> getDeviceId();
   Future<bool> isDeleted(String type, String id);

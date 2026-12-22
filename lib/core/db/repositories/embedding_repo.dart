@@ -22,16 +22,6 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
     )..where((e) => e.entryId.equals(entryId))).getSingleOrNull();
   }
 
-  Future<List<EmbeddingRow>> getAll() {
-    return select(embeddings).get();
-  }
-
-  Future<List<EmbeddingRow>> getBySourceType(String sourceType) {
-    return (select(
-      embeddings,
-    )..where((e) => e.sourceType.equals(sourceType))).get();
-  }
-
   Future<List<EmbeddingRow>> getBySourceId(String sourceId) {
     return (select(
       embeddings,
@@ -63,12 +53,6 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
 
   Future<void> deleteByEntryId(String entryId) {
     return (delete(embeddings)..where((e) => e.entryId.equals(entryId))).go();
-  }
-
-  Future<void> deleteBySourceType(String sourceType) {
-    return (delete(
-      embeddings,
-    )..where((e) => e.sourceType.equals(sourceType))).go();
   }
 
   @override
@@ -127,77 +111,8 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
     );
   }
 
-  Future<void> putEmbeddingError({
-    required String entryId,
-    required String sourceType,
-    String? sourceId,
-    required String textHash,
-    required Map<String, dynamic> error,
-    List<String>? retrievalHints,
-    Map<String, dynamic>? retrievalMetadata,
-  }) async {
-    final hintsJson = retrievalMetadata != null
-        ? jsonEncode(retrievalMetadata)
-        : retrievalHints != null
-        ? jsonEncode(retrievalHints)
-        : null;
-
-    await put(
-      EmbeddingsCompanion.insert(
-        entryId: entryId,
-        sourceType: Value(sourceType),
-        sourceId: Value(sourceId),
-        vectorsBlob: const Value(null),
-        textHash: Value(textHash),
-        retrievalHintsJson: Value(hintsJson),
-        errorJson: Value(jsonEncode(error)),
-        updatedAt: Value(currentTimestampSeconds()),
-      ),
-    );
-  }
-
   List<List<double>>? decodeVectors(EmbeddingRow row) {
     if (row.vectorsBlob == null) return null;
     return bytesToVectorList(row.vectorsBlob!);
-  }
-
-  bool hasUsableVectors(EmbeddingRow row) {
-    final blob = row.vectorsBlob;
-    return blob != null && blob.length > 4 && isValidVectorListBlob(blob);
-  }
-
-  List<String>? decodeHints(EmbeddingRow row) {
-    if (row.retrievalHintsJson == null) return null;
-    try {
-      final decoded = jsonDecode(row.retrievalHintsJson!);
-      if (decoded is List) return decoded.cast<String>();
-      if (decoded is Map && decoded['hints'] is List) {
-        return (decoded['hints'] as List).cast<String>();
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Map<String, dynamic>? decodeMetadata(EmbeddingRow row) {
-    if (row.retrievalHintsJson == null) return null;
-    try {
-      final decoded = jsonDecode(row.retrievalHintsJson!);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Map<String, dynamic>? decodeError(EmbeddingRow row) {
-    if (row.errorJson == null) return null;
-    try {
-      return jsonDecode(row.errorJson!) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
-    }
   }
 }

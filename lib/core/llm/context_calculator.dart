@@ -446,15 +446,6 @@ class TokenBreakdown {
     return null;
   }
 
-  int get lorebookTotal =>
-      (sourceTokens['lorebook'] ?? 0) +
-      (macroTokens['lorebooks'] ?? 0) +
-      vectorLoreTokens;
-
-  double get historyFillPercent => historyBudget > 0
-      ? (historyTokens / historyBudget * 100).clamp(0, 100)
-      : 0;
-
   /// Returns a copy with the visible message ids replaced. Used by
   /// [buildPrompt] to keep the recomputed breakdown consistent with
   /// the post-cutoff state after the deferred memory refilter.

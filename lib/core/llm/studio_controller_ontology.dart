@@ -167,8 +167,10 @@ class StudioControllerOntology {
           'Write the final visible RP response using the full prompt and the prior controller briefs.',
       outputContract:
           'At chat time, output only the final visible RP response. Obey all controller briefs and final formatting/content constraints.',
-      laneOwns: 'the final response prose — all scene writing, dialogue, narration, and action.',
-      laneSkip: 'analysis, tracking, constraint checking — those belong to the pre-generation agents.',
+      laneOwns:
+          'the final response prose — all scene writing, dialogue, narration, and action.',
+      laneSkip:
+          'analysis, tracking, constraint checking — those belong to the pre-generation agents.',
       refreshPolicy: 'turn',
       temperature: 0.8,
       maxTokens: 8000,
@@ -179,10 +181,14 @@ class StudioControllerOntology {
     StudioControllerSpec(
       id: 'post_clean',
       name: 'Post Clean',
-      purpose: 'Audit the final response for factual errors and cliches, then rewrite it cleanly. Applies styling state from the current beauty state.',
-      outputContract: 'Output the cleaned/rewritten assistant message. Append a <glaze_beauty_state> JSON marker if styling state changed.',
-      laneOwns: 'factual accuracy, cliche/echo removal, prose cleanup, and styling application.',
-      laneSkip: 'scene content, character decisions, dialogue substance — the Main Writer already wrote those.',
+      purpose:
+          'Audit the final response for factual errors and cliches, then rewrite it cleanly. Applies styling state from the current beauty state.',
+      outputContract:
+          'Output the cleaned/rewritten assistant message. Append a <glaze_beauty_state> JSON marker if styling state changed.',
+      laneOwns:
+          'factual accuracy, cliche/echo removal, prose cleanup, and styling application.',
+      laneSkip:
+          'scene content, character decisions, dialogue substance — the Main Writer already wrote those.',
       refreshPolicy: 'turn',
       temperature: 0.3,
       maxTokens: 8000,
@@ -192,10 +198,14 @@ class StudioControllerOntology {
     StudioControllerSpec(
       id: 'ledger',
       name: 'Studio Ledger',
-      purpose: 'Track session-level state: present characters, location, time, unresolved threads, and key facts — a canonical source of truth for continuity.',
-      outputContract: 'Output a compact session-state delta (present now, location, time, facts, threads). Used by Continuity and available as {{studio_session_state}}.',
-      laneOwns: 'session-level canonical state: who is present, where, when, what facts are established, and which threads are open.',
-      laneSkip: 'scene prose, dialogue, character psychology, pacing — those belong to the other agents.',
+      purpose:
+          'Track session-level state: present characters, location, time, unresolved threads, and key facts — a canonical source of truth for continuity.',
+      outputContract:
+          'Output a compact session-state delta (present now, location, time, facts, threads). Used by Continuity and available as {{studio_session_state}}.',
+      laneOwns:
+          'session-level canonical state: who is present, where, when, what facts are established, and which threads are open.',
+      laneSkip:
+          'scene prose, dialogue, character psychology, pacing — those belong to the other agents.',
       refreshPolicy: 'turn',
       temperature: 0.2,
       maxTokens: 1600,
@@ -231,12 +241,6 @@ class StudioControllerOntology {
     }
     return agents;
   }
-
-  /// Trailing chat messages a controller is handed. Specs that leave it at 0
-  /// fall back to the pipeline default of 5. Accepts a nullable spec for
-  /// convenience with [specForAgent].
-  static int contextSizeOf(StudioControllerSpec? spec) =>
-      spec != null && spec.contextSize > 0 ? spec.contextSize : 5;
 
   /// Map an existing agent back to its controller spec. Prefers the agent's
   /// [StudioAgent.specId], then its [StudioAgent.controllerId]; returns null

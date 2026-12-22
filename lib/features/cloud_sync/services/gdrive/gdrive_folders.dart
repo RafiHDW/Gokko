@@ -27,8 +27,6 @@ class GDriveFolders {
 
   String? get glazeFolderId => _glazeFolderId;
 
-  void setGlazeFolderId(String? v) => _glazeFolderId = v;
-
   void invalidateCache() {
     _folderIdCache.clear();
     _glazeFolderId = null;

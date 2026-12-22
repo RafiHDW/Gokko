@@ -48,16 +48,6 @@ String? _effectiveChatGoogleFontName(ThemePreset preset) {
   return preset.chatGoogleFontName ?? preset.googleFontName;
 }
 
-final chatFontSizeProvider = Provider<double>((ref) {
-  final preset = ref.watch(themeProvider).activePreset;
-  return preset.chatFontSizeValue;
-});
-
-final chatLetterSpacingProvider = Provider<double>((ref) {
-  final preset = ref.watch(themeProvider).activePreset;
-  return preset.chatLetterSpacing;
-});
-
 class ChatFontStyle {
   final double fontSize;
   final double letterSpacing;
@@ -76,18 +66,6 @@ final chatFontStyleProvider = Provider<ChatFontStyle>((ref) {
     letterSpacing: preset.chatLetterSpacing,
     fontFamily: ref.watch(chatFontFamilyProvider).value,
   );
-});
-
-final uiFontSizeProvider = Provider<double?>((ref) {
-  final preset = ref.watch(themeProvider).activePreset;
-  final v = preset.uiFontSize;
-  if (v == 'system' || v == null) return null;
-  return preset.uiFontSizeValue;
-});
-
-final uiLetterSpacingProvider = Provider<double>((ref) {
-  final preset = ref.watch(themeProvider).activePreset;
-  return preset.uiLetterSpacing;
 });
 
 final _loadedFonts = <String>{};

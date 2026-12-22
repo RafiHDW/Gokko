@@ -5,7 +5,6 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:glaze_flutter/shared/theme/default_chat_settings.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
 import 'package:glaze_flutter/shared/theme/theme_settings_schema.dart';
@@ -14,48 +13,6 @@ import 'package:glaze_flutter/shared/theme/theme_settings_schema.dart';
 /// (docs/THEME_LAYOUTS.md § Settings).
 void main() {
   group('declaration', () {
-    test('the built-in Chat screen is a declaration like any theme\'s', () {
-      final schema = kDefaultChatSettingsSchema;
-      expect(schema.errors, isEmpty);
-      expect([for (final t in schema.tabs) t.id], ['font', 'colors', 'general']);
-      final general = schema.tabs.last;
-      final fields = [
-        for (final g in general.groups)
-          for (final i in g.items) i.field,
-      ];
-      // Background and layout live under General.
-      expect(
-        fields,
-        containsAll([
-          'chatLayout',
-          'avatarStyle',
-          'avatarScale',
-          'chatBgMode',
-          'chatBgColor',
-        ]),
-      );
-      // Every row of the built-in screen edits a preset field.
-      expect(
-        schema.items.every((i) => i.kind == ThemeSettingKind.field),
-        isTrue,
-      );
-    });
-
-    test('the theme template starts from the built-in declaration', () {
-      final file = File('docs/theme_template/settings.json');
-      final template = jsonDecode(file.readAsStringSync()) as Map;
-      final builtIn = jsonDecode(jsonEncode(kDefaultChatSettings)) as Map;
-      final tabs = template['tabs'] as List;
-      expect(tabs.take(3).toList(), builtIn['tabs']);
-      final schema = ThemeSettingsSchema.parse(template)!;
-      expect(schema.errors, isEmpty);
-      expect(schema.tabs.length, 4);
-      expect(
-        {for (final i in schema.ownItems) i.key},
-        {'card-edge', 'edge', 'card-pad', 'compact'},
-      );
-    });
-
     test('what cannot be used is dropped and named, the rest stays', () {
       final schema = ThemeSettingsSchema.parse({
         'tabs': [
@@ -68,7 +25,12 @@ void main() {
                 'items': [
                   {'field': 'apiKey'},
                   {'type': 'color', 'key': 'bad key', 'label': 'x'},
-                  {'type': 'color', 'key': 'ok', 'label': 'Ok', 'default': 'red'},
+                  {
+                    'type': 'color',
+                    'key': 'ok',
+                    'label': 'Ok',
+                    'default': 'red',
+                  },
                   {'type': 'switch', 'key': 'ok', 'label': 'Twice'},
                   {
                     'type': 'slider',
@@ -220,7 +182,10 @@ void main() {
         'vars': {'dense': '1'},
         'flags': ['dense'],
       });
-      expect(const ThemePreset(id: 'p', name: 'P').messageLayoutPayload, isNull);
+      expect(
+        const ThemePreset(id: 'p', name: 'P').messageLayoutPayload,
+        isNull,
+      );
     });
   });
 

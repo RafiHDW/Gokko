@@ -1,8 +1,5 @@
 import 'dart:convert';
 
-import '../../../core/models/character.dart';
-import '../../../core/models/persona.dart';
-import '../../../core/models/preset.dart';
 import 'chat_bridge_controller.dart';
 
 /// Outgoing identity / persona / layout commands. The host stores
@@ -37,21 +34,5 @@ class IdentityBridgeCommands {
       'personaAvatarUrl': _host.personaAvatarUrl,
     });
     await _host.evalJs('window.bridge?.setIdentity($payload)');
-  }
-
-  Future<void> applyLayout(String layout) {
-    final normalized = _host.normalizeLayout(layout);
-    _host.currentChatLayout = normalized;
-    return _host.evalJs(
-      'window.bridge?.applyLayout?.("${_host.escape(normalized)}")',
-    );
-  }
-
-  void setRegexContext(
-    List<PresetRegex> regexes,
-    Character? char,
-    Persona? persona,
-  ) {
-    _host.setRegexContext(regexes, char, persona);
   }
 }

@@ -173,11 +173,8 @@ Covered by `leave_during_reply_test.dart`.
 ### INV-IG1: Image generation runs after text generation completes
 
 `ImageTagStage` is scheduled by `PostGenCoordinator` only after the SSE stream
-completes and the assistant message commit succeeds. With Studio disabled it
-runs against that committed result. With Studio enabled it awaits
-`CleanerStage`, reloads the canonical session from `ChatRepo`, and only then
-processes image tags, so images bind to the selected final/cleaned/partial
-swipe. It never runs concurrently with text generation. `continueMessage()`
+completes and the assistant message commit succeeds. It
+runs against that committed result. It never runs concurrently with text generation. `continueMessage()`
 uses the same pipeline and post-generation coordinator, bound to the merged
 message — see INV-CM2. An errored stream returns before post-gen, and an abort
 bumps `AbortHandler`'s gen id so every stage bails, so neither reaches the
@@ -190,8 +187,7 @@ it reaches the page through `bridge.setImageGenerating()`. A pending block is
 rendered *queued* whenever that flag is down: no elapsed clock (nothing is
 elapsing), no Stop button (there is no `_imgGenCancelToken` to cancel yet), and
 a label that says so. That covers the whole reply stream and the post-gen work
-before the image stage, which with Studio on runs the cleaner first and can
-take seconds. The flip carries no re-render of its own — the reply's last chunk
+before the image stage. The flip carries no re-render of its own — the reply's last chunk
 is already painted — so `refreshImgGenPlaceholderState()` restamps the blocks
 on screen, and restamps `data-start` with them: the clock was stamped when the
 block was *rendered*, so without that a block that waited out a long reply
@@ -697,155 +693,25 @@ Tests: `test/memory_message_delete_test.dart`.
 
 ---
 
-## 4b. Studio Tracker Invariants
+## 4b. Nested Swipe and Memory Graph Invariants
 
-These cover the tracker-around-generator pipeline used by Studio. See also
-`docs/rules/generation.md` for the rules every contributor touching `MemoryStudioService`,
-`ControllerPhaseRunner`, `StudioAgentExecutor`, or `ControllerBatcher` must
-follow.
-
-### INV-ST1: Trackers receive ≤ contextSize last messages, not full history ✅ ENFORCED (Phase 3)
-
-`StudioHistoryLimiter.limitTrackerHistory` owns the tracker history cap and
-slices the trailing `contextSize` messages before tracker prompt construction.
-It also owns per-message text truncation (head 40% + `[Trimmed ...]` marker +
-tail 60%, rune-counted) and conservative HTML stripping that preserves
-`==...==` markers and code fences. The tracker context hard-cap is 200.
-
-The final generator does NOT use this trim — it uses
-`StudioPreset.maxFinalHistoryMessages` (default 50). MemoryBook injection
-(`dynamic_context` block: memory, summary, worldInfo) is NOT trimmed — only
-the `chat_history` block is. Users without rolling summary keep long-term memory
-via MemoryBook (static `dynamic_context` injection), not via chat history.
-
-### INV-ST2: maxFinalHistoryMessages applies to the generator ✅ ENFORCED
-
-`StudioHistoryLimiter` keeps a persisted, stable `chat_history` suffix for the
-final generator. After a completed assistant turn crosses either
-`StudioPreset.maxFinalHistoryMessages` (default 50) or the 70K estimated token
-high-water mark, it advances the boundary by roughly half the current window
-on a complete user-assistant chunk boundary. A trailing user message never
-rotates the window. Trackers are governed by INV-ST1 instead.
-
-### INV-ST3: Same-(provider, model, phase) trackers batch into one LLM request ✅ ENFORCED (Phase 5)
-
-`ControllerBatcher.groupAgents` keys batch groups by resolved protocol, model,
-and agent phase. Agents selected by `shouldRunIndividually` are pulled out and
-run as individual requests. Pre-generation and post-processing agents must not
-share a batch because their runtime context differs; the POST-cleaner remains a
-separate post-generation rewrite pass.
+The Studio, cleaner and Ledger runtime is gone (see `docs/ARCHITECTURE.md`); its
+invariants went with it. Numbers are kept.
 
 ### INV-ST4: Nested agentSwipes (cleaned / final) ✅ ENFORCED
 
 The `AgentSwipe` class and `agentSwipes` / `agentSwipeId` / `studioOutputs`
-fields live on `ChatMessage`. The POST-cleaner writes a blue `'cleaned'`
-sub-swipe via `ChatRepo.appendAgentSwipe(kind: 'cleaned')`, preserving the
-original `'final'` as the parent (lazy-migrated on first clean). Blue
+fields live on `ChatMessage`. Chats from Glaze can hold blue `'cleaned'` sub-swipes
+next to the original `'final'`; Gokko shows them and writes no new ones. Blue
 sub-swipe navigation goes through `ChatMessageService.setAgentSwipe` /
 `changeAgentSwipe`; the WebView renders an `agent-switcher` (blue) control
-when `agentSwipes.length > 1`. `appendAgentSwipe` syncs
-`agentSwipes`+`agentSwipeId` into `swipesMeta[swipeId]` so green-swipe
-round-trips preserve the nested swipes. `ChatRepo.updateAgentSwipeContent`
-and `ChatRepo.removeAgentSwipe` are the atomic in-place swipe editers
-(used by the swipe-first cleaner flow — see below); they re-sync
-`swipesMeta` the same way.
+when `agentSwipes.length > 1`. `agentSwipes` and `agentSwipeId` are kept in
+`swipesMeta[swipeId]`, so green-swipe round-trips preserve the nested swipes.
 
 A full regeneration (`SavedMessageWriter.writeAssistant` with
 `regenTargetId`) resets `agentSwipes` to a single fresh `'final'` pointing
 at the new text — the old `'cleaned'` sub-swipe (which applied to the
-previous content) is dropped. The `studioFinalOnly` re-run branch (append a
-`'final'` without touching green swipes) is NOT restored: it depended on
-the removed 8-controller `regenerateIntermediateAgent` orchestration.
-Hold mode (Marinara) is not implemented.
-
-#### Swipe-first cleaner lifecycle (UX phase) ✅ ENFORCED
-
-`CleanerStage.run` pre-creates an empty `'cleaned'`
-swipe at cleaner start and finalizes it based on the outcome. The cascade
-checks partial text BEFORE `skipped`/fallback, so a timeout or skip with
-streamed text never loses what the user saw live:
-- `wasCleaned==true` → `updateAgentSwipeContent` fills it with the cleaned
-  text + `genTime` (cleaner elapsed) + `tokens` (estimateTokens).
-- `wasCleaned==false` AND `_lastStreamedText` non-empty → save the complete
-  latest streamed partial into the swipe (ops log marks `partialSaved`). Covers
-  `timeout`, `skipped`, and any other non-ok status that produced stream
-  chunks before failing.
-- `wasCleaned==false` AND nothing streamed AND `status=='skipped'` →
-  `removeAgentSwipe` reverts active to the parent `'final'`.
-- `wasCleaned==false` AND nothing streamed (other) → `removeAgentSwipe`
-  reverts to the parent `'final'`.
-- Abort mid-cleaner → `removeAgentSwipe` (no partial save on abort).
-- Hard pipeline failure (`catch`) → best-effort finalize: save partial if
-  `_lastStreamedText` is non-empty, otherwise `removeAgentSwipe`. Skipped
-  when the cascade already committed (`_finalized==true`).
-- `finally` → best-effort `removeAgentSwipe` when no path finalized
-  (`_finalized==false`), so a stale empty `'cleaned'` bubble never lingers.
-
-`CleanerStage._lastStreamedText` /
-`_preCreatedCleanerSwipeId` / `_preCreatedMessageId` / `_finalized` are
-instance fields, reset in the `run` finally block so state
-never leaks across runs.
-
-### INV-ST5: Tracker failure aborts Studio after two retries ✅ ENFORCED
-
-`ControllerPhaseRunner` owns the tracker phase and the hard-failure decision.
-`StudioBatchCoordinator` owns whole-batch retries, while
-`StudioAgentExecutor` owns individual tracker retries; each path gets the
-initial attempt plus two retries. If a tracker still fails, or a batch response
-has a missing/unparseable `<result>` block, `ControllerPhaseRunner` returns an
-error before the final generator runs. There is no individual fallback from an
-exhausted batch and no final generation with partial tracker output. The final
-generator's own failure also aborts the turn.
-
-### INV-ST6: Batch budget and concurrency caps ✅ ENFORCED (Phase 5.7.2)
-
-Batch `maxTokens` = Σ per-tracker `maxTokens`, capped by `resolved.contextSize ~/ 2`
-(output ceiling = half the context window; the other half is input). Batch
-`temperature` = MIN across the group (low-temp wins for deterministic
-trackers). Batch `contextSize` = MAX across the group (the tracker that needs
-20 messages gets 20; the tracker that needs 5 sees more, which is safe).
-
-Concurrent in-flight tracker requests: `_maxConcurrentGroups = 4` for the
-phase. Conservative default for desktop (Marinara runs 8/4 on a server; one
-user hitting one provider with 8 concurrent SSE streams is a real rate-limit
-risk).
-
-### INV-ST7: Studio cache-friendly prompt ordering ✅ ENFORCED (Phase 6.1)
-
-`ControllerBatcher.buildBatchSystemPrompt` orders the batch system prompt as
-`<role>` (shared role text) → `<lore>` (shared static + dynamic + trimmed
-history) → `<agents>` (per-agent `<agent_task>` XML) → required output format.
-Shared stable content sits at the prefix; per-agent volatile content sits at
-the tail. `StudioMessageBuilder.buildSharedBatchMessages` orders shared messages
-as `static_context` → `dynamic_context` → `chat_history` for the same reason.
-This gives the provider's prompt cache (Anthropic ephemeral /
-OpenRouter `cache_control`) a long stable prefix to hit across turns.
-`cacheControlTtl` / `cacheBreakpointMode` are wired through
-`ResolvedAgentConfig.fromApiConfig` → `ChatTransportRequest` → transport.
-
-### INV-ST8: Studio configuration is turn-scoped ✅ ENFORCED
-
-A normal generation resolves one `StudioTurnConfigSnapshot` at turn start and
-passes it through prompt construction, trackers, final generation,
-POST-cleaner, and Ledger. Downstream stages must prefer the supplied snapshot
-and must not re-read mutable Studio preset, API, or pipeline settings during
-that turn. The API-config list is immutable. A manual action that starts a
-separate operation may resolve a fresh snapshot.
-
-`StudioLedgerService` remains the compatibility facade, but it does not own
-durable mutation details. `LedgerTurnCommitter` exclusively owns normal-turn
-Ledger/fact/snapshot writes, and `LedgerReconciliationCommitter` exclusively
-owns reconciliation and replacement writes. Their transaction and stale-fence
-ordering must not be bypassed by runners, stages, or callers.
-
-### INV-ST9: Cleaner execution has lease authority ✅ ENFORCED
-
-Cleaner runs acquire a `CleanerRunLease` keyed by `(sessionId, messageId)`.
-Same-key execution is latest-wins: the successor cancels all registered tokens
-and waits for prior cleanup. Superseded queued runs do not start; distinct keys
-may run concurrently. A run may publish shared cleaner UI/token state only
-while `lease.ownsSharedState`, and may perform normal message-specific effects
-only while `lease.isCurrent`.
+previous content) is dropped.
 
 ### INV-ST10: Memory Graph (entity extraction + salience) is DISABLED
 
@@ -855,10 +721,6 @@ produces garbage entities. The 4 graph tables
 (`memory_entity_rows`, `memory_salience_rows`, `memory_cadence_rows`,
 `memory_consolidation_rows`) remain in the DB for forward compat but
 receive no new rows.
-
-Entity tracking is handled by **Studio Ledger** (LLM-based, writes
-`npc:Name.field`, `world:location`, `scene.present_entities` into
-`tracker_rows`) — see INV-ST1 through INV-ST9.
 
 **Do NOT re-enable** the heuristic extractor without rewriting it for
 non-English text. Reference for a future LLM-based approach:
@@ -870,7 +732,8 @@ non-English text. Reference for a future LLM-based approach:
 ## 4c. Tracker Snapshot Rollback Invariants
 
 The tracker snapshot system provides per-agent-swipe rollback for canonical
-tracker state written by Studio Ledger.
+tracker state. Studio Ledger wrote it; Gokko only keeps, reads and rolls back
+what a library from Glaze already holds.
 
 ### INV-TS1: Snapshots are write-once; rollback is emergent ✅ ENFORCED (Phase 1-4)
 
@@ -934,25 +797,6 @@ Each snapshot is anchored at `(sessionId, messageId, swipeId, agentSwipeId)`
 state at the exact granularity the user navigates: swiping back through
 agent sub-swipes (e.g. `'final'` → `'cleaned'`) restores the matching
 tracker state, because each agent sub-swipe has its own snapshot row.
-
-### INV-TS5: POST-cleaner clones parent snapshot ✅ ENFORCED (Phase 2)
-
-The POST-cleaner clones the parent message's snapshot into the new `'cleaned'`
-agent-swipe anchor so the cleaned sub-swipe inherits the parent's tracker
-state; the original `'final'` snapshot is preserved. Two paths:
-
-- **Swipe-first flow (UX phase, `CleanerStage.run`):**
-  the snapshot is cloned at pre-create time (right after
-  `appendAgentSwipe(kind: 'cleaned', content: '')`), before the cleaner
-  runs. So even if the cleaner crashes the pre-created swipe already has a
-  valid snapshot anchor.
-- **Legacy fallback (`post_cleaner_service.applyCleanedText`):** used when
-  pre-create failed earlier; clones after the append inside `applyCleanedText`.
-
-Code ref: `CleanerStage` (pre-create snapshot clone) and
-`PostCleanerService.applyCleanedText` (fallback); both call
-`snapshotRepo.upsertTrackers(...)` with the parent's
-`messageId`/`swipeId` and the new `agentSwipeId`.
 
 ### INV-TS6: Branch copies snapshots for sliced messages ✅ ENFORCED (Phase 5)
 
@@ -1025,85 +869,11 @@ covers the whole set (INV-PS1b), and the WebView renders it as one
 two to four (`renderer/image_embed.js` + the `.count-N` rules in
 `styles.css`). Raising the limit needs a matching grid case in both.
 
-### INV-PS2: Vector scan runs before keyword scan; keyword deduplicates vector
+### INV-PS2: Lorebook entries come from the keyword scan
 
-1. Vector lorebook scan runs async in `PromptPayloadBuilder.buildFromSession()` — results packed into `PromptPayload.vectorEntries`.
-2. Keyword lorebook scan runs synchronously in `PromptBuilder` (inside the Dart isolate).
-3. `mergeKeywordVector()` deduplicates: vector entries whose IDs appear in keyword results are dropped. Keyword results always win.
-
-### INV-PS2b: Vector / embedding / index UI hangs off the API toggle
-
-`vectorSearchAvailableProvider` (`lib/core/state/lorebook_embedding_provider.dart`)
-is the single source of truth for whether the app shows anything about vectors,
-embeddings or indexes. It mirrors the condition `resolveEmbeddingConfig` uses —
-a selected **embedding preset** (`activeEmbeddingConfigProvider`, see INV-PS2c)
-with `embeddingEnabled` on (the **Embeddings → Vector search** switch of the
-API screen). With no embedding preset at all it is `false`.
-
-While it is `false`, these stay hidden rather than disabled: the lorebook
-search-type picker and vector params (list + global + per-book settings), the
-embedding-settings entry point, the editor's index / reindex / drop-indexes
-toolbar, the reindex banner, the per-entry vector section and its `vec` / `idx`
-badges, and the memory sheet's retrieval-mode row, reindex / drop-indexes
-actions and index badges. Stored values are never rewritten by the gate — the
-previous choices come back when the toggle is switched on again.
-
-### INV-PS2c: Embedding presets are a list of their own
-
-The API screen's **LLM** and **Embeddings** tabs each have their own presets,
-their own selection and their own pill. Both live in the `api_configs` table
-and are told apart by `ApiConfig.mode`: `apiListProvider` serves everything
-that is **not** `'embedding'` (the LLM tab, Studio slots, every model picker),
-`embeddingPresetListProvider` serves everything that is. A row saved through
-`EmbeddingPresetListNotifier.put` is forced into that mode, so the two lists
-can never share a row.
-
-The chat side follows `activeApiPresetIdProvider` (SharedPreferences
-`activeApiConfigId`), the embedding side `activeEmbeddingPresetIdProvider`
-(`activeEmbeddingConfigId`), and switching one never moves the other — a vector
-index is tied to the model that produced it, so it must not follow the chat
-connection around.
-
-`EmbeddingPresetListNotifier.build` seeds the list once (guarded by
-`embeddingPresetsSeeded`) from the embedding settings that used to live on a
-chat preset, pinning the new preset to the chat preset it came from so the
-borrow below resolves exactly as it did before. Nothing is seeded when nothing
-was configured: the tab shows its own empty state instead of a blank preset. A
-JS backup import clears both keys so the imported settings are carried over the
-same way.
-
-The one link left between the two sides is the embedding preset's **Use LLM
-API** toggle (`embeddingUseSame`, and the same fallback when its dedicated
-endpoint is blank): the endpoint and key are borrowed from the LLM preset named
-by `ApiConfig.embeddingLlmPresetId` — the *Endpoint from* row under the toggle
-— falling back to the active LLM preset when it names none, or names one that
-is gone (`embeddingLlmSourceProvider`). The model, chunk size and rate limit
-always come from the embedding preset. With the toggle off,
-`embeddingConfigProvider` does not watch any chat state at all.
-
-Saving follows the same split: `ApiConfigDraft.applyLlmTo` writes the
-connection / sampling / reasoning half to the chat preset, `applyEmbeddingTo`
-the embedding half (plus its own name) to the embedding preset, and either half
-saves on its own when the other tab has no preset.
-
-### INV-PS2d: One definition of what a lorebook entry embeds, and of which pool it is in
-
-`lorebook_embedding_text.dart` is the only place that answers either question.
-`lorebookEmbeddingText` resolves the book's `embeddingTarget` to the text that
-represents an entry — `content` (the default, and SillyTavern's only
-behaviour), `comment`, `keys` or `both`, falling back to the body when the
-chosen field is empty on that entry — and `lorebookVectorPoolFor` sorts the
-entry into the main pool (its own `vectorSearch` flag, or every entry when the
-book sets `vectorizeAllEntries`), the keyless fallback pool, or neither.
-
-`LorebookEmbeddingService`, `SessionLorebookEmbeddingWorker`,
-`LorebookVectorSearch`, `VectorRebuildService` and the lorebook editor all go
-through those two functions. They cannot each carry their own copy: the indexer
-stores a hash of the embedded text and the search recomputes it to decide
-whether the stored vector still describes the entry, so any disagreement drops
-the entry out of every vector pass with no error anywhere to show for it — and
-an entry the search expects a vector for but the indexer never embedded is the
-same silent miss.
+Search by meaning (vectors, embeddings) was removed. The scan runs in
+`PromptBuilder`, inside the isolate. Stored vectors are kept in backups and removed
+together with the entry they belong to.
 
 ### INV-PS3: History cutoff is oldest-first
 
@@ -1515,9 +1285,8 @@ ownership and persistence isolation contract as other chat entry points (INV-M3)
 ### INV-CM2: Continue runs the same post-generation stages as a send
 
 `_resolveContinuation()` hands the merged message to `PostGenCoordinator.run()`,
-so the continue path runs the full post-SSE tail: sync + notification, POST-
-cleaner / Ledger (Studio ON), inline `[IMG:GEN]` processing, chat
-embedding, memory drafts and auto-summary — all bound to the merged message,
+so the continue path runs the full post-SSE tail: sync + notification, inline
+`[IMG:GEN]` processing, memory drafts and auto-summary — all bound to the merged message,
 which is the session's last message by then.
 
 Two pipeline behaviours stay off the continue path by construction:
@@ -1536,12 +1305,8 @@ block ordered after `chat_history`. Depth-anchored blocks at depth ≥ 1 stay
 where they are: they sit *before* the extended reply, so they cannot come
 between it and the instruction.
 
-Three assembly paths honour it: the ordinary preset builder
-(`prompt_builder.dart`), the preset-less fallback (`fallback_prompt_builder.dart`),
-and the Studio final writer (`studio_message_builder.dart`, via
-`StudioContext.continueInstruction`). Studio's **controller** agents never see
-it — they analyse the scene rather than extend the reply, so
-`buildAgentMessages` passes it through only when `isFinalResponse` is true.
+Two assembly paths honour it: the ordinary preset builder
+(`prompt_builder.dart`) and the preset-less fallback (`fallback_prompt_builder.dart`).
 
 Consequence: the request's last message is a system turn, not the assistant
 reply. Continue therefore never relies on provider prefill — no Anthropic

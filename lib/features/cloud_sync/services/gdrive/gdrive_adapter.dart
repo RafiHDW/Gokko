@@ -28,9 +28,6 @@ class GDriveAdapter implements CloudAdapter {
   }
 
   @override
-  Future<bool> isConnected() => Future.value(_auth.isConnected);
-
-  @override
   Future<void> ensureFolder(String path) async {
     if (!path.startsWith(cloudBase)) {
       path = '$cloudBase/$path';

@@ -24,8 +24,6 @@ class SummaryRepo extends DatabaseAccessor<AppDatabase>
     return rows.map((r) => r.sessionId).toList();
   }
 
-  Future<List<ChatSummary>> getAll() => select(chatSummaries).get();
-
   Future<void> put({
     required String sessionId,
     required String content,

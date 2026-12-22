@@ -370,19 +370,6 @@ class MemorySelector {
     );
   }
 
-  /// Default keyword matcher: case-insensitive substring across the
-  /// entries' own keys. Used by the isolate path where the scan text
-  /// is not precomputed.
-  static List<String> defaultKeywordMatch(MemoryEntry entry, String scanText) {
-    final text = scanText.toLowerCase();
-    final matched = <String>[];
-    for (final key in entry.keys) {
-      if (key.isEmpty) continue;
-      if (text.contains(key.toLowerCase())) matched.add(key);
-    }
-    return matched;
-  }
-
   /// Recency boost: message-distance half-life decay.
   ///
   /// This intentionally ignores wall-clock time. A memory's distance is based

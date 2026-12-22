@@ -36,7 +36,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 | 16 | An open Memory panel can bring back removed memories | M | Fixed |
 | 17 | Auto memory drafts past the first batch wait forever | S | Fixed |
 | 18 | Smaller items | S each | Fixed |
-| 19 | About 25,000 lines of unreachable upstream code | L | Script, needs a compiler pass |
+| 19 | About 25,000 lines of unreachable upstream code | L | Fixed, tables kept |
 
 ## Findings
 
@@ -221,6 +221,11 @@ Found by code reading. All seven are fixed; what was tested is in the pull reque
 - **Outdated docs:** `docs/INVARIANTS.md` (image generation, Studio trackers, cleaner), `docs/rules/generation.md`, `docs/ARCHITECTURE.md`.
 - **Fix:** Delete in steps, one feature per PR, with `flutter analyze` and the full test suite after each. Leave the database tables until last, because dropping them needs a migration and affects old backups and cloud sync. Update the docs in the same PRs.
 - **Size:** L
+- **Fixed:** an analyzer script followed every real reference from `main()`. The 108 files
+  nothing reaches are gone, with about 350 unused functions and classes in files that
+  stay, and the tests that covered only them. `toJson` methods were kept, because
+  `jsonEncode` calls them unseen. The tables, their sync and backup, and the clean-up on
+  message delete stay, so a library from Glaze keeps its data.
 
 ## Fix batches
 
@@ -267,7 +272,7 @@ These share the generation pipeline, so do them together and add tests for "leav
 3. Finding 18.6: loading everything per reply. Done.
 4. Finding 18.7: idle database write. Done.
 
-### Batch 6: dead code (several PRs)
+### Batch 6: dead code — done, except the tables
 
 1. Card rewriter and card evolution code.
 2. Ledger, including its work on message delete.

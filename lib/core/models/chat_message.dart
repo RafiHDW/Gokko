@@ -436,11 +436,6 @@ extension ChatSessionX on ChatSession {
   bool get historyAnchorPinned =>
       historyAnchorId != null && sessionVars[historyAnchorPinnedVarKey] == '1';
 
-  String get historyText => messages
-      .where((m) => (m.role == 'user' || m.role == 'assistant') && !m.isHidden)
-      .map((m) => m.content)
-      .join('\n');
-
   /// Branch time (ms) when this session was created via Branch, else null.
   /// Stored as a reserved `branchedAt` session var (see `branchSession`).
   int? get branchedAtMs {

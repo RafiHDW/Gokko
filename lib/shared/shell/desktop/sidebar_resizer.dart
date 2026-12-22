@@ -264,8 +264,6 @@ class RightSidebarController extends ChangeNotifier {
   // Auto-expand / restore for sheets
   // -----------------------------------------------------------------------
 
-  bool get wasAutoExpanded => _wasAutoExpanded;
-
   void autoExpand() {
     if (_collapsed) {
       _wasAutoExpanded = true;

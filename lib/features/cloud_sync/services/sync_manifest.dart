@@ -867,17 +867,6 @@ class SyncManifestBuilder implements SyncManifestProvider {
     await prefs.setString(_manifestKey, jsonEncode(manifest.toJson()));
   }
 
-  Future<void> markDeleted(String type, String id) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_deletedKey);
-    final deleted = raw != null
-        ? (jsonDecode(raw) as List).cast<Map<String, dynamic>>().toList()
-        : <Map<String, dynamic>>[];
-    deleted.add({'type': type, 'id': id});
-    await prefs.setString(_deletedKey, jsonEncode(deleted));
-  }
-
-  @override
   Future<void> clearLocalManifest() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_manifestKey);

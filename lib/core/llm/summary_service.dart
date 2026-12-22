@@ -229,11 +229,6 @@ class SummaryService {
     return row.content;
   }
 
-  Future<String?> getSummaryContent(String sessionId) async {
-    final row = await _repo.get(sessionId);
-    return row?.content;
-  }
-
   Future<bool> isSummaryEnabled(String sessionId) async {
     final row = await _repo.get(sessionId);
     return row?.enabled ?? true;

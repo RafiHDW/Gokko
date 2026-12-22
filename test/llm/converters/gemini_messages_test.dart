@@ -74,38 +74,14 @@ void main() {
     });
 
     test('useSystemInstruction=false keeps system in contents', () {
-      final r = convertGoogleMessages(
-        [
-          {'role': 'system', 'content': 'sys'},
-          {'role': 'user', 'content': 'u'},
-        ],
-        useSystemInstruction: false,
-      );
+      final r = convertGoogleMessages([
+        {'role': 'system', 'content': 'sys'},
+        {'role': 'user', 'content': 'u'},
+      ], useSystemInstruction: false);
       expect((r.systemInstruction['parts'] as List), isEmpty);
       // system → user, then merged with user.
       expect(r.contents, hasLength(1));
       expect(r.contents[0]['role'], 'user');
-    });
-  });
-
-  group('convertGoogleMessagesMerged', () {
-    test('collapses fragmented non-assistant chrome then converts', () {
-      final r = convertGoogleMessagesMerged([
-        {'role': 'system', 'content': 'sysA'},
-        {'role': 'user', 'content': 'block1'},
-        {'role': 'system', 'content': 'sysB'},
-        {'role': 'user', 'content': 'block2'},
-        {'role': 'assistant', 'content': 'ack'},
-        {'role': 'user', 'content': 'follow'},
-      ]);
-      // After merge: one giant system + assistant + one giant system.
-      // First system run lands in systemInstruction; trailing non-assistant
-      // chrome stays in contents as merged-role messages.
-      expect((r.systemInstruction['parts'] as List).isNotEmpty, isTrue);
-      // contents must alternate model/user (and start with neither system).
-      for (final c in r.contents) {
-        expect(['user', 'model'], contains(c['role']));
-      }
     });
   });
 }

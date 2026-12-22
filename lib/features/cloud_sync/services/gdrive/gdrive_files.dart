@@ -24,8 +24,6 @@ class GDriveFiles {
             ),
           );
 
-  void cacheFileId(String path, String id) => _fileIdCache[path] = id;
-  String? getCachedFileId(String path) => _fileIdCache[path];
   void clearFileIdCache() => _fileIdCache.clear();
 
   Future<String> _getToken() async => await _getAccessToken();

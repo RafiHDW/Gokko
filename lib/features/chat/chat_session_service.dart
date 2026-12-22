@@ -10,9 +10,7 @@ import '../../core/state/active_selection_provider.dart';
 import '../../core/state/lorebook_provider.dart';
 import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/time_helpers.dart';
-import '../../core/utils/sync_deletion_tracker.dart';
 import '../../core/state/db_provider.dart';
-import '../memory/state/memory_book_revision_provider.dart';
 import 'initial_message_builder.dart';
 
 class ChatSessionService {
@@ -492,46 +490,6 @@ class ChatSessionService {
         _ref.read(sharedPreferencesProvider).value,
       );
     }
-  }
-
-  Future<ChatSession> clearChat(String charId, ChatSession session) async {
-    final charRepo = _ref.read(characterRepoProvider);
-    final personaRepo = _ref.read(personaRepoProvider);
-    final activePersonaId = _ref.read(activePersonaIdProvider);
-    final connections = _ref.read(personaConnectionsProvider);
-    final character = await charRepo.getById(charId);
-    final personas = await personaRepo.getAll();
-    final persona = getEffectivePersona(
-      personas,
-      charId,
-      session.id,
-      activePersonaId,
-      connections,
-    );
-    final initialMessages = InitialMessageBuilder.build(
-      character: character,
-      persona: persona,
-      sessionId: session.id,
-    );
-    final clearedSession = await _ref
-        .read(sessionDeletionRepoProvider)
-        .clearSession(
-          sessionId: session.id,
-          replacementMessages: initialMessages,
-          resetBranchStamp: true,
-          countDeletedMessages: true,
-        );
-    if (clearedSession == null) return session;
-    updateCache(clearedSession);
-    _ref.invalidate(memoryBookProvider(session.id));
-    _ref.read(memoryBookRevisionProvider.notifier).state++;
-    await SyncDeletionTracker.recordSessionRuntimeClear(session.id);
-    return clearedSession;
-  }
-
-  Future<List<ChatSession>> getSessions(String charId) async {
-    final repo = _ref.read(chatRepoProvider);
-    return repo.getByCharacterId(charId);
   }
 
   Future<Persona?> resolvePersona(String charId, {String? sessionId}) async {

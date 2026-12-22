@@ -60,25 +60,12 @@ class AbortHandler {
 
   int nextGenId() => ++_activeGenId;
 
-  /// The generation now running or last run, without starting a new one.
-  ///
-  /// An image redraw binds to it rather than taking a new id: a new id would
-  /// tell the post-gen work still running for that generation (cleaner,
-  /// ExtBlocks, image tags) that it was superseded, so it would stop early
-  /// and never clear `isPostGenRunning`.
-  int get currentGenId => _activeGenId;
   bool isCurrentGen(int genId) => _activeGenId == genId;
 
   // ignore: unnecessary_getters_setters
   ChatMessage? get restorationMessage => _restorationMessage;
   set restorationMessage(ChatMessage? msg) => _restorationMessage = msg;
   // ignore: unnecessary_getters_setters
-  CancelToken? get imgGenCancelToken => _imgGenCancelToken;
-  set imgGenCancelToken(CancelToken? t) => _imgGenCancelToken = t;
-
-  bool get isGeneratingImage =>
-      _imgGenCancelToken != null && !(_imgGenCancelToken!.isCancelled);
-
   void setCancelToken(CancelToken token, {required int genId}) {
     if (_activeGenId != genId) {
       token.cancel();
@@ -87,16 +74,6 @@ class AbortHandler {
     // One request at a time: the one this replaces has no reader left.
     if (!identical(_cancelToken, token)) _cancelToken?.cancel();
     _cancelToken = token;
-  }
-
-  void abortImageGeneration() {
-    if (!_ref.mounted) return;
-    _imgGenCancelToken?.cancel();
-  }
-
-  void cancelImageGeneration() {
-    if (!_ref.mounted) return;
-    _imgGenCancelToken?.cancel();
   }
 
   void clearStreaming() {

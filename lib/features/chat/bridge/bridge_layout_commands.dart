@@ -122,12 +122,6 @@ class LayoutBridgeCommands {
     return _host.evalJs('window.bridge?.selectMessagesBelow()');
   }
 
-  Future<void> toggleMessageSelection(String id) {
-    return _host.evalJs(
-      'window.bridge?.renderer?.toggleMessageSelection("${_host.escape(id)}")',
-    );
-  }
-
   /// Replays a Windows precision-touchpad pan as a scroll inside the page.
   ///
   /// Flutter's win32 embedder reports precision-touchpad scrolling as

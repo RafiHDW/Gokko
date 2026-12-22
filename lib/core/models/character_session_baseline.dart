@@ -1,5 +1,3 @@
-import '../utils/cast_helpers.dart';
-
 enum CharacterCardUpdatePolicy {
   followSource,
   pinnedBaseline,
@@ -61,14 +59,4 @@ class CharacterSessionBaseline {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
-
-  /// Hash only canonical prompt-relevant card text, excluding avatar/UI data.
-  static String hashCanonicalCardPayload(Map<String, Object?> payload) {
-    final entries = payload.entries.toList()
-      ..sort((left, right) => left.key.compareTo(right.key));
-    final canonical = entries
-        .map((entry) => '${entry.key}:${entry.value ?? ''}')
-        .join('\n');
-    return computeHash(canonical);
-  }
 }

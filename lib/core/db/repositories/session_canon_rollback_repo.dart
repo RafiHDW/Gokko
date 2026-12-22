@@ -27,7 +27,6 @@ final class SessionCanonRollbackOutcome {
 
   final bool rolledBack;
   final bool loreStateChanged;
-  bool get shouldWakeLoreEmbeddingWorker => loreStateChanged;
 }
 
 /// Reconciles append-only session canon after the caller durably mutates chat.

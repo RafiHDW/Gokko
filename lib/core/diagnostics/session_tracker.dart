@@ -89,8 +89,6 @@ class SessionTracker {
     return (tracker, previous);
   }
 
-  SessionState get state => _current.state;
-
   void update(SessionState state) {
     if (state == _current.state) return;
     _current = _current.copyWith(state: state);

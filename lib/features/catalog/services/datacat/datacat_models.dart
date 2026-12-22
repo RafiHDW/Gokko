@@ -325,15 +325,6 @@ class DatacatAccountStatus {
     this.scopes = const [],
   });
 
-  /// The two states that mean this installation is bound to something.
-  ///
-  /// Named rather than defined as "anything but `unlinked`": a rate-limit body
-  /// from the live server reports `accountState: "anonymous"`, which the
-  /// open-ended test read as linked and would have kept a dead token on.
-  bool get linked =>
-      accountState == 'linked_anonymous' || accountState == 'logged_in';
-  bool get loggedIn => accountState == 'logged_in';
-
   factory DatacatAccountStatus.fromJson(
     Map<String, dynamic> json, {
     List<String> scopes = const [],
@@ -344,7 +335,8 @@ class DatacatAccountStatus {
         : _str(account['username']);
     return DatacatAccountStatus(
       accountState: _str(json['accountState']),
-      boundToAccountToken: _map(json['installation'])['boundToAccountToken'] == true,
+      boundToAccountToken:
+          _map(json['installation'])['boundToAccountToken'] == true,
       rateTier: _str(_map(json['rateLimit'])['tier']),
       displayName: name.isEmpty ? null : name,
       scopes: scopes,

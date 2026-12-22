@@ -325,12 +325,6 @@ class ThemeSettingItem {
   final List<ThemeSettingOption> options;
   final Object? defaultValue;
 
-  int? get divisions {
-    if (step <= 0) return null;
-    final n = ((max - min) / step).round();
-    return n > 0 && n <= 1000 ? n : null;
-  }
-
   static ThemeSettingItem? _parse(
     Object? raw,
     String where,

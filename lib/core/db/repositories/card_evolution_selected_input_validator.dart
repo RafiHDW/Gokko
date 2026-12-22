@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../../models/chat_message.dart';
 import '../../utils/cast_helpers.dart';
-import '../app_db.dart';
 
 final class CardEvolutionSelectedChatEvidence {
   const CardEvolutionSelectedChatEvidence._({
@@ -120,21 +119,6 @@ final class CardEvolutionSelectedChatEvidence {
       return false;
     }
   }
-
-  bool validatesProposal(
-    CardEvolutionProposalRunRow proposal, {
-    required String jobId,
-    required String sessionId,
-    required String characterId,
-    required String messagesJson,
-  }) =>
-      proposal.rewriteJobId == jobId &&
-      proposal.sessionId == sessionId &&
-      proposal.characterId == characterId &&
-      computeHash(proposal.selectedInputJson) == proposal.inputHash &&
-      chatHistoryHash == proposal.chatHistoryHash &&
-      effectiveCanonIdentity == proposal.effectiveCanonIdentity &&
-      matchesMessagesJson(messagesJson);
 }
 
 final class CardEvolutionSelectedChatEntry {

@@ -51,12 +51,6 @@ class OpenAiChatTransport implements ChatTransport {
 
   static const String _modelsRoute = '/models';
 
-  static String normalizeEndpoint(String endpoint) =>
-      EndpointNormalizer.baseUrl(endpoint);
-
-  static String buildChatUrl(String endpoint) =>
-      EndpointNormalizer.chatCompletionsUrl(endpoint);
-
   @override
   Future<void> stream({
     required ChatTransportRequest request,

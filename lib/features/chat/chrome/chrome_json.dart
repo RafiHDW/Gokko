@@ -39,42 +39,6 @@ Map<String, Object> chromeIcon(IconData icon, {String? glyph, String? file}) {
   return {'cp': icon.codePoint};
 }
 
-/// Glyphs the chrome draws on its own, without Dart naming them — so the
-/// icon coverage test knows they are needed too.
-const List<IconData> kChromeOwnIcons = [
-  Icons.arrow_back_ios_new_rounded,
-  Icons.search,
-  Icons.search_rounded,
-  Icons.close,
-  Icons.close_rounded,
-  Icons.keyboard_arrow_up,
-  Icons.keyboard_arrow_down,
-  Icons.keyboard_double_arrow_up,
-  Icons.keyboard_double_arrow_down,
-  Icons.visibility,
-  Icons.visibility_off,
-  Icons.delete,
-  Icons.tips_and_updates_outlined,
-  Icons.arrow_downward,
-  Icons.undo,
-  Icons.check,
-  Icons.edit_outlined,
-  Icons.add,
-];
-
-/// Glyphs the composer host names for its own states.
-const List<IconData> kChromeComposerIcons = [
-  Icons.stop_rounded,
-  Icons.check_rounded,
-  Icons.send_rounded,
-  Icons.account_circle_rounded,
-  Icons.undo,
-  Icons.extension_rounded,
-  Icons.widgets_outlined,
-  Icons.auto_awesome,
-  Icons.bolt,
-];
-
 /// The theme the chat chrome paints with, resolved the way the Flutter
 /// widgets it replaced resolved theirs: GlassSurface's tint and blur, the
 /// preset's UI text colours, border and type scale, the corner and avatar
@@ -174,10 +138,3 @@ Map<String, Object?> chromeFont(String? dataUrl, {bool variable = false}) {
     if (variable) 'weights': '100 900',
   };
 }
-
-List<int> chromeRect(Rect r) => [
-  r.left.round(),
-  r.top.round(),
-  r.width.round(),
-  r.height.round(),
-];

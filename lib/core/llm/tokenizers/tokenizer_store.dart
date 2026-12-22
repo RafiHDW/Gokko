@@ -102,17 +102,6 @@ class TokenizerStore {
       }
     }
   }
-
-  /// Bytes on disk used by downloaded tokenizers.
-  Future<int> diskUsage() async {
-    final dir = Directory('$dataDir/tokenizers');
-    if (!await dir.exists()) return 0;
-    var total = 0;
-    await for (final entry in dir.list()) {
-      if (entry is File) total += await entry.length();
-    }
-    return total;
-  }
 }
 
 Future<void> _convertInBackground(String source, String target) =>

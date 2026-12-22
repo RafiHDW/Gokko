@@ -1,6 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glaze_flutter/core/llm/tools/llm_tool_call.dart';
 import 'package:glaze_flutter/core/llm/transport/anthropic_chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/chat_transport_request.dart';
 import 'package:glaze_flutter/core/llm/transport/openai_chat_transport.dart';
@@ -103,11 +104,11 @@ void main() {
         onError: (e) => fail('unexpected error: $e'),
       );
       expect(text, 'Checking.');
-      final turn = parseToolTurn(raw);
-      expect(turn, isNotNull);
-      expect(turn!.calls.single.id, 'toolu_1');
-      expect(turn.calls.single.arguments, {'id': 'c1'});
-      expect(turn.thinkingBlocks.single, {
+      final content = (jsonDecode(raw!) as Map)['content'] as List;
+      final call = content.singleWhere((b) => b['type'] == 'tool_use') as Map;
+      expect(call['id'], 'toolu_1');
+      expect(call['input'], {'id': 'c1'});
+      expect(content.singleWhere((b) => b['type'] == 'thinking'), {
         'type': 'thinking',
         'thinking': 'plan',
         'signature': 'sig',
@@ -182,9 +183,12 @@ void main() {
         onComplete: (t, r, {rawResponseJson}) => raw = rawResponseJson,
         onError: (e) => fail('unexpected error: $e'),
       );
-      final turn = parseToolTurn(raw);
-      expect(turn!.calls.single.name, 'glaze_get_character');
-      expect(turn.calls.single.arguments, {'id': 'c1'});
+      final message =
+          ((jsonDecode(raw!) as Map)['choices'] as List).single['message']
+              as Map;
+      final call = (message['tool_calls'] as List).single['function'] as Map;
+      expect(call['name'], 'glaze_get_character');
+      expect(jsonDecode(call['arguments'] as String), {'id': 'c1'});
     });
 
     test('sends tools and tool_choice', () {

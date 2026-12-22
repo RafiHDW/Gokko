@@ -11,7 +11,6 @@ import '../theme/app_colors.dart';
 import '../theme/surface_colors.dart';
 import 'back_pop_scope.dart';
 import 'glass_surface.dart';
-import 'glaze_action_button.dart';
 import 'glaze_background.dart';
 import 'glaze_logo.dart';
 
@@ -556,22 +555,3 @@ class _GlazeLogo extends StatelessWidget {
 }
 
 // ─── Shared ghost pill button ──────────────────────────────────────────────
-
-/// Secondary toolbar action using the shared pill style.
-class GlazePillButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const GlazePillButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlazeActionButton(icon: icon, label: label, onTap: onTap);
-  }
-}

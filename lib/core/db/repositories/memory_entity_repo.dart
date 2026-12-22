@@ -64,14 +64,6 @@ class MemoryEntityRepo {
     )..where((row) => row.chatSessionId.equals(sessionId))).go();
   }
 
-  Stream<List<MemoryEntity>> watchBySessionId(String sessionId) {
-    return (db.select(db.memoryEntityRows)
-          ..where((row) => row.chatSessionId.equals(sessionId))
-          ..orderBy([(row) => OrderingTerm(expression: row.name)]))
-        .watch()
-        .map((rows) => rows.map(_rowToModel).toList());
-  }
-
   Future<void> replaceForEntry(
     String entryId,
     String sessionId,
