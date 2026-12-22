@@ -36,7 +36,6 @@ import 'lorebook_editor_screen.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
 import 'widgets/lorebook_global_settings_view.dart';
-import 'widgets/lorebook_settings_card.dart';
 
 class LorebookListScreen extends ConsumerStatefulWidget {
   /// True when presented as a fullscreen route (`/tools/lorebooks`); false when
@@ -283,6 +282,12 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
                 .tr(),
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
+        if (!settings && !_searchExpanded && folderId == null)
+          SheetViewAction(
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            tooltip: 'section_global_settings'.tr(),
+            onPressed: _openSettings,
+          ),
       ],
       selection: _selected.isEmpty
           ? null
@@ -395,11 +400,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     // Whatever the filter says: there is nothing to filter yet.
     final blank = root && all.isEmpty && !hasFolders;
     final header = <Widget>[
-      // The top level reads top to bottom: the settings card that applies to
-      // every lorebook, then the lorebooks' heading with the filter and sort,
-      // then what they act on — the folders and the lorebooks. A search shows
-      // only its hits.
-      if (root) LorebookSettingsCard(onTap: selecting ? null : _openSettings),
       if (all.isNotEmpty || (root && hasFolders))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -432,10 +432,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
                 _onManualReorder(lorebooks, all, oldIndex, newIndex)
           : null,
       empty: blank
-          ? _EmptyState(
-              onCreate: () => _createLorebook(context),
-              onImport: () => _importSTLorebook(context),
-            )
+          ? _EmptyState(onAdd: () => _openLorebookMenu(context))
           : null,
       itemBuilder: (context, i) {
         final lb = lorebooks[i];
@@ -840,10 +837,9 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
 // ── Empty state ──────────────────────────────────────────────────────────────
 
 class _EmptyState extends StatelessWidget {
-  final VoidCallback onCreate;
-  final VoidCallback onImport;
+  final VoidCallback onAdd;
 
-  const _EmptyState({required this.onCreate, required this.onImport});
+  const _EmptyState({required this.onAdd});
 
   @override
   Widget build(BuildContext context) {
@@ -873,27 +869,11 @@ class _EmptyState extends StatelessWidget {
             style: TextStyle(fontSize: 14, color: context.cs.onSurfaceVariant),
           ),
           const SizedBox(height: 24),
-          // Wrap, not Row: the two labels are translated, and in a narrow
-          // column (the desktop right sidebar, or a small window) a Row
-          // overflowed instead of stacking them.
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              GlazeActionButton(
-                icon: Icons.add,
-                label: 'btn_add'.tr(),
-                tone: GlazeActionTone.primary,
-                onTap: onCreate,
-              ),
-              GlazeActionButton(
-                icon: Icons.upload_file,
-                label: 'action_import'.tr(),
-                tone: GlazeActionTone.neutral,
-                onTap: onImport,
-              ),
-            ],
+          GlazeActionButton(
+            icon: Icons.add,
+            label: 'lore_add_book'.tr(),
+            tone: GlazeActionTone.primary,
+            onTap: onAdd,
           ),
         ],
       ),
@@ -931,8 +911,18 @@ class _LorebookRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlazeListItem(
-      // A lorebook in use is outlined in the accent, as an active regex is.
-      accent: use.unused ? null : context.cs.primary,
+      title: lorebook.name,
+      subtitle: [
+        '${lorebook.entries.length} ${'label_entries'.tr()}',
+        if (use.unused)
+          'lorebook_filter_unused'.tr()
+        else ...[
+          if (use.global) 'label_global'.tr(),
+          if (use.characters > 0)
+            'lore_use_characters'.tr(args: ['${use.characters}']),
+          if (use.chats > 0) 'lore_use_chats'.tr(args: ['${use.chats}']),
+        ],
+      ].join(' · '),
       selected: selected,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -943,8 +933,6 @@ class _LorebookRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  // Where the book is used is told by the badges; the button
-                  // only opens the connections.
                   icon: Icon(
                     Icons.link,
                     size: 18,
@@ -956,80 +944,6 @@ class _LorebookRow extends StatelessWidget {
                 GlazeListMenuButton(onTap: onMore),
               ],
             ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            lorebook.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: context.cs.onSurface,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${lorebook.entries.length} ${'label_entries'.tr()}',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: context.cs.onSurfaceVariant,
-            ),
-          ),
-          if (!use.unused) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                if (use.global)
-                  _ConnBadge(
-                    label: 'label_global'.tr(),
-                    color: context.semanticSuccess,
-                  ),
-                if (use.characters > 0)
-                  _ConnBadge(
-                    label: '${use.characters} ${'header_characters'.tr()}',
-                    color: context.cs.primary,
-                  ),
-                if (use.chats > 0)
-                  _ConnBadge(
-                    label: '${use.chats} ${'tab_dialogs'.tr()}',
-                    color: context.cs.tertiary,
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ConnBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _ConnBadge({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-          color: color,
-        ),
-      ),
     );
   }
 }

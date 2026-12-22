@@ -52,42 +52,39 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   }
 
-  testWidgets('top level lists the settings card, folders and lorebooks', (
+  testWidgets('top level lists folders and lorebooks, with the settings in the header', (
     tester,
   ) async {
     await open(tester);
 
-    expect(find.text('Global Settings'), findsOneWidget);
-    expect(find.text('Apply to every lorebook'), findsOneWidget);
+    expect(find.byTooltip('Settings for all lorebooks'), findsOneWidget);
     expect(find.text('Worlds'), findsOneWidget);
-    // The sort and filter sit under the settings card, over the folders and
-    // the lorebooks.
-    final heading = find.text('Lorebooks');
-    expect(heading, findsOneWidget);
+    // The sort and filter sit over the folders and the lorebooks. The first
+    // match is the screen's title.
+    final heading = find.text('Lorebooks').last;
     double top(Finder f) => tester.getTopLeft(f).dy;
-    expect(top(heading), greaterThan(top(find.text('Global Settings'))));
     expect(top(heading), lessThan(top(find.text('Worlds'))));
     expect(top(find.text('Worlds')), lessThan(top(find.text('Eldoria world'))));
     expect(find.text('Eldoria world'), findsOneWidget);
     // The settings themselves are not laid out above the list.
-    expect(find.text('Matching'), findsNothing);
+    expect(find.text('What gets added'), findsNothing);
     await finish(tester);
   });
 
-  testWidgets('the settings card opens the settings in the list\'s place', (
+  testWidgets('the header icon opens the settings in the list\'s place', (
     tester,
   ) async {
     await open(tester);
 
-    await tester.tap(find.text('Global Settings'));
+    await tester.tap(find.byTooltip('Settings for all lorebooks'));
     await pumpNavigation(tester);
-    expect(find.text('Matching'), findsOneWidget);
+    expect(find.text('What gets added'), findsOneWidget);
     expect(find.text('Eldoria world'), findsNothing);
     expect(find.text('Add'), findsNothing);
 
     await tester.binding.handlePopRoute();
     await pumpNavigation(tester);
-    expect(find.text('Matching'), findsNothing);
+    expect(find.text('What gets added'), findsNothing);
     expect(find.text('Eldoria world'), findsOneWidget);
     await finish(tester);
   });

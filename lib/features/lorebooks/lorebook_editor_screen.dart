@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/llm/glaze_matcher.dart';
 import '../../core/models/item_edits.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/state/db_provider.dart';
@@ -30,17 +28,16 @@ import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_switch.dart';
-import '../../shared/widgets/glaze_text_field.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/selection_bar.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
 import 'lorebook_update_from_file.dart';
-import 'widgets/lorebook_book_settings_card.dart';
 import 'widgets/lorebook_book_settings_section.dart';
+import 'widgets/lorebook_entry_form.dart';
 import 'widgets/lorebook_entry_menus.dart';
-import 'widgets/lorebook_option_sheet.dart';
+import 'widgets/lorebook_try_sheet.dart';
 
 enum _View { entries, settings, editEntry }
 
@@ -164,32 +161,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   int _editIndex = -1;
   Timer? _saveDebounce;
 
-  // ── Working edit-entry controllers + state ─────────────────────────────────
-  TextEditingController? _eKeys,
-      _eSecondary,
-      _eContent,
-      _eComment,
-      _eOrder,
-      _eScanDepth,
-      _eProbability,
-      _eSticky,
-      _eCooldown,
-      _eDelay,
-      _eGroup,
-      _eGroupWeight,
-      _eCharFilter;
-  bool _eEnabled = true;
-  bool _eConstant = false;
-  bool _ePreventRecursion = false;
-  bool _eDelayUntilRecursion = false;
-  bool _eIgnoreBudget = false;
-  bool _eUseGroupScoring = false;
-  bool _eCharFilterExclude = false;
-  bool? _eCaseSensitive;
-  bool? _eMatchWholeWords;
-  int _eSelectiveLogic = 4;
-  String _ePosition = 'matchGlobal';
-
   @override
   void initState() {
     super.initState();
@@ -215,7 +186,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     _searchController.dispose();
     _searchFocus.dispose();
     _saveDebounce?.cancel();
-    _disposeEditControllers();
     super.dispose();
   }
 
@@ -265,19 +235,16 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   /// Shows [book] after it was changed elsewhere, staying in the entry that is
   /// open unless that one is gone.
   void _show(Lorebook book) {
-    final open = _view == _View.editEntry ? _entries[_editIndex] : null;
+    final open = _view == _View.editEntry ? _entries[_editIndex].id : null;
     setState(() {
       _name = book.name;
       _entries = List.of(book.entries);
       _settings = book.settings;
       _selectedIds.retainAll({for (final e in _entries) e.id});
       if (open == null) return;
-      _editIndex = _entries.indexWhere((e) => e.id == open.id);
+      _editIndex = _entries.indexWhere((e) => e.id == open);
       if (_editIndex == -1) _view = _View.entries;
     });
-    if (open != null && _editIndex != -1 && _entries[_editIndex] != open) {
-      _openEntry(_editIndex);
-    }
   }
 
   Future<void> _refresh() async =>
@@ -576,65 +543,12 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     );
   }
 
-  // ── Edit-entry working copy ────────────────────────────────────────────────
+  // ── Entry editor ───────────────────────────────────────────────────────────
 
-  void _disposeEditControllers() {
-    for (final c in [
-      _eKeys,
-      _eSecondary,
-      _eContent,
-      _eComment,
-      _eOrder,
-      _eScanDepth,
-      _eProbability,
-      _eSticky,
-      _eCooldown,
-      _eDelay,
-      _eGroup,
-      _eGroupWeight,
-      _eCharFilter,
-    ]) {
-      c?.dispose();
-    }
-    _eKeys = _eSecondary = _eContent = _eComment = _eOrder = _eScanDepth =
-        _eProbability = _eSticky = _eCooldown = _eDelay = _eGroup =
-            _eGroupWeight = _eCharFilter = null;
-  }
-
-  void _openEntry(int index) {
-    final e = _entries[index];
-    _disposeEditControllers();
-    _eKeys = TextEditingController(text: e.keys.join(', '));
-    _eSecondary = TextEditingController(text: e.secondaryKeys.join(', '));
-    _eContent = TextEditingController(text: e.content);
-    _eComment = TextEditingController(text: e.comment);
-    _eOrder = TextEditingController(text: e.order.toString());
-    _eScanDepth = TextEditingController(text: e.scanDepth?.toString() ?? '');
-    _eProbability = TextEditingController(text: e.probability.toString());
-    _eSticky = TextEditingController(text: e.sticky.toString());
-    _eCooldown = TextEditingController(text: e.cooldown.toString());
-    _eDelay = TextEditingController(text: e.delay.toString());
-    _eGroup = TextEditingController(text: e.group);
-    _eGroupWeight = TextEditingController(text: e.groupProminence.toString());
-    _eCharFilter = TextEditingController(
-      text: e.characterFilter?.names.join(', ') ?? '',
-    );
-    _eEnabled = e.enabled;
-    _eConstant = e.constant;
-    _ePreventRecursion = e.preventRecursion;
-    _eDelayUntilRecursion = e.delayUntilRecursion;
-    _eIgnoreBudget = e.ignoreBudget;
-    _eUseGroupScoring = e.useGroupScoring;
-    _eCharFilterExclude = e.characterFilter?.isExclude ?? false;
-    _eCaseSensitive = e.caseSensitive;
-    _eMatchWholeWords = e.matchWholeWords;
-    _eSelectiveLogic = e.selectiveLogic;
-    _ePosition = e.position;
-    setState(() {
-      _editIndex = index;
-      _view = _View.editEntry;
-    });
-  }
+  void _openEntry(int index) => setState(() {
+    _editIndex = index;
+    _view = _View.editEntry;
+  });
 
   void _closeEdit() {
     _flushSave();
@@ -644,63 +558,16 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     });
   }
 
-  LorebookEntry _buildEditEntry() {
-    final base = _entries[_editIndex];
-    final names = _parseList(_eCharFilter!.text);
-    return base.copyWith(
-      keys: splitLorebookKeys(_eKeys!.text),
-      secondaryKeys: splitLorebookKeys(_eSecondary!.text),
-      content: _eContent!.text,
-      comment: _eComment!.text.trim(),
-      order: int.tryParse(_eOrder!.text) ?? 100,
-      scanDepth: _eScanDepth!.text.trim().isEmpty
-          ? null
-          : int.tryParse(_eScanDepth!.text),
-      probability: int.tryParse(_eProbability!.text) ?? 100,
-      sticky: int.tryParse(_eSticky!.text) ?? 0,
-      cooldown: int.tryParse(_eCooldown!.text) ?? 0,
-      delay: int.tryParse(_eDelay!.text) ?? 0,
-      group: _eGroup!.text.trim(),
-      groupProminence: int.tryParse(_eGroupWeight!.text) ?? 100,
-      enabled: _eEnabled,
-      constant: _eConstant,
-      preventRecursion: _ePreventRecursion,
-      delayUntilRecursion: _eDelayUntilRecursion,
-      ignoreBudget: _eIgnoreBudget,
-      useGroupScoring: _eUseGroupScoring,
-      caseSensitive: _eCaseSensitive,
-      matchWholeWords: _eMatchWholeWords,
-      selectiveLogic: _eSelectiveLogic,
-      position: _ePosition,
-      characterFilter: names.isEmpty
-          ? null
-          : LorebookCharacterFilter(
-              names: names,
-              isExclude: _eCharFilterExclude,
-            ),
-    );
-  }
-
-  /// Commit the working entry into [_entries]. [immediate] saves now (used for
-  /// toggles/selectors); otherwise the save is debounced (used for typing).
-  void _commitEdit({bool immediate = false}) {
-    setState(() => _entries[_editIndex] = _buildEditEntry());
-    if (immediate) {
+  /// Puts an edit of the open entry into [_entries]. Saves now for a switch or
+  /// a choice, and once the typing stops for a field.
+  void _commitEdit(LorebookEntry entry, {required bool typing}) {
+    setState(() => _entries[_editIndex] = entry);
+    if (typing) {
+      _scheduleSave();
+    } else {
       _saveDebounce?.cancel();
       unawaited(_save());
-    } else {
-      _scheduleSave();
     }
-  }
-
-  List<String> _parseList(String text) =>
-      text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-
-  void _onConstantChanged(bool v) {
-    setState(() {
-      _eConstant = v;
-    });
-    _commitEdit(immediate: true);
   }
 
   void _renameLorebook() {
@@ -737,38 +604,9 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     if (updated != null && mounted) await _refresh();
   }
 
-  void _showTestDialog() {
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'btn_test_connection'.tr(),
-      child: _MatchPreview(match: _matchEntries),
-      items: [
-        BottomSheetItem(
-          label: 'btn_close'.tr(),
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
-        ),
-      ],
-    );
-  }
-
-  List<LorebookEntry> _matchEntries(String text) {
-    if (text.trim().isEmpty) return [];
-    final lower = text.toLowerCase();
-    return _entries.where((e) {
-      if (!e.enabled) return false;
-      for (final key in [...e.keys, ...e.secondaryKeys]) {
-        if (key.isEmpty) continue;
-        final caseSensitive =
-            e.caseSensitive ?? _settings?.caseSensitive ?? false;
-        if (caseSensitive) {
-          if (text.contains(key)) return true;
-        } else {
-          if (lower.contains(key.toLowerCase())) return true;
-        }
-      }
-      return false;
-    }).toList();
+  void _tryBook() {
+    final book = _session?.edited;
+    if (book != null) unawaited(showLorebookTry(context, book));
   }
 
   // ── Build ────────────────────────────────────────────────────────────────
@@ -836,6 +674,12 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
                   .tr(),
           onPressed: _searchExpanded ? _closeSearch : _openSearch,
         ),
+        if (!selecting && !_searchExpanded)
+          SheetViewAction(
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            tooltip: 'title_lorebook_settings'.tr(),
+            onPressed: _openSettings,
+          ),
         if (desktop && !selecting)
           SheetViewAction(
             icon: const Icon(Icons.add, size: 20),
@@ -843,18 +687,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
             onPressed: _addEntryMenu,
           ),
       ],
-      _View.settings => const <SheetViewAction>[],
-      _View.editEntry => [
-        SheetViewAction(
-          icon: Icon(_eEnabled ? Icons.toggle_on : Icons.toggle_off, size: 28),
-          color: _eEnabled ? context.cs.primary : context.cs.onSurfaceVariant,
-          tooltip: 'label_enabled'.tr(),
-          onPressed: () {
-            setState(() => _eEnabled = !_eEnabled);
-            _commitEdit(immediate: true);
-          },
-        ),
-      ],
+      _View.settings || _View.editEntry => const <SheetViewAction>[],
     };
 
     Widget? headerBottom;
@@ -913,11 +746,13 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           )
         : null;
 
-    final body = switch (_view) {
-      _View.entries => _entriesBody(filtered, selecting),
-      _View.settings => _settingsBody(),
-      _View.editEntry => _editBody(),
-    };
+    final body = QuietMenuGroups(
+      child: switch (_view) {
+        _View.entries => _entriesBody(filtered, selecting),
+        _View.settings => _settingsBody(),
+        _View.editEntry => _editBody(),
+      },
+    );
 
     final innerBack = !isEntries || selecting || _searchExpanded
         ? () => handleBack()
@@ -934,7 +769,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           floating: floating,
           innerBack: innerBack,
         ),
-        '$_view|$_editIndex|$_name|$title|$_eEnabled|$_searchExpanded|'
+        '$_view|$_editIndex|$_name|$title|$_searchExpanded|'
         '${_selectedIds.length}|$allSelected|$desktop',
       );
       return body;
@@ -1017,8 +852,8 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
               ),
               MenuItem(
                 icon: Icons.science_outlined,
-                label: 'btn_test_connection'.tr(),
-                onTap: _showTestDialog,
+                label: 'lore_try'.tr(),
+                onTap: _tryBook,
               ),
               MenuItem(
                 icon: Icons.upload_file_rounded,
@@ -1045,16 +880,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
               top: MediaQuery.paddingOf(context).top + 16,
             ),
           ),
-          if (!searching)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              sliver: SliverToBoxAdapter(
-                child: LorebookBookSettingsCard(
-                  settings: _settings,
-                  onTap: _openSettings,
-                ),
-              ),
-            ),
           if (filtered.isEmpty)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
@@ -1082,27 +907,24 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              sliver: SliverList.builder(
-                itemCount: filtered.length,
-                itemBuilder: (_, i) {
-                  final entry = filtered[i];
-                  return _EntryRow(
-                    entry: entry,
-                    selecting: selecting,
-                    selected: _selectedIds.contains(entry.id),
-                    onTap: selecting
-                        ? () => _toggleSelected(entry.id)
-                        : () => _openEntry(_entries.indexOf(entry)),
-                    onLongPress: selecting
-                        ? null
-                        : () => _startSelection(entry.id),
-                    onToggle: () => _toggleEntry(_entries.indexOf(entry)),
-                    onMore: () => _entryMenu(_entries.indexOf(entry)),
-                  );
-                },
-              ),
+            SliverList.builder(
+              itemCount: filtered.length,
+              itemBuilder: (_, i) {
+                final entry = filtered[i];
+                return _EntryRow(
+                  entry: entry,
+                  selecting: selecting,
+                  selected: _selectedIds.contains(entry.id),
+                  onTap: selecting
+                      ? () => _toggleSelected(entry.id)
+                      : () => _openEntry(_entries.indexOf(entry)),
+                  onLongPress: selecting
+                      ? null
+                      : () => _startSelection(entry.id),
+                  onToggle: () => _toggleEntry(_entries.indexOf(entry)),
+                  onMore: () => _entryMenu(_entries.indexOf(entry)),
+                );
+              },
             ),
           SliverPadding(
             padding: EdgeInsets.only(
@@ -1124,347 +946,11 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           bottom: MediaQuery.paddingOf(context).bottom + 40,
         ),
         children: [
-          // Activation & Logic
-          MenuGroup(
-            header: 'section_activation_logic'.tr(),
-            helpTerm: 'lorebook-keys',
-            items: [
-              MenuSwitchItem(
-                label: 'label_constant'.tr(),
-                value: _eConstant,
-                onChanged: _onConstantChanged,
-              ),
-              if (!_eConstant)
-                MenuFieldItem(
-                  label: 'label_primary_keys'.tr(),
-                  controller: _eKeys!,
-                  placeholder: 'placeholder_keys'.tr(),
-                  onChanged: (_) => _commitEdit(),
-                ),
-            ],
+          LorebookEntryForm(
+            key: ValueKey(_entries[_editIndex].id),
+            entry: _entries[_editIndex],
+            onChanged: _commitEdit,
           ),
-
-          // Content & Properties
-          MenuGroup(
-            header: 'section_content_properties'.tr(),
-            items: [
-              MenuFieldItem(
-                label: 'label_content'.tr(),
-                controller: _eContent!,
-                placeholder: 'placeholder_lore_content'.tr(),
-                maxLines: 10,
-                onChanged: (_) => _commitEdit(),
-              ),
-              MenuFieldItem(
-                label: 'label_comment'.tr(),
-                controller: _eComment!,
-                placeholder: 'placeholder_comment'.tr(),
-                onChanged: (_) => _commitEdit(),
-              ),
-            ],
-          ),
-
-          // Injection Rules
-          MenuGroup(
-            header: 'section_injection_rules'.tr(),
-            helpTerm: 'lorebook-budget',
-            items: [
-              MenuSelectorItem(
-                label: 'label_injection_position'.tr(),
-                currentValue: _positionLabel(_ePosition),
-                onTap: () => showLorebookOptionSheet<String>(
-                  context,
-                  title: 'label_injection_position'.tr(),
-                  current: _ePosition,
-                  options: [
-                    LorebookOption('matchGlobal', 'match_global'.tr()),
-                    LorebookOption('worldInfoBefore', 'pos_before_char'.tr()),
-                    LorebookOption('worldInfoAfter', 'pos_after_char'.tr()),
-                    LorebookOption(
-                      'lorebooksMacro',
-                      'pos_lorebooks_macro'.tr(),
-                    ),
-                  ],
-                  onSelect: (v) {
-                    setState(() => _ePosition = v);
-                    _commitEdit(immediate: true);
-                  },
-                ),
-              ),
-              _numberField('label_order_priority'.tr(), _eOrder!),
-              _numberField('label_scan_depth_lore'.tr(), _eScanDepth!),
-            ],
-          ),
-
-          // Advanced entry overrides
-          MenuCollapsibleSection(
-            label: 'section_advanced'.tr(),
-            children: [
-              if (!_eConstant)
-                MenuGroup(
-                  header: 'lorebook_matching'.tr(),
-                  helpTerm: 'lorebook-keys',
-                  items: [
-                    MenuSelectorItem(
-                      label: 'label_logic_mode'.tr(),
-                      currentValue: _logicLabel(_eSelectiveLogic),
-                      onTap: () => showLorebookOptionSheet<int>(
-                        context,
-                        title: 'label_logic_mode'.tr(),
-                        current: _eSelectiveLogic,
-                        options: [
-                          LorebookOption(4, 'logic_primary_only'.tr()),
-                          LorebookOption(0, 'logic_and_any'.tr()),
-                          LorebookOption(1, 'logic_and_all'.tr()),
-                          LorebookOption(2, 'logic_not_any'.tr()),
-                          LorebookOption(3, 'logic_not_all'.tr()),
-                        ],
-                        onSelect: (v) {
-                          setState(() => _eSelectiveLogic = v);
-                          _commitEdit(immediate: true);
-                        },
-                      ),
-                    ),
-                    if (_eSelectiveLogic != 4)
-                      MenuFieldItem(
-                        label: 'label_secondary_keys'.tr(),
-                        controller: _eSecondary!,
-                        placeholder: 'placeholder_filters'.tr(),
-                        onChanged: (_) => _commitEdit(),
-                      ),
-                    MenuSelectorItem(
-                      label: 'label_case_sensitive'.tr(),
-                      currentValue: _triLabel(_eCaseSensitive),
-                      onTap: () => showLorebookOptionSheet<String>(
-                        context,
-                        title: 'label_case_sensitive'.tr(),
-                        current: _triKey(_eCaseSensitive),
-                        options: [
-                          LorebookOption('null', 'match_global'.tr()),
-                          LorebookOption('true', 'on'.tr()),
-                          LorebookOption('false', 'off'.tr()),
-                        ],
-                        onSelect: (v) {
-                          setState(() => _eCaseSensitive = _triValue(v));
-                          _commitEdit(immediate: true);
-                        },
-                      ),
-                    ),
-                    MenuSelectorItem(
-                      label: 'label_match_whole_words'.tr(),
-                      currentValue: _triLabel(_eMatchWholeWords),
-                      onTap: () => showLorebookOptionSheet<String>(
-                        context,
-                        title: 'label_match_whole_words'.tr(),
-                        current: _triKey(_eMatchWholeWords),
-                        options: [
-                          LorebookOption('null', 'match_global'.tr()),
-                          LorebookOption('true', 'match_whole_words_st'.tr()),
-                          LorebookOption('false', 'off'.tr()),
-                        ],
-                        onSelect: (v) {
-                          setState(() => _eMatchWholeWords = _triValue(v));
-                          _commitEdit(immediate: true);
-                        },
-                      ),
-                    ),
-                    MenuSwitchItem(
-                      label: 'label_group_scoring'.tr(),
-                      value: _eUseGroupScoring,
-                      onChanged: (v) {
-                        setState(() => _eUseGroupScoring = v);
-                        _commitEdit(immediate: true);
-                      },
-                    ),
-                  ],
-                ),
-              MenuGroup(
-                header: 'section_scan_recursion'.tr(),
-                helpTerm: 'lorebook-recursion',
-                items: [
-                  MenuSwitchItem(
-                    label: 'label_prevent_recursion'.tr(),
-                    value: _ePreventRecursion,
-                    onChanged: (v) {
-                      setState(() => _ePreventRecursion = v);
-                      _commitEdit(immediate: true);
-                    },
-                  ),
-                  MenuSwitchItem(
-                    label: 'label_delay_until_recursion'.tr(),
-                    value: _eDelayUntilRecursion,
-                    onChanged: (v) {
-                      setState(() => _eDelayUntilRecursion = v);
-                      _commitEdit(immediate: true);
-                    },
-                  ),
-                  _numberField('label_probability'.tr(), _eProbability!),
-                ],
-              ),
-              MenuGroup(
-                header: 'section_temporal_logic'.tr(),
-                helpTerm: 'lorebook-temporal',
-                items: [
-                  _numberField('label_sticky'.tr(), _eSticky!),
-                  _numberField('label_cooldown'.tr(), _eCooldown!),
-                  _numberField('label_delay_turns'.tr(), _eDelay!),
-                ],
-              ),
-              MenuGroup(
-                header: 'section_grouping_filter'.tr(),
-                helpTerm: 'lorebook-group',
-                items: [
-                  MenuFieldItem(
-                    label: 'label_group_name'.tr(),
-                    controller: _eGroup!,
-                    placeholder: 'placeholder_faction'.tr(),
-                    onChanged: (_) => _commitEdit(),
-                  ),
-                  _numberField('label_group_weight'.tr(), _eGroupWeight!),
-                  MenuFieldItem(
-                    label: 'label_character_filter'.tr(),
-                    controller: _eCharFilter!,
-                    placeholder: 'placeholder_char_names'.tr(),
-                    onChanged: (_) => _commitEdit(),
-                  ),
-                  MenuSwitchItem(
-                    label: 'label_exclude_characters'.tr(),
-                    value: _eCharFilterExclude,
-                    onChanged: (v) {
-                      setState(() => _eCharFilterExclude = v);
-                      _commitEdit(immediate: true);
-                    },
-                  ),
-                  MenuSwitchItem(
-                    label: 'label_ignore_budget'.tr(),
-                    value: _eIgnoreBudget,
-                    onChanged: (v) {
-                      setState(() => _eIgnoreBudget = v);
-                      _commitEdit(immediate: true);
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _numberField(String label, TextEditingController controller) {
-    return MenuFieldItem(
-      label: label,
-      controller: controller,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      onChanged: (_) => _commitEdit(),
-    );
-  }
-
-  // ── Label helpers ──────────────────────────────────────────────────────────
-
-  String _logicLabel(int v) => switch (v) {
-    0 => 'logic_and_any'.tr(),
-    1 => 'logic_and_all'.tr(),
-    2 => 'logic_not_any'.tr(),
-    3 => 'logic_not_all'.tr(),
-    _ => 'logic_primary_only'.tr(),
-  };
-
-  String _triLabel(bool? v) =>
-      v == null ? 'match_global'.tr() : (v ? 'on'.tr() : 'off'.tr());
-
-  String _triKey(bool? v) => v == null ? 'null' : (v ? 'true' : 'false');
-
-  bool? _triValue(String v) => v == 'null' ? null : v == 'true';
-
-  String _positionLabel(String pos) => switch (pos) {
-    'worldInfoBefore' => 'pos_before_char'.tr(),
-    'worldInfoAfter' => 'pos_after_char'.tr(),
-    'lorebooksMacro' => 'pos_lorebooks_macro'.tr(),
-    _ => 'match_global'.tr(),
-  };
-}
-
-/// Live keyword-match preview for the "test connection" sheet: type text and
-/// see which entries would activate. Stateful so the list follows the field.
-class _MatchPreview extends StatefulWidget {
-  final List<LorebookEntry> Function(String) match;
-
-  const _MatchPreview({required this.match});
-
-  @override
-  State<_MatchPreview> createState() => _MatchPreviewState();
-}
-
-class _MatchPreviewState extends State<_MatchPreview> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final matches = widget.match(_controller.text);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GlazeTextField(
-            controller: _controller,
-            keyboardType: TextInputType.multiline,
-            textInputAction: TextInputAction.newline,
-            hint: 'placeholder_search_lore'.tr(),
-            maxLines: 3,
-            minLines: 1,
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'label_entries'.tr(),
-            style: TextStyle(color: context.cs.onSurfaceVariant, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          ...matches.map(
-            (e) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.check_circle,
-                    size: 14,
-                    color: context.semanticSuccess,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      e.comment.isNotEmpty ? e.comment : e.keys.join(', '),
-                      style: TextStyle(
-                        color: context.cs.onSurface,
-                        fontSize: 13,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_controller.text.isNotEmpty && matches.isEmpty)
-            Text(
-              'no_results'.tr(),
-              style: TextStyle(
-                color: context.cs.onSurfaceVariant,
-                fontSize: 13,
-              ),
-            ),
         ],
       ),
     );
@@ -1499,8 +985,7 @@ class _EntryRow extends StatelessWidget {
         : entry.keys.isEmpty
         ? 'no_keys'.tr()
         : entry.keys.join(', ');
-    return GlazeListItem(
-      isActive: entry.enabled,
+    final row = GlazeListItem(
       selected: selected,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -1516,5 +1001,6 @@ class _EntryRow extends StatelessWidget {
               ],
             ),
     );
+    return entry.enabled ? row : Opacity(opacity: 0.6, child: row);
   }
 }
