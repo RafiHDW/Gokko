@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
+import 'package:glaze_flutter/core/utils/platform_paths.dart';
 
 Uint8List makePng(int width, int height) {
   final image = img.Image(width: width, height: height);
@@ -32,6 +33,17 @@ Uint8List makeTransparentPng(int width, int height) {
 }
 
 void main() {
+  test('opening it on a first start makes the data folder', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final before = debugDesktopDataRoot;
+    addTearDown(() => debugDesktopDataRoot = before);
+    debugDesktopDataRoot = p.join(before!, 'first-start');
+
+    final images = await ImageStorageService.create();
+    expect(await Directory(images.baseDir).exists(), isTrue);
+  });
+
   late Directory tmpDir;
   late ImageStorageService service;
 

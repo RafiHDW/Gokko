@@ -118,6 +118,9 @@ class ImageStorageService implements SyncImageStore {
 
   static Future<ImageStorageService> create() async {
     final baseDir = await getAppDataDir();
+    // On a first start nothing else may have made the folder yet, and a failure
+    // here keeps everyone who waits for the pictures waiting.
+    await Directory(baseDir).create(recursive: true);
     final service = ImageStorageService(baseDir);
     await service.migrateOldThumbnails();
     unawaited(service.deleteUnfinishedImages());
