@@ -463,7 +463,10 @@ class SyncEngine {
       }
 
       if (entry.type == 'chat' && cloudLive && !action.needsPull) {
-        entry = entry.withParts(detail: null, merged: cloudEntry.merged);
+        entry = entry.withParts(
+          detail: null,
+          merged: _chatPictures.mergedOf(cloudEntry),
+        );
         mergedMoved = _chatPictures.cloudMoved(cloudEntry);
         if (action == SyncPushAction.equal &&
             await _chatPictures.mustUpload(cloudEntry)) {

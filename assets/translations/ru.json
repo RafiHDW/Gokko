@@ -8,6 +8,7 @@
   "lorebook_entries_enable": "Включить записи",
   "lorebook_book_card_custom": "Свои настройки этого лорбука",
   "lorebook_book_card_global": "Следует глобальным настройкам",
+  "chat_picture_missing": "Картинка ещё не синхронизирована",
   "sync_wipe_last_title": "Последняя проверка",
   "sync_wipe_title": "Удалить облачную копию?",
   "sync_disconnect_title": "Отключить {}?",

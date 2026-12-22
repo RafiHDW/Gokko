@@ -157,6 +157,13 @@ class SyncChatPictures {
         final places => SyncSerialization.computeSyncHash(places),
       };
 
+  /// [SyncManifestEntry.merged] of [cloud]. An older version drops it for
+  /// chats it left alone; the file is then still the one this device knows.
+  String? mergedOf(SyncManifestEntry cloud) {
+    final state = _state[cloud.id];
+    return cloud.merged ?? (state?.hash == cloud.hash ? state?.merged : null);
+  }
+
   /// Whether the pictures in the cloud changed since this device last looked.
   bool cloudMoved(SyncManifestEntry cloud) =>
       cloud.merged != null && cloud.merged != _state[cloud.id]?.merged;

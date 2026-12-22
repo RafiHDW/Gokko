@@ -1,12 +1,17 @@
 // D15: chat pictures travel as cloud files of their own.
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/db/app_db.dart';
+import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/utils/missing_picture.dart';
+import 'package:glaze_flutter/features/chat/bridge/chat_message_mapper.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_picture_codec.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_chat_pictures.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_publication.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/sync_serialization.dart';
 import 'package:glaze_flutter/features/cloud_sync/sync_models.dart';
 
 import '../k9/stale_sync_harness.dart';
@@ -269,6 +274,15 @@ void main() {
       expect(shown, contains('data:image/svg+xml;'));
       expect(shown, isNot(contains(ref)));
       expect(MissingPicture.hideNotes(shown), text);
+
+      final waiting = message('1', pictures: [ref, url(2)]);
+      expect(waiting.attachments, [url(2)], reason: 'what a model gets');
+      final map = ChatMessageMapper.toMap(
+        waiting,
+        const ChatMessageMapperContext(isGenerating: false),
+        isLast: true,
+      );
+      expect(map['imagePaths'], [ref, url(2)]);
     });
   });
 
@@ -348,6 +362,33 @@ void main() {
       expect(pictureUploads(), isEmpty);
     });
 
+    test('a dropped record of the pictures comes back', () async {
+      final a = Device('A', cloud);
+      a.setChat([
+        message('1', pictures: [url(1)]),
+      ]);
+      await a.push();
+      final b = await syncedPeer('B', cloud);
+      // As a version left it that knows the record, but not this use of it.
+      final path = cloudPath(manifestPartsType, manifestPartsType);
+      final parts = jsonDecode(cloud.files[path]!) as Map<String, dynamic>;
+      (parts['parts'] as Map).remove('chat:S');
+      cloud.files[path] = jsonEncode(parts);
+      final manifest = await b.localManifest();
+      await b.run(
+        () => b.writeManifest(
+          manifest.copyWith(
+            localState: {...manifest.localState}..remove('chatPictures'),
+          ),
+        ),
+      );
+      b.chats.data['S'] = readByOldVersion(cloud);
+
+      expect(await a.fullSync(), isEmpty);
+      expect(await b.fullSync(), isEmpty);
+      expect(b.messages(), a.messages());
+    });
+
     test('a device that never had them cannot pass the loss on', () async {
       final a = Device('A', cloud);
       a.setChat([
@@ -387,6 +428,50 @@ void main() {
       await b.fullSync();
       expect(cloud.uploads.where((p) => p.contains('chats/')), isEmpty);
     });
+  });
+
+  test('the stored chat keeps its hash on the way through', () async {
+    final repos = <ChatRepo>[];
+    for (var i = 0; i < 2; i++) {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      repos.add(ChatRepo(db));
+    }
+    await repos[0].put(
+      chat('S', 'X', updatedAt: 5).copyWith(
+        messages: [
+          message('1', pictures: [url(1)]),
+          message('2', content: 'see ${url(2)}'),
+        ],
+      ),
+    );
+    Future<String> hash(ChatRepo repo) async =>
+        SyncSerialization.computeChatMetadataHash(
+          (await repo.getAllSessionMetadata()).single,
+        );
+    final entry = SyncManifestEntry(
+      type: 'chat',
+      id: 'S',
+      path: cloudPath('chat', 'S'),
+      updatedAt: 5,
+      hash: await hash(repos[0]),
+    );
+    final from = SyncChatPictures(cloud, repos[0], ImageStore());
+    final payload = await from.payloadOf((await repos[0].getById('S'))!);
+    await from.upload(payload);
+    final file = jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
+
+    final late = cloud.files.remove(cloudFile(2))!;
+    final to = SyncChatPictures(cloud, repos[1], ImageStore());
+    await to.apply(entry, file);
+    expect(await hash(repos[1]), isNot(entry.hash));
+    cloud.files[cloudFile(2)] = late;
+    await to.retryMissing();
+    expect(await hash(repos[1]), entry.hash);
+    expect(
+      (await repos[1].getById('S'))!.messages,
+      (await repos[0].getById('S'))!.messages,
+    );
   });
 
   test('a conflict taken from the cloud keeps the pictures here', () async {
