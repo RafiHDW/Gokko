@@ -20,12 +20,12 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 |---|---|---|---|
 | 1 | Switching chats during a reply throws you back, or loses the reply | M | Confirmed (test) |
 | 2 | A preset linked to a chat or character is shown but not used | S | Fixed |
-| 3 | A network drop deletes the text already received | M | Confirmed (test) |
+| 3 | A network drop deletes the text already received | M | Fixed |
 | 4 | Some characters randomly do not answer | S | Fixed |
 | 5 | Deleting one old message switches off every later memory | M | Fixed |
 | 6 | Rebuilding the chat mid-reply (author's note, rename, sync) loses the reply | M | Confirmed (test) |
 | 7 | Garbled letters in Claude, Gemini and Responses replies | S | Fixed |
-| 8 | Provider errors become empty or cut-off replies | M | Confirmed (test) |
+| 8 | Provider errors become empty or cut-off replies | M | Fixed |
 | 9 | Deleting a message during a reply leaves the chat stuck | S | Confirmed (test), UI route not run |
 | 10 | Error bubbles are sent to the model as the character's words | S | Fixed |
 | 11 | Memory settings do not reach other chats | M | Confirmed (test) |
@@ -66,7 +66,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** The error handler in `lib/features/chat/services/stream_generation_service.dart:587-656` writes only the error text and ignores the text collected so far. Stop does keep partial text. For the clean close, `lib/core/llm/transport/openai_chat_transport.dart:415` treats a stream without `[DONE]` as complete.
 - **Fix:** On error, save the partial text as the reply and show the error as a notice on it, with Continue and Regenerate available. Mark replies that ended without a finish signal as possibly incomplete. Replace raw exception text with a readable message.
 - **Size:** M
-- **Status:** Confirmed (test) for the dropped connection. The clean close is Confirmed (code).
+- **Status:** Fixed on 2026-12-22. The text stays as the reply, with the error as a notice under it. A clean early close is marked as possibly incomplete. Was: Confirmed (test) for the dropped connection. The clean close was Confirmed (code).
 
 ### 4. Some characters randomly do not answer
 
@@ -117,7 +117,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
   - `StreamGenerationService` does not check for an empty reply.
 - **Fix:** Turn in-stream errors into the normal error path in each transport, with the provider's own message. Treat an empty reply as an error. Combine with finding 3 so partial text survives.
 - **Size:** M
-- **Status:** Confirmed (test) for OpenAI, Claude and Gemini. Responses is Confirmed (code).
+- **Status:** Fixed on 2026-12-22 in all four formats. Was: Confirmed (test) for OpenAI, Claude and Gemini. Responses was Confirmed (code).
 
 ### 9. Deleting a message during a reply leaves the chat stuck
 
@@ -246,8 +246,8 @@ These share the generation pipeline, so do them together and add tests for "leav
 
 ### Batch 3: honest errors
 
-1. Finding 3: keep partial text.
-2. Finding 8: show the provider's error.
+1. Finding 3: keep partial text. Done.
+2. Finding 8: show the provider's error. Done.
 3. Finding 14: impersonation errors.
 4. Finding 18.2: failed save of the user's message.
 5. Finding 18.3: retry when memory changed.
