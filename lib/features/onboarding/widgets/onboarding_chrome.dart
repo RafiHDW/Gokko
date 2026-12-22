@@ -3,171 +3,75 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/theme/ui_scale.dart';
-import '../../../shared/utils/color_utils.dart';
-import '../../../shared/widgets/glass_surface.dart';
-import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_logo.dart';
+import 'onboarding_page.dart';
 
-/// Stories-style step indicator along the top of the onboarding flow.
-class OnboardingStoriesBar extends StatelessWidget {
-  final int total;
-  final int current;
-
-  const OnboardingStoriesBar({
-    super.key,
-    required this.total,
-    required this.current,
-  });
+/// Back arrow and progress dots.
+class OnboardingTopBar extends StatelessWidget {
+  const OnboardingTopBar({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    return Row(
-      children: List.generate(total, (i) {
-        final filled = i <= current;
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: i == 0 ? 0 : 3,
-              right: i == total - 1 ? 0 : 3,
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(2),
-                color: cs.outlineVariant.withValues(alpha: 0.45),
-              ),
-              child: SizedBox(
-                height: 4,
-                child: AnimatedFractionallySizedBox(
-                  duration: reducedMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.centerLeft,
-                  widthFactor: filled ? 1.0 : 0.0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(2),
-                      color: cs.primary,
-                    ),
+    final frame = OnboardingFrame.of(context);
+    return SizedBox(
+      height: 56,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (frame.onBack != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4),
+                child: IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
                   ),
+                  color: context.cs.onSurface,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  onPressed: frame.onBack,
                 ),
               ),
             ),
-          ),
-        );
-      }),
-    );
-  }
-}
-
-/// Pill button to skip the entire onboarding flow.
-class OnboardingSkipButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const OnboardingSkipButton({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassSurface(
-      borderRadius: context.glazeBorderRadius(20),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              'onboarding_btn_skip_onboarding'.tr(),
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: context.cs.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Circular back button matching the Glaze surface style.
-class OnboardingBackButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const OnboardingBackButton({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: MaterialLocalizations.of(context).backButtonTooltip,
-      child: GlassSurface(
-        borderRadius: context.glazeBorderRadius(20),
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: 40,
-          child: Icon(
-            Icons.arrow_back_rounded,
-            size: 20,
-            color: context.cs.primary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Confirmation body shown inside the "Skip Setup?" sheet.
-class OnboardingSkipConfirmSheet extends StatelessWidget {
-  final VoidCallback onCancel;
-  final VoidCallback onConfirm;
-
-  const OnboardingSkipConfirmSheet({
-    super.key,
-    required this.onCancel,
-    required this.onConfirm,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'onboarding_skip_confirm_desc'.tr(),
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              color: context.cs.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 20),
-          GlazeActionButton(
-            icon: Icons.fast_forward_rounded,
-            label: 'onboarding_skip_confirm_confirm'.tr(),
-            tone: GlazeActionTone.destructive,
-            expand: true,
-            onTap: onConfirm,
-          ),
-          const SizedBox(height: 10),
-          GlazeActionButton(
-            icon: Icons.close_rounded,
-            label: 'onboarding_skip_confirm_cancel'.tr(),
-            tone: GlazeActionTone.neutral,
-            expand: true,
-            onTap: onCancel,
-          ),
+          if (frame.total > 1)
+            OnboardingDots(total: frame.total, current: frame.current),
         ],
       ),
     );
   }
+}
+
+class OnboardingDots extends StatelessWidget {
+  const OnboardingDots({super.key, required this.total, required this.current});
+
+  final int total;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'onboarding_step_of'.tr(
+      namedArgs: {'step': '${current + 1}', 'total': '$total'},
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < total; i++)
+          Container(
+            margin: EdgeInsets.only(left: i == 0 ? 0 : 6),
+            width: i == current ? 18 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              color: i == current
+                  ? context.cs.primary
+                  : context.cs.onSurfaceVariant.withValues(alpha: 0.35),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Accent-tinted circular icon bubble used on visual headers and desktop pane.
@@ -190,61 +94,22 @@ class OnboardingIconBubble extends StatelessWidget {
   }
 }
 
-/// Full-width primary action button with guaranteed foreground contrast.
-class OnboardingPrimaryButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-
-  const OnboardingPrimaryButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.cs.primary;
-    final foreground = highContrastForeground(accent);
-    return Semantics(
-      button: true,
-      label: label,
-      child: GlassSurface(
-        borderRadius: context.glazeBorderRadius(kGlazeCardRadius),
-        tint: accent,
-        border: Border.all(color: accent),
-        onTap: onTap,
-        child: SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: Center(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: foreground,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Welcome hero that picks up where `AppLaunchSplash` leaves off.
 class OnboardingGreeter extends StatefulWidget {
   final String title;
   final String? subtitle;
   final Widget? footer;
 
+  /// False shows the settled state, for coming back to a greeting already
+  /// played.
+  final bool animate;
+
   const OnboardingGreeter({
     super.key,
     required this.title,
     this.subtitle,
     this.footer,
+    this.animate = true,
   });
 
   @override
@@ -266,7 +131,7 @@ class _OnboardingGreeterState extends State<OnboardingGreeter>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
       _controller.value = 1.0;
       _started = true;
     } else if (!_started) {
@@ -357,14 +222,18 @@ class _OnboardingGreeterState extends State<OnboardingGreeter>
                     children: [
                       _riseIn(
                         titleIn,
-                        Text(
-                          widget.title,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface,
-                            height: 1.15,
+                        // Large text shrinks rather than breaking a word.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            widget.title,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w500,
+                              color: cs.onSurface,
+                              height: 1.15,
+                            ),
                           ),
                         ),
                       ),

@@ -511,8 +511,9 @@ class GeminiChatTransport implements ChatTransport {
     final base = _normaliseBase(endpoint);
     try {
       final response = await _dio.get<Map<String, dynamic>>(
+        // A page holds 50 models unless asked for more, up to 1000.
         '$base/$_apiVersion/models'
-        '?key=${Uri.encodeQueryComponent(apiKey)}',
+        '?pageSize=1000&key=${Uri.encodeQueryComponent(apiKey)}',
       );
       final models = response.data?['models'] as List?;
       if (models == null) return const [];

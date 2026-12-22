@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../navigation/router.dart' show rootNavigatorKey;
 import '../../features/onboarding/onboarding_screen.dart';
+import 'notifications/first_reply_notification_ask.dart';
 
 const _onboardingCompleteKey = 'onboarding_complete';
 
@@ -21,22 +22,24 @@ Future<void> resetOnboarding([SharedPreferences? prefs]) async {
   await prefs.setBool(_onboardingCompleteKey, false);
 }
 
-/// Whether skipping the whole onboarding should still put the OS permission
-/// dialog in front of the reader.
+/// Set while chats may show what setup left out.
+const kSetupChecklistKey = 'setup_checklist';
+
+/// Prepares a first run: chats may show the checklist, and the first finished
+/// reply may ask about notifications.
 ///
-/// The notification ask lives on an onboarding slide, so a reader who skips the
-/// flow before reaching it never gets asked and notifications stay silent. The
-/// fallback is to ask anyway on the way out — but only for someone who never
-/// saw the slide: a reader who reached it and then skipped has already answered
-/// (or deliberately declined), and asking again would be the "dialog out of
-/// nowhere" the slide exists to avoid.
-bool shouldRequestNotificationsAfterSkip({
-  required bool notificationsNeedPermission,
-  required bool reachedNotificationsSlide,
-}) => notificationsNeedPermission && !reachedNotificationsSlide;
+/// Replaying setup writes `false` to the completion flag, so only someone who
+/// never finished setup has no flag at all. Everyone else was already asked.
+Future<void> _armFirstRun(SharedPreferences prefs) async {
+  if (prefs.containsKey(_onboardingCompleteKey)) return;
+  await prefs.setBool(kSetupChecklistKey, true);
+  await FirstReplyNotificationAsk.arm(prefs);
+}
 
 Future<void> checkAndShowOnboarding(BuildContext context) async {
-  if (await isOnboardingComplete()) return;
+  final prefs = await SharedPreferences.getInstance();
+  if (await isOnboardingComplete(prefs)) return;
+  await _armFirstRun(prefs);
   if (!context.mounted) return;
   await showOnboarding(context);
 }

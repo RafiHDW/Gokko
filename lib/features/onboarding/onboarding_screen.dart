@@ -3,620 +3,257 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/services/generation_notification_service.dart';
-import '../../core/services/onboarding_service.dart';
-import '../../core/state/character_provider.dart';
+import '../../core/llm/transport/llm_protocol.dart';
+import '../../core/models/api_config.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
-import '../../shared/theme/ui_scale.dart';
-import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../shared/widgets/glaze_logo.dart';
-import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../backup/backup_screen.dart';
+import '../catalog/widgets/import_url_dialog.dart';
+import '../character_list/character_chat_routes.dart';
 import '../character_list/character_file_import_helper.dart';
-import '../settings/api_list_provider.dart';
+import '../settings/api_config_draft.dart';
 import '../settings/api_settings_screen.dart';
+import 'connect/ai_provider_preset.dart';
 import 'onboarding_models.dart';
-import 'widgets/onboarding_chrome.dart';
-import 'widgets/onboarding_desktop_wizard.dart';
+import 'onboarding_setup_service.dart';
 import 'widgets/onboarding_catalog_page.dart';
-import 'widgets/onboarding_steps.dart';
+import 'widgets/onboarding_character_step.dart';
+import 'widgets/onboarding_connect_step.dart';
+import 'widgets/onboarding_look_step.dart';
+import 'widgets/onboarding_page.dart';
+import 'widgets/onboarding_persona_step.dart';
+import 'widgets/onboarding_provider_page.dart';
+import 'widgets/onboarding_welcome_step.dart';
 
-/// First-run setup flow, pushed on the root navigator above the shell.
+/// First-run setup, pushed on the root navigator above the shell.
 class OnboardingScreen extends StatelessWidget {
-  const OnboardingScreen({super.key});
+  /// Opens a single step on its own and closes once it is done. The checklist
+  /// in a chat uses it for what setup skipped.
+  final OnboardingStep? only;
+
+  const OnboardingScreen({super.key, this.only});
+
+  static Future<void> openStep(BuildContext context, OnboardingStep step) =>
+      Navigator.of(context, rootNavigator: true).push(
+        PageRouteBuilder<void>(
+          fullscreenDialog: true,
+          transitionDuration: const Duration(milliseconds: 200),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
+          pageBuilder: (_, _, _) => OnboardingScreen(only: step),
+          transitionsBuilder: (_, animation, _, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
 
   @override
-  Widget build(BuildContext context) {
-    return const AppDesktopScope(child: _OnboardingFlow());
-  }
+  Widget build(BuildContext context) =>
+      AppDesktopScope(child: _OnboardingFlow(only: only));
 }
 
 class _OnboardingFlow extends ConsumerStatefulWidget {
-  const _OnboardingFlow();
+  const _OnboardingFlow({this.only});
+
+  final OnboardingStep? only;
 
   @override
   ConsumerState<_OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
 class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
-  int _currentSlide = 0;
-  int _direction = 1;
+  late final List<OnboardingStep> _steps = widget.only == null
+      ? OnboardingStep.values
+      : [widget.only!];
+
+  int _index = 0;
+
+  /// The provider whose page is open inside the connect step.
+  AiProviderPreset? _provider;
+  bool _greeted = false;
   bool _finishing = false;
 
-  void _revisit(OnboardingSlideType step) {
-    final target = _slides.indexWhere((s) => s.type == step);
-    if (target < 0 || _finishing) return;
+  bool get _alone => widget.only != null;
+  bool get _hasPrevious => _index > 0 || _provider != null;
+
+  void _next() {
+    if (_index == _steps.length - 1) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() {
-      _direction = -1;
-      _currentSlide = target;
+      _greeted = true;
+      _provider = null;
+      _index++;
     });
   }
 
-  late final List<OnboardingSlideData> _slides = buildOnboardingSlides(
-    includeNotifications:
-        GenerationNotificationService.instance.notificationsNeedPermission,
-  );
-
-  bool? _notificationsGranted;
-  bool _reachedNotificationsSlide = false;
-
-  bool get _isLastSlide => _currentSlide == _slides.length - 1;
-
-  bool get _isGreeter =>
-      _slides[_currentSlide].type == OnboardingSlideType.welcome;
-
-  int get _notificationsSlideIndex =>
-      _slides.indexWhere((s) => s.type == OnboardingSlideType.notifications);
-
-  void _recordSlideVisit() {
-    final index = _notificationsSlideIndex;
-    if (index != -1 && _currentSlide >= index) {
-      _reachedNotificationsSlide = true;
-    }
-  }
-
-  String _buttonLabel() {
-    if (_isLastSlide) return 'onboarding_btn_go_characters'.tr();
-    switch (_slides[_currentSlide].type) {
-      case OnboardingSlideType.api:
-        final connected = ref.watch(
-          activeApiConfigProvider.select((c) => c != null),
-        );
-        return connected
-            ? 'onboarding_btn_next'.tr()
-            : 'onboarding_btn_skip_step'.tr();
-      case OnboardingSlideType.character:
-        final hasChars = ref.watch(
-          charactersProvider.select((v) => v.value?.isNotEmpty ?? false),
-        );
-        return hasChars
-            ? 'onboarding_btn_next'.tr()
-            : 'onboarding_btn_skip_step'.tr();
-      case OnboardingSlideType.notifications:
-        return _notificationsGranted == true
-            ? 'onboarding_btn_next'.tr()
-            : 'onboarding_btn_skip'.tr();
-      default:
-        return 'onboarding_btn_next'.tr();
-    }
-  }
-
-  void _next() {
-    _recordSlideVisit();
-    if (_isLastSlide) {
-      unawaited(_finish());
-    } else {
-      setState(() {
-        _direction = 1;
-        _currentSlide++;
-      });
-    }
-  }
-
-  void _prev() {
-    _recordSlideVisit();
-    if (_currentSlide > 0) {
-      setState(() {
-        _direction = -1;
-        _currentSlide--;
-      });
-    }
-  }
-
-  Future<void> _finish({
-    bool skipped = false,
-    String targetRoute = '/characters',
-  }) async {
+  void _back() {
     if (_finishing) return;
-    _finishing = true;
+    if (!_hasPrevious) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      if (_provider != null) {
+        _provider = null;
+      } else {
+        _index--;
+      }
+    });
+  }
+
+  /// Leaves setup for the chat with [characterId], or for the library.
+  Future<void> _finish({String? characterId}) async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
     try {
-      await markOnboardingComplete();
-      if (skipped) await _requestPermissionAfterSkip();
+      await ref
+          .read(onboardingSetupProvider)
+          .finish(defaultPersonaName: 'onboarding_persona_default_name'.tr());
+      final route = characterId == null
+          ? '/characters'
+          : await resumeChatRoute(ref, characterId);
       if (!mounted) return;
       final router = GoRouter.maybeOf(context);
       Navigator.of(context).pop();
-      router?.go(targetRoute);
+      router?.go(route);
+    } catch (error) {
+      if (mounted) GlazeErrorDialog.show(context, error);
     } finally {
-      _finishing = false;
+      if (mounted) setState(() => _finishing = false);
     }
   }
 
-  Future<void> _requestPermissionAfterSkip() async {
-    if (!shouldRequestNotificationsAfterSkip(
-      notificationsNeedPermission:
-          GenerationNotificationService.instance.notificationsNeedPermission,
-      reachedNotificationsSlide: _reachedNotificationsSlide,
-    )) {
-      return;
-    }
-    await GenerationNotificationService.instance
-        .requestNotificationPermission();
-  }
-
-  void _confirmSkipOnboarding() {
-    _recordSlideVisit();
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'onboarding_skip_confirm_title'.tr(),
-      child: OnboardingSkipConfirmSheet(
-        onCancel: () => Navigator.of(context, rootNavigator: true).pop(),
-        onConfirm: () {
-          Navigator.of(context, rootNavigator: true).pop();
-          unawaited(_finish(skipped: true));
-        },
-      ),
-    );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    if (_slides.any((s) => s.type == OnboardingSlideType.notifications)) {
-      unawaited(_loadNotificationState());
-    }
-  }
-
-  Future<void> _loadNotificationState() async {
-    final enabled = await GenerationNotificationService.instance
-        .areNotificationsEnabled();
-    if (!mounted || enabled != true) return;
-    setState(() => _notificationsGranted = true);
-  }
-
-  Future<void> _requestNotifications() async {
-    if (_notificationsGranted == true) return;
-    final granted = await GenerationNotificationService.instance
-        .requestNotificationPermission();
-    if (!mounted) return;
-    setState(() => _notificationsGranted = granted);
-  }
-
-  void _openSheet(Widget sheet, {Size? windowSize}) {
+  void _openSheet(Widget sheet) => unawaited(
     showGlazeSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useRootNavigator: true,
-      windowSize: windowSize,
       builder: (_) => sheet,
-    );
+    ),
+  );
+
+  /// The full form edits the active connection, so there has to be one.
+  Future<void> _openFullForm() async {
+    try {
+      await ref
+          .read(onboardingSetupProvider)
+          .saveConnection(
+            (id, previous) =>
+                previous ??
+                ApiConfigDraft.normalizeValues(
+                  ApiConfig(
+                    id: id,
+                    name: 'onboarding_other_name'.tr(),
+                    protocol: LlmProtocol.customChatCompletion,
+                    stream: true,
+                  ),
+                ),
+          );
+      if (mounted) _openSheet(const ApiSettingsScreen(startExpanded: true));
+    } catch (_) {
+      // A database error can quote the row, key included.
+      if (mounted) {
+        GlazeErrorDialog.show(context, 'onboarding_connect_save_failed'.tr());
+      }
+    }
   }
 
-  void _openBackup() => _openSheet(const BackupScreen(fromOnboarding: true));
+  void _importLink() => unawaited(
+    GlazeBottomSheet.show<void>(
+      context,
+      title: 'onboarding_character_link'.tr(),
+      child: const ImportUrlDialog(openImported: false),
+    ),
+  );
 
-  void _openApiSettings() =>
-      _openSheet(const ApiSettingsScreen(startExpanded: true));
-
-  Future<void> _importCharacterFile() async {
-    await pickAndImportCharacterFiles(context, ref);
-  }
+  Widget _buildStep() => switch (_steps[_index]) {
+    OnboardingStep.welcome => OnboardingWelcomeStep(
+      animate: !_greeted,
+      onNext: _next,
+      onSkipAll: () => unawaited(_finish()),
+      onRestore: () => _openSheet(const BackupScreen(fromOnboarding: true)),
+      busy: _finishing,
+    ),
+    OnboardingStep.look => OnboardingPage(
+      title: 'onboarding_look_title'.tr(),
+      description: 'onboarding_look_desc'.tr(),
+      icon: Icons.palette_outlined,
+      visual: const OnboardingMessengerPreview(),
+      primary: OnboardingAction(
+        label: 'onboarding_btn_next'.tr(),
+        icon: Icons.arrow_forward_rounded,
+        onTap: _next,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: OnboardingLookStep(showPreview: !isDesktopLayout(context)),
+      ),
+    ),
+    OnboardingStep.persona => OnboardingPersonaStep(
+      onDone: _next,
+      skippable: !_alone,
+    ),
+    OnboardingStep.connect => switch (_provider) {
+      null => OnboardingConnectStep(
+        onPick: (preset) => setState(() => _provider = preset),
+        onOther: () => unawaited(_openFullForm()),
+        onNext: _next,
+        nextLabel: _alone ? 'setup_checklist_back'.tr() : null,
+        onSkip: _alone ? null : _next,
+      ),
+      final preset => OnboardingProviderPage(
+        preset: preset,
+        onConnected: _next,
+      ),
+    },
+    OnboardingStep.character => OnboardingCharacterStep(
+      onImportFile: () => unawaited(pickAndImportCharacterFiles(context, ref)),
+      onImportLink: _importLink,
+      onBrowse: () => unawaited(OnboardingCatalogPage.open(context)),
+      onStartChat: (id) => unawaited(_finish(characterId: id)),
+      onSkip: () => unawaited(_finish()),
+      busy: _finishing,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
-    if (isDesktopLayout(context)) return _buildDesktop(context);
-
-    final cs = context.cs;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final padding = MediaQuery.paddingOf(context);
-    final topPad = padding.top;
-    final bottomPad = padding.bottom;
-    final slideDuration = reducedMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 240);
-
-    return GlazeScaffold(
-      showBackground: false,
-      hideHeader: true,
-      showBack: false,
-      extendBodyBehindHeader: true,
-      body: ColoredBox(
-        color: cs.surface,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.only(
-                  top: topPad + 120,
-                  bottom: 112 + bottomPad,
-                  left: 20,
-                  right: 20,
-                ),
-                child: AnimatedSwitcher(
-                  duration: slideDuration,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeOutCubic,
-                  layoutBuilder: (currentChild, previousChildren) {
-                    return Stack(
-                      alignment: Alignment.topCenter,
-                      children: <Widget>[...previousChildren, ?currentChild],
-                    );
-                  },
-                  transitionBuilder: (child, anim) => _slideTransition(
-                    child,
-                    anim,
-                    offsetX: 0.05,
-                    reducedMotion: reducedMotion,
-                  ),
-                  child: KeyedSubtree(
-                    key: ValueKey(_currentSlide),
-                    child: _buildMobileSlide(_slides[_currentSlide]),
-                  ),
-                ),
-              ),
-            ),
-
-            // Keep the greeter mounted so stepping back does not replay the
-            // launch handoff.
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: !_isGreeter,
-                child: AnimatedSlide(
-                  duration: slideDuration,
-                  curve: Curves.easeOutCubic,
-                  offset: reducedMotion || _isGreeter
-                      ? Offset.zero
-                      : const Offset(-0.05, 0),
-                  child: AnimatedOpacity(
-                    duration: slideDuration,
-                    curve: Curves.easeOutCubic,
-                    opacity: _isGreeter ? 1 : 0,
-                    child: OnboardingGreeter(
-                      title: _slides.first.title.tr(),
-                      subtitle: _slides.first.desc?.tr(),
-                      footer: _buildRestorePill(context),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Container(
-                  height: topPad + 124,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, 0.78, 1],
-                      colors: [
-                        cs.surface,
-                        cs.surface.withValues(alpha: 0.94),
-                        cs.surface.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            Positioned(
-              top: topPad + 12,
-              left: 20,
-              right: 20,
-              height: 32,
-              child: _buildHeaderTitle(context, reducedMotion),
-            ),
-
-            Positioned(
-              top: topPad + 56,
-              left: 20,
-              right: 20,
-              child: OnboardingStoriesBar(
-                total: _slides.length,
-                current: _currentSlide,
-              ),
-            ),
-
-            Positioned(
-              top: topPad + 72,
-              left: 14,
-              right: 14,
-              height: 40,
-              child: Row(
-                children: [
-                  if (_currentSlide > 0) OnboardingBackButton(onTap: _prev),
-                  const Spacer(),
-                  if (!_isLastSlide)
-                    OnboardingSkipButton(onTap: _confirmSkipOnboarding),
-                ],
-              ),
-            ),
-
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Container(
-                  height: 112 + bottomPad,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      stops: const [0, 0.68, 1],
-                      colors: [
-                        cs.surface,
-                        cs.surface.withValues(alpha: 0.92),
-                        cs.surface.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                  child: OnboardingPrimaryButton(
-                    label: _buttonLabel(),
-                    onTap: _next,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDesktop(BuildContext context) {
-    final slide = _slides[_currentSlide];
-    final cs = context.cs;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-
-    return GlazeScaffold(
-      showBackground: false,
-      hideHeader: true,
-      showBack: false,
-      extendBodyBehindHeader: true,
-      body: ColoredBox(
-        color: cs.surface,
-        child: AnimatedSwitcher(
-          duration: reducedMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 240),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeOutCubic,
-          transitionBuilder: (child, anim) => _slideTransition(
-            child,
-            anim,
-            offsetX: 0.03,
-            reducedMotion: reducedMotion,
-          ),
-          child: KeyedSubtree(
-            key: ValueKey(_currentSlide),
-            child: OnboardingDesktopWizard(
-              slideIndex: _currentSlide,
-              slideCount: _slides.length,
-              icon: slide.icon ?? Icons.auto_awesome_outlined,
-              title: slide.title,
-              description: slide.desc,
-              visual: _desktopVisual(context, slide),
-              body: _desktopBody(slide),
-              buttonLabel: _buttonLabel(),
-              onNext: _next,
-              onBack: _currentSlide > 0 ? _prev : null,
-              onSkip: _isLastSlide ? null : _confirmSkipOnboarding,
+    return PopScope(
+      canPop: !_hasPrevious && !_finishing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _back();
+        } else if (_alone) {
+          unawaited(ref.read(onboardingSetupProvider).forgetRun());
+        }
+      },
+      // Not a GlazeScaffold: its own back handling would answer the same press
+      // a second time.
+      child: Scaffold(
+        backgroundColor: context.cs.surface,
+        body: SizedBox.expand(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: OnboardingFrame(
+              key: ValueKey((_index, _provider)),
+              current: _index,
+              total: _steps.length,
+              onBack: _hasPrevious || _alone ? _back : null,
+              child: _buildStep(),
             ),
           ),
         ),
       ),
     );
   }
-
-  Widget _buildHeaderTitle(BuildContext context, bool reducedMotion) {
-    final slide = _slides[_currentSlide];
-    final title = slide.type == OnboardingSlideType.welcome
-        ? ''
-        : slide.title.tr().replaceAll('\n', ' ');
-    return AnimatedSwitcher(
-      duration: reducedMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      layoutBuilder: (currentChild, previousChildren) => Stack(
-        alignment: Alignment.centerLeft,
-        children: <Widget>[...previousChildren, ?currentChild],
-      ),
-      child: Text(
-        title,
-        key: ValueKey(_currentSlide),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w500,
-          color: context.cs.onSurface,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRestorePill(BuildContext context) {
-    final cs = context.cs;
-    return GlassSurface(
-      borderRadius: context.glazeBorderRadius(20),
-      onTap: _openBackup,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.restore_rounded, size: 17, color: cs.primary),
-            const SizedBox(width: 8),
-            Text(
-              'onboarding_action_restore'.tr(),
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _slideTransition(
-    Widget child,
-    Animation<double> anim, {
-    required double offsetX,
-    required bool reducedMotion,
-  }) {
-    if (reducedMotion) {
-      return FadeTransition(opacity: anim, child: child);
-    }
-    final dir = (child.key == ValueKey(_currentSlide))
-        ? _direction
-        : -_direction;
-    return FadeTransition(
-      opacity: anim,
-      child: SlideTransition(
-        position: Tween(
-          begin: Offset(offsetX * dir, 0),
-          end: Offset.zero,
-        ).animate(anim),
-        child: child,
-      ),
-    );
-  }
-
-  Widget _buildMobileSlide(OnboardingSlideData slide) {
-    if (slide.type == OnboardingSlideType.welcome) {
-      return const SizedBox.shrink();
-    }
-    if (slide.type == OnboardingSlideType.look) {
-      return const OnboardingLookStep(showPreview: true);
-    }
-    return _buildMobileStepColumn(
-      slide,
-      _buildStepBody(slide, showLookPreview: true),
-    );
-  }
-
-  Widget _buildStepBody(
-    OnboardingSlideData slide, {
-    required bool showLookPreview,
-  }) {
-    return switch (slide.type) {
-      OnboardingSlideType.welcome => OnboardingActionCard(
-        icon: Icons.restore_rounded,
-        title: 'onboarding_action_restore'.tr(),
-        subtitle: 'onboarding_action_restore_sub'.tr(),
-        onTap: _openBackup,
-      ),
-      OnboardingSlideType.look => OnboardingLookStep(
-        showPreview: showLookPreview,
-      ),
-      OnboardingSlideType.api => OnboardingApiStep(
-        onOpenApiSettings: _openApiSettings,
-      ),
-      OnboardingSlideType.character => OnboardingCharacterStep(
-        onImportFile: _importCharacterFile,
-        onBrowseCatalog: () => unawaited(OnboardingCatalogPage.open(context)),
-      ),
-      OnboardingSlideType.notifications => OnboardingActionCard(
-        icon: Icons.notifications_active_outlined,
-        title: _notificationsGranted == true
-            ? 'onboarding_action_notifications_granted'.tr()
-            : 'onboarding_action_allow_notifications'.tr(),
-        subtitle: _notificationsGranted == false
-            ? 'onboarding_action_notifications_denied_sub'.tr()
-            : 'onboarding_action_allow_notifications_sub'.tr(),
-        onTap: _requestNotifications,
-      ),
-      OnboardingSlideType.allSet => Column(
-        children: [
-          OnboardingReview(onRevisit: _revisit),
-          const SizedBox(height: 16),
-          const OnboardingDoneStep(),
-        ],
-      ),
-    };
-  }
-
-  Widget _buildMobileStepColumn(OnboardingSlideData slide, Widget content) {
-    return SizedBox(
-      width: double.infinity,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 12),
-          if (slide.icon != null) ...[
-            Center(child: OnboardingIconBubble(icon: slide.icon!)),
-            const SizedBox(height: 20),
-          ],
-          if (slide.desc != null) ...[
-            Text(
-              slide.desc!.tr(),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15.5,
-                color: context.cs.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 22),
-          ],
-          content,
-        ],
-      ),
-    );
-  }
-
-  Widget? _desktopVisual(BuildContext context, OnboardingSlideData slide) {
-    if (slide.type == OnboardingSlideType.welcome) {
-      final accent = context.cs.primary;
-      return SvgPicture.string(
-        glazeFilledLogoSvg,
-        width: 112,
-        height: 112,
-        colorFilter: ColorFilter.mode(accent, BlendMode.srcIn),
-      );
-    }
-    if (slide.type == OnboardingSlideType.look) {
-      return const OnboardingMessengerPreview();
-    }
-    return null;
-  }
-
-  Widget? _desktopBody(OnboardingSlideData slide) =>
-      _buildStepBody(slide, showLookPreview: false);
 }

@@ -82,6 +82,7 @@ import 'widgets/triggered_items_sheet.dart';
 import 'widgets/webview_callbacks.dart';
 import '../../core/models/chat_message.dart';
 import '../../core/state/db_provider.dart';
+import 'widgets/setup_checklist_card.dart';
 import 'widgets/session_lifecycle_tracker.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../plugins/runtime/plugin_chat_host.dart';
@@ -2131,11 +2132,23 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           primary: false,
                           child: ExcludeFocus(
                             excluding: widget.busy,
-                            child: _buildComposer(
-                              context,
-                              desktop: desktop,
-                              editingMessage: isEditingMessage,
-                              batterySaver: batterySaver,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SetupChecklistCard(
+                                  chat: (
+                                    charId: widget.charId,
+                                    sessionId: widget.state.session?.id,
+                                  ),
+                                ),
+                                _buildComposer(
+                                  context,
+                                  desktop: desktop,
+                                  editingMessage: isEditingMessage,
+                                  batterySaver: batterySaver,
+                                ),
+                              ],
                             ),
                           ),
                         ),

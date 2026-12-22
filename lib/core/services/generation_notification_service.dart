@@ -200,6 +200,9 @@ class GenerationNotificationService {
     _activeContextChanges.add(null);
   }
 
+  /// Whether the app is on screen, where the OS can show a dialog.
+  bool get isAppResumed => _lifecycleState == AppLifecycleState.resumed;
+
   /// Read-only authority snapshot for user-visible chat work.
   ActiveChatContext? get activeChatContext {
     final charId = _activeCharId;
@@ -410,14 +413,12 @@ class GenerationNotificationService {
       _presenter.areNotificationsEnabled();
 
   /// Whether this platform asks the user before it will post notifications —
-  /// i.e. whether onboarding has anything to offer on the subject.
+  /// i.e. whether [FirstReplyNotificationAsk] has anything to ask.
   bool get notificationsNeedPermission =>
       _presenter.isSupported && MessageNotificationPresenter.promptsForPermission;
 
-  /// Shows the OS permission dialog. Called from the onboarding slide that
-  /// explains what notifications are for, and from the skip handler when the
-  /// reader never reached that slide — never at startup (see
-  /// [MessageNotificationPresenter.requestPermission]).
+  /// Shows the OS permission dialog. Called once the first reply is in, never
+  /// at startup (see [MessageNotificationPresenter.requestPermission]).
   Future<bool> requestNotificationPermission() async {
     if (!_presenter.isSupported) return false;
     await _presenter.ensureInitialized(onTap: _onNotificationTapped);

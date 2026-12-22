@@ -402,7 +402,7 @@ lib/
 │   │   └── widgets/                     # sheet, rows, connection_fields, model_fields, renderer
 │   ├── glossary/
 │   │   └── glossary_sheet.dart         # Glossary UI (route `/menu/glossary`)
-│   ├── onboarding/                   # First-run onboarding screen
+│   ├── onboarding/                   # First-run setup: look, name, provider + key check, character; also single steps for the chat's setup checklist
 │   ├── picks/                        # Featured picks grid + detail launcher
 │   ├── tools/                        # Developer tools screen (tokenizer, coverage, etc.)
 │   ├── dev/                          # Internal UI demos (menu group demo)

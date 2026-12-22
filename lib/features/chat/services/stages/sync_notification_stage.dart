@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../../../../core/models/character.dart';
 import '../../../../core/services/generation_notification_service.dart';
+import '../../../../core/services/notifications/first_reply_notification_ask.dart';
 import '../../../cloud_sync/sync_provider.dart' show notifySyncMessageGenerated;
 import '../../chat_state.dart';
 import '../../unread_sessions_provider.dart';
@@ -45,6 +48,8 @@ class SyncNotificationStage {
       msgId: completedMessage.id,
       avatarPath: character?.avatarPath,
     );
+    // Not awaited: the reply is done, whatever the OS dialog is answered.
+    unawaited(FirstReplyNotificationAsk(notifService).askIfPending());
 
     // Flag the reply as unread when it landed for a session the user isn't
     // currently looking at (matches the notification suppression rule). The

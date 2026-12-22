@@ -31,7 +31,11 @@ import 'saucepan_login_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 
 class ImportUrlDialog extends ConsumerStatefulWidget {
-  const ImportUrlDialog({super.key});
+  /// False keeps the user where they are after an import instead of opening
+  /// the character in the library. Setup uses it.
+  final bool openImported;
+
+  const ImportUrlDialog({super.key, this.openImported = true});
 
   @override
   ConsumerState<ImportUrlDialog> createState() => _ImportUrlDialogState();
@@ -736,7 +740,8 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     // any post-import navigation keep a valid context after we pop.
     final rootContext = Navigator.of(context, rootNavigator: true).context;
     final openCard =
-        ref.read(appSettingsProvider).value?.openCardAfterImport ?? true;
+        widget.openImported &&
+        (ref.read(appSettingsProvider).value?.openCardAfterImport ?? true);
     Navigator.pop(context);
 
     final importedCharId = await showGlazeSheet<String>(

@@ -1,224 +1,301 @@
-import 'package:drift/native.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:glaze_flutter/core/db/app_db.dart';
+import 'package:glaze_flutter/core/llm/transport/llm_protocol.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
-import 'package:glaze_flutter/core/models/character.dart';
+import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/services/onboarding_service.dart';
-import 'package:glaze_flutter/core/state/character_provider.dart';
+import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/features/backup/backup_screen.dart';
 import 'package:glaze_flutter/features/onboarding/onboarding_screen.dart';
-import 'package:glaze_flutter/features/settings/api_list_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
-import 'package:glaze_flutter/shared/theme/app_theme.dart';
+import 'package:glaze_flutter/features/settings/api_settings_screen.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_action_button.dart';
+
+import 'helpers/fake_chat_page.dart';
+import 'helpers/onboarding_fixture.dart';
+import 'helpers/pump_glaze_app.dart';
+
+const _key = 'made-up-key';
 
 void main() {
-  Future<void> pumpPhoneOnboarding(
-    WidgetTester tester, {
-    required ProviderContainer container,
-    bool lightTheme = false,
-  }) async {
-    SharedPreferences.setMockInitialValues({'onboarding_complete': false});
-    await EasyLocalization.ensureInitialized();
-    await tester.binding.setSurfaceSize(const Size(412, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  setUpAll(initLocalizationOnce);
+  setUp(FakeChatPage.install);
 
-    const preset = ThemePreset(id: 'default', name: 'Default');
+  testWidgets('skipping everything still makes a persona', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.toConnect();
+    await f.tap('Skip for now');
+    await f.leaveBy('Skip for now');
+    expect(f.location, '/characters');
+    final persona = (await f.personas()).single;
+    expect(persona.name, 'You');
+    expect(f.app.container.read(activePersonaIdProvider), persona.id);
+    expect(await f.connections(), isEmpty);
+    await f.app.finish();
+  });
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: EasyLocalization(
-            supportedLocales: const [Locale('en'), Locale('ru')],
-            path: 'assets/translations',
-            fallbackLocale: const Locale('en'),
-            startLocale: const Locale('en'),
-            child: Builder(
-              builder: (context) => MaterialApp(
-                debugShowCheckedModeBanner: false,
-                localizationsDelegates: context.localizationDelegates,
-                supportedLocales: context.supportedLocales,
-                locale: context.locale,
-                theme: lightTheme
-                    ? AppTheme.light(preset)
-                    : AppTheme.dark(preset),
-                home: const DesktopScope(
-                  isDesktop: false,
-                  child: OnboardingScreen(),
-                ),
-              ),
-            ),
+  testWidgets('skipping is plain text on every page', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    void plain(String label) {
+      expect(find.widgetWithText(TextButton, label), findsOneWidget);
+      expect(find.widgetWithText(GlazeActionButton, label), findsNothing);
+    }
+
+    plain('Skip setup');
+    expect(find.text('Restore from backup'), findsOneWidget);
+    await f.toPersona();
+    plain('Skip for now');
+    await f.tap('Skip for now');
+    plain('Skip for now');
+    await f.tap('Skip for now');
+    plain('Skip for now');
+    await f.app.finish();
+  });
+
+  testWidgets('skipping from the first page finishes setup', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.leaveBy('Skip setup');
+    expect((await f.personas()).single.name, 'You');
+    expect(await tester.runAsync(isOnboardingComplete), isTrue);
+    await f.app.finish();
+  });
+
+  testWidgets('restoring a backup opens from the first page', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.tap('Restore from backup');
+    expect(find.byType(BackupScreen), findsOneWidget);
+    await f.app.finish();
+  });
+
+  testWidgets('back and closing halfway add nothing twice', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    f.providers.transport.models = ['deepseek-flash'];
+    await f.open();
+    await f.toPersona();
+    await f.type('name', 'Wren');
+    await f.tap('Next');
+    await f.tap('DeepSeek');
+    await f.type('credential', _key);
+    await f.tapTo('Connect', find.text('Who do you want to talk to?'));
+
+    // System back walks every page, down to closing on the first one.
+    await f.app.back();
+    expect(find.text('Connected'), findsOneWidget);
+    await f.app.back();
+    expect(find.text('Wren'), findsOneWidget);
+    await f.app.back();
+    await f.app.back();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await f.app.back();
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(await tester.runAsync(isOnboardingComplete), isFalse);
+
+    await f.show();
+    await f.toPersona();
+    expect(find.text('Wren'), findsOneWidget);
+    await f.type('name', 'Robin');
+    await f.tap('Next');
+    await f.tap('Anthropic Claude');
+    await f.type('credential', 'another-key');
+    await f.type('model', 'claude-typed');
+    await f.tap('Use “claude-typed”');
+    await f.tapTo('Connect', find.text('Who do you want to talk to?'));
+    expect((await f.personas()).single.name, 'Robin');
+    final connection = (await f.connections()).single;
+    expect(connection.protocol, LlmProtocol.anthropic);
+    expect(connection.apiKey, 'another-key');
+    await f.app.finish();
+  });
+
+  testWidgets('each problem with a key has its own message', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.toConnect();
+    await f.tap('OpenAI');
+
+    f.providers.status = 401;
+    await f.type('credential', _key);
+    expect(find.textContaining('did not accept this key'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Model'), findsNothing);
+
+    f.providers.offline = true;
+    await f.type('credential', '$_key-2');
+    expect(find.textContaining('Could not reach OpenAI'), findsOneWidget);
+    expect(find.text('Key works'), findsNothing);
+
+    f.providers
+      ..offline = false
+      ..status = 200
+      ..transport.models = [];
+    await f.tap('Try again');
+    expect(find.text('Key works'), findsOneWidget);
+    expect(find.textContaining('No models were listed'), findsOneWidget);
+    await f.type('model', 'my-model');
+    await f.tap('Use “my-model”');
+    await f.tapTo('Connect', find.text('Who do you want to talk to?'));
+    expect((await f.connections()).single.model, 'my-model');
+    await f.app.finish();
+  });
+
+  testWidgets('the key is hidden until asked for', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.toConnect();
+    await f.tap('Google Gemini');
+    await f.type('credential', _key);
+    bool hidden() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('setup-credential')),
+            matching: find.byType(EditableText),
+            matchRoot: true,
           ),
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      for (var i = 0; i < 4; i++) {
-        await tester.pump(Duration.zero);
-      }
-      await tester.pump(const Duration(milliseconds: 400));
-    });
-  }
+        )
+        .obscureText;
+    expect(hidden(), isTrue);
+    await f.app.tap(find.byTooltip('Show key'));
+    expect(hidden(), isFalse);
+    await f.app.finish();
+  });
 
-  Future<void> settleSlide(WidgetTester tester) async {
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-  }
+  testWidgets('a server on this computer needs an address', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    f.providers.transport.models = ['llama'];
+    await f.open();
+    await f.toConnect();
+    await f.tap('On my computer');
+    expect(find.text('Key'), findsNothing);
+    await f.type('credential', 'http://localhost:11434');
+    expect(find.text('Server found'), findsOneWidget);
+    await f.tapTo('Connect', find.text('Who do you want to talk to?'));
+    final made = (await f.connections()).single;
+    expect(made.endpoint, startsWith('http://localhost:11434'));
+    expect(made.model, 'llama');
+    await f.app.finish();
+  });
 
-  testWidgets('Look step switches theme mode and accent color live', (
+  testWidgets('Other opens the full form on one new connection', (
     tester,
   ) async {
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(db.close);
-    final container = ProviderContainer(
-      overrides: [appDbProvider.overrideWithValue(db)],
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.toConnect();
+    for (var i = 0; i < 2; i++) {
+      await tester.ensureVisible(find.text('Other'));
+      await f.tapTo('Other', find.byType(ApiSettingsScreen));
+      await f.app.back();
+      expect(find.byType(ApiSettingsScreen), findsNothing);
+    }
+    final made = (await f.connections()).single;
+    expect(made.stream, isTrue);
+    // Left empty, so it does not stay.
+    await f.tap('Skip for now');
+    await f.leaveBy('Skip for now');
+    expect(await f.connections(), isEmpty);
+    await f.app.finish();
+  });
+
+  testWidgets('replaying setup leaves an existing user as they were', (
+    tester,
+  ) async {
+    final f = OnboardingFixture.create(tester);
+    const reader = Persona(id: 'reader', name: 'Reader', prompt: 'Mine.');
+    await tester.runAsync(() async {
+      final read = f.app.container.read;
+      await read(personaRepoProvider).put(reader);
+      await read(apiConfigRepoProvider).put(
+        const ApiConfig(
+          id: 'mine',
+          name: 'Harbour',
+          endpoint: 'https://harbour.test/v1',
+          apiKey: 'fixture-a',
+          model: 'harbour-mini',
+        ),
+      );
+    });
+    final connections = await f.connections();
+    await f.open(
+      prefs: {'activePersonaId': 'reader', 'activeApiConfigId': 'mine'},
     );
-    addTearDown(container.dispose);
+    await f.toPersona();
+    expect(find.text('Reader'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setup-name')), findsNothing);
+    await f.tap('Next');
+    expect(find.text('Harbour'), findsOneWidget);
+    await f.tap('Next');
+    await f.leaveBy('Skip for now');
+    expect(await f.personas(), [reader]);
+    expect(await f.connections(), connections);
+    await f.app.finish();
+  });
 
-    await pumpPhoneOnboarding(tester, container: container, lightTheme: true);
-
-    // Advance from Welcome -> Look.
-    await tester.tap(find.text('Next'));
-    await settleSlide(tester);
-    expect(find.text('Make It Yours'), findsOneWidget);
+  testWidgets('Look switches theme mode and accent live', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    await f.open();
+    await f.tap('Next');
     expect(
       find.text('Ready when you are. How should we begin?'),
       findsOneWidget,
     );
-
-    // Verify heading text uses light-theme dark ink, not hardcoded white.
-    final titleText = tester.widget<Text>(find.text('Make It Yours'));
-    expect(titleText.style?.color, isNot(Colors.white));
-
-    // Switch mode to Light (default preset starts dark) and pick an accent.
-    await tester.tap(find.text('Light'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await settleSlide(tester);
+    await f.tap('Light');
+    final container = f.app.container;
     expect(container.read(themeProvider).effectiveThemeMode, kThemeModeLight);
-
+    final title = tester.widget<Text>(find.text('Make it yours'));
+    expect(title.style!.color!.computeLuminance(), lessThan(0.2));
     await tester.ensureVisible(find.bySemanticsLabel('Asagi'));
-    await tester.tap(find.bySemanticsLabel('Asagi'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pump(const Duration(milliseconds: 500));
+    await f.app.tap(find.bySemanticsLabel('Asagi'));
     expect(
       container.read(themeProvider).activePreset.accent,
       const Color(0xFF4CC3BD),
     );
+    await f.app.finish();
   });
 
-  testWidgets(
-    'API step reflects connection status and Character step reflects count',
-    (tester) async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(db.close);
-      final container = ProviderContainer(
-        overrides: [
-          appDbProvider.overrideWithValue(db),
-          activeApiConfigProvider.overrideWithValue(
-            const ApiConfig(
-              id: 'cfg-1',
-              name: 'OpenRouter',
-              endpoint: 'https://openrouter.ai/api/v1',
-              model: 'deepseek/deepseek-chat',
-            ),
-          ),
-          charactersProvider.overrideWith(
-            () => _StaticCharactersNotifier([
-              const Character(id: 'char-1', name: 'Aria'),
-            ]),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+  // Last: a chat starts workers that do not survive into another test.
+  testWidgets('a new user pastes a key and lands in a chat', (tester) async {
+    final f = OnboardingFixture.create(tester);
+    f.providers.transport.models = ['openrouter/auto', 'harbour-mini'];
+    await f.open();
+    await f.toPersona();
+    await f.type('name', 'Wren');
+    await f.type('about', 'A sailor.');
+    await f.tap('Next');
 
-      await pumpPhoneOnboarding(tester, container: container);
+    await f.tap('OpenRouter');
+    expect(find.text('Get a key from OpenRouter'), findsOneWidget);
+    await f.type('credential', _key);
+    expect(find.text('Key works'), findsOneWidget);
+    await f.tapTo('Connect', find.text('Who do you want to talk to?'));
 
-      // Welcome -> Look -> Connect API.
-      await tester.tap(find.text('Next'));
-      await settleSlide(tester);
-      await tester.tap(find.text('Next'));
-      await settleSlide(tester);
-
-      expect(find.text('Connect an AI'), findsOneWidget);
-      expect(find.text('Connected'), findsOneWidget);
-      expect(find.text('OpenRouter'), findsOneWidget);
-      // Connected state offers Next instead of Skip for now.
-      expect(find.text('Next'), findsOneWidget);
-
-      // Connect API -> Import Characters.
-      await tester.tap(find.text('Next'));
-      await settleSlide(tester);
-
-      expect(find.text('Import Characters'), findsOneWidget);
-      expect(find.text('Ready: 1'), findsOneWidget);
-      expect(find.text('Explore Our Picks'), findsNothing);
-      expect(find.text('Import Character File'), findsOneWidget);
-      expect(find.text('Browse Online Catalogs'), findsOneWidget);
-    },
-  );
-
-  testWidgets('finishing onboarding marks onboarding_complete true', (
-    tester,
-  ) async {
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(db.close);
-    final container = ProviderContainer(
-      overrides: [
-        appDbProvider.overrideWithValue(db),
-        activeApiConfigProvider.overrideWithValue(null),
-        charactersProvider.overrideWith(() => _StaticCharactersNotifier([])),
-      ],
+    expect(find.text('Who do you want to talk to?'), findsOneWidget);
+    expect(find.text('Start chatting'), findsNothing);
+    await tester.runAsync(
+      () => f.app.character('c0', name: 'Mirelle Vale', createdAt: 5),
     );
-    addTearDown(container.dispose);
+    await f.app.settle();
+    expect(find.text('Just added'), findsOneWidget);
+    await f.leaveBy('Start chatting');
 
-    await pumpPhoneOnboarding(tester, container: container);
-
-    // Welcome -> Look -> API -> Character -> All Set.
-    await tester.tap(find.text('Next'));
-    await settleSlide(tester);
-    await tester.tap(find.text('Next'));
-    await settleSlide(tester);
-    await tester.tap(find.text('Skip for now'));
-    await settleSlide(tester);
-    await tester.tap(find.text('Skip for now'));
-    await settleSlide(tester);
-
-    expect(find.text("You're All Set"), findsOneWidget);
-    expect(find.text('Go to Characters'), findsOneWidget);
-
-    // Review an unfinished step without marking setup complete.
-    await tester.tap(find.text('Connect an AI'));
-    await settleSlide(tester);
-    expect(find.text('Skip for now'), findsOneWidget);
-    expect(await isOnboardingComplete(), isFalse);
-    await tester.tap(find.text('Skip for now'));
-    await settleSlide(tester);
-    await tester.tap(find.text('Skip for now'));
-    await settleSlide(tester);
-    await tester.tap(find.text('Go to Characters'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pump();
-
-    expect(await isOnboardingComplete(), isTrue);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(f.location, startsWith('/chat/c0'));
+    expect(await tester.runAsync(isOnboardingComplete), isTrue);
+    final persona = (await f.personas()).single;
+    expect((persona.name, persona.prompt), ('Wren', 'A sailor.'));
+    final connection = (await f.connections()).single;
+    expect(connection.name, 'OpenRouter');
+    expect(connection.protocol, LlmProtocol.openrouter);
+    expect(connection.apiKey, _key);
+    expect(connection.model, 'openrouter/auto');
+    expect(connection.stream, isTrue);
+    expect(find.text('Finish setting up to get replies'), findsNothing);
+    await f.app.finish();
   });
-}
-
-class _StaticCharactersNotifier extends CharactersNotifier {
-  final List<Character> _items;
-  _StaticCharactersNotifier(this._items);
-
-  @override
-  Future<List<Character>> build() async => _items;
 }

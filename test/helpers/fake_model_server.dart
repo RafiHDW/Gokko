@@ -16,6 +16,9 @@ class FakeModelServer {
   final List<Map<String, dynamic>> requests = [];
   HttpResponse? _reply;
 
+  /// What `/models` lists. Null means this server has no such route.
+  List<String>? models;
+
   String get endpoint => 'http://127.0.0.1:${_server.port}/v1';
 
   /// The reply now being written has been taken down by the app.
@@ -23,6 +26,19 @@ class FakeModelServer {
 
   Future<void> _serve(HttpRequest request) async {
     final body = await utf8.decoder.bind(request).join();
+    final models = this.models;
+    if (models != null && request.uri.path.endsWith('/models')) {
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'data': [
+              for (final id in models) {'id': id},
+            ],
+          }),
+        );
+      return request.response.close();
+    }
     if (!request.uri.path.endsWith('/chat/completions')) {
       request.response.statusCode = HttpStatus.notFound;
       return request.response.close();
