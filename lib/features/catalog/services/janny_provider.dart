@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog_http.dart';
 import 'janny_webview_proxy.dart';
 import '../catalog_models.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 const _searchUrl = 'https://search.jannyai.com/multi-search';
 const _baseUrl = 'https://jannyai.com';
@@ -47,11 +48,11 @@ Future<String> _fetchSearchToken() async {
 
 Future<String> _getSearchToken() async {
   final prefs = await SharedPreferences.getInstance();
-  final cached = prefs.getString(_tokenKey);
+  final cached = prefs.getSecret(_tokenKey);
   if (cached != null) return cached;
 
   final token = await _fetchSearchToken();
-  await prefs.setString(_tokenKey, token);
+  await prefs.setSecret(_tokenKey, token);
   return token;
 }
 

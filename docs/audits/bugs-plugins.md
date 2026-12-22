@@ -29,7 +29,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | 1 | Reading old messages during a reply mounts the whole chat | S | Confirmed by test |
 | 2 | A message update closes sections the reader opened | S/M | Confirmed by test |
 | 3 | Two chat changes at once: one never reaches the screen | M | Confirmed by test, frequency unknown |
-| 4 | API keys and account tokens are stored in plain text | L | Confirmed by reading |
+| 4 | API keys and account tokens are stored in plain text | L | Fixed on Windows and Android |
 | 5 | Android backup may include those keys | S | Fixed |
 | 6 | A plugin restart race can disconnect every plugin | S | Confirmed by test, frequency unknown |
 | 7 | One plugin's setting change restarts all plugins | M | Confirmed by reading |
@@ -129,8 +129,9 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   existing values on first start, then blank the old ones. Backup and sync must
   keep honouring their "include API keys" choices.
 - **Size:** L.
-- **Status:** confirmed by reading. Backup and cloud sync already leave keys out
-  unless the user opts in.
+- **Status:** fixed on Windows and Android: keys and logins are sealed with a key
+  the system guards (`lib/core/services/credentials/secret_box.dart`). iOS, macOS
+  and Linux still store them as before.
 
 ### 5. Android backup may include those keys
 

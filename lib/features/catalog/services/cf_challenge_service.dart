@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 void _cfLog(String msg) => debugPrint('[CF] $msg');
 
@@ -43,7 +44,7 @@ class CfChallengeService {
   Future<String?> getCookie() async {
     if (_cached != null) return _cached;
     final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString(_cookieKey);
+    final stored = prefs.getSecret(_cookieKey);
     final expiry = prefs.getInt(_expiryKey) ?? 0;
     if (stored != null && DateTime.now().millisecondsSinceEpoch < expiry) {
       _cached = stored;
@@ -107,7 +108,7 @@ class CfChallengeService {
   Future<void> _persist(String value) async {
     _cached = value;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_cookieKey, value);
+    await prefs.setSecret(_cookieKey, value);
     if (_savedUA != null) await prefs.setString(_uaKey, _savedUA!);
     await prefs.setInt(
       _expiryKey,

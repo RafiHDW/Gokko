@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,8 @@ import 'package:glaze_flutter/features/settings/api/api_connection_rows.dart';
 
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
+import 'package:glaze_flutter/core/services/credentials/aes_gcm_cipher.dart';
+import 'package:glaze_flutter/core/services/credentials/secret_box.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/features/character_list/widgets/library_message.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_quick_switchers.dart';
@@ -64,6 +67,26 @@ void main() {
     app.container.read(activeApiPresetIdProvider.notifier).state = id;
     await app.settle();
   }
+
+  testWidgets('a sealed key is shown as saved, and one that cannot be opened '
+      'says so', (tester) async {
+    final box = SecretBox(AesGcmCipher(Uint8List(32)));
+    SecretBox.instance = box;
+    addTearDown(() => SecretBox.instance = SecretBox(null));
+    final app = setupApp(tester, transport);
+    await app.connections([harbour, quill]);
+    await app.open(location: '/setup?section=api');
+    expect(find.widgetWithText(TextField, harbour.apiKey), findsOneWidget);
+    expect(find.textContaining("can't be opened"), findsNothing);
+
+    // The store went away: another device, or a Keystore that fails.
+    SecretBox.instance = SecretBox(null);
+    app.container.invalidate(apiListProvider);
+    await app.settle();
+    expect(find.widgetWithText(TextField, harbour.apiKey), findsNothing);
+    expect(find.textContaining("can't be opened"), findsOneWidget);
+    await app.finish();
+  });
 
   testWidgets('switching the connection saves the edit to the one it was made '
       'on', (tester) async {

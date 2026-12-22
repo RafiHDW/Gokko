@@ -83,6 +83,7 @@ Future<void> keepingLocalConnections(
 }) async {
   final repo = ApiConfigRepo(db);
   final local = await repo.getAll();
+  final locked = await repo.lockedRows();
   await import();
   final arrived = await repo.getAll();
   if (foreign && arrived.any(ConnectionKeys.holdsKeys)) return;
@@ -94,6 +95,7 @@ Future<void> keepingLocalConnections(
   for (final config in [...merged.connections, ...merged.kept]) {
     await repo.put(config);
   }
+  await repo.restoreLocked(locked);
 }
 
 /// Runs [body] and, if it throws, puts every preference back as it was.

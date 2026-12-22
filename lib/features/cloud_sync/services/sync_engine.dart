@@ -35,6 +35,7 @@ import '../../../core/application/character_deletion_store.dart';
 import '../../../shared/theme/theme_preset_compat.dart';
 import '../sync_repo_interfaces.dart';
 import '../../settings/app_settings_provider.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 export 'sync_publication_store.dart' show SyncPublicationUnknownException;
 
@@ -2560,13 +2561,13 @@ class SyncEngine {
       if (pipelineSettings.isEmpty) {
         await prefs.remove(SyncSerialization.pipelineSettingsKey);
       } else {
-        await prefs.setString(
+        await prefs.setSecret(
           SyncSerialization.pipelineSettingsKey,
           // Its keys were left out, or were never set over there.
           CredentialFilter.refill(
                 SyncSerialization.pipelineSettingsKey,
                 pipelineSettings,
-                prefs.getString(SyncSerialization.pipelineSettingsKey),
+                prefs.getSecret(SyncSerialization.pipelineSettingsKey),
               )!
               as String,
         );

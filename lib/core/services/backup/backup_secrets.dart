@@ -1,5 +1,6 @@
 import '../../db/app_db.dart';
 import '../credentials/credential_filter.dart';
+import '../credentials/secret_box.dart';
 
 /// Everything a "To share" backup leaves out: provider keys, catalog and
 /// cloud logins, credentials inside settings, and what plugins saved.
@@ -94,6 +95,21 @@ abstract final class BackupSecrets {
       CredentialFilter.isSecretField(key) ||
       RegExp(r'_(?:token|secret|cookie|password)s?$').hasMatch(key);
 
+  /// [row] with its sealed keys in plain text: a file that carries them has
+  /// to work on another device, and the filter has to see them.
+  static Map<String, Object?> openRow(
+    String tableName,
+    Map<String, Object?> row,
+  ) => tableName != 'api_configs'
+      ? row
+      : {
+          for (final e in row.entries)
+            e.key: switch (e.value) {
+              final String text => SecretBox.instance.openText(text),
+              final other => other,
+            },
+        };
+
   /// [row] of [tableName] without credentials.
   static Map<String, Object?> stripRow(
     String tableName,
@@ -172,7 +188,7 @@ abstract final class BackupSecrets {
     for (final table in tables) {
       if (contentTables.contains(table) || table == 'embeddings') continue;
       for (final row in await db.customSelect('SELECT * FROM $table').get()) {
-        stripRow(table, row.data, removed: removed);
+        stripRow(table, openRow(table, row.data), removed: removed);
       }
     }
     return KnownKeyRedactor(removed);

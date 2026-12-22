@@ -10,6 +10,7 @@ import '../models/memory_book_api_settings.dart';
 import '../models/memory_pipeline_settings.dart';
 import '../models/pipeline_settings.dart';
 import '../models/studio_agent_settings.dart';
+import '../../core/services/credentials/secret_prefs.dart';
 import 'shared_prefs_provider.dart';
 
 /// Global pipeline LLM settings, persisted in SharedPreferences under the
@@ -33,7 +34,7 @@ class PipelineSettingsNotifier extends StateNotifier<PipelineSettings> {
 
   Future<void> load() async {
     final prefs = await _ref.read(sharedPreferencesProvider.future);
-    final raw = prefs.getString('pipelineSettings');
+    final raw = prefs.getSecret('pipelineSettings');
     if (raw != null) {
       try {
         final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -41,7 +42,7 @@ class PipelineSettingsNotifier extends StateNotifier<PipelineSettings> {
         // Persist back if migration occurred (flat → nested).
         final encoded = jsonEncode(state.toJson());
         if (encoded != raw) {
-          await prefs.setString('pipelineSettings', encoded);
+          await prefs.setSecret('pipelineSettings', encoded);
         }
       } catch (_) {}
     }
@@ -50,7 +51,7 @@ class PipelineSettingsNotifier extends StateNotifier<PipelineSettings> {
   Future<void> save(PipelineSettings settings) async {
     state = settings;
     final prefs = await _ref.read(sharedPreferencesProvider.future);
-    await prefs.setString('pipelineSettings', jsonEncode(settings.toJson()));
+    await prefs.setSecret('pipelineSettings', jsonEncode(settings.toJson()));
   }
 
   /// Parses the SharedPreferences JSON into [PipelineSettings], handling both

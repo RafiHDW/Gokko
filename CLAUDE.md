@@ -245,7 +245,7 @@ When editing files matching a pattern below, READ the corresponding rule file FI
 - Add Provider/BLoC/GetX — Riverpod only
 - Use WebSocket for LLM streaming (SSE only)
 - Break SillyTavern V2 format compatibility for character cards
-- Store API keys in plain text in Drift
+- Store API keys or logins in plain text in Drift or the preferences: use `ApiConfigRepo` and `SecretPrefs` (`docs/ARCHITECTURE.md` § 6, Stored keys)
 - Mutate state directly — use immutable patterns with freezed
 - Forget `ref.watch` select for streaming UI (causes full rebuild per chunk)
 - Build a screen or sheet on bare Material (`TabBar`, `Card`, `OutlinedButton`, `Chip`, `SnackBar`, `AlertDialog`…) when `lib/shared/widgets/` has the Glaze equivalent — check `docs/UI_KIT.md` first

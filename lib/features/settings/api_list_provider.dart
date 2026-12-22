@@ -257,3 +257,11 @@ class EmbeddingPresetListNotifier extends AsyncNotifier<List<ApiConfig>>
       ? config
       : config.copyWith(mode: kEmbeddingPresetMode);
 }
+
+/// Connections with a saved key that this device cannot open, by id.
+final lockedKeysProvider = FutureProvider.autoDispose<Set<String>>(
+  (ref) {
+    ref.watch(apiListProvider);
+    return ref.watch(apiConfigRepoProvider).lockedIds();
+  },
+);

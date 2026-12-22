@@ -454,6 +454,11 @@ rolled back: write them after it returns, or restore them on failure.
 An import that brings no keys must not remove the ones on the device: write the
 connections inside `keepingLocalConnections` (same file).
 
+Keys are sealed at rest. Read and write connections through `ApiConfigRepo`, never
+with raw SQL or a companion, and logins through `SecretPrefs.getSecret` /
+`setSecret`; a new login preference goes into `SecretPrefs.logins`. Raw rows of
+`api_configs` need `BackupSecrets.openRow` first.
+
 A new table that holds settings needs nothing: "To share" backups filter every
 table by default. Add a table to `BackupSecrets.contentTables` only when it holds
 what the user wrote or generated.

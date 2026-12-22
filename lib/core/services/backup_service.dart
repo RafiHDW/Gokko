@@ -17,6 +17,7 @@ import 'backup/js_backup_importer.dart';
 import 'backup/st_backup_importer.dart';
 import 'backup/tavo_backup_importer.dart';
 import 'credentials/connection_keys.dart';
+import 'credentials/secret_migration.dart';
 import 'image_storage_service.dart';
 
 /// Decoded backup envelope routed to a specific importer.
@@ -139,6 +140,8 @@ class BackupService {
         await ApiConfigRepo(_db).getAll(),
       );
     }
+    // What the file brought was written as plain text.
+    await SecretMigration(_db).run();
     await _db.purgeRetiredAgenticMicroMemory();
     return skipped;
   }

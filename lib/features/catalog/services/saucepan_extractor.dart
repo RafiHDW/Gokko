@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../catalog_models.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
 
 /// Native (on-device) Saucepan (saucepan.ai) companion extraction — a Dart port
 /// of JAR's `saucepan.js`.
@@ -140,7 +141,7 @@ class SaucepanExtractor {
   /// Loads the persisted token (call once on boot / before use).
   Future<void> loadToken() async {
     final prefs = await SharedPreferences.getInstance();
-    _token = prefs.getString(_tokenPrefsKey) ?? '';
+    _token = prefs.getSecret(_tokenPrefsKey) ?? '';
   }
 
   /// Sets and persists the bearer token directly (for users who paste one).
@@ -150,7 +151,7 @@ class SaucepanExtractor {
     if (_token.isEmpty) {
       await prefs.remove(_tokenPrefsKey);
     } else {
-      await prefs.setString(_tokenPrefsKey, _token);
+      await prefs.setSecret(_tokenPrefsKey, _token);
     }
   }
 

@@ -93,6 +93,20 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SecretStore.CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "dataKey" -> try {
+                    result.success(SecretStore.dataKey(applicationContext))
+                } catch (e: Exception) {
+                    result.error("unavailable", e.javaClass.simpleName, null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         ApkInstaller.clearLeftovers(applicationContext)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

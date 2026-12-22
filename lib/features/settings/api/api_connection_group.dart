@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/llm/transport/endpoint_preview.dart';
 import '../../../core/llm/transport/llm_protocol.dart';
@@ -9,6 +10,7 @@ import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
+import '../api_list_provider.dart';
 import 'api_choice_sheet.dart';
 import 'api_connection_probe.dart';
 import 'api_protocol_support.dart';
@@ -111,22 +113,40 @@ class _ApiConnectionGroupState extends State<ApiConnectionGroup> {
             },
           ),
         ApiModelField(form: form, probe: widget.probe),
-        MenuFieldItem(
-          label: 'onboarding_label_key'.tr(),
-          helpTerm: 'apikey',
-          controller: form.apiKey,
-          placeholder: 'sk-...',
-          obscure: !_showApiKey,
-          suffix: IconButton(
-            icon: Icon(
-              _showApiKey
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-              color: context.cs.onSurfaceVariant,
-              size: 20,
-            ),
-            tooltip: 'onboarding_label_key'.tr(),
-            onPressed: () => setState(() => _showApiKey = !_showApiKey),
+        Consumer(
+          builder: (context, ref, _) => ListenableBuilder(
+            listenable: form.apiKey,
+            builder: (context, _) {
+              // Empty because the saved key cannot be opened here: say so
+              // instead of looking as if there never was one.
+              final locked =
+                  form.apiKey.text.isEmpty &&
+                  (ref
+                          .watch(lockedKeysProvider)
+                          .value
+                          ?.contains(form.configId) ??
+                      false);
+              return MenuFieldItem(
+                label: 'onboarding_label_key'.tr(),
+                helpTerm: 'apikey',
+                controller: form.apiKey,
+                placeholder: 'sk-...',
+                helper: locked ? 'settings_key_locked'.tr() : null,
+                helperIsError: locked,
+                obscure: !_showApiKey,
+                suffix: IconButton(
+                  icon: Icon(
+                    _showApiKey
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: context.cs.onSurfaceVariant,
+                    size: 20,
+                  ),
+                  tooltip: 'onboarding_label_key'.tr(),
+                  onPressed: () => setState(() => _showApiKey = !_showApiKey),
+                ),
+              );
+            },
           ),
         ),
         MenuSwitchItem(
