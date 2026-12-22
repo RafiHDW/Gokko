@@ -108,59 +108,45 @@ class SyncSerialization {
     return computeSyncHash(content);
   }
 
-  /// Device-local / derived fields excluded so parity does not false-conflict.
-  static const _memoryBookSettingsHashKeys = {
-    'enabled',
-    'autoCreateEnabled',
-    'autoGenerateEnabled',
-    'maxInjectedEntries',
-    'memoryExcerptingEnabled',
-    'maxInjectionBudgetPercent',
-    'maxInjectedTokens',
-    'memoryBudgetPreset',
-    'autoCreateInterval',
-    'autoCreateLagMessages',
-    'useDelayedAutomation',
-    'injectionTarget',
-    'batchSize',
-    'vectorSearchEnabled',
-    'keyMatchMode',
-    'promptPreset',
-  };
-
-  static Map<String, dynamic> normalizeMemoryBookForHash(
-    Map<String, dynamic> json,
-  ) {
-    final settings = json['settings'];
-    return {
-      'sessionId': json['sessionId'],
-      'entries': json['entries'] ?? <dynamic>[],
-      'settings': _memoryBookSettingsForHash(settings),
-    };
-  }
-
-  static Map<String, dynamic> _memoryBookSettingsForHash(dynamic settings) {
-    if (settings is! Map) return {};
-    try {
-      final canonical = MemoryBookSettings.fromJson(
-        Map<String, dynamic>.from(settings),
-      ).toJson();
-      return {
-        for (final key in _memoryBookSettingsHashKeys)
-          if (canonical.containsKey(key)) key: canonical[key],
-      };
-    } catch (_) {
-      return {};
-    }
-  }
-
+  /// The memory book without its settings and local counters.
+  ///
+  /// The settings were meant to be in here but never were, so `settings` is
+  /// always empty. It stays that way: versions before 18 compute this hash,
+  /// and the settings have one of their own ([memorySettingsHash]).
   static String computeMemoryBookHash(Map<String, dynamic> json) {
+    var canonical = json;
     try {
-      final canonical = MemoryBook.fromJson(json).toJson();
-      return computeSyncHash(normalizeMemoryBookForHash(canonical));
+      canonical = MemoryBook.fromJson(json).toJson();
     } catch (_) {
-      return computeSyncHash(normalizeMemoryBookForHash(json));
+      // Hashed as it is.
     }
+    return computeSyncHash({
+      'sessionId': canonical['sessionId'],
+      'entries': canonical['entries'] ?? <dynamic>[],
+      'settings': const <String, dynamic>{},
+    });
+  }
+
+  static final _defaultMemorySettings = const MemoryBookSettings().toJson();
+
+  /// Hash of the settings that differ from the defaults, empty when none do.
+  /// A setting added later therefore leaves existing hashes alone.
+  static String memorySettingsHash(Object? settings) {
+    final Map<String, dynamic> all;
+    try {
+      all = switch (settings) {
+        MemoryBookSettings() => settings,
+        Map() => MemoryBookSettings.fromJson(settings.cast<String, dynamic>()),
+        _ => const MemoryBookSettings(),
+      }.toJson();
+    } catch (_) {
+      return computeSyncHash(settings);
+    }
+    final changed = {
+      for (final key in all.keys.toList()..sort())
+        if (all[key] != _defaultMemorySettings[key]) key: all[key],
+    };
+    return changed.isEmpty ? '' : computeSyncHash(changed);
   }
 
   static String computeApiPresetsHash(Iterable<Map<String, dynamic>> items) =>

@@ -30,17 +30,17 @@ abstract final class SyncPushPlan {
       if (base.deleted && base.updatedAt == cloud.updatedAt) {
         return SyncPushAction.upload;
       }
-      return local.hash == base.hash
+      return local.contentKey == base.contentKey
           ? SyncPushAction.skipCloudNewer
           : SyncPushAction.skipDiverged;
     }
-    if (cloud.hash == local.hash) return SyncPushAction.equal;
+    if (cloud.contentKey == local.contentKey) return SyncPushAction.equal;
     final known = _usable(base);
     // Never synced here, and the cloud has something else: this device has
     // not seen that version, so it must pull before it may replace it.
     if (known == null) return SyncPushAction.skipNoBase;
-    final cloudChanged = cloud.hash != known.hash;
-    final localChanged = local.hash != known.hash;
+    final cloudChanged = cloud.contentKey != known.contentKey;
+    final localChanged = local.contentKey != known.contentKey;
     if (!cloudChanged) return SyncPushAction.upload;
     if (!localChanged) return SyncPushAction.skipCloudNewer;
     return SyncPushAction.skipDiverged;
@@ -54,7 +54,7 @@ abstract final class SyncPushPlan {
     if (cloud == null || cloud.deleted) return SyncDeleteAction.nothing;
     final known = _usable(base);
     // Only a version this device synced may be deleted.
-    if (known == null || cloud.hash != known.hash) {
+    if (known == null || cloud.contentKey != known.contentKey) {
       return SyncDeleteAction.keepCloud;
     }
     return SyncDeleteAction.deleteCloud;
@@ -71,7 +71,7 @@ abstract final class SyncPushPlan {
   }) {
     if (cloud.deleted) return false;
     final known = _usable(base);
-    return known != null && known.hash == cloud.hash;
+    return known != null && known.contentKey == cloud.contentKey;
   }
 
   static Set<String> protectedParents(
@@ -88,7 +88,7 @@ abstract final class SyncPushPlan {
       // with an unchanged base can follow the session cascade.
       if (remote == null) {
         return entry.type == 'chat' ||
-            previous.entries[entry.key]?.hash != entry.hash;
+            previous.entries[entry.key]?.contentKey != entry.contentKey;
       }
       return !remote.deleted ||
           pull(
@@ -142,7 +142,7 @@ abstract final class SyncPushPlan {
     if (local.deleted) {
       if (cloud.deleted) return SyncPullAction.current;
       if (base == null || base.deleted) return SyncPullAction.pull;
-      return cloud.hash == base.hash
+      return cloud.contentKey == base.contentKey
           ? SyncPullAction.keepLocal
           : SyncPullAction.conflict;
     }
@@ -151,15 +151,15 @@ abstract final class SyncPushPlan {
         base!.updatedAt == cloud.updatedAt) {
       return SyncPullAction.keepLocal;
     }
-    if (local.hash == cloud.hash && !cloud.deleted) {
+    if (local.contentKey == cloud.contentKey && !cloud.deleted) {
       return SyncPullAction.current;
     }
     final known = _usable(base);
     if (known == null) {
       return localHoldsData ? SyncPullAction.conflict : SyncPullAction.pull;
     }
-    final cloudChanged = cloud.deleted || cloud.hash != known.hash;
-    final localChanged = local.hash != known.hash;
+    final cloudChanged = cloud.deleted || cloud.contentKey != known.contentKey;
+    final localChanged = local.contentKey != known.contentKey;
     if (!cloudChanged) return SyncPullAction.keepLocal;
     if (!localChanged) {
       // Only the cloud moved. Older builds recorded the local copy as the

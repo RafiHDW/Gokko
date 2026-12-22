@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/models/lorebook_codec.dart';
 import '../../../core/services/usage_stats_ledger.dart';
+import 'sync_gallery_merge.dart';
+import 'sync_image_hashes.dart';
 import 'sync_serialization.dart';
 import '../sync_models.dart';
 import '../sync_repo_interfaces.dart';
@@ -33,6 +35,8 @@ class SyncManifestBuilder implements SyncManifestProvider {
   final SyncReconciliationStateStore? _reconciliationStateStore;
   final SyncImageStore? _imageStore;
   final SyncPluginStore? _pluginStore;
+
+  late final SyncImageHashes _imageHashes = SyncImageHashes(_imageStore);
 
   static const _manifestKey = 'gz_sync_manifest_v2';
   static const _deviceIdKey = 'gz_sync_device_id';
@@ -91,15 +95,22 @@ class SyncManifestBuilder implements SyncManifestProvider {
       await SharedPreferences.getInstance(),
     );
 
+    _imageHashes.load(previous.localState[_imageHashesKey]);
+
     final characters = await _characterRepo.getAll();
+    final characterAvatars = await _imageHashes.ofAll([
+      for (final c in characters) c.avatarPath,
+    ]);
     for (final c in characters) {
       final json = c.toJson();
       final hash = profileHash(json, _imageStore);
+      final detail = characterAvatars[c.avatarPath] ?? '';
       final key = entryKey('character', c.id);
       final prevEntry = previous.entries[key];
       final cloudEntry = cloudManifest?.entries[key];
       var updatedAt = _resolveUpdatedAt(
         hash: hash,
+        detail: detail,
         prevEntry: prevEntry,
         cloudEntry: cloudEntry,
         now: now,
@@ -112,18 +123,24 @@ class SyncManifestBuilder implements SyncManifestProvider {
         path: cloudPath('character', c.id),
         updatedAt: updatedAt,
         hash: hash,
+        detail: detail,
       );
     }
 
     final personas = await _personaRepo.getAll();
+    final personaAvatars = await _imageHashes.ofAll([
+      for (final p in personas) p.avatarPath,
+    ]);
     for (final p in personas) {
       final json = p.toJson();
       final hash = profileHash(json, _imageStore);
+      final detail = personaAvatars[p.avatarPath] ?? '';
       final key = entryKey('persona', p.id);
       final prevEntry = previous.entries[key];
       final cloudEntry = cloudManifest?.entries[key];
       final updatedAt = _resolveUpdatedAt(
         hash: hash,
+        detail: detail,
         prevEntry: prevEntry,
         cloudEntry: cloudEntry,
         now: now,
@@ -135,6 +152,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
         path: cloudPath('persona', p.id),
         updatedAt: updatedAt,
         hash: hash,
+        detail: detail,
       );
     }
 
@@ -165,11 +183,13 @@ class SyncManifestBuilder implements SyncManifestProvider {
     for (final mb in memoryBooks) {
       final json = mb.toJson();
       final hash = SyncSerialization.computeMemoryBookHash(json);
+      final detail = SyncSerialization.memorySettingsHash(mb.settings);
       final key = entryKey('memory_book', mb.sessionId);
       final prevEntry = previous.entries[key];
       final cloudEntry = cloudManifest?.entries[key];
       var updatedAt = _resolveUpdatedAt(
         hash: hash,
+        detail: detail,
         prevEntry: prevEntry,
         cloudEntry: cloudEntry,
         now: now,
@@ -182,6 +202,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
         path: cloudPath('memory_book', mb.sessionId),
         updatedAt: updatedAt,
         hash: hash,
+        detail: detail,
       );
     }
 
@@ -489,11 +510,14 @@ class SyncManifestBuilder implements SyncManifestProvider {
         if (entry == null ||
             previousEntry == null ||
             entry.deleted != previousEntry.deleted ||
-            entry.hash != accepted.value) {
+            !_isAccepted(entry, accepted.value)) {
           continue;
         }
-        entries[accepted.key] = previousEntry;
-        acceptedLocalHashes[accepted.key] = accepted.value;
+        entries[accepted.key] = previousEntry.withParts(
+          detail: previousEntry.detail ?? entry.detail,
+          merged: previousEntry.merged,
+        );
+        acceptedLocalHashes[accepted.key] = entry.contentKey;
       }
     }
 
@@ -503,22 +527,35 @@ class SyncManifestBuilder implements SyncManifestProvider {
       lastSync: previous.lastSync,
       entries: entries,
       acceptedLocalHashes: acceptedLocalHashes,
+      localState: {
+        ...previous.localState,
+        _imageHashesKey: _imageHashes.toJson(),
+      },
     );
   }
+
+  static const _imageHashesKey = 'imageHashes';
+
+  /// Versions before 18 recorded the hash without the detail.
+  static bool _isAccepted(SyncManifestEntry local, String accepted) =>
+      local.contentKey == accepted ||
+      (local.detail != null &&
+          !accepted.contains('+') &&
+          local.hash == accepted);
 
   /// Decides manifest updatedAt without spurious "now" bumps on hash drift.
   static int _resolveUpdatedAt({
     required String hash,
+    String? detail,
     required SyncManifestEntry? prevEntry,
     required SyncManifestEntry? cloudEntry,
     required int now,
   }) {
-    if (prevEntry != null && hash == prevEntry.hash) {
-      return prevEntry.updatedAt;
-    }
-    if (cloudEntry != null && hash == cloudEntry.hash) {
-      return cloudEntry.updatedAt;
-    }
+    bool same(SyncManifestEntry entry) =>
+        entry.hash == hash &&
+        (detail == null || entry.detail == null || entry.detail == detail);
+    if (prevEntry != null && same(prevEntry)) return prevEntry.updatedAt;
+    if (cloudEntry != null && same(cloudEntry)) return cloudEntry.updatedAt;
     if (prevEntry != null &&
         cloudEntry != null &&
         prevEntry.hash == cloudEntry.hash) {
@@ -553,14 +590,16 @@ class SyncManifestBuilder implements SyncManifestProvider {
   /// avatarPath is replaced by _avatarFileSize (platform-neutral) so that
   /// a missing or changed avatar binary triggers a re-push without causing
   /// Android↔Windows false-conflicts from differing absolute paths.
-  /// Gallery is excluded entirely: image paths are device-local, and gallery
-  /// metadata (ids, labels, order) can drift between devices without
-  /// representing a meaningful content change.
+  /// The size misses a new picture of the same size, and the gallery is not in
+  /// here at all. Both have hashes of their own ([SyncManifestEntry.detail],
+  /// [SyncManifestEntry.merged]), so that this one stays what older versions
+  /// compute.
   static String profileHash(Map<String, dynamic> json, SyncImageStore? store) {
     final out = Map<String, dynamic>.from(json);
     final avatarPath = out['avatarPath'] as String?;
     out.remove('avatarPath');
     out.remove('gallery');
+    out.remove(galleryRemovedKey);
     // Include avatar file size so that uploading/deleting the avatar binary
     // changes the hash and triggers a re-push, even when the JSON is unchanged.
     // Using file size (not path) keeps hashes consistent across platforms.
@@ -593,10 +632,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
     final presets = await _presetRepo.getAll();
     singletons['theme_presets'] = [
       for (final p in presets)
-        SyncSerialization.settingsPayload(
-          p.toJson(),
-          includeKeys: includeKeys,
-        ),
+        SyncSerialization.settingsPayload(p.toJson(), includeKeys: includeKeys),
     ];
 
     final uiThemes = await _themePresetRepo.getAll();
@@ -708,7 +744,8 @@ class SyncManifestBuilder implements SyncManifestProvider {
         final hash = SyncSerialization.computeSyncHash(payload);
         final key = entryKey(type, type);
         final items = payload['plugins'];
-        final empty = items is List && items.isEmpty ||
+        final empty =
+            items is List && items.isEmpty ||
             items is Map && items.isEmpty && payload['shared'] == null;
         final updatedAt = empty
             ? 0

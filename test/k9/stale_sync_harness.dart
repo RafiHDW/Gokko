@@ -7,6 +7,7 @@
 // SyncManifestBuilder + SyncEngine, and saves the preferences back, so the
 // engine code under test is exactly the production code.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,10 @@ class SharedFakeCloud implements CloudAdapter {
   final Set<String> folders = {};
   final Set<String> listFailures = {};
 
+  /// Every upload and picture download that got through, in order.
+  final List<String> uploads = [];
+  final List<String> pictureDownloads = [];
+
   /// Called after each successful upload, with its path.
   void Function(String path)? afterUpload;
 
@@ -56,12 +61,15 @@ class SharedFakeCloud implements CloudAdapter {
   Future<void> upload(String path, String data) async {
     if (uploadFailures.contains(path)) throw Exception('upload failed: $path');
     files[path] = data;
+    uploads.add(path);
     afterUpload?.call(path);
   }
 
   @override
   Future<void> uploadBinary(String path, Uint8List data) async {
+    if (uploadFailures.contains(path)) throw Exception('upload failed: $path');
     files[path] = String.fromCharCodes(data);
+    uploads.add(path);
   }
 
   @override
@@ -74,8 +82,10 @@ class SharedFakeCloud implements CloudAdapter {
 
   @override
   Future<Uint8List> downloadBinary(String path) async {
+    if (downloadFailures.contains(path)) throw Exception('private-data');
     final data = files[path];
     if (data == null) throw CloudFileNotFoundException(path);
+    pictureDownloads.add(path);
     return Uint8List.fromList(data.codeUnits);
   }
 
@@ -244,6 +254,42 @@ class ImageStore implements SyncImageStore {
   ) async => '$subfolder/$filename.$ext';
 }
 
+/// Pictures in a real folder, the way `ImageStorageService` keeps them.
+class DiskImageStore implements ImageStore, SyncThumbnailStore {
+  final Directory root;
+  DiskImageStore(this.root);
+
+  /// Bytes of the picture each thumbnail was made from.
+  final Map<String, List<int>> thumbnails = {};
+
+  File file(String path) => File('${root.path}/$path');
+
+  @override
+  String? absolutePath(String? relativePath) =>
+      relativePath == null || relativePath.isEmpty
+      ? null
+      : file(relativePath).path;
+
+  @override
+  Future<String> saveBytes(
+    Uint8List bytes,
+    String subfolder,
+    String filename,
+    String ext,
+  ) async => write('$subfolder/$filename.$ext', bytes);
+
+  @override
+  Future<void> saveThumbnail(String name, Uint8List imageBytes) async =>
+      thumbnails[name] = imageBytes;
+
+  String write(String path, List<int> bytes) {
+    file(path)
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes);
+    return path;
+  }
+}
+
 class ThemeStore implements SyncThemePresetStore {
   List<ThemePreset> data = [];
   @override
@@ -374,6 +420,7 @@ class Device {
   final characterFolders = FolderStore();
   final trackerSnapshots = TrackerSnapshotStore();
   final trackerValues = TrackerValueStore();
+  final ImageStore images;
 
   /// Conflicts reported by the most recent pull.
   final List<SyncConflict> conflicts = [];
@@ -393,6 +440,7 @@ class Device {
     studioPresetStore: studioPresets,
     characterFolderStore: characterFolders,
     folderStore: folders,
+    imageStore: images,
   );
 
   late final SyncEngine _engine = SyncEngine(
@@ -406,7 +454,7 @@ class Device {
     memoryBooks,
     lorebooks,
     EmbeddingStore(),
-    ImageStore(),
+    images,
     themes,
     trackerSnapshots,
     trackerValues,
@@ -419,7 +467,10 @@ class Device {
     null,
     SessionDeletions(chats),
     CharacterDeletions(characters, chats),
-    (_) async {},
+    (links) async => (await SharedPreferences.getInstance()).setString(
+      _linksKey,
+      jsonEncode(links.toJson()),
+    ),
     null,
     null,
     null,
@@ -427,7 +478,19 @@ class Device {
     Duration.zero,
   );
 
-  Device(this.name, this.cloud);
+  Device(this.name, this.cloud, {ImageStore? images})
+    : images = images ?? ImageStore();
+
+  static const _linksKey = 'lorebookActivations';
+
+  /// Which characters and chats use which lorebooks.
+  LorebookActivations get links => prefs[_linksKey] == null
+      ? const LorebookActivations()
+      : LorebookActivations.fromJson(
+          jsonDecode(prefs[_linksKey]! as String) as Map<String, dynamic>,
+        );
+  set links(LorebookActivations value) =>
+      prefs[_linksKey] = jsonEncode(value.toJson());
 
   /// Runs [op] with this device's SharedPreferences, then saves them back.
   Future<T> run<T>(Future<T> Function() op) async {
@@ -510,6 +573,9 @@ class Device {
     final m = await _builder.buildLocalManifest();
     await _builder.writeLocalManifest(m);
   });
+
+  /// To be used inside [run].
+  Future<void> writeManifest(SyncManifest m) => _builder.writeLocalManifest(m);
 
   /// The manifest this device keeps (its bases).
   Future<SyncManifest> localManifest() =>

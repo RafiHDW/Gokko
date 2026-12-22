@@ -37,6 +37,20 @@ class SyncManifestEntry {
   /// The device that uploaded `plugin_data`.
   final String? device;
 
+  /// Hash of the content [hash] does not cover: the bytes of an avatar
+  /// (`character`, `persona`) or the settings of a `memory_book`. Empty when
+  /// there is none. Null for other types, and for a file a version before 18
+  /// wrote, which did not say.
+  ///
+  /// [hash] stays what older versions compute, so a cloud folder shared with
+  /// one of them compares the same on both sides.
+  final String? detail;
+
+  /// Hash of what merges instead of conflicting: the image ids of a
+  /// character's gallery, or the links of the lorebooks. Empty when there are
+  /// none, null as for [detail].
+  final String? merged;
+
   const SyncManifestEntry({
     required this.type,
     required this.id,
@@ -49,9 +63,32 @@ class SyncManifestEntry {
     this.ext,
     this.keyless,
     this.device,
+    this.detail,
+    this.merged,
   });
 
   String get key => entryKey(type, id);
+
+  /// What decides whether two versions of this entry are the same. [merged]
+  /// is left out: it never makes a conflict.
+  String get contentKey => detail == null ? hash : '$hash+$detail';
+
+  SyncManifestEntry withParts({required String? detail, String? merged}) =>
+      SyncManifestEntry(
+        type: type,
+        id: id,
+        path: path,
+        updatedAt: updatedAt,
+        hash: hash,
+        deleted: deleted,
+        charId: charId,
+        imgId: imgId,
+        ext: ext,
+        keyless: keyless,
+        device: device,
+        detail: detail,
+        merged: merged,
+      );
 
   SyncManifestEntry copyWith({
     String? type,
@@ -75,6 +112,8 @@ class SyncManifestEntry {
     ext: ext ?? this.ext,
     keyless: keyless,
     device: device,
+    detail: detail,
+    merged: merged,
   );
 
   /// This entry with [keyless] and [device] as given, null included.
@@ -91,6 +130,8 @@ class SyncManifestEntry {
         ext: ext,
         keyless: keyless,
         device: device,
+        detail: detail,
+        merged: merged,
       );
 
   Map<String, dynamic> toJson() => {
@@ -105,6 +146,8 @@ class SyncManifestEntry {
     if (ext != null) 'ext': ext,
     'keyless': ?keyless,
     'device': ?device,
+    'detail': ?detail,
+    'merged': ?merged,
   };
 
   factory SyncManifestEntry.fromJson(Map<String, dynamic> m) =>
@@ -120,6 +163,8 @@ class SyncManifestEntry {
         ext: m['ext'] as String?,
         keyless: m['keyless'] as bool?,
         device: m['device'] as String?,
+        detail: m['detail'] as String?,
+        merged: m['merged'] as String?,
       );
 }
 
@@ -148,7 +193,10 @@ class SyncManifest {
   ///  17 — `plugins` carries packages only; what plugins saved moved to
   ///         `plugin_data`, synced only with keys. Entries say whether they
   ///         were written without keys.
-  static const int currentVersion = 17;
+  ///  18 — avatar bytes, memory book settings, gallery images and lorebook
+  ///         links are compared too, by hashes of their own in
+  ///         `manifest_parts.json` (see `SyncManifestParts`).
+  static const int currentVersion = 18;
 
   final int version;
   final String deviceId;
@@ -166,6 +214,11 @@ class SyncManifest {
   /// Whether the last cloud push included API/embedding keys in api_presets.
   final bool apiKeysIncluded;
 
+  /// What only this device needs to know between two syncs: the galleries and
+  /// lorebook links it last agreed on with the cloud, and cached image hashes.
+  /// Kept with the manifest so it is reset with it, and never uploaded.
+  final Map<String, dynamic> localState;
+
   const SyncManifest({
     this.version = 2,
     required this.deviceId,
@@ -174,6 +227,7 @@ class SyncManifest {
     this.entries = const {},
     this.acceptedLocalHashes = const {},
     this.apiKeysIncluded = false,
+    this.localState = const {},
   });
 
   SyncManifest copyWith({
@@ -184,6 +238,7 @@ class SyncManifest {
     Map<String, SyncManifestEntry>? entries,
     Map<String, String>? acceptedLocalHashes,
     bool? apiKeysIncluded,
+    Map<String, dynamic>? localState,
   }) => SyncManifest(
     version: version ?? this.version,
     deviceId: deviceId ?? this.deviceId,
@@ -192,6 +247,7 @@ class SyncManifest {
     entries: entries ?? this.entries,
     acceptedLocalHashes: acceptedLocalHashes ?? this.acceptedLocalHashes,
     apiKeysIncluded: apiKeysIncluded ?? this.apiKeysIncluded,
+    localState: localState ?? this.localState,
   );
 
   Map<String, dynamic> toJson({bool includeLocalState = true}) => {
@@ -200,9 +256,17 @@ class SyncManifest {
     'lastSync': lastSync,
     'createdAt': createdAt,
     'apiKeysIncluded': apiKeysIncluded,
-    'entries': entries.map((k, v) => MapEntry(k, v.toJson())),
+    // In the cloud the parts have a file of their own: older versions rewrite
+    // the manifest without fields they do not know.
+    'entries': entries.map(
+      (k, v) => MapEntry(
+        k,
+        (includeLocalState ? v : v.withParts(detail: null)).toJson(),
+      ),
+    ),
     if (includeLocalState && acceptedLocalHashes.isNotEmpty)
       'acceptedLocalHashes': acceptedLocalHashes,
+    if (includeLocalState && localState.isNotEmpty) 'localState': localState,
   };
 
   factory SyncManifest.fromJson(Map<String, dynamic> m) => SyncManifest(
@@ -217,6 +281,7 @@ class SyncManifest {
           (key, value) => MapEntry(key, value as String),
         ) ??
         const {},
+    localState: m['localState'] as Map<String, dynamic>? ?? const {},
   );
 
   static Map<String, SyncManifestEntry> _parseEntries(Map<String, dynamic>? m) {
@@ -254,6 +319,10 @@ const keyBearingTypes = {
 /// tombstones. Never conflicts and is never deleted; see
 /// `SyncThemeFolderStore`.
 const String themeFoldersType = 'theme_folders';
+
+/// The cloud file with [SyncManifestEntry.detail] and
+/// [SyncManifestEntry.merged] of every entry that has them.
+const String manifestPartsType = 'manifest_parts';
 
 /// Name of the Glaze root folder in the cloud provider.
 ///
@@ -334,6 +403,8 @@ String cloudPath(String type, String id) {
       return '$cloudBase/theme_folders.json';
     case 'manifest':
       return '$cloudBase/manifest.json';
+    case manifestPartsType:
+      return '$cloudBase/manifest_parts.json';
     default:
       return '$cloudBase/misc/$id.json';
   }

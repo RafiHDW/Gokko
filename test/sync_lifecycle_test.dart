@@ -486,7 +486,7 @@ class FakeCloudAdapter implements CloudAdapter {
   @override
   Future<Uint8List> downloadBinary(String path) async {
     final data = files[path];
-    if (data == null) throw Exception('File not found: $path');
+    if (data == null) throw CloudFileNotFoundException(path);
     return Uint8List.fromList(data.codeUnits);
   }
 
@@ -883,7 +883,10 @@ void main() {
 
     expect(conflicts, isEmpty);
     expect(progress.any((item) => item.message == 'Nothing to pull'), isTrue);
-    expect(target.cloud.downloadCalls, [manifestPath]);
+    expect(target.cloud.downloadCalls, [
+      manifestPath,
+      cloudPath(manifestPartsType, manifestPartsType),
+    ]);
   });
 
   test('pull applies chat before its reconciliation state', () async {
@@ -1406,6 +1409,7 @@ void main() {
     // The usage counters are looked for even when the manifest lists none.
     expect(world.cloud.downloadCalls, [
       cloudPath('manifest', 'manifest'),
+      cloudPath(manifestPartsType, manifestPartsType),
       cloudPath(usageStatsType, usageStatsType),
     ]);
     expect(reconciliationStates.data[sessionId], isNull);

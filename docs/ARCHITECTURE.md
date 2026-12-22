@@ -1327,6 +1327,10 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `sync_serialization.dart` — entity → JSON envelope
 - `sync_conflict.dart` — winner = newer `updatedAt`
 - `sync_queue.dart` — serial queue preventing duplicate uploads
+- `sync_binary_asset_syncer.dart` / `sync_image_hashes.dart` — pictures up and down, and their cached hashes
+- `sync_profile_puller.dart` — applies pulled characters and personas with their pictures
+- `sync_merged_parts.dart` — galleries (`sync_gallery_merge.dart`) and lorebook links (`sync_lorebook_links.dart`), which merge instead of conflicting
+- `sync_manifest_parts.dart` — the cloud file with the version 18 hashes, and the upgrade to them
 - `sync_config.dart` / `sync_models.dart` — configuration and data models
 - `sync_provider.dart` — Riverpod composition root for sync state and stores
 - `core/application/sync_repo_interfaces.dart` — neutral core-entity store ports
@@ -1347,6 +1351,22 @@ summaries, character folders, tracker snapshots, live tracker values, character
 knowledge, compatible Memory Graph collections, selected global local-storage
 settings, usage statistics, and supported binary assets. **Not synced:**
 embedding vectors, generation state, transient UI state, and debug traces.
+
+Manifest version 18 adds two hashes to an entry. `detail` covers an avatar's
+bytes (characters, personas) or a memory book's settings, and takes part in every
+comparison (`contentKey`). `merged` covers a gallery's image ids or the lorebook
+links; a difference there is merged and never a conflict. `hash` stays what older
+versions compute. An older version rewrites `manifest.json` without fields it does
+not know, so in the cloud both hashes live in `manifest_parts.json`, each with the
+`hash` it belongs to: after an older version uploads an entry its record no longer
+applies, and the entry is read as an older version's. From such a file a pull
+takes the profile, books or memories, but keeps the newer settings, links, images
+and same-size avatar here and sends them again. What a device last agreed on for
+the merged parts is in the local manifest's `localState`, which is never uploaded.
+
+Pictures go up before the entry that names them, and a failed one fails the push.
+On a pull they are fetched before the entry is stored. A chat fetches its
+character's avatar only when the file is missing here.
 
 Usage statistics (time spent per character, generations per model) travel as
 the merge-only `usage_stats` singleton (`core/services/usage_stats_ledger.dart`).

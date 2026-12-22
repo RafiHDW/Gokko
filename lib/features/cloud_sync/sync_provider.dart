@@ -16,6 +16,7 @@ import 'adapters/ext_blocks_sync_stores.dart';
 import '../plugins/providers/plugin_library_provider.dart'
     show pluginStoreProvider;
 import 'adapters/folder_sync_store.dart';
+import 'adapters/image_sync_store.dart';
 import 'adapters/plugin_sync_store.dart';
 import 'adapters/theme_folder_sync_store.dart';
 import 'services/sync_conflict.dart';
@@ -46,7 +47,7 @@ final syncServiceProvider = FutureProvider<SyncService>((ref) async {
     memoryBookRepo: ref.watch(memoryBookRepoProvider),
     lorebookRepo: lorebookRepo,
     embeddingRepo: ref.watch(embeddingRepoProvider),
-    imageStorage: imageStorage,
+    imageStorage: ImageSyncStore(imageStorage),
     themePresetRepo: themeStorage,
     trackerSnapshotStore: TrackerSnapshotSyncStore(
       ref.watch(trackerSnapshotRepoProvider),
