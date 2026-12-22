@@ -2,9 +2,11 @@
 // #909, #910, #917, #922): what must hold beside the cases upstream tests —
 // isolation between plugins, reloads, the real chat page's insets, and panels
 // laid out on widths that are not whole pixels.
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 
 const HARNESS = '/test/webview_js/harness/plugins.html';
+const APP = fileURLToPath(new globalThis.URL('../harness/plugin_app.js', import.meta.url));
 
 function plugin(id, extra) {
   return {
@@ -22,7 +24,7 @@ async function load(page, list, extra = {}) {
     const read = async (p) => (await fetch('/assets/chat_webview/plugins/' + p)).text();
     const sdk = await read('plugin_sdk.js');
     const tavo = await read('compat/tavo_compat.js');
-    window.glazePlugins.setup({ sdk, compat: { tavo }, plugins: list, ...extra });
+    window.pluginApp.setup({ sdk, compat: { tavo }, plugins: list, ...extra });
   }, { list, extra });
 }
 
@@ -51,10 +53,9 @@ test.describe('plugin files in CSS', () => {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(HARNESS);
     await page.evaluate(() => {
-      const bridge = window.flutter_inappwebview;
-      const answer = bridge.callHandler;
-      bridge.callHandler = async (name, request) => {
-        const res = await answer(name, request);
+      const answer = window.pluginApp.answer;
+      window.pluginApp.answer = async (request) => {
+        const res = await answer(request);
         const path = request.method === 'files.dataUrl' && request.params[0];
         if (path === 'files/global/gone.png') return { ok: true, result: null };
         if (path === 'files/chat/refused.png') return { ok: false, error: { code: 'permission_denied', message: 'no' } };
@@ -339,12 +340,7 @@ for (const [name, viewport, scale] of [
 // The real chat page: the app's layout message goes through the page's chrome,
 // which writes --sat / --sab, and the host has to pick them up from there.
 test('the chat page hands panels the insets of the app\'s own layout', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__calls = [];
-    window.flutter_inappwebview = {
-      callHandler: (name, request) => { window.__calls.push({ name, request: request || {} }); return Promise.resolve(null); },
-    };
-  });
+  await page.addInitScript({ path: APP });
   await page.goto('/assets/chat_webview/index.html');
   await page.waitForFunction(() => !!window.__glazeChrome && !!window.glazePlugins);
   const key = (await page.evaluate(() => window.__glazeChrome.handshake())).split(':')[0];

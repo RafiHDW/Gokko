@@ -113,15 +113,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       if (identical(registry.state, runtime)) registry.state = null;
     });
     runtime.bridge.onPluginActionFailed = null;
-    runtime.bridge.onPluginNetwork = null;
-    runtime.bridge.onPluginHttpRequest = null;
     runtime.bridge.onPluginHoles = null;
-    final layer = runtime.layer;
-    if (layer != null) {
-      layer.onPluginNetwork = null;
-      layer.onPluginHttpRequest = null;
-      layer.onPluginHoles = null;
-    }
+    runtime.layer?.onPluginHoles = null;
     _holes.clear();
     runtime.dispose();
   }
@@ -164,7 +157,6 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       for (final e in _compatAssets.entries)
         e.key: await rootBundle.loadString(e.value),
     };
-    bool runs(String id) => plugins.any((x) => x.id == id);
     final variables = await ref.read(pluginVariableStoreProvider.future);
     if (!mounted || epoch != _epoch) return;
     late final PluginChatRuntime runtime;
@@ -190,7 +182,19 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
               scripts: () => builder.fileHandlerScripts(plugin, handler),
             ),
     ];
+    // Reports come signed by the plugin's own frame (see [PluginFrames]).
+    void onNetwork(Map<String, dynamic> report) => unawaited(
+      ref
+          .read(pluginNetworkLogProvider('${report['pluginId']}').notifier)
+          .record('${report['host']}', blocked: report['blocked'] == true),
+    );
+
+    void onHttpRequest(Map<String, dynamic> report) =>
+        recordFramePluginRequest('${report['pluginId']}', _sessionId, report);
+
     runtime = PluginChatRuntime(
+      onNetwork: onNetwork,
+      onHttpRequest: onHttpRequest,
       bridge: bridge,
       layer: layer,
       service: PluginBridgeService(
@@ -204,6 +208,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
         pluginName: _name,
         text: (key) => key.tr(),
         onAlwaysAllow: library.allowAlways,
+        onLinkAnswer: library.setLinkHost,
         onDeny: (id, permission) =>
             library.setPermission(id, permission, false),
       ),
@@ -234,28 +239,6 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     } else {
       layer.onPluginHoles = _holes.update;
     }
-    void onNetwork(Map<String, dynamic> report) {
-      final id = report['pluginId'];
-      final host = report['host'];
-      if (id is! String || host is! String || host.isEmpty) return;
-      if (!runs(id)) return;
-      unawaited(
-        ref
-            .read(pluginNetworkLogProvider(id).notifier)
-            .record(host, blocked: report['blocked'] == true),
-      );
-    }
-
-    void onHttpRequest(Map<String, dynamic> report) {
-      final id = report['pluginId'];
-      if (id is! String || !runs(id)) return;
-      recordFramePluginRequest(id, _sessionId, report);
-    }
-
-    bridge.onPluginNetwork = onNetwork;
-    bridge.onPluginHttpRequest = onHttpRequest;
-    layer?.onPluginNetwork = onNetwork;
-    layer?.onPluginHttpRequest = onHttpRequest;
     bridge.onPluginActionFailed = (failure) {
       if (!mounted) return;
       GlazeToast.show(

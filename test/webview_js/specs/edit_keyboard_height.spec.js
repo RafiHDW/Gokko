@@ -145,21 +145,29 @@ test('native header stays clear on upward moves and visible lines stay still', a
 test('cancel discards the draft and save forwards the complete replacement', async ({ page }) => {
   await openChatAndEdit(page);
   await raiseKeyboard(page);
-  const events = await page.evaluate(() => {
-    const sent = [];
-    const b = window.bridge;
-    b._sendToFlutter = (name, args) => sent.push([name, args]);
-    const editor = () => document.querySelector('.edit-textarea');
-    const original = editor().value;
-    editor().value = 'discard this';
-    document.querySelector('.edit-btn.cancel').click();
-    b.stopEdit('m5');
-    b.startEdit('m5');
-    const restored = editor().value === original;
-    editor().value += '\n  saved  ';
-    document.querySelector('.edit-btn.save').click();
-    return { restored, original, sent: sent.filter(([name]) => /onEdit(Save|Cancel)/.test(name)) };
+  const original = await page.evaluate(() => {
+    window.__sent = [];
+    window.bridge._sendToFlutter = (name, args) => window.__sent.push([name, args]);
+    const editor = document.querySelector('.edit-textarea');
+    const text = editor.value;
+    editor.value = 'discard this';
+    return text;
   });
+  await page.locator('.edit-btn.cancel').click();
+  const restored = await page.evaluate((original) => {
+    window.bridge.stopEdit('m5');
+    window.bridge.startEdit('m5');
+    const editor = document.querySelector('.edit-textarea');
+    const same = editor.value === original;
+    editor.value += '\n  saved  ';
+    return same;
+  }, original);
+  await page.locator('.edit-btn.save').click();
+  const events = {
+    original,
+    restored,
+    sent: await page.evaluate(() => window.__sent.filter(([name]) => /onEdit(Save|Cancel)/.test(name))),
+  };
   expect(events.restored).toBe(true);
   expect(events.sent).toEqual([
     ['onEditCancel', ['m5']],

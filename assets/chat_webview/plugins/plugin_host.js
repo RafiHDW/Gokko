@@ -2,16 +2,17 @@
 //
 // Every plugin script runs in its own `sandbox="allow-scripts"` iframe (null
 // origin): one hidden main frame, one frame per chat panel, one per message
-// panel and message, and a short-lived frame per file-handler run. A frame's
-// document is built here and loaded from the plugin's package address on the
-// app's package server (`frames.open`), so the plugin's own files load as on
-// the web; without the server it is made inline (srcdoc). A plugin whose
-// main script shares one page with its chat panels (`onePage`: Tavo runs
-// both in its chat page) gets one frame for all of them instead. Frames
-// talk to this host with postMessage; the host knows which plugin (and which
-// message) owns each frame window and stamps that identity on every request
-// it forwards to Dart (`pluginBridge` handler), so a plugin cannot speak for
-// another one.
+// panel and message, and a short-lived frame per file-handler run. A plugin
+// whose main script shares one page with its chat panels (`onePage`: Tavo
+// runs both in its chat page) gets one frame for all of them instead.
+//
+// The app makes the frames' documents and serves them from the plugin's
+// package address: this page asks for a frame, gets an address and an id, and
+// never sees what is in it. What a frame asks of the app it signs with a key
+// from its document; this page passes that on (`pluginBridge` handler) and
+// cannot speak for a plugin itself (lib/features/plugins/runtime/
+// plugin_frames.dart). Between the frames and the page, postMessage carries
+// events, hooks and layout; the host knows each frame's window.
 //
 // Where the app can lay a second, transparent WebView over its own controls
 // (the plugin layer, `plugin_layer.html`), chat panels live there instead, so
@@ -30,13 +31,6 @@
   var ACTION_CAP_MS = 600000;
   var FILE_CAP_MS = 600000;
 
-  var EVENT_KINDS = ['send', 'generation', 'chat', 'message'];
-  // CSP sources for loopback, which no local-network switch gates.
-  var LOOPBACK_SOURCES = ' http://localhost:* http://127.0.0.1:* http://[::1]:*' +
-    ' ws://localhost:* ws://127.0.0.1:* ws://[::1]:*';
-  var sdkSource = '';
-  var compatSources = {};
-  var rtcToken = null;
   var plugins = new Map(); // pluginId -> plugin
   var frames = new Map(); // plugin Window -> frame state
   var wrappers = new Map(); // wrapper Window -> frame state
@@ -99,164 +93,6 @@
   }
 
   /* ---------- Frames ---------- */
-  function jsonForScript(value) {
-    return JSON.stringify(value)
-      .replace(/</g, '\\u003c')
-      .replace(/\u2028/g, '\\u2028')
-      .replace(/\u2029/g, '\\u2029');
-  }
-
-  function scriptTag(source) {
-    return '<script>' + String(source).replace(/<\/script/gi, '<\\/script') + '<\/script>';
-  }
-
-  function bootFor(plugin, kind, extra) {
-    return Object.assign({
-      pluginId: plugin.pluginId,
-      kind: kind,
-      config: plugin.config || {},
-      i18n: plugin.i18n || null,
-      channel: P,
-      vars: plugin.vars || { chat: {}, global: {} },
-      storage: plugin.storage || {},
-      storageQuota: plugin.storageQuota || 0,
-      methods: plugin.methods || [],
-      insets: insets,
-      compat: plugin.compat || null,
-      network: plugin.network === true ? true : Array.isArray(plugin.network) ? plugin.network : false,
-      localNetwork: plugin.network !== false && plugin.localNetwork === true,
-      // The address of the plugin's own files ('…/plugins/<id>/'), or null.
-      package: packageOf(plugin),
-      // Only a plugin that may reach any host gets WebRTC back.
-      rtcToken: plugin.network === true ? rtcToken : null,
-    }, extra || {});
-  }
-
-  // Loopback: this same device, not a network. Reaching it needs the
-  // plugin's general internet access and, in the listed-hosts mode, a host it
-  // names; the "local network" switch is about other devices on the user's
-  // network, so it does not apply here.
-  function isLoopbackHost(host) {
-    host = String(host).toLowerCase().replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || /\.localhost$/.test(host)) return true;
-    var v4 = /^127\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
-    if (v4) return +v4[1] <= 255 && +v4[2] <= 255 && +v4[3] <= 255;
-    return host === '::1' || host === '0:0:0:0:0:0:0:1';
-  }
-
-  // Hosts on the user's own network: private and link-local addresses and the
-  // names that only resolve inside a network.
-  function isLocalHost(host) {
-    host = String(host).toLowerCase().replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || /\.(localhost|local|lan|home\.arpa|internal)$/.test(host)) return true;
-    var v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
-    if (v4) {
-      var a = +v4[1], b = +v4[2];
-      return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b < 128) ||
-        (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || a >= 224;
-    }
-    if (host.indexOf(':') >= 0) {
-      return host === '::' || host === '::1' || /^(fc|fd|fe[89ab]|ff)/.test(host) || /^::ffff:/.test(host);
-    }
-    return false;
-  }
-
-  // A plugin frame may load from outside only where its network setting
-  // says: `true` anywhere, a host list only there, otherwise nowhere.
-  // Without local network access only https/wss go out, which keeps the
-  // frame away from home devices (they rarely speak TLS), and listed hosts
-  // on the local network are dropped.
-  // A plugin's own package (its path on the package server) is always in
-  // reach, and only its own: the policy names the path.
-  // The source list a plugin may reach outside, '' for none; null when
-  // nothing is restricted.
-  function reachable(network, local, pkg) {
-    if (network === true && local) return null;
-    var hosts = pkg ? ' ' + pkg : '';
-    if (network === true) {
-      // Loopback stays reachable without the local network switch, plain http
-      // included.
-      hosts = ' https: wss:' + LOOPBACK_SOURCES;
-    } else if (Array.isArray(network)) {
-      network.forEach(function (h) {
-        if (!/^(\*\.)?[a-z0-9.-]+$/.test(h)) return;
-        var loopback = isLoopbackHost(h.replace(/^\*\./, ''));
-        if (!local && !loopback && isLocalHost(h.replace(/^\*\./, ''))) return;
-        var schemes = local || loopback
-          ? ['https', 'http', 'wss', 'ws']
-          : ['https', 'wss'];
-        schemes.forEach(function (scheme) { hosts += ' ' + scheme + '://' + h + ':*'; });
-      });
-    }
-    return hosts;
-  }
-
-  // The package address of [plugin] when it is served: '<origin>/plugins/<id>/'.
-  function packageOf(plugin) {
-    var pkg = plugin.package;
-    if (typeof pkg !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+\/plugins\/[a-z0-9._-]+\/$/.test(pkg)) return null;
-    return pkg.slice(pkg.indexOf('/plugins/') + 9, -1) === plugin.pluginId ? pkg : null;
-  }
-
-  // [media] are app origins a frame may show pictures and sound from (the
-  // ExtBlocks page shows the chat's generated images); nothing else of the
-  // page may load from them.
-  function networkPolicy(network, local, pkg, media) {
-    var hosts = reachable(network, local, pkg);
-    if (hosts === null) return null;
-    var outside = " data: blob:" + hosts;
-    var shown = outside + (media || []).map(function (o) { return ' ' + o; }).join('');
-    return "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'" + outside +
-      "; style-src 'unsafe-inline'" + outside + "; img-src" + shown + "; media-src" + shown +
-      "; font-src" + outside + "; worker-src" + outside + "; frame-src" + outside +
-      "; connect-src " + (hosts ? hosts.slice(1) : "'none'");
-  }
-
-  // Loopback origins of the app's own file server, as the payload names them.
-  function mediaOf(plugin) {
-    return (Array.isArray(plugin.mediaOrigins) ? plugin.mediaOrigins : []).filter(function (o) {
-      return typeof o === 'string' && /^https?:\/\/(127\.0\.0\.1|localhost):\d+$/.test(o);
-    });
-  }
-
-  function headScripts(plugin, boot) {
-    var policy = networkPolicy(plugin.network, boot.localNetwork, packageOf(plugin), mediaOf(plugin));
-    var html = (policy ? '<meta http-equiv="Content-Security-Policy" content="' + policy + '">' : '') +
-      '<meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">' +
-      '<style>html,body{background:transparent!important;margin:0}</style>' +
-      '<script>window.__pluginBoot=' + jsonForScript(boot) + ';<\/script>' +
-      scriptTag(sdkSource);
-    var compat = plugin.compat && compatSources[plugin.compat];
-    if (compat) html += scriptTag(compat);
-    return html;
-  }
-
-  function runScriptsDoc(plugin, boot, sources) {
-    var run = '(function(){document.currentScript.remove();' + sources.map(function (s) {
-      return 'var s=document.createElement("script");s.textContent=' + jsonForScript(s.source +
-        '\n//# sourceURL=plugin://' + plugin.pluginId + '/' + s.name) +
-        ';document.head.appendChild(s);';
-    }).join('') + '})();';
-    return '<!doctype html><html><head>' + headScripts(plugin, boot) +
-      '</head><body><script>' + run + '<\/script></body></html>';
-  }
-
-  // Panel HTML may be a full document or a bare snippet. The policy and the
-  // SDK go first either way, right after a leading doctype: anything the
-  // page has before its <head> would otherwise run unrestricted. The
-  // parser keeps them in the head the page's own <html>/<head> then join.
-  function panelDoc(plugin, boot, html) {
-    var head = headScripts(plugin, boot);
-    html = String(html || '');
-    if (!/<(html|head)(\s[^>]*)?>/i.test(html)) {
-      return '<!doctype html><html><head>' + head + '</head><body>' + html + '</body></html>';
-    }
-    var doctype = /^\s*<!doctype[^>]*>/i.exec(html);
-    var at = doctype ? doctype[0].length : 0;
-    return html.slice(0, at) + head + html.slice(at);
-  }
-
   function hiddenStyle(style) {
     style.position = 'fixed';
     style.width = '0';
@@ -278,25 +114,24 @@
   // stopped before the request goes out, unless its internet setting
   // reaches that host anyway. The plugin's document inherits that policy
   // too, so it must be the same one.
-  // [doc] is the plugin's document inline, or `{ url }` to load it from.
-  function wrapperDoc(plugin, doc, local) {
-    var policy = networkPolicy(plugin.network, local, packageOf(plugin), mediaOf(plugin));
-    var inner = typeof doc === 'string' ? 'srcdoc="' + attr(doc) + '"' : 'src="' + attr(doc.url) + '"';
+  // The app says what it is (`policy`; null restricts nothing).
+  function wrapperDoc(plugin, url) {
+    var policy = plugin.policy;
     return '<!doctype html><html><head>' +
-      (policy ? '<meta http-equiv="Content-Security-Policy" content="' + policy + '">' : '') +
+      (policy ? '<meta http-equiv="Content-Security-Policy" content="' + attr(policy) + '">' : '') +
       '<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important;color-scheme:normal}' +
       'iframe{display:block;border:0;width:100%;height:100%;background:transparent;color-scheme:normal}</style></head>' +
-      '<body><iframe sandbox="allow-scripts" allowtransparency="true" ' + inner + '></iframe>' +
+      '<body><iframe sandbox="allow-scripts" allowtransparency="true" src="' + attr(url) + '"></iframe>' +
       // A second load means the plugin left its document (the policy
       // decided whether the new one loaded); the host takes the frame down.
       '<script>(function(){var n=0;document.querySelector("iframe").addEventListener("load",function(){' +
-      'if(++n>1)parent.postMessage({type:' + jsonForScript(P + 'gone') + '},"*");});})();<\/script></body></html>';
+      'if(++n>1)parent.postMessage({type:"' + P + 'gone"},"*");});})();<\/script></body></html>';
   }
 
-  // Mounts a frame for [doc], loaded from [path] in the plugin's package when
-  // the package is served. The frame state is there at once; the page comes
-  // when the server has the document.
-  function mountFrame(plugin, kind, doc, path, opts) {
+  // Mounts a frame of [kind] ('main', 'panel', 'message' or 'file'). The
+  // frame state is there at once; the page comes when the app has made the
+  // document.
+  function mountFrame(plugin, kind, opts) {
     opts = opts || {};
     var iframe = document.createElement('iframe');
     // Scripts are allowed so the inner frame keeps them; the wrapper has none.
@@ -337,7 +172,6 @@
       style.width = '100%';
       style.height = '0';
     }
-    var local = plugin.network !== false && plugin.localNetwork === true;
     var state = {
       plugin: plugin,
       kind: kind,
@@ -354,18 +188,32 @@
     // bound when it first posts (see frameOf).
     state.wrapper = iframe.contentWindow;
     wrappers.set(state.wrapper, state);
-    var load = function (url) {
-      if (state.removed) return;
-      iframe.srcdoc = wrapperDoc(plugin, typeof url === 'string' && url ? { url: url } : doc, local);
-    };
-    if (!packageOf(plugin)) {
-      load(null);
-    } else {
-      Promise.resolve(callDart(state, 'frames.open', [String(path || ''), doc])).then(function (res) {
-        load(res && res.ok !== false ? res.result : null);
-      }, function () { load(null); });
-    }
+    callApp({
+      op: 'open', pluginId: plugin.pluginId, kind: kind, channel: P, insets: insets,
+      panelId: state.panelId, messageId: state.messageId, handlerId: opts.handlerId || null,
+    }).then(function (res) {
+      var made = res && res.ok ? res.result : null;
+      if (!made || typeof made.url !== 'string') {
+        console.warn('[plugins] no frame for', plugin.pluginId, kind);
+        failFrame(state);
+        return;
+      }
+      // Taken down while the app was making it.
+      if (state.removed) { callApp({ op: 'close', frame: made.frame }); return; }
+      state.frame = made.frame;
+      iframe.srcdoc = wrapperDoc(plugin, made.url);
+    }, function () { failFrame(state); });
     return state;
+  }
+
+  // The app made no document for [state]: nothing it is asked is answered.
+  function failFrame(state) {
+    state.failed = true;
+    pendingReplies.forEach(function (pending, id) {
+      if (pending.state !== state) return;
+      pendingReplies.delete(id);
+      pending.resolve(null);
+    });
   }
 
   // The frame state of [win]: a bound plugin window, or the one window of a
@@ -385,8 +233,10 @@
     return state;
   }
 
-  function removeFrame(state) {
+  function removeFrame(state, gone) {
     state.removed = true;
+    if (state.frame) callApp({ op: gone === true ? 'gone' : 'close', frame: state.frame });
+    state.frame = null;
     if (state.win) frames.delete(state.win);
     wrappers.delete(state.wrapper);
     if (fitted === state) fitted = null;
@@ -412,23 +262,6 @@
   }
 
   function isMain(f) { return f.kind === 'main' || f.hostsMain === true; }
-
-  // Main script and chat panels in one page: the panels' documents one after
-  // another, the main script first.
-  function onePage(plugin) {
-    return plugin.onePage === true &&
-      (plugin.panels || []).some(function (p) { return p.placement === 'chat'; });
-  }
-
-  function onePageHtml(plugin) {
-    var html = typeof plugin.main === 'string' && plugin.main
-      ? scriptTag(plugin.main + '\n//# sourceURL=plugin://' + plugin.pluginId + '/' + (plugin.mainPath || 'main.js'))
-      : '';
-    (plugin.panels || []).forEach(function (panel) {
-      if (panel.placement === 'chat') html += String(panel.html || '');
-    });
-    return html;
-  }
 
   /* ---------- Hit regions (chat panels) ---------- */
   function applyHitRects(state, rects) {
@@ -492,45 +325,19 @@
   }
 
   /* ---------- Dart transport ---------- */
-  function reportNetwork(pluginId, host, blocked) {
-    if (!window.flutter_inappwebview || !window.flutter_inappwebview.callHandler) return;
-    window.flutter_inappwebview.callHandler('pluginNetwork', {
-      pluginId: pluginId, host: String(host).slice(0, 253), blocked: !!blocked,
-    });
-  }
-
-  // A request a plugin frame made, for the app's request log. The frame
-  // says what it sent; the plugin it belongs to is the host's to say.
-  function reportRequest(pluginId, d) {
-    if (!window.flutter_inappwebview || !window.flutter_inappwebview.callHandler) return;
-    var str = function (v, max) { return typeof v === 'string' ? v.slice(0, max) : null; };
-    var headers = Array.isArray(d.headers) ? d.headers.slice(0, 64).filter(function (h) {
-      return Array.isArray(h) && h.length === 2 && typeof h[0] === 'string' && typeof h[1] === 'string';
-    }).map(function (h) { return [h[0].slice(0, 256), h[1].slice(0, 8192)]; }) : [];
-    window.flutter_inappwebview.callHandler('pluginHttp', {
-      pluginId: pluginId,
-      phase: d.phase === 'start' ? 'start' : 'end',
-      id: str(d.id, 64),
-      via: str(d.via, 32),
-      method: str(d.method, 16),
-      url: str(d.url, 8192),
-      headers: headers,
-      body: str(d.body, 200000),
-      status: typeof d.status === 'number' ? d.status : null,
-      error: str(d.error, 2000),
-    });
-  }
-
-  function callDart(state, method, params) {
+  // [message] is a frame's signed message, or this page asking for a frame or
+  // saying that one is gone.
+  function callApp(message) {
     if (!window.flutter_inappwebview || !window.flutter_inappwebview.callHandler) {
       return Promise.resolve({ ok: false, error: { code: 'unavailable', message: 'The app is not available' } });
     }
-    return window.flutter_inappwebview.callHandler('pluginBridge', {
-      pluginId: state.plugin.pluginId,
-      messageId: state.messageId,
-      method: String(method || ''),
-      params: params === undefined ? null : params,
-    });
+    return Promise.resolve(window.flutter_inappwebview.callHandler('pluginBridge', message));
+  }
+
+  // Only what a frame signs; never what else it says.
+  function relaySigned(signed) {
+    signed = signed || {};
+    return callApp({ frame: signed.frame, seq: signed.seq, body: signed.body, mac: signed.mac });
   }
 
   // Whether [win] is a plugin frame or nested anywhere inside one.
@@ -550,15 +357,14 @@
   // only speak the plugin protocol and never reach the page's other relays,
   // such as the one serving message HTML.
   window.addEventListener('message', function (e) {
-    if (!e.source || !insidePluginFrame(e.source)) return;
+    if (!e.isTrusted || !e.source || !insidePluginFrame(e.source)) return;
     e.stopImmediatePropagation();
     var state = frameOf(e.source);
     var d = e.data;
     if (!state) {
       var wrapped = wrappers.get(e.source);
       if (wrapped && d && d.type === P + 'gone') {
-        if (wrapped.plugin.network !== true) reportNetwork(wrapped.plugin.pluginId, 'navigation', true);
-        removeFrame(wrapped);
+        removeFrame(wrapped, true);
       }
       return;
     }
@@ -569,7 +375,7 @@
         state.queue.splice(0).forEach(function (m) { send(state, m); });
         return;
       case 'call':
-        Promise.resolve(callDart(state, d.method, d.params)).then(function (res) {
+        relaySigned(d.signed).then(function (res) {
           res = res || {};
           send(state, res.ok === false
             ? { type: P + 'result', id: d.id, ok: false, error: res.error || { message: 'Plugin call failed' } }
@@ -590,14 +396,8 @@
       case 'subscribe': {
         var ev = String(d.event);
         var kind = ev.split(':')[0];
-        if (kind !== 'action' && !state.plugin.events.has(kind)) {
-          // Not allowed: the app notes the attempt once per kind.
-          if (EVENT_KINDS.indexOf(kind) >= 0 && !state.plugin.refused.has(kind)) {
-            state.plugin.refused.add(kind);
-            callDart(state, 'events.subscribe', [kind]);
-          }
-          return;
-        }
+        // Not allowed: the frame lets the app know itself.
+        if (kind !== 'action' && !state.plugin.events.has(kind)) return;
         if (isMain(state)) {
           state.plugin.subscriptions.add(ev);
           if (ev === 'generation:prepare') state.plugin.prepareHandlers++;
@@ -609,15 +409,10 @@
           if (f !== state) send(f, { type: P + 'emit', event: d.event, detail: d.detail });
         });
         // The plugin's frames in the other page.
-        if (layer !== 'all') {
-          callHandler('pluginEmit', { pluginId: state.plugin.pluginId, event: d.event, detail: d.detail });
-        }
+        if (d.signed) relaySigned(d.signed);
         return;
-      case 'net':
-        if (typeof d.host === 'string' && d.host) reportNetwork(state.plugin.pluginId, d.host, d.blocked);
-        return;
-      case 'req':
-        if (typeof d.id === 'string' && d.id) reportRequest(state.plugin.pluginId, d);
+      case 'report':
+        relaySigned(d.signed);
         return;
       case 'hit':
         if (state.kind === 'panel') applyHitRects(state, d.rects);
@@ -638,6 +433,7 @@
   }
 
   function ask(state, msg, capMs) {
+    if (state.failed) return Promise.resolve(null);
     return new Promise(function (resolve) {
       var id = 'r' + (++replySeq) + '-' + randomId();
       var timer = capMs ? setTimeout(function () {
@@ -859,8 +655,7 @@
           var existing = messageFrames.get(key);
           if (existing && existing.iframe.isConnected && existing.iframe.parentNode === host) return;
           if (existing) removeFrame(existing);
-          var boot = bootFor(plugin, 'message', { panelId: panel.id, messageId: messageId });
-          messageFrames.set(key, mountFrame(plugin, 'message', panelDoc(plugin, boot, panel.html), panel.src, {
+          messageFrames.set(key, mountFrame(plugin, 'message', {
             panelId: panel.id, messageId: messageId, parent: host,
           }));
         });
@@ -898,6 +693,7 @@
     row.className = 'glaze-plugin-msg-actions';
     row.dataset.signature = signature;
     row.style.cssText = 'display:inline-flex;gap:4px;align-items:center;margin-right:4px';
+    var pending = false;
     actions.forEach(function (x) {
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -921,13 +717,13 @@
       }
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        if (row.dataset.pending) return;
-        row.dataset.pending = '1';
+        if (!ev.isTrusted || pending) return;
+        pending = true;
         row.style.opacity = '.4';
         runAction(x.plugin.pluginId, 'action:message:' + x.action.id, {
           chatId: currentChatId, messageId: messageId, role: roleOf(section),
         }).then(function (result) {
-          delete row.dataset.pending;
+          pending = false;
           row.style.opacity = '';
           if (window.flutter_inappwebview && result && !result.ok) {
             window.flutter_inappwebview.callHandler('pluginActionFailed', {
@@ -982,9 +778,6 @@
     teardown();
     P = 'p' + randomId() + ':';
     layer = payload.layer === 'chat' || payload.layer === 'panels' ? payload.layer : 'all';
-    if (typeof payload.sdk === 'string') sdkSource = payload.sdk;
-    rtcToken = typeof payload.rtcToken === 'string' ? payload.rtcToken : null;
-    compatSources = payload.compat || {};
     refreshInsets();
     // The plugin layer is set up first and waits for these.
     if (layer === 'chat') callHandler('pluginInsets', insets);
@@ -996,28 +789,20 @@
         prepareHandlers: 0,
         // Kinds of hooks and notifications its permissions cover.
         events: new Set(Array.isArray(p.events) ? p.events : []),
-        refused: new Set(),
       });
       plugins.set(plugin.pluginId, plugin);
-      if (onePage(plugin)) {
+      var chat = (plugin.panels || []).filter(function (panel) { return panel.placement === 'chat'; });
+      if (plugin.onePage) {
         // Where the chat panels are.
         if (!panelsHere) return;
-        var chat = plugin.panels.filter(function (p) { return p.placement === 'chat'; });
-        var shared = mountFrame(plugin, 'panel',
-          panelDoc(plugin, bootFor(plugin, 'panel', { panelId: chat[0].id, main: true }), onePageHtml(plugin)),
-          chat[0].src, { panelId: chat[0].id, order: chat[0].order });
+        var shared = mountFrame(plugin, 'panel', { panelId: chat[0].id, order: chat[0].order });
         shared.hostsMain = true;
         return;
       }
-      if (mainHere && typeof plugin.main === 'string' && plugin.main) {
-        mountFrame(plugin, 'main', runScriptsDoc(plugin, bootFor(plugin, 'main'), [{ name: 'main.js', source: plugin.main }]),
-          plugin.mainPath);
-      }
-      (plugin.panels || []).forEach(function (panel) {
-        if (!panelsHere || panel.placement !== 'chat') return;
-        mountFrame(plugin, 'panel', panelDoc(plugin, bootFor(plugin, 'panel', { panelId: panel.id }), panel.html), panel.src, {
-          panelId: panel.id, order: panel.order,
-        });
+      if (mainHere && plugin.hasMain) mountFrame(plugin, 'main');
+      if (!panelsHere) return;
+      chat.forEach(function (panel) {
+        mountFrame(plugin, 'panel', { panelId: panel.id, order: panel.order });
       });
     });
     raisePanels();
@@ -1115,14 +900,12 @@
   }
 
   // Runs a file handler: in the main frame when it was registered there, or
-  // in a fresh hidden frame running the handler's own scripts.
-  async function runFileHandler(pluginId, handlerId, file, scripts) {
+  // in a fresh hidden frame running the handler's own scripts ([ownFrame]).
+  async function runFileHandler(pluginId, handlerId, file, ownFrame) {
     var plugin = plugins.get(pluginId);
     if (!plugin) return { ok: false, error: { code: 'runtime-not-ready', message: 'Plugin is not running' } };
     var frame = null;
-    if (Array.isArray(scripts) && scripts.length) {
-      frame = mountFrame(plugin, 'file', runScriptsDoc(plugin, bootFor(plugin, 'file'), scripts), scripts[0].name);
-    }
+    if (ownFrame) frame = mountFrame(plugin, 'file', { handlerId: handlerId });
     var target = frame || mainFrame(pluginId);
     if (!target) return { ok: false, error: { code: 'runtime-not-ready', message: 'Plugin is not running' } };
     try {
@@ -1137,7 +920,6 @@
     (list || []).forEach(function (item) {
       var plugin = plugins.get(item.pluginId);
       if (!plugin) return;
-      plugin.i18n = item.i18n;
       if (item.messageActions) plugin.messageActions = item.messageActions;
       framesOf(item.pluginId).forEach(function (f) { send(f, { type: P + 'i18n', i18n: item.i18n }); });
     });
@@ -1145,7 +927,7 @@
     scheduleReconcile();
   }
 
-  window.glazePlugins = Object.freeze({
+  var api = Object.freeze({
     setup: setup,
     teardown: teardown,
     dispatchEvent: dispatchEvent,
@@ -1158,6 +940,9 @@
     runAction: runAction,
     runFileHandler: runFileHandler,
     updateLocalization: updateLocalization,
+  });
+  Object.defineProperty(window, 'glazePlugins', {
+    value: api, writable: false, configurable: false, enumerable: false,
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchDom);

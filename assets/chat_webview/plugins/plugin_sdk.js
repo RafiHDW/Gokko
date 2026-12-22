@@ -4,9 +4,12 @@
 // The host (plugin_host.js) writes `window.__pluginBoot` first:
 //   { pluginId, kind: 'main'|'panel'|'message'|'file', panelId?, messageId?,
 //     channel, config, i18n, vars: { chat, global }, storage, methods: [...],
-//     insets, compat, network, rtcToken, package, main? }
-// Every call goes to the parent as a `<channel>call` postMessage; the parent
-// attributes it to this frame's plugin and forwards it to Dart.
+//     events: [...], insets, compat, network, rtcToken, package, main?,
+//     frame, key, relay }
+// The app writes it into the frame's document (plugin_frame_documents.dart).
+// Every call goes to the parent as a `<channel>call` postMessage. The parent
+// only passes it on: the app takes what is signed with this frame's `key`,
+// and knows from the frame which plugin is asking (plugin_frames.dart).
 //
 // What the plugin can see of this file is only the API: the boot data and
 // the script tags go once read, and the functions wrapped to watch the
@@ -22,6 +25,86 @@
     if (bootScript && bootScript.tagName === 'SCRIPT' && /__pluginBoot/.test(bootScript.textContent)) bootScript.remove();
     if (own) own.remove();
   })();
+
+  /* ---------- Signing ---------- */
+  // HMAC-SHA-256 (WebCrypto has no synchronous one, and may be missing from
+  // a sandboxed frame). Everything it uses is taken before plugin code runs.
+  var sign = (function (hexKey) {
+    var stringify = JSON.stringify;
+    var utf8 = new TextEncoder();
+    var K = new Int32Array(64), H = new Int32Array(8);
+    (function constants() {
+      for (var n = 2, i = 0; i < 64; n++) {
+        for (var d = 2; d * d <= n; d++) if (n % d === 0) break;
+        if (d * d <= n) continue;
+        var root = Math.pow(n, 1 / 3), square = Math.sqrt(n);
+        K[i] = Math.floor((root - Math.floor(root)) * 4294967296);
+        if (i < 8) H[i] = Math.floor((square - Math.floor(square)) * 4294967296);
+        i++;
+      }
+    })();
+    var w = new Int32Array(64);
+    function block(state, bytes, at) {
+      for (var i = 0; i < 16; i++, at += 4) {
+        w[i] = (bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
+      }
+      for (; i < 64; i++) {
+        var x = w[i - 15], y = w[i - 2];
+        w[i] = (w[i - 16] + w[i - 7] +
+          (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) +
+          (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0;
+      }
+      var a = state[0], b = state[1], c = state[2], d = state[3];
+      var e = state[4], f = state[5], g = state[6], h = state[7];
+      for (i = 0; i < 64; i++) {
+        var t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) +
+          ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        var t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) +
+          ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      state[0] = (state[0] + a) | 0; state[1] = (state[1] + b) | 0;
+      state[2] = (state[2] + c) | 0; state[3] = (state[3] + d) | 0;
+      state[4] = (state[4] + e) | 0; state[5] = (state[5] + f) | 0;
+      state[6] = (state[6] + g) | 0; state[7] = (state[7] + h) | 0;
+    }
+    // Hashes [bytes] after a 64-byte block already taken into [state].
+    function finish(state, bytes) {
+      var whole = bytes.length & ~63, rest = bytes.length - whole;
+      for (var at = 0; at < whole; at += 64) block(state, bytes, at);
+      var tail = new Uint8Array(rest < 56 ? 64 : 128);
+      for (var i = 0; i < rest; i++) tail[i] = bytes[whole + i];
+      tail[rest] = 128;
+      var total = bytes.length + 64;
+      var high = Math.floor(total / 536870912), low = (total << 3) >>> 0;
+      for (i = 0; i < 4; i++) {
+        tail[tail.length - 8 + i] = high >>> (24 - 8 * i);
+        tail[tail.length - 4 + i] = low >>> (24 - 8 * i);
+      }
+      for (at = 0; at < tail.length; at += 64) block(state, tail, at);
+      var out = new Uint8Array(32);
+      for (i = 0; i < 32; i++) out[i] = state[i >> 2] >>> (24 - 8 * (i & 3));
+      return out;
+    }
+    function padded(byte) {
+      var pad = new Uint8Array(64);
+      for (var i = 0; i < 64; i++) pad[i] = (parseInt(hexKey.slice(2 * i, 2 * i + 2), 16) || 0) ^ byte;
+      var state = new Int32Array(H);
+      block(state, pad, 0);
+      return state;
+    }
+    var inner = padded(0x36), outer = padded(0x5c);
+    var frame = boot.frame, seq = 0;
+    return function (body) {
+      var text = stringify(body), n = ++seq;
+      var digest = finish(new Int32Array(outer), finish(new Int32Array(inner), utf8.encode(n + '\n' + text)));
+      var mac = '';
+      for (var i = 0; i < 32; i++) mac += (digest[i] + 256).toString(16).slice(1);
+      return { frame: frame, seq: n, body: text, mac: mac };
+    };
+  })(String(boot.key || ''));
+  delete boot.key;
+
   // The host is the chat page, past the wrapper frame this one sits in.
   var parentWin = window.parent.parent;
   var kind = boot.kind || 'main';
@@ -37,9 +120,15 @@
   function call(method, args) {
     return new Promise(function (resolve, reject) {
       var id = 'c' + (++seq);
+      var signed = sign({ kind: 'call', method: method, params: args || [] });
       pending.set(id, { resolve: resolve, reject: reject });
-      post({ type: P + 'call', id: id, method: method, params: args || [] });
+      post({ type: P + 'call', id: id, signed: signed });
     });
+  }
+
+  // Something the app keeps a note of, with no answer.
+  function report(kind, fields) {
+    post({ type: P + 'report', signed: sign(Object.assign({ kind: kind }, fields)) });
   }
 
   function fire(method, args) {
@@ -109,7 +198,7 @@
         return rule.indexOf('*.') === 0 ? host.slice(-(rule.length - 1)) === rule.slice(1) : host === rule;
       });
     }
-    function report(url, blocked) {
+    function reportHost(url, blocked) {
       var host;
       try { host = new URL(String(url), location.href).hostname; } catch (e) { return; }
       if (!host) return;
@@ -118,7 +207,7 @@
       var key = (blocked ? '!' : '') + host;
       if (seen.has(key)) return;
       seen.add(key);
-      post({ type: P + 'net', host: host, blocked: !!blocked });
+      report('net', { host: host, blocked: !!blocked });
     }
     function remote(url) { return /^(https?|wss?):/i.test(String(url)) && !own(url); }
     function hostOf(url) {
@@ -173,12 +262,12 @@
       var abs;
       try { abs = new URL(String(url), location.href).href; } catch (e) { abs = String(url); }
       var started = bodyText(body).then(function (text) {
-        post({ type: P + 'req', phase: 'start', id: id, via: via, method: String(method || 'GET').toUpperCase(),
+        report('req', { phase: 'start', id: id, via: via, method: String(method || 'GET').toUpperCase(),
           url: abs, headers: headers || [], body: text });
       });
       return function (status, text, error) {
         started.then(function () {
-          post({ type: P + 'req', phase: 'end', id: id, status: status == null ? null : status,
+          report('req', { phase: 'end', id: id, status: status == null ? null : status,
             body: text == null ? null : capText(text), error: error ? String(error) : null });
         });
       };
@@ -219,11 +308,11 @@
 
     try {
       new PerformanceObserver(function (list) {
-        list.getEntries().forEach(function (e) { if (remote(e.name)) report(e.name); });
+        list.getEntries().forEach(function (e) { if (remote(e.name)) reportHost(e.name); });
       }).observe({ type: 'resource', buffered: true });
     } catch (e) { /* no resource timing */ }
     document.addEventListener('securitypolicyviolation', function (e) {
-      if (remote(e.blockedURI)) report(e.blockedURI, true);
+      if (remote(e.blockedURI)) reportHost(e.blockedURI, true);
     });
     var nativeFetch = window.fetch;
     if (nativeFetch) {
@@ -231,7 +320,7 @@
         var url = input && typeof input === 'object' && 'url' in input ? input.url : input;
         var end = null;
         if (remote(url)) {
-          report(url);
+          reportHost(url);
           try {
             var isRequest = typeof Request !== 'undefined' && input instanceof Request;
             var method = (init && init.method) || (isRequest ? input.method : 'GET');
@@ -258,7 +347,7 @@
     var open = XMLHttpRequest.prototype.open;
     var xhrs = new WeakMap();
     XMLHttpRequest.prototype.open = function (method, url) {
-      if (remote(url)) report(url);
+      if (remote(url)) reportHost(url);
       if (refused(url)) throw new DOMException('Local network access is not allowed for this plugin', 'SecurityError');
       xhrs.set(this, remote(url) ? { method: method, url: url, headers: [] } : null);
       return open.apply(this, arguments);
@@ -301,7 +390,7 @@
       navigator.sendBeacon = function (url, data) {
         var sent = beacon.apply(navigator, arguments);
         if (remote(url)) {
-          report(url);
+          reportHost(url);
           logRequest('beacon', 'POST', url, [], data)(null, null, sent ? null : 'Not queued');
         }
         return sent;
@@ -312,7 +401,7 @@
       var Native = window[name];
       if (!Native) return;
       var Wrapped = function (url) {
-        if (remote(url)) report(url);
+        if (remote(url)) reportHost(url);
         if (refused(url)) throw new DOMException('Local network access is not allowed for this plugin', 'SecurityError');
         var made = new (Function.prototype.bind.apply(Native, [null].concat(Array.prototype.slice.call(arguments))))();
         if (remote(url)) {
@@ -347,7 +436,7 @@
     function log(blocked) {
       if (logged) return;
       logged = true;
-      post({ type: P + 'net', host: 'webrtc', blocked: blocked });
+      report('net', { host: 'webrtc', blocked: blocked });
     }
     if (kept) {
       Object.keys(kept).forEach(function (name) { window[name] = kept[name]; });
@@ -641,14 +730,28 @@
     if (!handlers.has(type)) handlers.set(type, []);
     handlers.get(type).push(handler);
     post({ type: P + 'subscribe', event: type });
+    askFor(type.split(':')[0]);
     return function () { remove(handlers, type, handler); };
+  }
+
+  // Subscribing to a kind of event the plugin is not allowed: the app notes
+  // the attempt, once per kind.
+  var allowedKinds = Array.isArray(boot.events) ? boot.events : [];
+  var askedKinds = {};
+  function askFor(eventKind) {
+    if (eventKind === 'action' || allowedKinds.indexOf(eventKind) >= 0 || askedKinds[eventKind]) return;
+    askedKinds[eventKind] = true;
+    call('events.subscribe', [eventKind]).catch(function () { /* refused */ });
   }
 
   function emit(name, detail) {
     if (typeof name !== 'string' || !name) throw new Error('Event name is required');
     var payload;
     try { payload = detail === undefined ? null : JSON.parse(JSON.stringify(detail)); } catch (e) { payload = null; }
-    post({ type: P + 'emit', event: name, detail: payload });
+    var message = { type: P + 'emit', event: name, detail: payload };
+    // The plugin has frames in another page: the app carries it there.
+    if (boot.relay) message.signed = sign({ kind: 'emit', event: name, detail: payload });
+    post(message);
     // A page that holds the main script and the chat panels (`onePage`, how a
     // Tavo plugin runs) is one frame for what in Tavo are two listeners: the
     // host skips the sending frame, so an event the main script raised for
@@ -911,7 +1014,7 @@
   }
 
   window.addEventListener('message', function (e) {
-    if (e.source !== parentWin) return;
+    if (!e.isTrusted || e.source !== parentWin) return;
     var d = e.data;
     if (!d || typeof d.type !== 'string' || d.type.indexOf(P) !== 0) return;
     switch (d.type.slice(P.length)) {
@@ -1189,7 +1292,7 @@
     // Message panels sit in the message flow; the host sizes the frame to
     // the content height reported here.
     var lastHeight = -1;
-    var report = function () {
+    var reportSize = function () {
       var body = document.body;
       if (!body) return;
       var h = Math.ceil(Math.max(body.scrollHeight, document.documentElement.scrollHeight));
@@ -1200,10 +1303,10 @@
     };
     var start = function () {
       document.documentElement.style.overflow = 'hidden';
-      if (typeof ResizeObserver === 'function') new ResizeObserver(report).observe(document.documentElement);
-      new MutationObserver(report).observe(document.documentElement, { subtree: true, childList: true, attributes: true });
-      window.addEventListener('load', report);
-      report();
+      if (typeof ResizeObserver === 'function') new ResizeObserver(reportSize).observe(document.documentElement);
+      new MutationObserver(reportSize).observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+      window.addEventListener('load', reportSize);
+      reportSize();
     };
     if (document.body) start();
     else document.addEventListener('DOMContentLoaded', start);

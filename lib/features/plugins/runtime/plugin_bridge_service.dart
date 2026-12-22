@@ -18,7 +18,7 @@ import 'api/themes_api.dart';
 import 'api/ui_api.dart';
 import 'api/variables_api.dart';
 import 'plugin_api.dart';
-import 'plugin_package_server.dart';
+import 'plugin_link.dart';
 
 /// Every bridged `glaze.*` method. The SDK only exposes the ones a plugin's
 /// manifest asks for, and [PluginBridgeService.dispatch] checks each call
@@ -40,23 +40,7 @@ final Map<String, PluginMethod> pluginMethodRegistry = Map.unmodifiable({
   ...uiApi(),
   ...commandsApi(),
   'events.subscribe': const PluginMethod(_subscribe, internal: true),
-  'frames.open': const PluginMethod(_openFrame, internal: true),
 });
-
-/// The host page hands over a frame's document and gets the address to load
-/// it from, in the plugin's package (see [PluginPackageServer.openFrame]);
-/// null when packages are not served, and the frame is made inline instead.
-Future<Object?> _openFrame(PluginCall c) async {
-  final document = c.arg(1);
-  if (document is! String) {
-    throw const PluginApiError('invalid_arguments', 'No frame document');
-  }
-  return pluginPackageServer.openFrame(
-    c.plugin.id,
-    c.arg(0) is String ? c.arg(0) as String : '',
-    document,
-  );
-}
 
 /// The permission each kind of hook or notification needs.
 const Map<String, String> pluginEventPermissions = {
@@ -72,7 +56,7 @@ List<String> pluginEventsFor(InstalledPlugin plugin) => [
     if (plugin.allows(e.value)) e.key,
 ];
 
-/// The host page asks when a plugin subscribes to a kind of event it is not
+/// The SDK asks when a plugin subscribes to a kind of event it is not
 /// allowed: the check refuses it, which tells the user.
 Future<Object?> _subscribe(PluginCall c) async {
   final permission = pluginEventPermissions[c.arg(0)];
@@ -98,8 +82,8 @@ bool _exposed(PluginMethod method, InstalledPlugin plugin) {
       method.exposedBy.any(plugin.manifest.hasPermission);
 }
 
-/// Dispatches `{pluginId, method, params, messageId?}` requests from the
-/// chat WebView's plugin host.
+/// Dispatches `{pluginId, method, params, messageId?}` requests that
+/// [PluginFrames] has traced to one of the plugin's frames.
 ///
 /// Result envelope: `{ok: true, result}` or
 /// `{ok: false, error: {code, message}}`.
@@ -111,6 +95,7 @@ class PluginBridgeService {
     required this.text,
     required this.onAlwaysAllow,
     required this.onDeny,
+    required this.onLinkAnswer,
   });
 
   final PluginApiHost host;
@@ -129,8 +114,17 @@ class PluginBridgeService {
   /// Persists "deny": the permission is switched off.
   final Future<void> Function(String pluginId, String permission) onDeny;
 
+  /// Persists whether the plugin may open links to a host.
+  final Future<void> Function(String pluginId, String host, bool allowed)
+  onLinkAnswer;
+
   final Map<String, Set<String>> _allowed = {};
   Future<void> _consentQueue = Future.value();
+
+  /// Plugins with a link waiting for an answer, and those just told no.
+  final Set<String> _asksForLink = {};
+  final Map<String, DateTime> _linkRefused = {};
+  static const _linkPause = Duration(seconds: 5);
 
   Future<Map<String, dynamic>> dispatch(Map<String, dynamic> request) async {
     final pluginId = request['pluginId'];
@@ -186,6 +180,7 @@ class PluginBridgeService {
         requirePermission: (permission, summary) =>
             _require(plugin, permission, summary),
         invoker: (m, p) => _invoke(plugin, m, p, messageId),
+        openLink: (link) => _openLink(plugin, link),
       ),
     );
   }
@@ -266,6 +261,67 @@ class PluginBridgeService {
     });
     _consentQueue = run.then((_) {}, onError: (_) {});
     return run;
+  }
+
+  /// Opens [link] in the browser when the user lets [plugin]. An address can
+  /// carry anything the plugin knows, so this holds whether or not it has
+  /// internet access. One question at a time, and none right after a no.
+  Future<void> _openLink(InstalledPlugin plugin, PluginLink link) async {
+    const permission = 'link';
+    const action = 'plugins_consent_open_link';
+    bool? remembered() =>
+        (pluginById(plugin.id) ?? plugin).linkHosts[link.host];
+    Never refuse({bool shown = false}) {
+      host.denied(
+        plugin.id,
+        pluginName(plugin),
+        action,
+        permission: permission,
+        shown: shown,
+      );
+      throw const PluginApiError('user_denied', 'The link was not opened');
+    }
+
+    Future<void> open() {
+      host.allowed(plugin.id, action, permission);
+      return host.ui.openUrl('${link.uri}');
+    }
+
+    final known = remembered();
+    if (known != null) return known ? open() : refuse(shown: true);
+    final refused = _linkRefused[plugin.id];
+    if (refused != null && DateTime.now().difference(refused) < _linkPause) {
+      refuse();
+    }
+    if (!_asksForLink.add(plugin.id)) {
+      throw const PluginApiError('busy', 'Another link waits for an answer');
+    }
+    final run = _consentQueue.then((_) async {
+      if (pluginById(plugin.id) == null) refuse();
+      final answer = await host.ui.confirmLink(
+        pluginName: pluginName(plugin),
+        link: link,
+      );
+      switch (answer) {
+        case null || PluginLinkAnswer.deny:
+          _linkRefused[plugin.id] = DateTime.now();
+          refuse();
+        case PluginLinkAnswer.never:
+          await onLinkAnswer(plugin.id, link.host, false);
+          refuse();
+        case PluginLinkAnswer.always:
+          await onLinkAnswer(plugin.id, link.host, true);
+          await open();
+        case PluginLinkAnswer.once:
+          await open();
+      }
+    });
+    _consentQueue = run.then((_) {}, onError: (_) {});
+    try {
+      await run;
+    } finally {
+      _asksForLink.remove(plugin.id);
+    }
   }
 
   static Map<String, dynamic> _error(String code, String message) => {

@@ -52,8 +52,8 @@ server.listen(PORT, '127.0.0.1');
 
 // Stands in for the app's plugin package server
 // (lib/features/plugins/runtime/plugin_package_server.dart): package files at
-// `/plugins/<id>/<path>` with the same headers, and frame documents the host
-// hands over (`frames.open`, here a POST to /__frames) served once.
+// `/plugins/<id>/<path>` with the same headers, and frame documents the
+// app makes (plugin_app.js, here a POST to /__frames) served once.
 const PACKAGE_PORT = Number(process.env.GLAZE_WEBVIEW_TEST_PACKAGE_PORT || 4177);
 const PACKAGES = {
   'pk/style.css': '@font-face{font-family:PkFont;src:url(fonts/inter.ttf)}#x{color:rgb(1,2,3);font-family:PkFont}',
@@ -102,7 +102,12 @@ createServer((request, response) => {
     const frame = frameDocs.get(key);
     if (!frame || frame.pluginId !== m[1] || frame.path !== m[2]) { response.writeHead(404).end(); return; }
     frameDocs.delete(key);
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': 'sandbox allow-scripts',
+    });
     response.end(frame.doc);
     return;
   }

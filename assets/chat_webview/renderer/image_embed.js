@@ -1,3 +1,5 @@
+import { makeControl } from './controls.js';
+
 /* How many attachments the grid has a layout for. Kept in step with
  * `maxMessageAttachments` in lib/core/models/chat_message.dart — anything past
  * this many is dropped rather than rendered into a layout that does not
@@ -28,6 +30,7 @@ export function createImageAttachments(sources, hidden, icon) {
     const img = document.createElement('img');
     img.src = src;
     img.alt = 'attachment';
+    makeControl(img, 'view-image');
     // loading="eager" (not "lazy"): an attachment sits at the bottom edge of
     // the WebView, where Android/iOS keep resizing the viewport around the
     // input bar. A lazy image there can be evaluated while the row is still
@@ -39,7 +42,7 @@ export function createImageAttachments(sources, hidden, icon) {
 
   const toggle = document.createElement('div');
   toggle.className = 'image-ctx-toggle';
-  toggle.dataset.action = 'toggle-image-hidden';
+  makeControl(toggle, 'toggle-image-hidden');
   wrap.appendChild(toggle);
 
   applyToggleState(wrap, toggle, hidden, icon);

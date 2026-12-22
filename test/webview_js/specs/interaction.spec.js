@@ -29,7 +29,7 @@ test('a link in the message is handed to the app, not followed', async ({ page }
   });
   expect(anchors).toEqual(['https://example.org/docs', 'https://example.org/two']);
 
-  await page.evaluate(() => window.harness.currentRoot().querySelector('a').click());
+  await page.locator('a').first().click();
   expect(await flutterCalls(page)).toContain('onLinkClick');
   expect(page.url()).toContain('harness.html');
 });
@@ -62,9 +62,7 @@ test('a card script is dropped, and the app is told, when scripts are off', asyn
 
 test('an image block reports the block a tap belongs to', async ({ page }) => {
   await render(page, card('imggen-result').text);
-  await page.evaluate(() =>
-    window.harness.currentRoot().querySelector('.imggen-options-btn').click(),
-  );
+  await page.locator('.imggen-options-btn').click();
   const calls = await page.evaluate(() => window.harness.flutterCalls.slice());
   expect(calls.length).toBeGreaterThan(0);
   expect(await text(page)).not.toContain('data-img-index');

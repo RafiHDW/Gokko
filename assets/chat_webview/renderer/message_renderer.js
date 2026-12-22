@@ -1,11 +1,12 @@
 import { reportCssErrors } from './css_diagnostics.js';
 import { applyControlLabel, controlLabel } from './control_labels.js';
+import { claimControls, makeControl } from './controls.js';
 import { ICON } from './icon_library.js';
 import { createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
 import { isolateImgGenPlaceholders } from './imggen_placeholder.js';
 import { retryFailedLocalImages } from './local_image_retry.js';
 import { writeShadowContent } from './markdown.js';
-import { sanitizeMessageHtml } from '../bridge/html_sanitizer.js';
+import { sanitizeMessageTree } from '../bridge/html_sanitizer.js';
 import { layoutClasses } from '../bridge/page_theme.js';
 import { rewriteTargetSelectors } from './target_toggle.js';
 import {
@@ -274,6 +275,7 @@ if (messageData.isEditing) classes.push('editing');
     const roleKey = this._roleKey(m.role);
     const avatar = document.createElement('div');
     avatar.className = 'msg-avatar tavo-avatar';
+    makeControl(avatar, 'view-avatar');
     if (roleKey === 'user') avatar.classList.add('tavo-user-avatar', 'tavo-group-user-avatar');
     else if (roleKey === 'char') avatar.classList.add('tavo-character-avatar', 'tavo-group-character-avatar');
     const finalName = m.displayName || m.personaName || this._getDefaultName(m.role);
@@ -324,7 +326,7 @@ if (messageData.isEditing) classes.push('editing');
       badge.type = 'button';
       const cls = this._memoryStatusClass(m.memoryStatus);
       badge.className = `msg-memory-badge ${cls}`;
-      badge.dataset.action = 'memory-click';
+      makeControl(badge, 'memory-click');
       badge.dataset.messageId = m.id;
       badge.textContent = m.memoryStatus;
       nameEl.appendChild(badge);
@@ -337,7 +339,7 @@ if (messageData.isEditing) classes.push('editing');
     if (hasTriggers) {
       const trig = document.createElement('div');
       trig.className = 'msg-lb-trigger-menu';
-      trig.dataset.action = 'inject-click';
+      makeControl(trig, 'inject-click');
       trig.dataset.messageId = m.id;
       trig.innerHTML = ICON.lbTrigger;
       nameEl.appendChild(trig);
@@ -400,7 +402,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const header = document.createElement('div');
     header.className = 'msg-reasoning-header';
-    header.dataset.action = 'toggle-reasoning';
+    makeControl(header, 'toggle-reasoning');
     header.innerHTML = `<span>Reasoning</span>${ICON.chevron}`;
 
     const content = document.createElement('div');
@@ -449,7 +451,7 @@ if (messageData.isEditing) classes.push('editing');
     chip.type = 'button';
     chip.className = 'msg-output-limit';
     // Tapping it opens Flutter's sheet explaining the cap and what to do.
-    chip.dataset.action = 'output-limit-click';
+    makeControl(chip, 'output-limit-click');
     chip.dataset.messageId = messageId;
     chip.innerHTML = ICON.warning;
     const label = document.createElement('span');
@@ -480,7 +482,7 @@ if (messageData.isEditing) classes.push('editing');
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'msg-macro-limit';
-    chip.dataset.action = 'macro-limit-click';
+    makeControl(chip, 'macro-limit-click');
     chip.dataset.messageId = messageId;
     chip.innerHTML = ICON.warning;
     const label = document.createElement('span');
@@ -523,7 +525,9 @@ if (messageData.isEditing) classes.push('editing');
     }
 
     const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
     copyBtn.className = 'error-copy-btn';
+    makeControl(copyBtn, 'copy-error');
     copyBtn.dataset.messageId = m.id;
     copyBtn.innerHTML = ICON.copy;
     hdr.appendChild(copyBtn);
@@ -834,7 +838,7 @@ if (messageData.isEditing) classes.push('editing');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `msg-inline-action ${className} tavo-action-bar-button`;
-    btn.dataset.action = action;
+    makeControl(btn, action);
     btn.dataset.messageId = messageId;
     applyControlLabel(btn, labelKey);
     btn.innerHTML = iconHtml;
@@ -898,7 +902,7 @@ if (messageData.isEditing) classes.push('editing');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'msg-regenerate msg-regenerate-pill tavo-action-bar-button';
-    button.dataset.action = 'regenerate';
+    makeControl(button, 'regenerate');
     button.dataset.mode = 'magic';
     button.dataset.messageId = messageId;
     applyControlLabel(button, 'regenerateReply');
@@ -930,7 +934,7 @@ if (messageData.isEditing) classes.push('editing');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `msg-switcher-btn ${side} tavo-action-bar-button`;
-      btn.dataset.action = action;
+      makeControl(btn, action);
       btn.dataset.messageId = messageId;
       applyControlLabel(btn, labelKey);
       // `aria-disabled` rather than `disabled`: keyboard focus stays on the
@@ -947,7 +951,7 @@ if (messageData.isEditing) classes.push('editing');
     count.type = 'button';
     count.className = 'msg-switcher-count';
     // Tapping the counter opens a picker over every variation (Flutter sheet).
-    count.dataset.action = 'open-variants';
+    makeControl(count, 'open-variants');
     count.dataset.kind = kind;
     count.dataset.messageId = messageId;
     count.textContent = `${index + 1}/${total}`;
@@ -972,7 +976,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const cancel = document.createElement('div');
     cancel.className = 'edit-btn cancel tavo-action-bar-button';
-    cancel.dataset.action = 'edit-cancel';
+    makeControl(cancel, 'edit-cancel');
     cancel.dataset.messageId = id;
     cancel.title = 'Cancel';
     cancel.innerHTML = ICON.cancel;
@@ -980,7 +984,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const save = document.createElement('div');
     save.className = 'edit-btn save tavo-action-bar-button';
-    save.dataset.action = 'edit-save';
+    makeControl(save, 'edit-save');
     save.dataset.messageId = id;
     save.title = 'Save';
     save.innerHTML = ICON.save;
@@ -1350,7 +1354,7 @@ if (messageData.isEditing) classes.push('editing');
         if (!trig) {
           trig = document.createElement('div');
           trig.className = 'msg-lb-trigger-menu';
-          trig.dataset.action = 'inject-click';
+          makeControl(trig, 'inject-click');
           trig.dataset.messageId = msg.id;
           trig.innerHTML = ICON.lbTrigger;
           nameEl.appendChild(trig);
@@ -1370,7 +1374,7 @@ if (messageData.isEditing) classes.push('editing');
           badge = document.createElement('button');
           badge.type = 'button';
           badge.className = 'msg-memory-badge';
-          badge.dataset.action = 'memory-click';
+          makeControl(badge, 'memory-click');
           badge.dataset.messageId = msg.id;
           nameEl.appendChild(badge);
         }
@@ -1553,11 +1557,12 @@ if (messageData.isEditing) classes.push('editing');
             // Same policy as a normal render (see writeShadowContent), so a
             // search pass renders the message exactly like the pass before it:
             // the scripts it keeps are dropped right after, unexecuted.
-            root.innerHTML = sanitizeMessageHtml(highlighted, {
+            const tree = sanitizeMessageTree(highlighted, {
               allowScripts: this.allowMessageScripts,
               allowExternalMedia: this.allowExternalMedia,
             });
-            root.querySelectorAll('script').forEach(script => script.remove());
+            tree.querySelectorAll('script').forEach(script => script.remove());
+            root.replaceChildren(claimControls(document.importNode(tree, true)));
             // The rewrite dropped the re-keyed `:target` rules with the rest
             // of the body; put them back so a search pass cannot leave a
             // card's toggles dead (see renderer/target_toggle.js).

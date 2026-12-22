@@ -66,7 +66,13 @@ void main() {
 
     final first = await get(url);
     expect(first.statusCode, 200);
-    expect(first.headers.value('content-security-policy'), isNull);
+    // An opaque origin wherever it is loaded, and nobody else may read it.
+    expect(
+      first.headers.value('content-security-policy'),
+      'sandbox allow-scripts',
+    );
+    expect(first.headers.value('access-control-allow-origin'), isNull);
+    expect(first.headers.value('x-content-type-options'), 'nosniff');
     // Embedded by another origin: nothing may forbid framing it.
     expect(first.headers.value('x-frame-options'), isNull);
     expect(await body(first), '<p>frame</p>');

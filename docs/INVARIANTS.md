@@ -2066,6 +2066,26 @@ all: `<script>` elements, `on…=` handlers, script URLs and the SVG animations
 that could write either are dropped before insertion, and the message is still
 rendered exactly as written — markup and CSS are not a script policy.
 
+### INV-MR10: Only a control the app made, pressed by a person, acts for the app
+
+Message text may carry any class or `data-action`. What makes an element a
+control is its registration in `renderer/controls.js`: `makeControl` for
+elements the page's code creates, `controlAttributes` / `markControls` with
+`claimControls` for the ones written as HTML (image blocks, code headers, block
+pictures). `InteractionDispatch.handleClick` sends nothing to the app unless
+`isPress` holds: a trusted event on a registered element. Links need a trusted
+click too, and so do swipes, the selection menu and panel messages.
+
+- A new button that calls the app must be registered; without that it is dead.
+- Keep elements when moving them. Rebuilding one from its HTML loses its
+  registration.
+- The message id of an action comes from the enclosing `.message-section`
+  (`messageInPath`), never from an attribute inside the message.
+
+Cases: `test/webview_js/specs/app_controls.spec.js`. A message script the reader
+turned on shares the page and is outside this rule: the warning in settings
+says it can use the app's actions.
+
 ---
 
 ## Refactor PR Checklist

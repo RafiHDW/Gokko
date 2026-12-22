@@ -26,12 +26,13 @@ const int _maxFrames = 512;
 /// address: relative URLs, stylesheets, fonts and `fetch` of the plugin's
 /// own files work as they do on the web, and nothing has to be inlined.
 ///
-/// A frame's document itself is built by the plugin host in the chat page
-/// (policy, SDK, boot data, the plugin's HTML) and handed over through
-/// [openFrame]; it is served once, at an address in the plugin's package, so
-/// the frame resolves its URLs against that package. The frames keep their
-/// `sandbox` (an opaque origin); their policy lets each one reach only its
-/// own package's path.
+/// A frame's document itself (policy, SDK, boot data, the plugin's HTML) is
+/// handed over through [openFrame] and served once, at an address in the
+/// plugin's package, so the frame resolves its URLs against that package. It
+/// holds the frame's key, so it is only ever a document of its own: the
+/// `sandbox` it is sent with gives it an opaque origin wherever it is loaded,
+/// and no other page may read it. Its policy lets a frame reach only its own
+/// package's path.
 ///
 /// Package files are public (they come from public packages); anything else
 /// is not served. A raw package page is served with every script and
@@ -152,6 +153,20 @@ class PluginPackageServer {
     return '$base$encoded?$kPluginFrameParam=$key';
   }
 
+  /// [openFrame], bringing the server back first when the system took its
+  /// socket away.
+  Future<String?> serveFrame(
+    String pluginId,
+    String path,
+    String document,
+  ) async {
+    if (_server == null || _stopped) {
+      final read = _read;
+      if (read == null || await start(read) == null) return null;
+    }
+    return openFrame(pluginId, path, document);
+  }
+
   /// Whether [url] is a frame document address this server handed out.
   bool isFrameUrl(Uri url) {
     final origin = _origin;
@@ -206,7 +221,10 @@ class PluginPackageServer {
           return;
         }
         _frames.remove(key);
-        response.headers.contentType = ContentType.html;
+        response.headers
+          ..contentType = ContentType.html
+          ..set('X-Content-Type-Options', 'nosniff')
+          ..set('Content-Security-Policy', 'sandbox allow-scripts');
         if (request.method == 'GET') response.add(utf8.encode(frame.document));
         return;
       }

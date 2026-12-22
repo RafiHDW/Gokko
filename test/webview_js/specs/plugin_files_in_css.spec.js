@@ -13,7 +13,7 @@ async function run(page, main) {
   await page.goto(URL);
   await page.evaluate(async (main) => {
     const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
-    window.glazePlugins.setup({
+    window.pluginApp.setup({
       sdk,
       plugins: [{
         pluginId: 'p', compat: null, main, panels: [], config: {}, i18n: null,

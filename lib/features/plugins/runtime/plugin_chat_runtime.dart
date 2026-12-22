@@ -8,6 +8,8 @@ import '../models/plugin_manifest.dart';
 import '../widgets/plugin_layer.dart';
 import 'api/files_api.dart';
 import 'plugin_bridge_service.dart';
+import 'plugin_frames.dart';
+import 'plugin_package_server.dart';
 
 /// A declared file handler of a running plugin.
 class PluginFileHandlerEntry {
@@ -71,14 +73,29 @@ class PluginChatRuntime implements PluginHookRunner {
     this.layer,
     this.fileHandlers = const [],
     this.stageFile,
+    void Function(Map<String, dynamic> report)? onNetwork,
+    void Function(Map<String, dynamic> report)? onHttpRequest,
+    Future<String?> Function(String pluginId, String path, String document)?
+    serve,
   }) {
-    bridge.onPluginRequest = service.dispatch;
     final layer = this.layer;
+    frames = PluginFrames(
+      serve: serve ?? pluginPackageServer.serveFrame,
+      dispatch: service.dispatch,
+      fileScripts: _handlerScripts,
+      // What crosses between the two pages.
+      onEmit: layer == null
+          ? null
+          : (from, emit) => _relayEmit(
+              from == PluginPage.chat ? layer.callAsyncJs : bridge.callAsyncJs,
+              emit,
+            ),
+      onNetwork: onNetwork,
+      onHttpRequest: onHttpRequest,
+    );
+    bridge.onPluginRequest = _fromChat;
     if (layer == null) return;
-    layer.onPluginRequest = service.dispatch;
-    // What crosses between the two pages.
-    bridge.onPluginEmit = (emit) => _relayEmit(layer.callAsyncJs, emit);
-    layer.onPluginEmit = (emit) => _relayEmit(bridge.callAsyncJs, emit);
+    layer.onPluginRequest = _fromLayer;
     bridge.onPluginInsets = (insets) {
       if (_disposed) return;
       unawaited(
@@ -94,6 +111,22 @@ class PluginChatRuntime implements PluginHookRunner {
 
   final ChatBridgeController bridge;
   final PluginBridgeService service;
+
+  /// The frames of both pages; takes what they ask of the app.
+  late final PluginFrames frames;
+
+  Future<Map<String, dynamic>> _fromChat(Map<String, dynamic> message) =>
+      frames.handle(PluginPage.chat, message);
+  Future<Map<String, dynamic>> _fromLayer(Map<String, dynamic> message) =>
+      frames.handle(PluginPage.layer, message);
+
+  Future<List<Map<String, String>>?> _handlerScripts(
+    String pluginId,
+    String handlerId,
+  ) async => fileHandlers
+      .where((e) => e.pluginId == pluginId && e.handler.id == handlerId)
+      .firstOrNull
+      ?.scripts();
 
   /// The plugin layer holding the chat panels; null when they are in the
   /// chat page.
@@ -157,6 +190,7 @@ class PluginChatRuntime implements PluginHookRunner {
                   ))
                 p['pluginId'] as String,
           };
+    frames.start(payload, relay: this.layer != null);
     const body =
         'return window.glazePlugins ? window.glazePlugins.setup(payload) : -1;';
     final layer = this.layer;
@@ -165,9 +199,7 @@ class PluginChatRuntime implements PluginHookRunner {
     if (layer != null) {
       final count = await layer.callAsyncJs(
         body,
-        arguments: {
-          'payload': {...payload, 'layer': 'panels'},
-        },
+        arguments: {'payload': frames.pageSetup('panels')},
       );
       if (count is! num || count < 0) {
         debugPrint('[PluginRuntime] plugin host missing in the plugin layer');
@@ -176,9 +208,7 @@ class PluginChatRuntime implements PluginHookRunner {
     }
     final count = await bridge.callAsyncJs(
       body,
-      arguments: {
-        'payload': layer == null ? payload : {...payload, 'layer': 'chat'},
-      },
+      arguments: {'payload': frames.pageSetup(layer == null ? 'all' : 'chat')},
     );
     _ready = count is num && count >= 0;
     if (!_ready) debugPrint('[PluginRuntime] plugin host missing in WebView');
@@ -186,6 +216,7 @@ class PluginChatRuntime implements PluginHookRunner {
 
   Future<void> teardown() async {
     _ready = false;
+    frames.stop();
     const body =
         'if (window.glazePlugins) window.glazePlugins.teardown(); return true;';
     await Future.wait([
@@ -197,15 +228,13 @@ class PluginChatRuntime implements PluginHookRunner {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    if (identical(bridge.onPluginRequest, service.dispatch)) {
+    if (bridge.onPluginRequest == _fromChat) {
       bridge.onPluginRequest = null;
     }
     final layer = this.layer;
     if (layer != null) {
-      bridge.onPluginEmit = null;
       bridge.onPluginInsets = null;
-      layer.onPluginEmit = null;
-      if (identical(layer.onPluginRequest, service.dispatch)) {
+      if (layer.onPluginRequest == _fromLayer) {
         layer.onPluginRequest = null;
       }
     }
@@ -269,12 +298,14 @@ class PluginChatRuntime implements PluginHookRunner {
         'payload': {...payload, 'at': DateTime.now().toUtc().toIso8601String()},
       });
 
-  void pushVars(String pluginId, String scope, Map<String, dynamic> root) =>
-      _fireAll('window.glazePlugins.pushVars(pluginId, scope, value);', {
-        'pluginId': pluginId,
-        'scope': scope,
-        'value': root,
-      });
+  void pushVars(String pluginId, String scope, Map<String, dynamic> root) {
+    frames.updateVars(pluginId, scope, root);
+    _fireAll('window.glazePlugins.pushVars(pluginId, scope, value);', {
+      'pluginId': pluginId,
+      'scope': scope,
+      'value': root,
+    });
+  }
 
   /// Message order and roles for message panels and message actions.
   void setMessages(
@@ -289,6 +320,11 @@ class PluginChatRuntime implements PluginHookRunner {
 
   Future<void> updateLocalization(List<Map<String, Object?>> entries) async {
     if (!isReady) return;
+    for (final entry in entries) {
+      if (entry['pluginId'] case final String id) {
+        frames.update(id, {'i18n': entry['i18n']});
+      }
+    }
     const body = 'window.glazePlugins.updateLocalization(list); return true;';
     await Future.wait([
       bridge.callAsyncJs(body, arguments: {'list': entries}),
@@ -448,7 +484,7 @@ class PluginChatRuntime implements PluginHookRunner {
         entry.pluginId,
         entry.handler.id,
         file,
-        await entry.scripts(),
+        ownFrame: entry.handler.scripts.isNotEmpty,
       );
       if (result.ok) return PluginFileExtraction(content: result.content);
       if (result.code == 'unsupported_format') continue;
@@ -502,9 +538,9 @@ class PluginChatRuntime implements PluginHookRunner {
   Future<PluginFileResult> runFileHandler(
     String pluginId,
     String handlerId,
-    Map<String, Object?> file,
-    List<Map<String, String>> scripts,
-  ) async {
+    Map<String, Object?> file, {
+    required bool ownFrame,
+  }) async {
     if (!isReady) {
       return const PluginFileResult(code: 'runtime-not-ready');
     }
@@ -512,12 +548,12 @@ class PluginChatRuntime implements PluginHookRunner {
       // A handler the main script registered is there; one with its own
       // scripts gets a frame of its own in the same page.
       final result = await _mainPage(pluginId)(
-        'return await window.glazePlugins.runFileHandler(pluginId, handlerId, file, scripts);',
+        'return await window.glazePlugins.runFileHandler(pluginId, handlerId, file, ownFrame);',
         arguments: {
           'pluginId': pluginId,
           'handlerId': handlerId,
           'file': file,
-          'scripts': scripts,
+          'ownFrame': ownFrame,
         },
         timeout: const Duration(minutes: 11),
       );

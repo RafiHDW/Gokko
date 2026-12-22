@@ -9,6 +9,7 @@ A failed call rejects with an `Error` with a `code` and a `message`:
 | `code` | When |
 |---|---|
 | `permission_denied` | The permission is off, or the user said no. |
+| `user_denied` | The user chose not to open a link. |
 | `invalid_arguments` | Wrong or missing arguments. |
 | `not_found` | No such message, chat, file, etc. |
 | `no_chat` | The call needs an open chat. |
@@ -57,7 +58,7 @@ No permission needed. Sheets and notices are signed with the plugin's name.
 | `toast(text)` | | Shows a short notice. |
 | `select(options, title?, defaultValue?)` | value or `null` | A list to pick from. |
 | `ask({ question, options?, allowOther?, placeholder?, defaultValue? })` | `{ status, answer?, source? }` | A question with answer options and/or a text field. |
-| `openUrl(url)` | | Opens an http(s) link in the browser. |
+| `openUrl(url)` | | Opens an http(s) link in the browser. The user is asked first and sees the site; they can remember the answer for your plugin and that site. If the link isn't opened, the call rejects with `user_denied`, or `busy` while another link waits for an answer. |
 | `preview(source)` | | Opens an image full screen: a data URL, an http(s) link, a plugin file path or base64. |
 | `insets()` | `{ topSafe, topBar, bottomInput, bottomSafe, keyboard }` | Sizes of the app's controls over the chat, in pixels. |
 | `onInsetsChanged(fn)` | unsubscribe function | Called when they change. |
@@ -291,6 +292,7 @@ How it differs from `fetch`:
 - The site's CORS rules don't apply.
 - No cookies are sent or received. Headers the app sets itself (`Cookie`, `Host`, `Origin`, `Referer`, `Sec-*`, `Proxy-*`) are ignored.
 - On a redirect to another site `Authorization` is dropped.
+- The app connects directly, not through a system proxy. If a site's address can't be looked up, the request fails with `network_error`.
 - The response comes in full, not as a stream; up to 32 MB both ways.
 - `init.timeout` is in milliseconds, up to 10 minutes. `signal` (`AbortController`) works.
 

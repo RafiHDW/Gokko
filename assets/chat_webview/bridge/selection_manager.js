@@ -1,5 +1,6 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
 
+import { messageInPath } from '../renderer/controls.js';
 import { appBody } from '../renderer/message_document.js';
 
 export class SelectionManager {
@@ -126,10 +127,11 @@ export class SelectionManager {
 
   handleClick(e) {
     if (!this._selectionMode) return false;
-    const section = e.target.closest('.message-section');
+    const section = messageInPath(e.composedPath());
     if (!section) return false;
     e.preventDefault();
     e.stopPropagation();
+    if (!e.isTrusted) return true;
     const id = section.dataset.messageId;
     // Plain toggle: a tap adds or removes exactly the tapped message.
     this._toggleTapped(id);
@@ -139,9 +141,9 @@ export class SelectionManager {
   }
 
   handleContextMenu(e) {
-    if (e.target.closest('.message-section.editing')) return false;
-    const section = e.target.closest('.message-section');
-    if (!section) return false;
+    if (!e.isTrusted) return false;
+    const section = messageInPath(e.composedPath());
+    if (!section || section.classList.contains('editing')) return false;
 
     const id = section.dataset.messageId;
     const isSelected = this._selectedIds.has(id);
@@ -221,12 +223,10 @@ export class SelectionManager {
       // Copy only. A Quote button sat here for a long time sending a `quote`
       // action that the Dart side never implemented — `onSelectionAction`
       // handles `copy` and nothing else, so it was a button that did nothing.
-      bar.innerHTML = '<button class="sel-btn" data-action="copy">Copy</button>';
+      bar.innerHTML = '<button class="sel-btn" type="button">Copy</button>';
       bar.addEventListener('click', (e) => {
-        const btn = e.target.closest('.sel-btn');
-        if (!btn) return;
-        const action = btn.dataset.action;
-        this._sendToFlutter('onSelectionAction', [JSON.stringify({ action, text: this._selectedText })]);
+        if (!e.isTrusted || !e.target.closest('.sel-btn')) return;
+        this._sendToFlutter('onSelectionAction', [JSON.stringify({ action: 'copy', text: this._selectedText })]);
         this._hideSelectionBar();
         window.getSelection().removeAllRanges();
       });

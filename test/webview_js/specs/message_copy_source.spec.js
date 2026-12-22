@@ -26,12 +26,13 @@ async function openChat(page, msg) {
   await page.waitForTimeout(300);
 }
 
-const openMenu = (page) =>
-  page.evaluate(() => {
-    document.querySelector('[data-message-id="c1"] .msg-actions-btn').click();
+const openMenu = async (page) => {
+  await page.locator('[data-message-id="c1"] .msg-actions-btn:visible').first().click();
+  return page.evaluate(() => {
     const sent = window.__sent.filter(([name]) => name === 'onMessageContext').at(-1);
     return sent ? JSON.parse(sent[1][0]).content : null;
   });
+};
 
 test('copy gets the stored text, not what display regexes rendered', async ({ page }) => {
   await openChat(page, message({

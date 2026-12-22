@@ -5,6 +5,9 @@ import 'plugin_settings_schema.dart';
 /// Registry key of [InstalledPlugin.review].
 const String kPluginReviewKey = 'reviewPermissions';
 
+/// Registry key of [InstalledPlugin.linkHosts].
+const String kPluginLinkHostsKey = 'linkHosts';
+
 /// What was newly found in an installed plugin and waits for the user's
 /// decision. All of it is off until then.
 class PluginAccessReview {
@@ -63,6 +66,7 @@ class InstalledPlugin {
     this.networkHosts,
     this.blockedHosts = const {},
     this.localNetwork = false,
+    this.linkHosts = const {},
     this.hubSlug,
     this.hubDeclined = false,
     this.foundInCode = const {},
@@ -101,6 +105,10 @@ class InstalledPlugin {
   /// the user's own network (loopback, private and link-local addresses)
   /// and use unencrypted http/ws.
   final bool localNetwork;
+
+  /// Hosts the user decided on when the plugin wanted to open a link there:
+  /// true opens links without asking, false never opens them.
+  final Map<String, bool> linkHosts;
 
   /// Followed Hub page, either from a Hub install or explicit opt-in.
   final String? hubSlug;
@@ -186,6 +194,7 @@ class InstalledPlugin {
     Set<String>? Function()? networkHosts,
     Set<String>? blockedHosts,
     bool? localNetwork,
+    Map<String, bool>? linkHosts,
     int? dataRevision,
     bool? suspended,
     String? hubSlug,
@@ -203,6 +212,7 @@ class InstalledPlugin {
     networkHosts: networkHosts == null ? this.networkHosts : networkHosts(),
     blockedHosts: blockedHosts ?? this.blockedHosts,
     localNetwork: localNetwork ?? this.localNetwork,
+    linkHosts: linkHosts ?? this.linkHosts,
     hubSlug: hubSlug ?? this.hubSlug,
     hubDeclined: hubDeclined ?? this.hubDeclined,
     foundInCode: foundInCode,
@@ -250,6 +260,7 @@ class InstalledPlugin {
     'networkHosts': networkHosts?.toList(),
     'blockedHosts': blockedHosts.toList(),
     'localNetwork': localNetwork,
+    if (linkHosts.isNotEmpty) kPluginLinkHostsKey: linkHosts,
     'hub': ?hubSlug,
     if (hubDeclined) 'hubDeclined': true,
     if (review.isNotEmpty) kPluginReviewKey: review.toJson(),

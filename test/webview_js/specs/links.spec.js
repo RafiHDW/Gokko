@@ -44,10 +44,14 @@ test('animations of anything else stay', async ({ page }) => {
 test('web, mail and SVG links are handed to the app as addresses', async ({ page }) => {
   await render(page, `<a class="web" href="https://example.com/a?b=1">web</a>
     <a class="mail" href="mailto:me@example.com">mail</a>
-    <svg><a class="svg" href="https://example.com/svg"><text>s</text></a>
-    <a class="old" xlink:href="https://example.com/old"><text>o</text></a></svg>
-    <map><area class="area" href="https://example.com/area"></map>`, OFF);
+    <svg width="200" height="40"><a class="svg" href="https://example.com/svg"><rect width="40" height="40"/></a>
+    <a class="old" xlink:href="https://example.com/old"><rect x="60" width="40" height="40"/></a></svg>
+    <map name="m"><area class="area" href="https://example.com/area" shape="default"></map>
+    <img class="map" usemap="#m" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">`, OFF);
   for (const s of ['.web', '.mail', '.svg', '.old', '.area']) expect(await click(page, s)).toBe(true);
+  // Nobody pressed those: they were kept from the browser, and that is all.
+  expect(await clicked(page)).toEqual([]);
+  for (const s of ['.web', '.mail', '.svg', '.old', '.map']) await page.locator(s).click();
   expect(await clicked(page)).toEqual([
     'https://example.com/a?b=1', 'mailto:me@example.com', 'https://example.com/svg',
     'https://example.com/old', 'https://example.com/area',

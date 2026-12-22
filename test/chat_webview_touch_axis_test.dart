@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,5 +61,24 @@ void main() {
       // one does not touch the event stream.
       expect(settings.disallowOverScroll, isTrue);
     });
+  });
+
+  test('developer tools attach to debug builds only', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(chatWebViewInAppSettings().isInspectable, kDebugMode);
+    // The tests are a debug build themselves, so nothing in the app may ask
+    // for more than its build allows.
+    final asked = RegExp(r'isInspectable\s*[:=]\s*(\w+)');
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      for (final m in asked.allMatches(file.readAsStringSync())) {
+        expect(
+          const {'false', 'kDebugMode', 'isInspectable'},
+          contains(m[1]),
+          reason: file.path,
+        );
+      }
+    }
   });
 }

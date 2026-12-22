@@ -6,11 +6,12 @@
 // calls. Tests then assert on the tree the browser built, on the CSS it
 // resolved and on what a click does, instead of on the shape of the source.
 import { Formatter } from '/assets/chat_webview/formatter/index.js';
+import { markControls } from '/assets/chat_webview/renderer/controls.js';
 import { writeShadowContent } from '/assets/chat_webview/renderer/markdown.js';
 import { SHADOW_STYLE } from '/assets/chat_webview/renderer/shadow_style.js';
 import { InteractionDispatch } from '/assets/chat_webview/bridge/interaction_dispatch.js';
 
-const formatter = new Formatter();
+const formatter = new Formatter({ mark: markControls });
 
 /** Everything the harness bridge was asked to forward to Flutter. */
 const flutterCalls = [];
@@ -81,7 +82,7 @@ function render(text, options = {}) {
   let host = continues ? currentRoot()?.getRootNode().host : null;
   if (!host) {
     const section = document.createElement('div');
-    section.className = 'message';
+    section.className = 'message message-section';
     section.dataset.messageId = options.messageId || `m${Date.now()}`;
     host = createHost();
     section.appendChild(host);

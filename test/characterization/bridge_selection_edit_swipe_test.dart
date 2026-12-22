@@ -170,12 +170,15 @@ void main() {
       expect(body, contains('edit-textarea'));
     });
 
-    test('EditController startEdit saves originalHtml in dataset', () {
+    test('EditController startEdit keeps the footer buttons themselves', () {
       final idx = editControllerJs.indexOf('class EditController');
       final classBody = _extractBlockBody(editControllerJs, idx);
       final startIdx = classBody.indexOf('startEdit(messageId');
       final body = _extractBlockBody(classBody, startIdx);
-      expect(body, contains('dataset.originalHtml'));
+      expect(
+        body,
+        contains('savedFooters.set(footer, [...footer.childNodes])'),
+      );
     });
 
     test('EditController startEdit adds editing class to section', () {
@@ -193,17 +196,17 @@ void main() {
         final classBody = _extractBlockBody(editControllerJs, idx);
         final startIdx = classBody.indexOf('startEdit(messageId');
         final body = _extractBlockBody(classBody, startIdx);
-        expect(body, contains('edit-cancel'));
-        expect(body, contains('edit-save'));
+        expect(body, contains("editButton('cancel'"));
+        expect(body, contains("editButton('save'"));
       },
     );
 
-    test('EditController stopEdit restores originalHtml from dataset', () {
+    test('EditController stopEdit puts the footer buttons back', () {
       final idx = editControllerJs.indexOf('class EditController');
       final classBody = _extractBlockBody(editControllerJs, idx);
       final stopIdx = classBody.indexOf('stopEdit(messageId');
       final body = _extractBlockBody(classBody, stopIdx);
-      expect(body, contains('dataset.originalHtml'));
+      expect(body, contains('restoreFooter('));
     });
 
     test('EditController stopEdit removes editing class', () {

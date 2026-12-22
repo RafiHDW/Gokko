@@ -86,8 +86,12 @@ MixedContentMode chatWebViewMixedContentMode() {
   return MixedContentMode.MIXED_CONTENT_NEVER_ALLOW;
 }
 
-/// Shared [InAppWebViewSettings] for the chat WebView and its preloader.
-InAppWebViewSettings chatWebViewInAppSettings({bool isInspectable = true}) {
+/// Shared [InAppWebViewSettings] for the chat WebView, its preloader and the
+/// plugin layer. Only debug builds let developer tools attach to the page: it
+/// holds the open chat, and whoever attaches can run code in it.
+InAppWebViewSettings chatWebViewInAppSettings({
+  bool isInspectable = kDebugMode,
+}) {
   return InAppWebViewSettings(
     javaScriptEnabled: true,
     domStorageEnabled: true,

@@ -1,5 +1,6 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
 
+import { controlAction, isPress, messageInPath } from '../renderer/controls.js';
 import { TARGET_ATTRIBUTE } from '../renderer/target_toggle.js';
 
 const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
@@ -19,26 +20,15 @@ export class InteractionDispatch {
 
     if (bridge._selectionManager.handleClick(e)) return;
 
-    const reasoningHdr = e.target.closest('[data-action="toggle-reasoning"]');
-    if (reasoningHdr) {
-      const block = reasoningHdr.closest('.msg-reasoning');
-      if (block) block.classList.toggle('collapsed');
+    // Nothing below may reach the app unless a person pressed a control the
+    // app itself made. Everything else on the page — a message's own buttons,
+    // whatever they are called, and every click a script makes — stops here
+    // (renderer/controls.js).
+    const control = this._controlInPath(e);
+    if (control) {
+      if (!isPress(e, control)) return;
+      this._actionMap[controlAction(control)]?.call(this, e, control);
       return;
-    }
-
-    // Use composedPath() so clicks that originate inside a Shadow DOM
-    // (message content — img-regen / img-retry / img-find / img-stop and the
-    // result <img> live in the shadow root) are still matched. e.target is
-    // retargeted to the shadow host at the document level, so
-    // e.target.closest('[data-action]') never sees those buttons.
-    const actionEl = this._closestActionInPath(e);
-    if (actionEl) {
-      const action = actionEl.dataset.action;
-      const handler = this._actionMap[action];
-      if (handler) {
-        handler.call(this, e, actionEl);
-        return;
-      }
     }
 
     // Imagen loading block: click anywhere (except action buttons handled
@@ -64,73 +54,19 @@ export class InteractionDispatch {
         this._toggleFragmentTarget(link, href.slice(1));
         return;
       }
+      if (!e.isTrusted) return;
       let url = href;
       try { url = new URL(href, document.baseURI).href; } catch (_) { /* keep it raw */ }
       bridge._sendToFlutter('onLinkClick', [url]);
       return;
     }
 
-    const actionsBtn = e.target.closest('.msg-actions-btn');
-    if (actionsBtn) {
-      const id = actionsBtn.dataset.messageId;
-      const section = document.querySelector(`[data-message-id="${id}"]`);
-      if (section) {
-        const isUser = section.classList.contains('user');
-        const isSystem = section.classList.contains('system');
-        const content = bridge._extractText(section);
-        bridge._sendToFlutter('onMessageContext', [JSON.stringify({ id, isUser, isSystem, content })]);
-      }
-      return;
-    }
-
-    const errorCopyBtn = e.target.closest('.error-copy-btn');
-    if (errorCopyBtn) {
-      const id = errorCopyBtn.dataset.messageId;
-      const section = document.querySelector(`[data-message-id="${id}"]`);
-      if (section) {
-        const raw = section.dataset.rawText || '';
-        try { navigator.clipboard.writeText(raw); }
-        catch (_) {
-          const ta = document.createElement('textarea');
-          ta.value = raw;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          ta.remove();
-        }
-        errorCopyBtn.dataset.copied = '1';
-        setTimeout(() => { delete errorCopyBtn.dataset.copied; }, 1200);
-      }
-      return;
-    }
-
-    const avatar = e.target.closest('.msg-avatar');
-    if (avatar) {
-      const img = avatar.querySelector('img');
-      if (img && img.src) bridge._sendToFlutter('onImageClick', [img.src]);
-      return;
-    }
-
-    const img = e.target.closest('.msg-image-attachment img');
-    if (img && img.src) {
-      bridge._sendToFlutter('onImageClick', [img.src]);
-      return;
-    }
-
     bridge._selectionManager.hideSelectionBar();
   }
 
-  /* Whether [el] is a control the app or the theme drew and a person pressed.
-   *
-   * Message text is written by a card or by the model and may carry any
-   * `data-action` it likes, and a script inside it can call `click()` on the
-   * app's own buttons. Neither may write, change or delete a reply: those
-   * actions take a real press on an element of the page itself, outside
-   * everything a message can fill. */
+  /** Whether a person pressed [el], a control the app drew. */
   isAppControl(e, el) {
-    return e.isTrusted
-      && el.getRootNode() === document
-      && !el.closest('.msg-body, .msg-reasoning, .msg-guidance-block, .ext-blocks-panel');
+    return isPress(e, el);
   }
 
   openGuided(messageId) {
@@ -138,18 +74,18 @@ export class InteractionDispatch {
     this.bridge._swipeHandler.openGuidedSwipe(messageId);
   }
 
-  // Returns the first element with a [data-action] attribute along the
-  // event's composed path (pierces Shadow DOM boundaries), or null.
-  _closestActionInPath(e) {
-    const path = (e.composedPath && e.composedPath()) || [];
-    for (const node of path) {
-      if (node && node.nodeType === 1 && node.dataset && node.dataset.action) {
-        return node;
-      }
+  // The control the click landed on, message shadow roots included. A picture
+  // that only opens the viewer gives way to a control around it: a theme may
+  // put the avatar inside a button of its own.
+  _controlInPath(e) {
+    let picture = null;
+    for (const node of e.composedPath()) {
+      const action = controlAction(node);
+      if (action === undefined) continue;
+      if (action !== 'view-avatar' && action !== 'view-image') return node;
+      picture ??= node;
     }
-    return e.target && e.target.closest
-        ? e.target.closest('[data-action]')
-        : null;
+    return picture;
   }
 
   // Returns the first link along the event's composed path (pierces Shadow DOM
@@ -232,8 +168,7 @@ export class InteractionDispatch {
   // formatter. -1 means "not an image gen block" (markdown images) and tells
   // Flutter to fall back to the whole-message behaviour.
   _extractImgInstruction(el, path) {
-    const sec = path.find(e => e.dataset?.messageId);
-    const messageId = sec ? sec.dataset.messageId : '';
+    const messageId = messageInPath(path)?.dataset.messageId || '';
     let instr = '';
     try { instr = decodeURIComponent(el.dataset.instruction || ''); }
     catch (_) { instr = el.dataset.instruction || ''; }
@@ -273,8 +208,7 @@ export class InteractionDispatch {
     if (count) count.textContent = `${next + 1}/${variants.length}`;
     wrapper.dataset.variantIndex = String(next);
 
-    const section = e.composedPath().find((node) => node.dataset?.messageId);
-    const messageId = section ? section.dataset.messageId : '';
+    const messageId = messageInPath(e.composedPath())?.dataset.messageId || '';
     const rawIndex = parseInt(el.dataset.imgIndex, 10);
     if (!messageId || !Number.isInteger(rawIndex) || rawIndex < 0) return;
     this.bridge._sendToFlutter('onImgVariant', [JSON.stringify({
@@ -325,6 +259,30 @@ export class InteractionDispatch {
   get _actionMap() {
     const bridge = this.bridge;
     return {
+      'toggle-reasoning': (e, el) => el.closest('.msg-reasoning')?.classList.toggle('collapsed'),
+      'view-avatar': (e, el) => {
+        const img = el.querySelector('img');
+        if (img && img.src) bridge._sendToFlutter('onImageClick', [img.src]);
+      },
+      'view-image': (e, el) => {
+        if (el.src) bridge._sendToFlutter('onImageClick', [el.src]);
+      },
+      'copy-error': (e, el) => {
+        const section = messageInPath(e.composedPath());
+        if (!section) return;
+        const raw = section.dataset.rawText || '';
+        try { navigator.clipboard.writeText(raw); }
+        catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = raw;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        el.dataset.copied = '1';
+        setTimeout(() => { delete el.dataset.copied; }, 1200);
+      },
       'memory-click': (e, el) => bridge._sendToFlutter('onMemoryClick', [el.dataset.messageId]),
       'inject-click': (e, el) => bridge._sendToFlutter('onInjectClick', [el.dataset.messageId]),
       'output-limit-click': (e, el) => bridge._sendToFlutter('onOutputLimitClick', [el.dataset.messageId]),
@@ -386,7 +344,7 @@ export class InteractionDispatch {
         if (swipeId >= swipeTotal - 1) {
           // `_variantSwap`: the last version is still sliding in, so this tap
           // belongs to a quick run through the versions and overshot it.
-          if (isLast && !isGreeting && !section._variantSwap && this.isAppControl(e, el)) {
+          if (isLast && !isGreeting && !section._variantSwap) {
             bridge._sendToFlutter('onRegenerate', [id, 'new_variant']);
           }
           return;
@@ -437,12 +395,12 @@ export class InteractionDispatch {
       'stop': (e, el) => bridge._sendToFlutter('onStop', []),
       'regenerate': (e, el) => {
         const id = el.dataset.messageId;
-        if (!this.isAppControl(e, el) || this._swipeState(id).busy) return;
+        if (this._swipeState(id).busy) return;
         bridge._sendToFlutter('onRegenerate', [id, el.dataset.mode || 'magic']);
       },
       'toggle-guided': (e, el) => {
         const id = el.dataset.messageId;
-        if (!this.isAppControl(e, el) || this._swipeState(id).busy) return;
+        if (this._swipeState(id).busy) return;
         bridge._swipeHandler.toggleGuidedSwipe(id);
       },
       'copy-message': (e, el) => {
@@ -454,12 +412,8 @@ export class InteractionDispatch {
         el.dataset.copied = '1';
         el._copiedTimer = setTimeout(() => { delete el.dataset.copied; }, 1200);
       },
-      'edit-message': (e, el) => {
-        if (this.isAppControl(e, el)) bridge._sendToFlutter('onEditMessage', [el.dataset.messageId]);
-      },
-      'delete-message': (e, el) => {
-        if (this.isAppControl(e, el)) bridge._sendToFlutter('onDeleteMessage', [el.dataset.messageId]);
-      },
+      'edit-message': (e, el) => bridge._sendToFlutter('onEditMessage', [el.dataset.messageId]),
+      'delete-message': (e, el) => bridge._sendToFlutter('onDeleteMessage', [el.dataset.messageId]),
       'edit-save': (e, el) => bridge._editController.handleSave(el),
       'edit-cancel': (e, el) => bridge._editController.handleCancel(el),
       'open-actions': (e, el) => {

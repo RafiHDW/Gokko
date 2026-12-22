@@ -147,9 +147,8 @@ test('an empty attachment list builds nothing at all', async ({ page }) => {
 
 test('a click on any tile hands that tile to the app', async ({ page }) => {
   await attach(page, 4);
+  await page.locator('.msg-image-attachment img').nth(2).click();
   const clicked = await page.evaluate(() => {
-    const images = document.querySelectorAll('.msg-image-attachment img');
-    images[2].click();
     const call = window.harness.flutterCalls.at(-1);
     return { method: call && call.method, src: call && call.args[0] };
   });

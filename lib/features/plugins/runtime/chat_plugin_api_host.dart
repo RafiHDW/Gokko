@@ -19,8 +19,10 @@ import '../models/plugin_manifest.dart';
 import '../providers/plugin_history_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import '../services/plugin_store.dart';
+import '../widgets/plugin_link_sheet.dart';
 import 'plugin_api.dart';
 import 'plugin_file_store.dart';
+import 'plugin_link.dart';
 import 'plugin_variable_store.dart';
 
 /// [PluginApiHost] and [PluginUi] for the chat [charId], backed by the app's
@@ -105,6 +107,16 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
   @override
   Future<void> openUrl(String url) async {
     await openExternalLink(url);
+  }
+
+  @override
+  Future<PluginLinkAnswer?> confirmLink({
+    required String pluginName,
+    required PluginLink link,
+  }) async {
+    final context = contextResolver();
+    if (context == null || !context.mounted) return null;
+    return showPluginLinkSheet(context, pluginName: pluginName, link: link);
   }
 
   @override

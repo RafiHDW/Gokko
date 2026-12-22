@@ -5,6 +5,7 @@ import '../../../../core/constants/app_version.dart';
 import '../../../chat/composer_text_bridge.dart';
 import '../../models/plugin_manifest.dart';
 import '../plugin_api.dart';
+import '../plugin_link.dart';
 import 'files_api.dart';
 
 /// `glaze.composer.*`, `glaze.ui.*` and `glaze.app.*`.
@@ -70,15 +71,18 @@ Future<Object?> _toast(PluginCall c) async {
 }
 
 Future<Object?> _openUrl(PluginCall c) async {
-  final url = c.requireString(0, 'url');
-  final uri = Uri.tryParse(url);
-  if (uri == null || !const {'http', 'https'}.contains(uri.scheme)) {
+  final link = PluginLink.parse(c.requireString(0, 'url'));
+  if (link == null) {
     throw const PluginApiError(
       'invalid_arguments',
       'Only http(s) links can be opened',
     );
   }
-  await c.host.ui.openUrl(url);
+  final open = c.openLink;
+  if (open == null) {
+    throw const PluginApiError('unavailable', 'Links cannot be opened here');
+  }
+  await open(link);
   return null;
 }
 

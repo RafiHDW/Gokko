@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../chat/composer_text_bridge.dart';
 import '../models/installed_plugin.dart';
 import 'plugin_file_store.dart';
+import 'plugin_link.dart';
 import 'plugin_variable_store.dart';
 
 /// Error surfaced to plugin code as `error.code` / `error.message`.
@@ -20,6 +21,10 @@ class PluginApiError implements Exception {
 /// What the user answered to a consent sheet.
 enum PluginConsentAnswer { deny, once, always }
 
+/// What the user answered when a plugin wanted to open a link. `always` and
+/// `never` are remembered for that plugin and host.
+enum PluginLinkAnswer { deny, never, once, always }
+
 /// One option of `glaze.ui.select` / `ask`.
 typedef PluginOption = ({String value, String label, String? description});
 
@@ -33,6 +38,12 @@ typedef PickedPluginFile = ({String name, Uint8List bytes});
 abstract interface class PluginUi {
   void toast(String pluginName, String text);
   Future<void> openUrl(String url);
+
+  /// Null when the sheet was dismissed or could not be shown.
+  Future<PluginLinkAnswer?> confirmLink({
+    required String pluginName,
+    required PluginLink link,
+  });
   Future<String?> select(
     String pluginName,
     List<PluginOption> options, {
@@ -109,7 +120,7 @@ abstract interface class PluginApiHost {
 String pluginActionKey(String permission, String? summary) =>
     summary ?? 'plugins_permission_name_${permission.replaceAll('.', '_')}';
 
-/// One bridged call, already attributed to [plugin] by the WebView host.
+/// One bridged call, already traced to [plugin] by its frame's signature.
 class PluginCall {
   const PluginCall({
     required this.plugin,
@@ -120,6 +131,7 @@ class PluginCall {
     this.messageId,
     this.requirePermission,
     this.invoker,
+    this.openLink,
   });
 
   final InstalledPlugin plugin;
@@ -144,6 +156,9 @@ class PluginCall {
   /// Runs another bridged method as the same plugin (permission checks
   /// included); used by `commands.run`.
   final Future<Object?> Function(String method, Object? params)? invoker;
+
+  /// Opens a link once the user agrees to it, now or for good.
+  final Future<void> Function(PluginLink link)? openLink;
 
   Ref get ref => host.ref;
 
@@ -214,7 +229,7 @@ class PluginMethod {
   /// it runs): the manifest permissions that make it part of the API.
   final List<String> exposedBy;
 
-  /// Called by the host page on the plugin's behalf, not part of the API.
+  /// Called by the SDK on its own account, not part of the API.
   final bool internal;
 
   /// Translation key describing the attempt in the consent sheet and the

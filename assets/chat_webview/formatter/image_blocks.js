@@ -246,7 +246,7 @@ function authoredImgAttributes(presentation) {
 }
 
 function renderResult(block, at) {
-  const src = imageSrc(block.path);
+  const src = escapeHtml(imageSrc(block.path));
   const authored = authoredImgAttributes(block.presentation);
   const wrapperClass = authored ? 'imggen-result-wrapper imggen-authored' : 'imggen-result-wrapper';
   const imgClass = authored ? authored.classes : 'imggen-result';

@@ -12,6 +12,7 @@ class PluginFileStore {
   PluginFileStore({required this.dataDir});
 
   final String dataDir;
+
   /// Cap of the `localStorage` shim: keys and values together, in UTF-8.
   /// The shim refuses a write past it the way a browser does, so a plugin
   /// learns at once that its data was not kept.

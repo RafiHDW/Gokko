@@ -56,18 +56,12 @@ class PluginLayerController {
 
   final InAppWebViewController _controller;
 
-  /// `glaze.*` calls of the panels, stamped with the plugin's id.
+  /// What the panels send the app, signed by each frame.
   Future<Map<String, dynamic>> Function(Map<String, dynamic> request)?
   onPluginRequest;
 
   /// Where the panels draw, in page pixels (`[[x, y, w, h], …]`).
   void Function(List<Object?> rects)? onPluginHoles;
-
-  /// What a panel emitted to the plugin's other frames.
-  void Function(Map<String, dynamic> emit)? onPluginEmit;
-
-  void Function(Map<String, dynamic> report)? onPluginNetwork;
-  void Function(Map<String, dynamic> report)? onPluginHttpRequest;
 
   /// Awaits a JS function body with [arguments] bound as parameters. Null
   /// when the page is gone or the body threw.
@@ -115,30 +109,6 @@ class PluginLayerController {
       callback: (JavaScriptHandlerFunctionData data) {
         final raw = data.args.isNotEmpty ? data.args.first : null;
         onPluginHoles?.call(raw is List ? raw : const []);
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
-      handlerName: 'pluginEmit',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final emit = first(data);
-        if (emit != null) onPluginEmit?.call(emit);
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
-      handlerName: 'pluginNetwork',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final report = first(data);
-        if (report != null) onPluginNetwork?.call(report);
-        return null;
-      },
-    );
-    _controller.addJavaScriptHandler(
-      handlerName: 'pluginHttp',
-      callback: (JavaScriptHandlerFunctionData data) {
-        final report = first(data);
-        if (report != null) onPluginHttpRequest?.call(report);
         return null;
       },
     );

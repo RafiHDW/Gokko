@@ -131,7 +131,8 @@ Future<Object?> _fetch(PluginCall c) async {
           () => cancel.cancel('timeout'),
         )
       : null;
-  final dio = Dio(
+  final connections = PluginConnections(localNetwork: c.plugin.localNetwork);
+  final dio = connections.client(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
       // Between chunks: a model may think for a while before it answers.
@@ -157,7 +158,7 @@ Future<Object?> _fetch(PluginCall c) async {
       if (hop > 20) {
         throw const PluginApiError('network_error', 'Too many redirects');
       }
-      await requirePluginHost(c, uri);
+      await requirePluginHost(c, uri, connections);
       final response = await dio.requestUri<ResponseBody>(
         uri,
         data: body == null ? null : Stream.value(body),

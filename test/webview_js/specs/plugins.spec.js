@@ -1,9 +1,11 @@
 // The plugin host: sandboxed frames, identity stamping, blocking hooks,
 // events, the clipped panel overlay and the Tavo compatibility layer.
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 
 const URL = '/test/webview_js/harness/plugins.html';
+const APP = fileURLToPath(new globalThis.URL('../harness/plugin_app.js', import.meta.url));
 
 async function setup(page, plugins, extra = {}) {
   const errors = [];
@@ -13,7 +15,7 @@ async function setup(page, plugins, extra = {}) {
     const load = async (p) => (await fetch('/assets/chat_webview/plugins/' + p)).text();
     const sdk = await load('plugin_sdk.js');
     const tavo = await load('compat/tavo_compat.js');
-    window.glazePlugins.setup({ sdk, compat: { tavo }, plugins: list, ...extra });
+    window.pluginApp.setup({ sdk, compat: { tavo }, plugins: list, ...extra });
   }, { list: plugins, extra });
   return errors;
 }
@@ -45,6 +47,10 @@ function plugin(id, extra) {
 
 async function calls(page, method) {
   return page.evaluate((m) => window.__calls.filter((c) => c.request.method === m), method);
+}
+
+function named(page, name) {
+  return page.evaluate((n) => window.__calls.filter((c) => c.name === n).map((c) => c.request), name);
 }
 
 async function toasts(page) {
@@ -86,7 +92,7 @@ test('generation:success may not empty the reply', async ({ page }) => {
     window.glazePlugins.intercept('generation:success', { text: 'reply' }).then((r) => r.text))).toBe('reply [b]');
 });
 
-test('calls carry the identity of the frame, not what the plugin claims', async ({ page }) => {
+test('a call counts for the plugin whose frame signed it', async ({ page }) => {
   await setup(page, [
     plugin('honest', {
       main: `
@@ -95,17 +101,118 @@ test('calls carry the identity of the frame, not what the plugin claims', async 
           const t = e.data && e.data.type;
           if (typeof t !== 'string' || !t.endsWith('result') || window.__sent) return;
           window.__sent = true;
-          top.postMessage({ type: t.slice(0, -6) + 'call', id: 'x', method: 'ui.toast', params: ['spoof'], pluginId: 'other' }, '*');
+          top.postMessage({ type: t.slice(0, -6) + 'call', id: 'x', method: 'ui.toast', params: ['unsigned'], pluginId: 'other' }, '*');
         });
         glaze.variables.get('k').then((v) => glaze.ui.toast(String(v)));
       `,
     }),
   ]);
-  await expect.poll(async () => (await calls(page, 'ui.toast')).length).toBe(2);
-  const all = await calls(page, 'ui.toast');
-  for (const c of all) expect(c.request.pluginId).toBe('honest');
-  expect(all.map((c) => c.request.params[0])).toContain('value-for-honest');
-  expect(all[0].name).toBe('pluginBridge');
+  await expect.poll(() => named(page, 'refused')).toHaveLength(1);
+  await expect.poll(() => toasts(page)).toEqual(['value-for-honest']);
+  expect((await calls(page, 'ui.toast'))[0].request.pluginId).toBe('honest');
+});
+
+test('the page cannot call the app as a plugin', async ({ page }) => {
+  // Everything the page is given or passes on, as its own scripts see it.
+  await page.addInitScript(() => {
+    window.__seen = [];
+    addEventListener('message', (e) => { window.__seen.push(e.data); }, true);
+  });
+  await setup(page, [plugin('p', {
+    storage: { note: 'kept' },
+    main: `glaze.ui.toast('one').then(() => glaze.ui.toast('two'));`,
+  })]);
+  await expect.poll(() => toasts(page)).toEqual(['one', 'two']);
+  const out = await page.evaluate(async () => {
+    const send = (m) => window.flutter_inappwebview.callHandler('pluginBridge', m);
+    const signed = window.__seen.filter((d) => d && d.signed).map((d) => d.signed);
+    const call = { kind: 'call', method: 'ui.toast', params: ['page'] };
+    const answers = [
+      // A request as the page used to make it.
+      await send({ pluginId: 'p', method: 'ui.toast', params: ['page'] }),
+      // One the plugin made already, as it was and altered.
+      await send(signed[0]),
+      await send({ ...signed[0], body: JSON.stringify(call) }),
+      await send({ ...signed[0], seq: 99 }),
+    ];
+    // An event the page makes up is not a frame's.
+    const inner = document.querySelector('iframe[data-glaze-plugin="p"]').contentWindow.frames[0];
+    dispatchEvent(new MessageEvent('message', { source: inner, data: { type: 'p0:call', id: 'y', signed: signed[0] } }));
+    return {
+      count: signed.length,
+      refused: answers.map((a) => a.ok === false),
+      fixed: Object.getOwnPropertyDescriptor(window, 'glazePlugins').configurable === false,
+    };
+  });
+  expect(out.count).toBeGreaterThanOrEqual(2);
+  expect(out.refused).toEqual([true, true, true, true]);
+  expect(out.fixed).toBe(true);
+  expect(await toasts(page)).toEqual(['one', 'two']);
+});
+
+test('the page never holds a frame\'s document', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__passed = [];
+    const wrap = () => {
+      const bridge = window.flutter_inappwebview;
+      const send = bridge.callHandler;
+      bridge.callHandler = async (name, m) => {
+        const answer = await send(name, m);
+        window.__passed.push(JSON.stringify([m, answer]));
+        return answer;
+      };
+    };
+    addEventListener('DOMContentLoaded', wrap);
+  });
+  await setup(page, [plugin('p', { main: `glaze.ui.toast('up'); /* marker-in-source */` })]);
+  await expect.poll(() => toasts(page)).toEqual(['up']);
+  const seen = await page.evaluate(async () => {
+    const url = window.__frameUrls[0];
+    const read = await fetch(url).then((r) => r.text(), () => 'blocked');
+    return window.__passed.join() + document.documentElement.outerHTML + read;
+  });
+  expect(seen).not.toContain('marker-in-source');
+  expect(seen).not.toContain('__pluginBoot');
+  expect(seen).toContain('blocked');
+});
+
+test('a frame that is gone cannot call any more', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__seen = [];
+    addEventListener('message', (e) => { if (e.data && e.data.signed) window.__seen.push(e.data.signed); }, true);
+  });
+  await setup(page, [plugin('p', { main: `setInterval(() => glaze.ui.toast('tick'), 50);` })]);
+  await expect.poll(async () => (await toasts(page)).length).toBeGreaterThan(1);
+  await page.evaluate(() => {
+    const send = window.flutter_inappwebview.callHandler;
+    // Held back by the page and sent on after the plugin stopped.
+    window.flutter_inappwebview.callHandler = (name, m) =>
+      m && m.mac ? new Promise(() => { (window.__held = window.__held || []).push(m); }) : send(name, m);
+    window.__send = send;
+  });
+  await expect.poll(() => page.evaluate(() => (window.__held || []).length)).toBeGreaterThan(0);
+  const count = (await toasts(page)).length;
+  const answer = await page.evaluate(() => {
+    window.glazePlugins.teardown();
+    return new Promise((r) => setTimeout(r, 50)).then(() => window.__send('pluginBridge', window.__held.at(-1)));
+  });
+  expect(answer.ok).toBe(false);
+  expect(await toasts(page)).toHaveLength(count);
+});
+
+test('a frame inside a plugin frame has no say', async ({ page }) => {
+  await setup(page, [plugin('p', {
+    main: `
+      const f = document.createElement('iframe');
+      f.srcdoc = '<script>let g = "none"; try { g = typeof parent.glaze; } catch (e) {}' +
+        'top.postMessage({ type: "p0:call", id: "n", signed: { frame: "f1", seq: 5, body: "{}", mac: "00" } }, "*");' +
+        'parent.postMessage({ boot: typeof __pluginBoot, g }, "*")<\\/script>';
+      addEventListener('message', (e) => { if (e.data && e.data.boot) glaze.ui.toast(e.data.boot + ',' + e.data.g); });
+      document.body.append(f);
+    `,
+  })]);
+  await expect.poll(() => toasts(page)).toEqual(['undefined,none']);
+  expect(await named(page, 'refused')).toEqual([]);
 });
 
 test('plugin frames are sandboxed away from the chat page', async ({ page }) => {
@@ -322,9 +429,9 @@ test('file handlers return text, or the next one is tried', async ({ page }) => 
     }),
   ]);
   await expect.poll(() => page.evaluate(() =>
-    window.glazePlugins.runFileHandler('p', 'txt', { name: 'a.txt', path: 'files/tmp/a.txt' }, [])))
+    window.pluginApp.runFileHandler('p', 'txt', { name: 'a.txt', path: 'files/tmp/a.txt' }, [])))
     .toEqual({ ok: true, content: 'read a.txt' });
-  const own = await page.evaluate(() => window.glazePlugins.runFileHandler('p', 'csv', { name: 'b.csv' }, [
+  const own = await page.evaluate(() => window.pluginApp.runFileHandler('p', 'csv', { name: 'b.csv' }, [
     { name: 'csv.js', source: `glaze.plugin.registerFileHandler('csv', { extract: async () => { const e = new Error('no'); e.code = 'unsupported_format'; throw e; } });` },
   ]));
   expect(own).toMatchObject({ ok: false, error: { code: 'unsupported_format' } });
@@ -922,19 +1029,11 @@ const LAYER_URL = '/assets/chat_webview/plugin_layer.html';
 
 // The layer page with the same stub of the Flutter side as the harness.
 async function setupLayer(page, plugins) {
-  await page.addInitScript(() => {
-    window.__calls = [];
-    window.flutter_inappwebview = {
-      callHandler: async (name, request) => {
-        window.__calls.push({ name, request });
-        return { ok: true, result: null };
-      },
-    };
-  });
+  await page.addInitScript({ path: APP });
   await page.goto(LAYER_URL);
   return page.evaluate(async (list) => {
     const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
-    return window.glazePlugins.setup({ sdk, compat: {}, plugins: list, layer: 'panels' });
+    return window.pluginApp.setup({ sdk, compat: {}, plugins: list, layer: 'panels' });
   }, plugins);
 }
 
