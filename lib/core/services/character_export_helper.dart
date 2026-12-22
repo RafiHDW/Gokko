@@ -100,35 +100,29 @@ Future<String> exportCharacterToFile({
   }
 }
 
-/// Merges all character-scoped lorebooks for [characterId] into a single V2
-/// `character_book` payload, or null when there are none.
 /// The `character_book` a card export embeds: every lorebook bound to
-/// [characterId], merged into one book.
+/// [characterId], merged into one book, or null when there are none.
 Map<String, dynamic>? buildCharacterBookData(
   List<Lorebook> lorebooks,
   String characterId,
 ) {
-  final charLorebooks = lorebooks.where(
-    (lb) =>
-        lb.activationScope == 'character' &&
-        lb.activationTargetId == characterId,
-  );
-  if (charLorebooks.isEmpty) return null;
+  final books = [
+    for (final lb in lorebooks)
+      if (lb.activationScope == 'character' &&
+          lb.activationTargetId == characterId)
+        lb,
+  ];
+  if (books.isEmpty) return null;
 
-  final merged = <String, dynamic>{
-    'name': charLorebooks.first.name,
-    'entries': <Map<String, dynamic>>[],
+  final exported = books.map(lorebookToCharacterBookJson).toList();
+  return {
+    // One book has room for one set of settings, so books that disagree on them
+    // travel without.
+    if (books.every((lb) => lb.settings == books.first.settings))
+      ...exported.first,
+    'name': books.map((lb) => lb.name).join(', '),
+    'entries': [for (final book in exported) ...book['entries'] as List],
   };
-  for (final lb in charLorebooks) {
-    final bookJson = lorebookToCharacterBookJson(lb);
-    (merged['entries'] as List<dynamic>).addAll(
-      bookJson['entries'] as Iterable<dynamic>,
-    );
-    if (lb != charLorebooks.first) {
-      merged['name'] = '${merged['name']}, ${lb.name}';
-    }
-  }
-  return merged;
 }
 
 /// The character's avatar bytes, or a generated placeholder.

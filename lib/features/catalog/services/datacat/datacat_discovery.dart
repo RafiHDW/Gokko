@@ -1,4 +1,5 @@
 import '../../catalog_models.dart';
+import '../catalog_rows.dart';
 import 'datacat_client.dart';
 import 'datacat_models.dart';
 import 'datacat_sort.dart';
@@ -89,7 +90,7 @@ CatalogSearchResult _resultFrom(
   final paging = DatacatPaging.fromJson(datacatMap(data['paging']));
   final rows = datacatMaps(data[charactersKey]);
   return CatalogSearchResult(
-    characters: rows.map(datacatItemFromSummary).toList(),
+    characters: readCatalogRows(rows, datacatItemFromSummary),
     total: paging.total,
     hasMore: paging.hasMore,
     nextOffset: paging.nextOffset ?? paging.offset + rows.length,

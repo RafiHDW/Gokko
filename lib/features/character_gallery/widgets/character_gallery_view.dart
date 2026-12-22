@@ -434,7 +434,7 @@ Future<void> setGalleryEntryAsAvatar(
     await service.setAsAvatar(entry.characterId, entry.id);
     bumpAvatarVersion(ref);
     ref.invalidate(charactersProvider);
-    if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
+    if (context.mounted) GlazeToast.show(context, 'gallery_avatar_set'.tr());
   } catch (e) {
     if (context.mounted) {
       GlazeErrorDialog.show(

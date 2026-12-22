@@ -216,6 +216,7 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           isStatic: _staticBlockIds.contains(normalizedId),
           insertionMode: insertionMode,
           depth: depth,
+          prefix: _text(pm['prefix']),
           appendToLastMessage: pm['appendToLastMessage'] as bool? ?? false,
           sendEmptyBlock: pm['sendEmptyBlock'] as bool? ?? false,
           folderId: _declaredFolderRef(pm, folderIds),
@@ -291,28 +292,7 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
       final isEnabled =
           item['enabled'] as bool? ?? p['enabled'] as bool? ?? true;
 
-      // A file Glaze wrote carries its own `insertion_mode` next to the
-      // SillyTavern injection fields, so a mode SillyTavern has no word for
-      // (the summary's in-place one) survives the round trip.
-      final ownMode = p['insertion_mode'];
-      String insertionMode;
-      int? depth;
-      if (normalizedId == 'chat_history') {
-        insertionMode = 'relative';
-      } else if (ownMode == 'depth' ||
-          (ownMode == null && p['injection_position'] == 1)) {
-        insertionMode = 'depth';
-        final d = p['depth'] ?? p['injection_depth'];
-        depth = d is num ? d.toInt() : 4;
-      } else if (ownMode is String && ownMode.isNotEmpty) {
-        insertionMode = ownMode;
-        // Kept with the mode: the depth a block falls back to when it is
-        // switched to depth insertion later (the summary's default of 4).
-        final d = p['depth'];
-        depth = d is num ? d.toInt() : null;
-      } else {
-        insertionMode = 'relative';
-      }
+      final insertion = _insertionOf(normalizedId, p);
 
       blocks.add(
         PresetBlock(
@@ -323,8 +303,9 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           enabled: isEnabled,
           isStashed: false,
           isStatic: _staticBlockIds.contains(normalizedId),
-          insertionMode: insertionMode,
-          depth: depth,
+          insertionMode: insertion.mode,
+          depth: insertion.depth,
+          prefix: _text(p['prefix']),
           appendToLastMessage: p['appendToLastMessage'] as bool? ?? false,
           sendEmptyBlock: p['sendEmptyBlock'] as bool? ?? false,
           folderId: _declaredFolderRef(p, folderIds),
@@ -356,14 +337,10 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
       blockJson['isStashed'] = true;
       blockJson['folderId'] = _declaredFolderRef(pm, folderIds);
 
-      if (pm['injection_position'] == 1) {
-        blockJson['insertionMode'] = 'depth';
-        blockJson['depth'] = pm['injection_depth'] is num
-            ? (pm['injection_depth'] as num).toInt()
-            : 4;
-      } else {
-        blockJson['insertionMode'] = 'relative';
-      }
+      final insertion = _insertionOf(normalizedId, pm);
+      blockJson['insertionMode'] = insertion.mode;
+      blockJson['depth'] = insertion.depth;
+      blockJson['prefix'] = _text(pm['prefix']);
 
       blocks.add(PresetBlock.fromJson(blockJson));
     }
@@ -403,9 +380,48 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           json['reasoning'] as bool? ??
           json['reasoning_enabled'] as bool? ??
           false,
+      author: _text(json['author']),
+      impersonationPrompt: _text(json['impersonation_prompt']),
+      reasoningStart: _text(json['reasoningStart']),
+      reasoningEnd: _text(json['reasoningEnd']),
+      guidedGenerationPrompt: _text(json['guidedGenerationPrompt']),
+      guidedImpersonationPrompt: _text(json['guidedImpersonationPrompt']),
+      summaryPrompt: _text(json['summaryPrompt']),
+      noAssistant: json['noAssistant'] == true,
+      mergeRole: _text(json['mergeRole']) ?? 'system',
+      stopString: _text(json['stopString']) ?? '',
+      userPrefix: _text(json['userPrefix']) ?? '',
+      charPrefix: _text(json['charPrefix']) ?? '',
+      squashRole: _text(json['squashRole']) ?? 'assistant',
       createdAt: currentTimestampSeconds(),
     ),
   );
+}
+
+/// [value] when it is text worth keeping.
+String? _text(Object? value) =>
+    value is String && value.isNotEmpty ? value : null;
+
+/// Where a prompt goes. A file Glaze wrote carries its own `insertion_mode`
+/// next to the SillyTavern injection fields, so a mode SillyTavern has no word
+/// for (the summary's in-place one) survives the round trip.
+({String mode, int? depth}) _insertionOf(
+  String blockId,
+  Map<String, dynamic> prompt,
+) {
+  if (blockId == 'chat_history') return (mode: 'relative', depth: null);
+  final own = prompt['insertion_mode'];
+  if (own == 'depth' || (own == null && prompt['injection_position'] == 1)) {
+    final depth = prompt['depth'] ?? prompt['injection_depth'];
+    return (mode: 'depth', depth: depth is num ? depth.toInt() : 4);
+  }
+  if (own is String && own.isNotEmpty) {
+    // Kept with the mode: the depth a block falls back to when it is switched
+    // to depth insertion later (the summary's default of 4).
+    final depth = prompt['depth'];
+    return (mode: own, depth: depth is num ? depth.toInt() : null);
+  }
+  return (mode: 'relative', depth: null);
 }
 
 /// Reads the preset's declared folders. Anything without a usable id is

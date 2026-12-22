@@ -96,8 +96,8 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
         ),
         GenericEditorField(
           key: 'display_name',
-          label: 'Display Name',
-          placeholder: 'Name shown in lists',
+          label: 'label_display_name'.tr(),
+          placeholder: 'placeholder_display_name'.tr(),
         ),
         GenericEditorField(
           key: 'prompt',

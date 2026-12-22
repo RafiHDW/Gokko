@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/llm/transport/llm_protocol.dart';
@@ -85,7 +86,7 @@ void main() {
     await f.type('credential', _key);
     await f.tapTo('Connect', find.text('Who do you want to talk to?'));
 
-    // System back walks every page, down to closing on the first one.
+    // System back walks every page, down to the first one.
     await f.app.back();
     expect(find.text('Connected'), findsOneWidget);
     await f.app.back();
@@ -93,10 +94,34 @@ void main() {
     await f.app.back();
     await f.app.back();
     expect(find.byType(OnboardingScreen), findsOneWidget);
+
+    // From there it never opens an app that is not set up: it leaves it, on a
+    // second press.
+    var left = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') left++;
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
     await f.app.back();
-    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.text('Press again to exit'), findsOneWidget);
+    expect(left, 0);
+    await f.app.back();
+    expect(left, 1);
     expect(await tester.runAsync(isOnboardingComplete), isFalse);
 
+    // The next start.
+    Navigator.of(tester.element(find.byType(OnboardingScreen))).pop();
+    await f.app.settle();
     await f.show();
     await f.toPersona();
     expect(find.text('Wren'), findsOneWidget);

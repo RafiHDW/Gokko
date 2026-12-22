@@ -481,7 +481,7 @@ class _CatalogDetailLauncherState
     final id = await ref
         .read(catalogProvider.notifier)
         .importCharacter(
-          downloaded,
+          downloaded.orAvatarUrl(widget.item.avatarUrl),
           sourceUrl: _sourceUrl(),
           attachLorebooks: false,
           janitorMeta: _janitorMeta,

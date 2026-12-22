@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../import/st_lorebook_values.dart';
 import '../models/character.dart';
 import '../utils/cast_helpers.dart';
 import '../utils/id_generator.dart';
@@ -95,6 +96,19 @@ class CharacterImporter {
     }
   }
 
+  /// Reads the `data` map of a V2 card. A catalog hands its cards over this way,
+  /// so a downloaded card and the same card as a file come out alike.
+  static ParsedCharacterCard parseCardData(Map<String, dynamic> data) =>
+      ParsedCharacterCard(
+        character: _buildCharacter(data),
+        characterBookData: _characterBook(data),
+      );
+
+  static Map<String, dynamic>? _characterBook(Map<String, dynamic> data) {
+    final book = data['character_book'];
+    return book is Map ? Map<String, dynamic>.from(book) : null;
+  }
+
   Future<CharacterImportResult> _persistParsedAvatar(
     ParsedCharacterCard parsed,
   ) async {
@@ -129,7 +143,7 @@ class CharacterImporter {
     return ParsedCharacterCard(
       character: _buildCharacter(data),
       avatarBytes: pngBytes,
-      characterBookData: data['character_book'] as Map<String, dynamic>?,
+      characterBookData: _characterBook(data),
     );
   }
 
@@ -148,7 +162,7 @@ class CharacterImporter {
     return ParsedCharacterCard(
       character: _buildCharacter(data),
       avatarBytes: avatarBytes,
-      characterBookData: data['character_book'] as Map<String, dynamic>?,
+      characterBookData: _characterBook(data),
     );
   }
 
@@ -252,7 +266,7 @@ class CharacterImporter {
     return ParsedCharacterCard(
       character: _buildCharacter(data),
       avatarBytes: avatarBytes,
-      characterBookData: data['character_book'] as Map<String, dynamic>?,
+      characterBookData: _characterBook(data),
       galleryImages: galleryImages.isNotEmpty ? galleryImages : null,
     );
   }
@@ -327,47 +341,45 @@ class CharacterImporter {
     );
   }
 
-  Character _buildCharacter(Map<String, dynamic> data) {
+  static Character _buildCharacter(Map<String, dynamic> data) {
     final id = generateId();
     return Character(
       id: id,
-      name: (data['name'] as String?) ?? 'Unknown',
-      description: data['description'] as String?,
-      personality: data['personality'] as String?,
-      scenario: data['scenario'] as String?,
+      name: stString(data['name']) ?? 'Unknown',
+      description: stString(data['description']),
+      personality: stString(data['personality']),
+      scenario: stString(data['scenario']),
       appearance: _extractAppearance(data),
-      firstMes: data['first_mes'] as String?,
-      mesExample: data['mes_example'] as String?,
-      systemPrompt: data['system_prompt'] as String?,
-      postHistoryInstructions: data['post_history_instructions'] as String?,
-      creator: data['creator'] as String?,
-      creatorNotes: data['creator_notes'] as String?,
-      color: data['color'] as String?,
+      firstMes: stString(data['first_mes']),
+      mesExample: stString(data['mes_example']),
+      systemPrompt: stString(data['system_prompt']),
+      postHistoryInstructions: stString(data['post_history_instructions']),
+      creator: stString(data['creator']),
+      creatorNotes: stString(data['creator_notes']),
+      color: stString(data['color']),
       tags: toStringList(data['tags']),
       alternateGreetings: toStringList(data['alternate_greetings']),
       updatedAt: currentTimestampSeconds(),
       createdAt: currentTimestampSeconds(),
-      fav: data['fav'] as bool? ?? false,
+      fav: stBool(data['fav']) ?? false,
       extensions: _extractExtensions(data),
-      characterVersion: data['character_version'] is String
-          ? data['character_version'] as String
-          : '1',
+      characterVersion: stString(data['character_version']) ?? '1',
       depthPrompt: _extractDepthPrompt(data),
       depthPromptDepth: _extractDepthPromptDepth(data),
       depthPromptRole: _extractDepthPromptRole(data),
       world: _extractWorld(data),
-      macroName: data['macro_name'] as String?,
+      macroName: stString(data['macro_name']),
     );
   }
 
-  Map<String, dynamic> _extractExtensions(Map<String, dynamic> data) {
+  static Map<String, dynamic> _extractExtensions(Map<String, dynamic> data) {
     return extractExtensionsJson(data);
   }
 
   /// Appearance blurb. SillyTavern V2 has no dedicated field for it, so Glaze
   /// stores it under `extensions.appearance`; a top-level key is accepted as
   /// well for cards written by other tools.
-  String? _extractAppearance(Map<String, dynamic> data) {
+  static String? _extractAppearance(Map<String, dynamic> data) {
     final top = data['appearance'];
     if (top is String && top.trim().isNotEmpty) return top;
     final ext = data['extensions'] is Map ? data['extensions'] as Map : null;
@@ -376,14 +388,14 @@ class CharacterImporter {
     return null;
   }
 
-  String _extractDepthPrompt(Map<String, dynamic> data) {
+  static String _extractDepthPrompt(Map<String, dynamic> data) {
     final ext = data['extensions'] is Map ? data['extensions'] as Map : null;
     final dp = ext?['depth_prompt'] is Map ? ext!['depth_prompt'] as Map : null;
     if (dp == null) return '';
     return dp['prompt'] is String ? dp['prompt'] as String : '';
   }
 
-  int _extractDepthPromptDepth(Map<String, dynamic> data) {
+  static int _extractDepthPromptDepth(Map<String, dynamic> data) {
     final ext = data['extensions'] is Map ? data['extensions'] as Map : null;
     final dp = ext?['depth_prompt'] is Map ? ext!['depth_prompt'] as Map : null;
     if (dp == null) return 4;
@@ -393,14 +405,14 @@ class CharacterImporter {
     return 4;
   }
 
-  String _extractDepthPromptRole(Map<String, dynamic> data) {
+  static String _extractDepthPromptRole(Map<String, dynamic> data) {
     final ext = data['extensions'] is Map ? data['extensions'] as Map : null;
     final dp = ext?['depth_prompt'] is Map ? ext!['depth_prompt'] as Map : null;
     if (dp == null) return 'system';
     return dp['role'] is String ? dp['role'] as String : 'system';
   }
 
-  String? _extractWorld(Map<String, dynamic> data) {
+  static String? _extractWorld(Map<String, dynamic> data) {
     final ext = data['extensions'] is Map ? data['extensions'] as Map : null;
     final world = ext?['world'];
     return world is String && world.isNotEmpty ? world : null;

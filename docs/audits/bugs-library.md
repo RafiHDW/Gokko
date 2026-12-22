@@ -32,12 +32,12 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 9 | Regex scripts share ids or vanish on import | Data loss | S | Fixed |
 | 10 | Quick toggles are lost | Lost edits | S/M | Fixed |
 | 11 | A lorebook connection comes back after removal | Wrong prompts | S | Fixed |
-| 12 | Android back during setup leaves setup | Broken navigation | S | Test |
+| 12 | Android back during setup leaves setup | Broken navigation | S | Fixed |
 | 13 | A replaced avatar keeps showing the old picture | Stale display | S/M | Test |
 | 14 | Deleting a card leaves its gallery on disk | Wasted space, privacy | S | Test |
 | 15 | Presets and connections are deleted without asking | Data loss | S | Fixed |
 | 16 | Unreadable lorebook or regex data turns into an empty list | Data loss | S/M | Suspected |
-| 17 | Catalog import drops card fields | Lost data | M | Reading |
+| 17 | Catalog import drops card fields | Lost data | M | Fixed |
 | 18 | Thumbnails are rebuilt on every launch | Slow startup | S | Test |
 | 19 | Pictures are decoded at full size | Jank, memory | S | Reading |
 | 20 | Every save re-reads the whole library | Jank | M | Reading |
@@ -270,6 +270,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 - **Fix:** add a `PopScope` that steps back, and ignore back on the first step.
 - **Size:** S. **Status:** confirmed (test, simulated system back; not run on a
   device).
+- **Fixed** on 2026-12-22. Back goes one step back. On the first step a second press
+  leaves the app, as on the main screens; it never opens an app that is not set up.
 
 ### 13. A replaced avatar keeps showing the old picture
 
@@ -339,6 +341,9 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 - **Fix:** carry the original V2 `data` map along and import it with the normal
   card importer.
 - **Size:** M. **Status:** confirmed (reading).
+- **Fixed** on 2026-12-22. A catalog card goes through the same reader as a card file.
+  Export lost the linked lorebook, the colour and a lorebook's own settings; those
+  travel too now, with round-trip tests for JSON, PNG and ZIP.
 
 ### 18. Thumbnails are rebuilt on every launch
 
@@ -386,6 +391,7 @@ text like `label_cut_off`. Five keys used in
 are missing from `en.json`: `coverage_open_inspector`, `label_cut_off`,
 `label_inactive`, `label_total`, `coverage_tab_lorebook`. Fix: add them to both
 languages, plus a test that checks literal keys. S. Confirmed by script.
+**Fixed** on 2026-12-22.
 
 **22. English text in the Russian app.** For example "Preset cloned", "Exported
 to…", "Imported…" and "New Preset" (`preset_list_screen.dart:763`, `:892`,
@@ -394,16 +400,20 @@ to…", "Imported…" and "New Preset" (`preset_list_screen.dart:763`, `:892`,
 gallery" (`gallery_image_picker.dart:48`), "Extraction timed out"
 (`datacat_provider.dart:426`). "Set as avatar" also reports "import successful"
 (`character_gallery_view.dart:437`). S. Confirmed (reading).
+**Fixed** on 2026-12-22 for the texts listed here.
 
 **23. The DataCat time window resets.** Pick "week", open the filters, close them:
 the window is back to "all". `CatalogFilterSheet.dispose`
 (`catalog_filter_sheet.dart:179`) builds new filters without `window`. Fix: use
 `widget.filters.copyWith(...)`. S. Confirmed (reading).
+**Fixed** on 2026-12-22.
 
 **24. Name sorting differs between tabs.** The "All" tab puts "Bob" and "Dan"
 before "alice"; other lists ignore case. The database query sorts by the raw name
 (`character_repo.dart:58`). Fix: use a case-insensitive collation. S. Confirmed
 (test).
+**Fixed** on 2026-12-22. SQLite only knows upper and lower case for A to Z, so Cyrillic
+names still sort capitals first in this tab.
 
 **25. Persona selection surprises.** Deselecting the persona silently uses the
 first one (`persona_resolution.dart:33`). While a *new* persona is being written,
@@ -416,6 +426,7 @@ tags, guided and summary prompts, regex ids and the cover. Author and
 impersonation prompt are written but not read back. Fix: a round-trip test, then
 fill the gaps in `preset_export.dart` and `silly_tavern_preset_parser.dart`. M.
 Confirmed (reading).
+**Fixed** on 2026-12-22.
 
 **27. Catalog downloads fail quietly.** The avatar download has no time limit and
 its errors are swallowed (`catalog_provider.dart:525`, `:593`), so a card can
@@ -423,6 +434,7 @@ arrive without a picture or hang. One unusual result may fail a whole Janitor or
 Janny page, because of strict casts (suspected). DataCat polling hides errors
 until it times out (`datacat_provider.dart:423`). Fix: set timeouts, tell the
 user, skip bad results. S/M.
+**Fixed** on 2026-12-22.
 
 **28. Two time units for `updatedAt` on lorebooks.** Usually seconds, but
 milliseconds in `character_provider.dart:488`. A book detached from a deleted
@@ -434,6 +446,7 @@ Fix: use `currentTimestampSeconds()`. S. Confirmed (reading).
 each connection's host (`api_connections_sheet.dart:154-161`), which tells Google
 which providers someone uses. Fix: bundle icons for known providers and use a
 letter for the rest. S. Confirmed (reading).
+**Fixed** on 2026-12-22 with letters for every provider; no logos are bundled.
 
 **30. UI tests can write into the real app folder.** Tests that start the whole
 app reach the image storage under `%APPDATA%\Gokko-dev` and can leave a
@@ -449,6 +462,8 @@ thumbnails. Fix: override `imageStorageProvider` or the data folder in
 - Importing by direct link again after a partial failure can create a duplicate.
 - A first Chub search can run before the account has loaded, so it is signed out.
 - A theme change in the last 300 ms before closing the app is lost.
+
+**Fixed** on 2026-12-22.
 
 ### Dead code
 

@@ -605,7 +605,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
 
   Widget _buildDashboard() {
     final displayName = _nameCtrl.text.trim().isEmpty
-        ? 'New Preset'
+        ? 'new_preset'.tr()
         : _nameCtrl.text.trim();
     final addBlockAtTop =
         ref.watch(appSettingsProvider).value?.addBlockAtTop ?? false;
@@ -1536,7 +1536,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   /// (the regex scripts and their folders, the summary prompt) is left out.
   Preset _currentSnapshot() {
     final name = _nameCtrl.text.trim().isEmpty
-        ? 'New Preset'
+        ? 'new_preset'.tr()
         : _nameCtrl.text.trim();
     return Preset(
       id: _currentId,
@@ -1596,7 +1596,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   Future<void> _clonePreset() async {
     // `clone` assigns a fresh id and a "(copy)" suffixed name.
     await ref.read(presetListProvider.notifier).clone(await _livePreset());
-    if (mounted) GlazeToast.show(context, 'Preset cloned');
+    if (mounted) GlazeToast.show(context, 'preset_cloned'.tr());
   }
 
   Future<void> _exportPreset() async {
@@ -1988,7 +1988,8 @@ class _AuthorsNoteBlockEditor extends ConsumerWidget {
             context,
             charId: charId,
             content: content,
-            hint: "Author's note content is tied to a chat. Open a chat to edit it.",
+            hint:
+                "Author's note content is tied to a chat. Open a chat to edit it.",
             onEdit: () =>
                 showAuthorsNoteSheet(context, charId, presetId: presetId),
           ),

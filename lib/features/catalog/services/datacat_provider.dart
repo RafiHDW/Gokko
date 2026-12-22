@@ -1,12 +1,15 @@
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'greeting_normalizer.dart';
 import 'catalog_http.dart';
 import '../catalog_models.dart';
 import '../../../core/services/credentials/secret_prefs.dart';
+import '../../../core/utils/error_format.dart';
 import 'extraction_status.dart';
 
 /// URL extraction: asking DataCat to go and index a character it has never
@@ -172,6 +175,22 @@ String _stripDatacatMarkers(String text) {
       .trim();
 }
 
+/// The tag names in the first list that has any. DataCat writes a tag as a name
+/// or as an object with one.
+List<String> _tagNames(Object? first, Object? second) {
+  for (final list in [first, second]) {
+    if (list is! List) continue;
+    final names = [
+      for (final tag in list)
+        ((tag is Map ? tag['name'] ?? tag['slug'] : tag) ?? '')
+            .toString()
+            .trim(),
+    ].where((name) => name.isNotEmpty).toSet().toList();
+    if (names.isNotEmpty) return names;
+  }
+  return const [];
+}
+
 /// Maps a DataCat `/api/characters/{id}` row into a [CharacterData].
 ///
 /// Field placement is source-dependent, ported from `buildV2FromDatacat` in the
@@ -266,10 +285,11 @@ CharacterData datacatCharacterData(Map<String, dynamic> char) {
     systemPrompt: s(v2Data['system_prompt']),
     postHistoryInstructions: s(v2Data['post_history_instructions']),
     alternateGreetings: greetings.alternates,
-    tags: const [],
+    tags: _tagNames(char['tags'], v2Data['tags']),
     creator: pick([s(char['creator_name']), s(char['creatorName'])]),
     creatorId: pick([s(char['creator_id']), s(char['creatorId'])]),
     characterBook: v2Data['character_book'],
+    cardFields: v2Data,
   );
 }
 
@@ -354,6 +374,7 @@ class ExtractionResult {
 Future<ExtractionResult> datacatExtractAndPoll(
   String url, {
   void Function(String phase)? onPhaseChange,
+  @visibleForTesting Duration pollEvery = const Duration(seconds: 3),
 }) async {
   try {
     final extractRes = await _datacatExtract(url);
@@ -382,9 +403,13 @@ Future<ExtractionResult> datacatExtractAndPoll(
     // the moment in between; three more seconds is a cheap price for not
     // calling a successful import a failure.
     var emptyReadings = 0;
+    // One failed poll is a hiccup. This many in a row is an answer, and waiting
+    // the full three minutes to call it a timeout would hide what it says.
+    const maxFailuresInARow = 5;
+    var failuresInARow = 0;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
-      await Future<void>.delayed(const Duration(seconds: 3));
+      await Future<void>.delayed(pollEvery);
 
       try {
         final status = await _datacatExtractionStatus();
@@ -421,11 +446,14 @@ Future<ExtractionResult> datacatExtractAndPoll(
         } else {
           emptyReadings = 0;
         }
-      } catch (_) {}
+        failuresInARow = 0;
+      } catch (_) {
+        if (++failuresInARow >= maxFailuresInARow) rethrow;
+      }
     }
 
-    return ExtractionResult(error: 'Extraction timed out');
+    return ExtractionResult(error: 'catalog_extraction_timed_out'.tr());
   } catch (e) {
-    return ExtractionResult(error: e.toString());
+    return ExtractionResult(error: formatError(e));
   }
 }

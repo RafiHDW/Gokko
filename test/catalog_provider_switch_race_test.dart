@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:glaze_flutter/core/state/shared_prefs_provider.dart';
 import 'package:glaze_flutter/features/catalog/catalog_models.dart';
 import 'package:glaze_flutter/features/catalog/catalog_provider.dart';
 import 'package:glaze_flutter/features/catalog/chub_account_provider.dart';
@@ -216,5 +217,28 @@ void main() {
 
     expect(pending.length, 2);
     expect(pending[1].$1, CatalogProvider.chub);
+  });
+
+  test('the first Chub search waits for the stored account', () async {
+    SharedPreferences.setMockInitialValues({
+      'gz_catalog_provider': 'chub',
+      'gz_disabled_third_party_providers': <String>[],
+      'gz_chub_nsfl': true,
+    });
+    // As in the running app: the preferences were read long before.
+    await container.read(sharedPreferencesProvider.future);
+    final searched = <bool>[];
+    final provider = StateNotifierProvider<CatalogNotifier, CatalogState>(
+      (ref) => CatalogNotifier(
+        ref,
+        fetchOverride: (_) async {
+          searched.add(ref.read(chubAccountProvider).nsfl);
+          return CatalogSearchResult(characters: const [], total: 0);
+        },
+      ),
+    );
+    container.read(provider);
+    await pumpEventQueue();
+    expect(searched, [true]);
   });
 }

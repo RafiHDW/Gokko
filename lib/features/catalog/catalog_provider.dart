@@ -1,19 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/character_book_converter.dart';
+import '../../../core/services/character_importer.dart';
+import '../../../core/state/character_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
 import '../../../core/state/shared_prefs_provider.dart';
 import '../../../core/utils/error_format.dart';
 import 'catalog_models.dart';
 import 'chub_account_provider.dart';
+import 'services/catalog_avatar.dart';
 import 'services/datacat/datacat_discovery.dart';
 import 'services/datacat/datacat_sort.dart';
 import 'services/janitor_provider.dart';
@@ -423,6 +425,11 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
               provider == CatalogProvider.janny)) {
         unawaited(fetchJanitorTags().catchError((_) => <CatalogTag>[]));
       }
+      if (provider == CatalogProvider.chub) {
+        await _ref.read(chubAccountProvider.notifier).loaded;
+        // The account arriving starts a search of its own.
+        if (!mounted || epoch != _searchEpoch) return;
+      }
 
       final result = await (_fetchOverride ?? _fetchFromProvider)(provider);
 
@@ -495,71 +502,63 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
     await search(reset: false);
   }
 
+  /// Characters imported since the start whose picture could not be fetched.
+  /// The place that reports the import looks here and says so.
+  final Set<String> _withoutPicture = {};
+
+  bool cameWithoutPicture(String characterId) =>
+      _withoutPicture.contains(characterId);
+
   Future<String> importCharacter(
     DownloadedCharacter downloaded, {
     String? sourceUrl,
     bool attachLorebooks = false,
     Map<String, dynamic>? janitorMeta,
   }) async {
-    final charRepo = _ref.read(characterRepoProvider);
-    final imageStorage = await _ref.read(imageStorageProvider.future);
     final lorebooks = _ref.read(lorebooksProvider.notifier);
 
-    final id = DateTime.now().millisecondsSinceEpoch.toString();
-    final charData = downloaded.charData;
-
-    String? avatarPath;
-    // A source whose image endpoint needs the same credentials as the card
-    // hands the bytes over with it — they cannot be re-fetched from a bare URL
-    // afterwards, so they are saved rather than re-downloaded.
-    final carriedBytes = downloaded.avatarBytes;
-    if (carriedBytes != null && carriedBytes.isNotEmpty) {
-      try {
-        avatarPath = await imageStorage.saveAvatar(
-          id,
-          Uint8List.fromList(carriedBytes),
-        );
-      } catch (_) {}
-    } else if (downloaded.avatarUrl != null) {
-      try {
-        final bytes = await _fetchImageBytes(downloaded.avatarUrl!);
-        avatarPath = await imageStorage.saveAvatar(id, bytes);
-      } catch (_) {}
-    }
-
-    await charRepo.createCharacterFromCatalog(
-      id: id,
-      name: charData.name,
-      description: charData.description,
-      personality: charData.personality,
-      scenario: charData.scenario,
-      firstMes: charData.firstMes,
-      mesExample: charData.mesExample,
-      creatorNotes: charData.creatorNotes,
-      systemPrompt: charData.systemPrompt,
-      postHistoryInstructions: charData.postHistoryInstructions,
-      alternateGreetings: charData.alternateGreetings,
-      tags: charData.tags,
-      creator: charData.creator,
-      creatorId: charData.creatorId,
-      avatarPath: avatarPath,
-      sourceUrl: sourceUrl,
+    final card = CharacterImporter.parseCardData(
+      downloaded.charData.toCardData(),
     );
+    final id = card.character.id;
+    final avatarPath = await _saveAvatar(id, downloaded);
 
-    if (charData.characterBook is Map) {
-      final book = Map<String, dynamic>.from(charData.characterBook as Map);
-      final lorebook = convertCharacterBook(book, id);
-      debugPrint(
-        '[character_import] catalog saving_lorebook id=${lorebook.id} '
-        'name=${lorebook.name} entries=${lorebook.entries.length} '
-        'character=$id',
-      );
-      await lorebooks.put(lorebook);
+    // The repository, not the list: the library follows the table by itself,
+    // and refreshing the list while the catalog covers it upsets the screens
+    // that wake up behind the sheet.
+    await _ref
+        .read(characterRepoProvider)
+        .put(
+          card.character.copyWith(
+            avatarPath: avatarPath,
+            extensions: {
+              ...card.character.extensions,
+              if (sourceUrl != null && sourceUrl.isNotEmpty)
+                'catalogUrl': sourceUrl,
+            },
+          ),
+        );
+
+    if (card.characterBookData case final book?) {
+      try {
+        final lorebook = convertCharacterBook(book, id);
+        debugPrint(
+          '[character_import] catalog saving_lorebook id=${lorebook.id} '
+          'name=${lorebook.name} entries=${lorebook.entries.length} '
+          'character=$id',
+        );
+        await lorebooks.put(lorebook);
+      } catch (_) {
+        // Half a card would stay behind, and trying again would add a second.
+        try {
+          await _ref.read(charactersProvider.notifier).remove(id);
+        } catch (_) {
+          // The first error is the one worth reporting.
+        }
+        rethrow;
+      }
     } else {
-      debugPrint(
-        '[character_import] catalog no_lorebook character=$id '
-        'book_type=${charData.characterBook.runtimeType}',
-      );
+      debugPrint('[character_import] catalog no_lorebook character=$id');
     }
 
     // When the user opted to import the character *with* its attached lorebooks,
@@ -590,13 +589,30 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
     return id;
   }
 
-  Future<Uint8List> _fetchImageBytes(String url) async {
-    final dio = Dio();
-    final res = await dio.get<List<int>>(
-      url,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    return Uint8List.fromList(res.data ?? []);
+  /// Saves the card's picture. A card is worth having without one, so a failure
+  /// only marks the character for [cameWithoutPicture].
+  Future<String?> _saveAvatar(String id, DownloadedCharacter downloaded) async {
+    // A source whose image endpoint needs the same credentials as the card
+    // hands the bytes over with it — they cannot be re-fetched from a bare URL
+    // afterwards, so they are saved rather than re-downloaded.
+    final carried = downloaded.avatarBytes;
+    final hasCarried = carried != null && carried.isNotEmpty;
+    final url = downloaded.avatarUrl;
+    if (!hasCarried && (url == null || url.isEmpty)) {
+      if (downloaded.avatarFailed) _withoutPicture.add(id);
+      return null;
+    }
+    try {
+      final bytes = hasCarried
+          ? Uint8List.fromList(carried)
+          : await fetchCatalogAvatar(url!);
+      final storage = await _ref.read(imageStorageProvider.future);
+      return await storage.saveAvatar(id, bytes);
+    } catch (e) {
+      debugPrint('[character_import] avatar_failed character=$id error=$e');
+      _withoutPicture.add(id);
+      return null;
+    }
   }
 
   void resetFilters() {

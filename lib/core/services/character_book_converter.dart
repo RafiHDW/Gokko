@@ -10,9 +10,18 @@ Lorebook convertCharacterBook(
   final rawEntries = _normalizeEntries(bookData['entries']);
   final entries = <LorebookEntry>[];
 
+  // A card that carries several books in one can repeat an id, and an id is what
+  // an edit or a delete finds its entry by.
+  final usedIds = <String>{};
   for (int i = 0; i < rawEntries.length; i++) {
     final rawEntry = rawEntries[i];
-    if (rawEntry is Map) entries.add(_convertEntry(rawEntry, i));
+    if (rawEntry is! Map) continue;
+    final entry = _convertEntry(rawEntry, i);
+    var id = entry.id;
+    for (var n = 2; !usedIds.add(id); n++) {
+      id = '${entry.id}-$n';
+    }
+    entries.add(id == entry.id ? entry : entry.copyWith(id: id));
   }
 
   return Lorebook(
@@ -29,6 +38,20 @@ Lorebook convertCharacterBook(
 LorebookSettings? _bookSettings(Map<String, dynamic> bookData) {
   final scanDepth = stInt(bookData['scan_depth']);
   final recursiveScan = stBool(bookData['recursive_scanning']);
+  final extensions = bookData['extensions'];
+  final own = extensions is Map ? extensions['glazeSettings'] : null;
+  if (own is Map) {
+    // Another app may have changed the two settings the spec has fields for.
+    try {
+      final settings = LorebookSettings.fromJson(own.cast<String, dynamic>());
+      return settings.copyWith(
+        scanDepth: scanDepth,
+        recursiveScan: recursiveScan ?? settings.recursiveScan,
+      );
+    } catch (_) {
+      // Not something Gokko wrote; the spec's fields still are.
+    }
+  }
   if (scanDepth == null && recursiveScan == null) return null;
   return LorebookSettings(
     scanDepth: scanDepth,
@@ -228,5 +251,14 @@ Map<String, dynamic> lorebookToCharacterBookJson(Lorebook lorebook) {
     entries.add(entry);
   }
 
-  return {'name': lorebook.name, 'entries': entries};
+  final settings = lorebook.settings;
+  return {
+    'name': lorebook.name,
+    if (settings?.scanDepth != null) 'scan_depth': settings!.scanDepth,
+    if (settings != null) ...{
+      'recursive_scanning': settings.recursiveScan,
+      'extensions': {'glazeSettings': settings.toJson()},
+    },
+    'entries': entries,
+  };
 }

@@ -176,13 +176,13 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
     // Build the candidate up front and let freezed's deep equality decide
     // whether anything actually changed — the sheet edits a lot of fields now,
     // and hand-rolling the comparison is how a new one silently stops applying.
-    final newFilters = CatalogFilters(
-      sort: widget.filters.sort,
+    // Everything the sheet does not show keeps its value, the time window
+    // among them.
+    final newFilters = widget.filters.copyWith(
       nsfw: _nsfw,
       nsfl: _nsfl,
       tagIds: _selectedTagIds.toList()..sort(),
       tagNames: _selectedTagNames.toList()..sort(),
-      excludeTagNames: widget.filters.excludeTagNames,
       minTokens: _minTokens,
       maxTokens: _maxTokens,
       nsfwOnly: _nsfwOnly,

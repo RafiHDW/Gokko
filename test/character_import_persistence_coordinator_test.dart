@@ -146,4 +146,48 @@ void main() {
       expect(galleryWrites, 0);
     },
   );
+
+  group('a card that could not be saved whole', () {
+    late List<String> removed;
+
+    CharacterImportPersistenceCoordinator failing({
+      bool lorebook = false,
+      bool gallery = false,
+    }) => CharacterImportPersistenceCoordinator(
+      persistCharacter: (_) async {},
+      persistLorebook: (_) async {
+        if (lorebook) throw StateError('lorebook failed');
+      },
+      persistGalleryImage: (_, _) async {
+        if (gallery) throw StateError('gallery failed');
+      },
+      removeCharacter: (id) async => removed.add(id),
+    );
+
+    final card = CharacterImportResult(
+      character: const Character(id: 'char-1', name: 'Test'),
+      hadAvatar: false,
+      characterBookData: const {'name': 'Lore', 'entries': <Object>[]},
+      galleryImages: [
+        GalleryImageData(label: 'one', bytes: Uint8List(1), ext: 'png'),
+      ],
+    );
+
+    setUp(() => removed = []);
+
+    test('is taken out again when its lorebook failed', () async {
+      final result = await failing(lorebook: true).persist(card);
+      expect(result, isA<CharacterImportPersistenceFailure>());
+      expect(removed, ['char-1']);
+    });
+
+    test('stays when only a gallery image failed', () async {
+      final result = await failing(gallery: true).persist(card);
+      expect(
+        (result as CharacterImportPersistenceFailure).stage,
+        CharacterImportPersistenceStage.gallery,
+      );
+      expect(removed, isEmpty);
+    });
+  });
 }

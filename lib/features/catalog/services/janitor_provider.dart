@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'catalog_rows.dart';
 import 'greeting_normalizer.dart';
 import 'janitor_webview_proxy.dart';
 import '../catalog_models.dart';
@@ -305,7 +306,7 @@ Future<CatalogSearchResult> janitorSearch({
   }
 
   return CatalogSearchResult(
-    characters: hits.map(_normalizeHit).toList(),
+    characters: readCatalogRows(hits, _normalizeHit),
     total: data is Map ? (data['total'] as int?) ?? 0 : hits.length,
   );
 }
@@ -336,7 +337,7 @@ Future<CatalogSearchResult> janitorFetchCreatorCharacters(
       ? (data['size'] as num?)?.toInt() ?? _janitorListingPageSize
       : _janitorListingPageSize;
   return CatalogSearchResult(
-    characters: hits.map(_normalizeHit).toList(),
+    characters: readCatalogRows(hits, _normalizeHit),
     total: total ?? hits.length,
     hasMore: hits.isNotEmpty &&
         (total == null ? hits.length >= size : page * size < total),
@@ -470,7 +471,7 @@ CatalogComment _normalizeReview(Map<String, dynamic> m) {
   );
 }
 
-List<String> _tagIdsToNames(List<dynamic> tagIds) {
+List<String> janitorTagNames(List<dynamic> tagIds) {
   return tagIds
       .map((id) => _janitorTagMap[id])
       .where((name) => name != null)
@@ -478,8 +479,7 @@ List<String> _tagIdsToNames(List<dynamic> tagIds) {
       .toList();
 }
 
-CatalogItem _normalizeHit(dynamic hit) {
-  final m = hit as Map<String, dynamic>;
+CatalogItem _normalizeHit(Map<String, dynamic> m) {
   List<String> standardTags;
   if (m['tags'] is List) {
     standardTags = (m['tags'] as List)
@@ -488,7 +488,7 @@ CatalogItem _normalizeHit(dynamic hit) {
         .where((t) => t.isNotEmpty && t.toLowerCase() != 'limitless')
         .toList();
   } else {
-    standardTags = _tagIdsToNames(m['tagIds'] as List? ?? [])
+    standardTags = janitorTagNames(m['tagIds'] as List? ?? [])
         .where((t) => t.toLowerCase() != 'limitless')
         .toList();
   }
@@ -529,7 +529,7 @@ DownloadedCharacter _convertToGlaze(Map<String, dynamic> m) {
         .where((t) => t.isNotEmpty && t.toLowerCase() != 'limitless')
         .toList();
   } else {
-    standardTags = _tagIdsToNames(m['tagIds'] as List? ?? [])
+    standardTags = janitorTagNames(m['tagIds'] as List? ?? [])
         .where((t) => t.toLowerCase() != 'limitless')
         .toList();
   }

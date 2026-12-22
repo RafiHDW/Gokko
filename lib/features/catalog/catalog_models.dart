@@ -130,11 +130,23 @@ class DownloadedCharacter {
   /// [avatarUrl].
   final List<int>? avatarBytes;
 
+  /// The source has a picture and refused or failed to send it.
+  final bool avatarFailed;
+
   DownloadedCharacter({
     required this.charData,
     this.avatarUrl,
     this.avatarBytes,
+    this.avatarFailed = false,
   });
+
+  /// Falls back to [url] when the card brought no picture of its own.
+  DownloadedCharacter orAvatarUrl(String? url) => DownloadedCharacter(
+    charData: charData,
+    avatarUrl: avatarUrl ?? url,
+    avatarBytes: avatarBytes,
+    avatarFailed: avatarFailed,
+  );
 }
 
 class CharacterData {
@@ -153,6 +165,10 @@ class CharacterData {
   final String creatorId;
   final dynamic characterBook;
 
+  /// What else the source's own V2 `data` map holds: extensions, the version
+  /// and whatever a card may carry that the fields above have no name for.
+  final Map<String, dynamic> cardFields;
+
   CharacterData({
     required this.name,
     this.description = '',
@@ -168,7 +184,27 @@ class CharacterData {
     this.creator = '',
     this.creatorId = '',
     this.characterBook,
+    this.cardFields = const {},
   });
+
+  /// The V2 `data` map of this card. The fields read above win over
+  /// [cardFields], because sources file some of them under other names.
+  Map<String, dynamic> toCardData() => {
+    ...cardFields,
+    'name': name,
+    'description': description,
+    'personality': personality,
+    'scenario': scenario,
+    'first_mes': firstMes,
+    'mes_example': mesExample,
+    'creator_notes': creatorNotes,
+    'system_prompt': systemPrompt,
+    'post_history_instructions': postHistoryInstructions,
+    'alternate_greetings': alternateGreetings,
+    'tags': tags,
+    'creator': creator,
+    'character_book': characterBook,
+  };
 }
 
 /// One user comment on a catalog character.

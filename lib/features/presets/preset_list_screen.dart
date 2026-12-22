@@ -773,7 +773,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
 
   Future<void> _clonePreset(Preset preset) async {
     await ref.read(presetListProvider.notifier).clone(preset);
-    if (mounted) GlazeToast.show(context, 'Preset cloned');
+    if (mounted) GlazeToast.show(context, 'preset_cloned'.tr());
   }
 
   Future<void> _changeCover(Preset preset) async {
@@ -876,7 +876,14 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
 
         final json = jsonDecode(jsonString) as Map<String, dynamic>;
         final preset = parseSillyTavernPreset(json, picked.name);
-        await notifier.add(preset);
+        final cover = await storeImportedPresetCover(
+          () => ref.read(imageStorageProvider.future),
+          preset.id,
+          json['cover_image'],
+        );
+        await notifier.add(
+          cover == null ? preset : preset.copyWith(imagePath: cover),
+        );
         imported.add(preset.name);
       } catch (e) {
         lastError = e;
@@ -902,8 +909,8 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     GlazeToast.show(
       ctx,
       imported.length == 1
-          ? 'Imported "$name"'
-          : 'Imported ${imported.length} presets',
+          ? 'preset_imported_named'.tr(namedArgs: {'name': name})
+          : 'presets_imported_count'.plural(imported.length),
     );
   }
 

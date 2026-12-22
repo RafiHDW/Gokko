@@ -331,7 +331,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   Future<PresetRegex?> _addPresetRegex() async {
     final newScript = PresetRegex(
       id: generateId(),
-      name: 'New Script',
+      name: 'regex_new_script'.tr(),
       regex: '',
       folderId: _openPresetFolder,
     );
@@ -344,7 +344,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   PresetRegex _addGlobalRegex() {
     final newScript = PresetRegex(
       id: generateId(),
-      name: 'New Global Script',
+      name: 'regex_new_global_script'.tr(),
       regex: '',
     );
     ref.read(globalRegexProvider.notifier).addRegex(newScript);
@@ -354,7 +354,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   PresetRegex _addStudioRegex() {
     final script = PresetRegex(
       id: generateId(),
-      name: 'New Studio Script',
+      name: 'regex_new_studio_script'.tr(),
       regex: '',
       placement: const [1, 2],
       ephemerality: const [2],

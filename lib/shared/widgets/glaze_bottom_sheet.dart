@@ -103,7 +103,6 @@ class BottomSheetCardItem {
   final String label;
   final String? sublabel;
   final IconData? icon;
-  final String? faviconUrl;
   final String? imageUrl;
   final String? badge;
   final bool isFeatured;
@@ -122,7 +121,6 @@ class BottomSheetCardItem {
     required this.label,
     this.sublabel,
     this.icon,
-    this.faviconUrl,
     this.imageUrl,
     this.badge,
     this.isFeatured = false,
@@ -1780,8 +1778,7 @@ class _CardRowState extends State<_CardRow> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if ((item.icon != null || item.faviconUrl != null) &&
-                      !hasImage) ...[
+                  if (item.icon != null && !hasImage) ...[
                     Container(
                       width: 40,
                       height: 40,
@@ -1790,22 +1787,11 @@ class _CardRowState extends State<_CardRow> {
                         shape: BoxShape.circle,
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: item.faviconUrl != null
-                          ? Image.network(
-                              item.faviconUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Icon(
-                                    item.icon ?? Icons.api_rounded,
-                                    size: 20,
-                                    color: context.cs.primary,
-                                  ),
-                            )
-                          : Icon(
-                              item.icon,
-                              size: 20,
-                              color: context.cs.primary,
-                            ),
+                      child: Icon(
+                        item.icon,
+                        size: 20,
+                        color: context.cs.primary,
+                      ),
                     ),
                     const SizedBox(width: 12),
                   ],

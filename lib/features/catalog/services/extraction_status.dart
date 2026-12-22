@@ -8,6 +8,8 @@
 /// "Extraction timed out", which is not what happened.
 library;
 
+import 'package:easy_localization/easy_localization.dart';
+
 enum ExtractionRunState {
   /// Still working, or nothing about this request has surfaced yet.
   running,
@@ -36,10 +38,8 @@ typedef ExtractionStatusReading = ({
 /// is not a temporary limitation: Glaze does not plan to read closed
 /// definitions.
 String extractionFinishedEmptyMessage({required bool isSaucepan}) => isSaucepan
-    ? 'The extraction finished without a character. Saucepan companions with a '
-          'closed definition cannot be imported, and Gokko does not plan to '
-          'support them.'
-    : 'The extraction finished without a character.';
+    ? 'catalog_extraction_empty_saucepan'.tr()
+    : 'catalog_extraction_empty'.tr();
 
 String? _asString(Object? value) =>
     value is String && value.isNotEmpty ? value : null;

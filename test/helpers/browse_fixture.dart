@@ -87,6 +87,9 @@ class FakeCatalog extends CatalogCardSource {
     );
   }
 
+  /// Whether the source could not hand over the card's picture.
+  bool pictureFailed = false;
+
   Future<DownloadedCharacter> _card(String id) async {
     await cardGate?.future;
     if (cardError case final error?) throw error;
@@ -104,6 +107,7 @@ class FakeCatalog extends CatalogCardSource {
         tags: item.tags,
       ),
       avatarUrl: item.avatarUrl,
+      avatarFailed: pictureFailed,
     );
   }
 

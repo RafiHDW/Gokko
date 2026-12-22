@@ -33,14 +33,20 @@ class ChubAccountNotifier extends Notifier<ChubAccount> {
   static const _userNamePref = 'gz_chub_user_name';
   static const _nsflPref = 'gz_chub_nsfl';
 
+  /// Done once the stored account has been read. A request made before that
+  /// goes out signed out.
+  Future<void> get loaded => _loaded;
+  late Future<void> _loaded;
+
   @override
   ChubAccount build() {
-    _load();
+    _loaded = _load();
     return const ChubAccount();
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!ref.mounted) return;
     state = ChubAccount(
       apiKey: prefs.getSecret(_apiKeyPref),
       userName: prefs.getString(_userNamePref),

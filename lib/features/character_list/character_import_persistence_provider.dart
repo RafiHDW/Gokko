@@ -16,6 +16,8 @@ final characterImportPersistenceCoordinatorProvider =
             ref.read(charactersProvider.notifier).add(character),
         persistLorebook: (lorebook) =>
             ref.read(lorebooksProvider.notifier).put(lorebook),
+        removeCharacter: (characterId) =>
+            ref.read(charactersProvider.notifier).remove(characterId),
         persistGalleryImage: (characterId, image) async {
           final galleryService = await ref.read(galleryServiceProvider.future);
           await galleryService.addImageBytes(

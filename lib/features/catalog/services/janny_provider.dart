@@ -2,6 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catalog_http.dart';
+import 'catalog_rows.dart';
+import 'greeting_normalizer.dart';
+import 'janitor_provider.dart' show janitorTagNames;
 import 'janny_webview_proxy.dart';
 import '../catalog_models.dart';
 import '../../../core/services/credentials/secret_prefs.dart';
@@ -168,10 +171,10 @@ Map<String, dynamic> _jannyBody({
 CatalogSearchResult _jannyResult(Map<String, dynamic> data) {
   final result = (data['results'] as List?)?.firstOrNull as Map<String, dynamic>? ?? {};
   return CatalogSearchResult(
-    characters: ((result['hits'] as List?) ?? [])
-        .cast<Map<String, dynamic>>()
-        .map(_normalizeJannyHit)
-        .toList(),
+    characters: readCatalogRows(
+      (result['hits'] as List?) ?? const <dynamic>[],
+      _normalizeJannyHit,
+    ),
     total: (result['totalHits'] as int?) ?? 0,
   );
 }
@@ -263,8 +266,13 @@ Future<DownloadedCharacter> jannyFetchCharacter(String characterId, String? slug
     effectiveSlug = 'character-$effectiveSlug';
   }
 
-  final html =
-      await _jannyGetText('$_baseUrl/characters/${characterId}_$effectiveSlug');
+  return jannyCharacterFromPage(
+    await _jannyGetText('$_baseUrl/characters/${characterId}_$effectiveSlug'),
+  );
+}
+
+/// Reads a character page. Public so the mapping can be tested on a saved page.
+Future<DownloadedCharacter> jannyCharacterFromPage(String html) async {
 
   var astroMatch = RegExp(r'astro-island[^>]*component-export="CharacterButtons"[^>]*props="([^"]+)"').firstMatch(html);
   astroMatch ??= RegExp(r'astro-island[^>]*props="([^"]*character[^"]*)"').firstMatch(html);
@@ -291,6 +299,12 @@ Future<DownloadedCharacter> jannyFetchCharacter(String characterId, String? slug
   final creatorMatch = RegExp(r'Creator:\s*(?:</[^>]+>\s*)?<a[^>]*>@?([^<]+)</a>').firstMatch(html);
   if (creatorMatch != null) creatorUsername = creatorMatch.group(1)?.trim();
 
+  final greetings = normalizeGreetings(
+    primary: character['firstMessage'] as String?,
+    others: greetingList(character['firstMessages']),
+  );
+  final tagIds = character['tagIds'];
+
   return DownloadedCharacter(
     charData: CharacterData(
       name: (character['name'] ?? 'Unnamed') as String,
@@ -299,13 +313,14 @@ Future<DownloadedCharacter> jannyFetchCharacter(String characterId, String? slug
       description: (character['personality'] ?? '') as String,
       personality: '',
       scenario: (character['scenario'] ?? '') as String,
-      firstMes: (character['firstMessage'] ?? '') as String,
+      firstMes: greetings.firstMes,
       mesExample: (character['exampleDialogs'] ?? '') as String,
       creatorNotes: _stripHtml((character['description'] ?? '') as String),
       systemPrompt: '',
       postHistoryInstructions: '',
-      alternateGreetings: const [],
-      tags: [],
+      alternateGreetings: greetings.alternates,
+      // Janny files its characters under JanitorAI's own tag ids.
+      tags: tagIds is List ? janitorTagNames(tagIds) : const [],
       creator: creatorUsername ?? (character['creatorId'] ?? '') as String,
       creatorId: (character['creatorId'] ?? '') as String,
       characterBook: null,

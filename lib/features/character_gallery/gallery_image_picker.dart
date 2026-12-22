@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -43,10 +44,13 @@ class _GalleryImagePicker extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 16, 8, 12),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Card gallery',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+                    'gallery_picker_title'.tr(),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -62,7 +66,7 @@ class _GalleryImagePicker extends ConsumerWidget {
               error: (error, _) => Center(child: Text(error.toString())),
               data: (entries) {
                 if (entries.isEmpty) {
-                  return const Center(child: Text('The card gallery is empty'));
+                  return Center(child: Text('gallery_empty'.tr()));
                 }
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
