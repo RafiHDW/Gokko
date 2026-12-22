@@ -708,7 +708,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     ref.listen(charactersProvider, (_, _) {
       unawaited(
         _session?.refresh(
-          () => ref.read(characterRepoProvider).getById(_effectiveId),
+          () => _characters.getById(_effectiveId),
         ),
       );
     });
