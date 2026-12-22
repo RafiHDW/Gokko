@@ -64,7 +64,9 @@ class SummaryRepo extends DatabaseAccessor<AppDatabase>
         messageCount: Value(messageCount),
         prompt: Value(existing?.prompt),
         updatedAt: Value(currentTimestampSeconds()),
-        blocksJson: Value(blocksJson),
+        blocksJson: Value(
+          SummaryBlock.keepUnreadable(blocksJson, existing?.blocksJson),
+        ),
       ),
     );
   }
@@ -90,7 +92,9 @@ class SummaryRepo extends DatabaseAccessor<AppDatabase>
         messageCount: Value(messageCount),
         prompt: Value(existing?.prompt),
         updatedAt: Value(currentTimestampSeconds()),
-        blocksJson: Value(next.blocksJson),
+        blocksJson: Value(
+          SummaryBlock.keepUnreadable(next.blocksJson, existing?.blocksJson),
+        ),
       ),
     );
     return true;

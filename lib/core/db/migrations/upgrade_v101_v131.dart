@@ -149,9 +149,9 @@ extension _AppDatabaseUpgradeV101ToV131 on AppDatabase {
       // removes the old UNIQUE(character_id, revision_hash) auto-index while
       // preserving rows and creates the non-unique lookup index declared on
       // the table.
-      await customStatement(
-        'ALTER TABLE character_revision_rows '
-        'RENAME TO character_revision_rows_v113',
+      await _renameForRebuild(
+        'character_revision_rows',
+        'character_revision_rows_v113',
       );
       await customStatement(
         'CREATE TABLE character_revision_rows ('
@@ -330,9 +330,9 @@ extension _AppDatabaseUpgradeV101ToV131 on AppDatabase {
       );
     }
     if (from < 127) {
-      await customStatement(
-        'ALTER TABLE card_evolution_collector_runs '
-        'RENAME TO card_evolution_collector_runs_v126',
+      await _renameForRebuild(
+        'card_evolution_collector_runs',
+        'card_evolution_collector_runs_v126',
       );
       await customStatement(
         'DROP INDEX IF EXISTS idx_card_evolution_collector_session_ordinal',
@@ -356,9 +356,9 @@ extension _AppDatabaseUpgradeV101ToV131 on AppDatabase {
       await customStatement('DROP TABLE card_evolution_collector_runs_v126');
     }
     if (from < 128) {
-      await customStatement(
-        'ALTER TABLE card_evolution_claims '
-        'RENAME TO card_evolution_claims_v127',
+      await _renameForRebuild(
+        'card_evolution_claims',
+        'card_evolution_claims_v127',
       );
       await customStatement(
         'DROP INDEX IF EXISTS idx_card_evolution_claim_session',

@@ -45,13 +45,16 @@ class GlobalVariablesRepo {
     final prefs = await _prefs;
     final raw = prefs.getString(_storageKey);
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
+    return _decode(raw) ?? <String, dynamic>{};
+  }
+
+  static Map<String, dynamic>? _decode(String raw) {
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is Map) {
-        return Map<String, dynamic>.from(decoded);
-      }
-    } catch (_) {}
-    return <String, dynamic>{};
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Atomically transform the current root. The [update] callback
@@ -68,6 +71,11 @@ class GlobalVariablesRepo {
       final mutated = update(root);
       _validateSize(mutated);
       final encoded = jsonEncode(mutated);
+      final stored = prefs.getString(_storageKey);
+      if (stored != null && stored.isNotEmpty && _decode(stored) == null) {
+        // Set aside: scripts have to go on, but this was somebody's data.
+        await prefs.setString('$_storageKey.unreadable', stored);
+      }
       await prefs.setString(_storageKey, encoded);
       return Map<String, dynamic>.from(mutated);
     });

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../app_db.dart';
+import 'stored_variables.dart';
 import '../../models/character.dart';
 import '../../models/gallery_entry.dart';
 import '../../llm/character_tokens.dart';
@@ -325,7 +326,7 @@ class CharacterRepo implements SyncCharacterStore {
         throw StateError('Character "$charId" was not found');
       }
 
-      final current = _decodeJsonMap(row.extensionsJson);
+      final current = decodeStoredVariables(row.extensionsJson);
       final updated = update(Map<String, dynamic>.from(current));
       await (_db.update(
         _db.characters,
@@ -713,14 +714,5 @@ class CharacterRepo implements SyncCharacterStore {
       depth: depth is num ? depth.toInt() : 4,
       role: role is String && role.isNotEmpty ? role : 'system',
     );
-  }
-
-  Map<String, dynamic> _decodeJsonMap(String? text) {
-    if (text == null || text.isEmpty) return <String, dynamic>{};
-    try {
-      final decoded = jsonDecode(text);
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {}
-    return <String, dynamic>{};
   }
 }

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../db/repositories/character_repo.dart';
 import '../models/gallery_entry.dart';
 import '../services/image_storage_service.dart';
+import '../utils/id_generator.dart';
 
 class GalleryService {
   final CharacterRepo _characterRepo;
@@ -29,28 +30,12 @@ class GalleryService {
     }
 
     final ext = p.extension(imagePath).replaceFirst('.', '');
-    final id = 'gal_${DateTime.now().millisecondsSinceEpoch}';
-    final destPath = await _imageStorage.saveBytes(
+    return addImageBytes(
+      charId,
       await sourceFile.readAsBytes(),
-      'gallery/$charId',
-      id,
       ext,
-    );
-
-    final entry = GalleryEntry(
-      id: id,
-      characterId: charId,
-      imagePath: destPath,
       label: label,
-      createdAt: DateTime.now().millisecondsSinceEpoch,
     );
-
-    final c = await _characterRepo.getById(charId);
-    if (c != null) {
-      await _characterRepo.put(c.copyWith(gallery: [...c.gallery, entry]));
-    }
-
-    return entry;
   }
 
   Future<GalleryEntry> addImageBytes(
@@ -59,7 +44,7 @@ class GalleryService {
     String ext, {
     String? label,
   }) async {
-    final id = 'gal_${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'gal_${generateId()}';
     final destPath = await _imageStorage.saveBytes(
       bytes is! Uint8List ? Uint8List.fromList(bytes) : bytes,
       'gallery/$charId',
@@ -75,38 +60,39 @@ class GalleryService {
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
 
-    final c = await _characterRepo.getById(charId);
-    if (c != null) {
-      await _characterRepo.put(c.copyWith(gallery: [...c.gallery, entry]));
-    }
+    await _characterRepo.mutate(
+      charId,
+      (latest) => latest.copyWith(gallery: [...latest.gallery, entry]),
+    );
 
     return entry;
   }
 
   Future<void> deleteImage(String charId, String entryId) async {
-    final c = await _characterRepo.getById(charId);
-    if (c == null) return;
+    var removed = <GalleryEntry>[];
+    final saved = await _characterRepo.mutate(charId, (latest) {
+      removed = latest.gallery.where((e) => e.id == entryId).toList();
+      return latest.copyWith(
+        gallery: latest.gallery.where((e) => e.id != entryId).toList(),
+      );
+    });
+    if (saved == null) return;
 
-    final entry = c.gallery.where((e) => e.id == entryId).firstOrNull;
-    if (entry != null) {
+    // After the entry is gone: a crash in between leaves an unused file, not
+    // an entry without its picture.
+    final inUse = saved.gallery.map((e) => e.imagePath).toSet();
+    for (final entry in removed) {
+      if (inUse.contains(entry.imagePath)) continue;
       final file = File(
         _imageStorage.absolutePath(entry.imagePath) ?? entry.imagePath,
       );
-      if (await file.exists()) {
-        await file.delete();
-      }
+      if (await file.exists()) await file.delete();
     }
-
-    await _characterRepo.put(
-      c.copyWith(gallery: c.gallery.where((e) => e.id != entryId).toList()),
-    );
   }
 
   Future<void> setAsAvatar(String charId, String entryId) async {
     final c = await _characterRepo.getById(charId);
-    if (c == null) return;
-
-    final entry = c.gallery.where((e) => e.id == entryId).firstOrNull;
+    final entry = c?.gallery.where((e) => e.id == entryId).firstOrNull;
     if (entry == null) return;
 
     final sourceFile = File(
@@ -114,10 +100,13 @@ class GalleryService {
     );
     if (!await sourceFile.exists()) return;
 
-    final bytes = await sourceFile.readAsBytes();
-    final avatarPath = await _imageStorage.saveAvatar(charId, bytes);
-    await _imageStorage.saveThumbnail(charId, bytes);
-
-    await _characterRepo.put(c.copyWith(avatarPath: avatarPath));
+    final avatarPath = await _imageStorage.saveAvatar(
+      charId,
+      await sourceFile.readAsBytes(),
+    );
+    await _characterRepo.mutate(
+      charId,
+      (latest) => latest.copyWith(avatarPath: avatarPath),
+    );
   }
 }

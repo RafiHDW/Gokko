@@ -90,10 +90,22 @@ class StudioPresetRepo implements SyncStudioPresetStore {
             presetId: safeNormalized.id,
             name: safeNormalized.name,
             blocksJson: Value(
-              jsonEncode(safeNormalized.blocks.map((b) => b.toJson()).toList()),
+              _keepUnreadable(
+                    existing?.blocksJson,
+                    isBlank: safeNormalized.blocks.isEmpty,
+                    read: (stored) => jsonDecode(stored) as List,
+                  ) ??
+                  jsonEncode(
+                    safeNormalized.blocks.map((b) => b.toJson()).toList(),
+                  ),
             ),
             agentsJson: Value(
-              StudioAgentCodec.encodeAgents(safeNormalized.agents),
+              _keepUnreadable(
+                    existing?.agentsJson,
+                    isBlank: safeNormalized.agents.isEmpty,
+                    read: StudioAgentCodec.decodeAgentsJson,
+                  ) ??
+                  StudioAgentCodec.encodeAgents(safeNormalized.agents),
             ),
             expensiveApiConfigId: Value(safeNormalized.expensiveApiConfigId),
             cheapApiConfigId: Value(safeNormalized.cheapApiConfigId),
@@ -102,14 +114,28 @@ class StudioPresetRepo implements SyncStudioPresetStore {
             maxFinalHistoryMessages: Value(
               safeNormalized.maxFinalHistoryMessages,
             ),
-            agentEnabledJson: Value(jsonEncode(safeNormalized.agentEnabled)),
+            agentEnabledJson: Value(
+              _keepUnreadable(
+                    existing?.agentEnabledJson,
+                    isBlank: safeNormalized.agentEnabled.isEmpty,
+                    read: (stored) => jsonDecode(stored) as Map,
+                  ) ??
+                  jsonEncode(safeNormalized.agentEnabled),
+            ),
             runtimeSettingsJson: Value(
-              jsonEncode({
-                ...StudioPresetCodec.encodeRuntime(safeNormalized.runtime),
-                'agentBlockRestoreState': safeNormalized.agentBlockRestoreState,
-                'controllerAlternativeBlockIds':
-                    safeNormalized.controllerAlternativeBlockIds,
-              }),
+              _keepUnreadable(
+                    existing?.runtimeSettingsJson,
+                    isBlank:
+                        safeNormalized.runtime == const StudioRuntimeSettings(),
+                    read: StudioPresetCodec.checkRuntimeJson,
+                  ) ??
+                  jsonEncode({
+                    ...StudioPresetCodec.encodeRuntime(safeNormalized.runtime),
+                    'agentBlockRestoreState':
+                        safeNormalized.agentBlockRestoreState,
+                    'controllerAlternativeBlockIds':
+                        safeNormalized.controllerAlternativeBlockIds,
+                  }),
             ),
             updatedAt: Value(safeNormalized.updatedAt),
           ),
@@ -152,6 +178,22 @@ class StudioPresetRepo implements SyncStudioPresetStore {
       'updatedAt': row.updatedAt,
     });
     return _normalizePreset(decoded.preset);
+  }
+
+  /// [stored] when it holds something [read] cannot read and the preset to save
+  /// has nothing in its place ([isBlank]): it is blank only because of that.
+  static String? _keepUnreadable(
+    String? stored, {
+    required bool isBlank,
+    required void Function(String stored) read,
+  }) {
+    if (stored == null || stored.isEmpty || !isBlank) return null;
+    try {
+      read(stored);
+      return null;
+    } on Object {
+      return stored;
+    }
   }
 
   Object? _decodeJson(String source) {

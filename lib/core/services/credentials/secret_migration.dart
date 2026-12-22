@@ -53,11 +53,7 @@ class SecretMigration {
   }
 
   Future<void> _sealConnections(SharedPreferences prefs) async {
-    const columns = [
-      'api_key',
-      'embedding_api_key',
-      'extra_request_parameters_json',
-    ];
+    const columns = ApiConfigRepo.keyColumns;
     final rows = await _db
         .customSelect(
           'SELECT config_id, ${columns.join(', ')} FROM api_configs',
@@ -68,10 +64,7 @@ class SecretMigration {
       for (final column in columns) {
         final raw = row.data[column];
         if (raw is! String || raw.isEmpty) continue;
-        final isKey = column != columns.last;
-        final sealed = isKey
-            ? SecretBox.instance.seal(raw)
-            : ApiConfigRepo.sealParametersJson(raw);
+        final sealed = ApiConfigRepo.sealColumn(column, raw);
         if (sealed == raw) continue;
         if (!overwrites) {
           overwrites = true;

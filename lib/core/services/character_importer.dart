@@ -113,6 +113,12 @@ class CharacterImporter {
   }
 
   ParsedCharacterCard _parsePng(Uint8List pngBytes) {
+    if (isPngCutOff(pngBytes)) {
+      throw const FormatException(
+        'The PNG file is incomplete: it stops before the end of the image. '
+        'Download or copy it again',
+      );
+    }
     final rawData = extractCharacterDataFromPng(pngBytes);
     if (rawData == null) {
       throw FormatException('No character data found in PNG tEXt chunks');

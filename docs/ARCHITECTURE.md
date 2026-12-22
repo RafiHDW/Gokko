@@ -1302,6 +1302,11 @@ related tables. Historical milestones such as v20 ExtBlocks, v35 Memory Graph,
 v45 Ledger rows, v50 snapshots, and the v101 Studio activation rebuild remain
 relevant migration context, not descriptions of the complete current schema.
 
+**Opening.** `AppDatabase.inFile` refuses a library from a newer version, copies
+one that needs an upgrade to `glaze-before-upgrade.db`, and upgrades it in one
+transaction. Details and how to put the copy back: `docs/rules/database.md`,
+"Schema migrations".
+
 ### Write Rule
 **Never** commit a mutation with `getChat -> copyWith -> put`. Use the narrowest
 transactional repository mutation API. Publish only the durable session returned

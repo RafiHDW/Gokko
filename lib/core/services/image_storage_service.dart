@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -9,7 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/cast_helpers.dart';
 import '../utils/platform_paths.dart';
+import '../utils/atomic_file.dart';
 import '../application/sync_repo_interfaces.dart';
+import 'png_text_extractor.dart';
 
 /// Shorter-side target (px) of the pre-generated list/card thumbnails.
 /// Changing this must be paired with a bump of the thumbnail migration key (see
@@ -145,7 +148,19 @@ class ImageStorageService implements SyncImageStore {
     final baseDir = await getAppDataDir();
     final service = ImageStorageService(baseDir);
     await service.migrateOldThumbnails();
+    unawaited(service.deleteUnfinishedImages());
     return service;
+  }
+
+  /// Removes files an earlier run was still writing when it ended.
+  Future<void> deleteUnfinishedImages() async {
+    for (final folder in const ['avatars', 'gallery', 'thumbnails']) {
+      try {
+        await deleteLeftoverTemporaryFiles(Directory(p.join(baseDir, folder)));
+      } on FileSystemException {
+        // Only tidying up; the next start tries again.
+      }
+    }
   }
 
   Future<void> migrateOldThumbnails([SharedPreferences? prefsArg]) async {
@@ -227,7 +242,7 @@ class ImageStorageService implements SyncImageStore {
     }
     final cleanBytes = _stripPngTextChunks(imageBytes);
     final path = p.join(dir.path, '$characterId.png');
-    await File(path).writeAsBytes(cleanBytes);
+    await writeFileAtomically(path, cleanBytes);
     await saveThumbnail(characterId, cleanBytes);
     return path;
   }
@@ -285,7 +300,7 @@ class ImageStorageService implements SyncImageStore {
     EncodedThumbnail thumbnail,
   ) async {
     final path = p.join(dirPath, '$name.${thumbnail.extension}');
-    await File(path).writeAsBytes(thumbnail.bytes);
+    await writeFileAtomically(path, thumbnail.bytes);
     for (final ext in kThumbnailExtensions) {
       if (ext == thumbnail.extension) continue;
       final stale = File(p.join(dirPath, '$name.$ext'));
@@ -326,7 +341,7 @@ class ImageStorageService implements SyncImageStore {
       await dir.create(recursive: true);
     }
     final path = p.join(dir.path, '$filename.$ext');
-    await File(path).writeAsBytes(bytes);
+    await writeFileAtomically(path, bytes);
     return path;
   }
 
@@ -373,30 +388,17 @@ class ImageStorageService implements SyncImageStore {
     int maxDimension,
   ) => Isolate.run(() => resizeAvatarBytes(imageBytes, maxDimension));
 
+  /// [pngBytes] without its text chunks. An incomplete file is left as it is.
   Uint8List _stripPngTextChunks(Uint8List pngBytes) {
-    if (pngBytes.length < 8) return pngBytes;
-    final sig = <int>[137, 80, 78, 71, 13, 10, 26, 10];
-    for (int i = 0; i < 8; i++) {
-      if (pngBytes[i] != sig[i]) return pngBytes;
-    }
-    final data = ByteData.sublistView(pngBytes);
-    final out = BytesBuilder();
-    out.add(pngBytes.sublist(0, 8));
-    int offset = 8;
-    bool stripped = false;
-    while (offset < pngBytes.length - 4) {
-      final length = data.getUint32(offset, Endian.big);
-      final type = String.fromCharCodes(
-        pngBytes.sublist(offset + 4, offset + 8),
-      );
-      if (type == 'tEXt' || type == 'zTXt' || type == 'iTXt') {
+    if (isPngCutOff(pngBytes)) return pngBytes;
+    final out = BytesBuilder()..add(pngBytes.take(8).toList());
+    var stripped = false;
+    for (final chunk in readPngChunks(pngBytes)) {
+      if (const {'tEXt', 'zTXt', 'iTXt'}.contains(chunk.type)) {
         stripped = true;
-        offset += 12 + length;
-        continue;
+      } else {
+        out.add(Uint8List.sublistView(pngBytes, chunk.start, chunk.end));
       }
-      out.add(pngBytes.sublist(offset, offset + 12 + length));
-      offset += 12 + length;
-      if (type == 'IEND') break;
     }
     return stripped ? out.toBytes() : pngBytes;
   }

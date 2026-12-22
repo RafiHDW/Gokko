@@ -316,6 +316,17 @@ abstract class MemoryBook with _$MemoryBook {
     @Default(MemoryBookSettings()) MemoryBookSettings settings,
     @Default(0) int lastProcessedMessageCount,
     @Default(0) int updatedAt,
+
+    /// Stored entries and drafts this build cannot read, as raw JSON. Left out
+    /// of [toJson]; `MemoryBookCodec` writes and reads them.
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default([])
+    List<Object?> unreadableEntries,
+    // ignore: invalid_annotation_target
+    @JsonKey(includeFromJson: false, includeToJson: false)
+    @Default([])
+    List<Object?> unreadableDrafts,
   }) = _MemoryBook;
 
   factory MemoryBook.fromJson(Map<String, dynamic> json) =>
