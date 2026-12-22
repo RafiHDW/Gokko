@@ -55,7 +55,6 @@ class FakeCharacterStore implements SyncCharacterStore {
     data[c.id] = c;
   }
 
-  @override
   Future<void> delete(String id) async {
     data.remove(id);
   }
@@ -101,7 +100,6 @@ class FakeChatStore implements SyncChatStore {
     data[s.id] = s;
   }
 
-  @override
   Future<void> delete(String id) async {
     data.remove(id);
   }
@@ -196,7 +194,6 @@ class FakeApiConfigStore implements SyncApiConfigStore {
   @override
   Future<List<ApiConfig>> getAll() async => data.values.toList();
 
-  @override
   Future<ApiConfig?> getById(String id) async => data[id];
 
   @override
@@ -228,10 +225,8 @@ class FakeLorebookStore implements SyncLorebookStore {
   @override
   Future<List<Lorebook>> getAll() async => data.values.toList();
 
-  @override
   Future<Lorebook?> getById(String id) async => data[id];
 
-  @override
   Future<void> put(Lorebook l) async {
     data[l.id] = l;
   }
@@ -476,7 +471,6 @@ class FakeCloudAdapter implements CloudAdapter {
   bool requireEnsuredParentForUpload = false;
   final uploadFailures = <String>{};
 
-  @override
   Future<bool> isConnected() async => true;
 
   @override
@@ -645,7 +639,6 @@ class InMemoryManifestProvider implements SyncManifestProvider {
     _storage['manifest'] = jsonEncode(manifest.toJson());
   }
 
-  @override
   Future<void> clearLocalManifest() async {
     _cached = const SyncManifest(deviceId: '', createdAt: 0);
     _storage.remove('manifest');

@@ -20,6 +20,7 @@ import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
+import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_fab.dart';
@@ -279,9 +280,8 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     }
   }
 
-  Future<void> _refresh() async => _session?.refresh(
-    () => ref.read(lorebookRepoProvider).getById(_bookId),
-  );
+  Future<void> _refresh() async =>
+      _session?.refresh(() => ref.read(lorebookRepoProvider).getById(_bookId));
 
   /// The book was deleted while it was being edited: its text can still be
   /// kept, as a new book for every chat.
@@ -819,7 +819,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       titleWidget = _buildSearchField();
     } else {
       title = null;
-      titleWidget = _entriesTitle();
+      titleWidget = HeaderTitle(_name);
     }
 
     final actions = switch (_view) {
@@ -972,25 +972,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     });
   }
 
-  Widget _entriesTitle() {
-    return Row(
-      children: [
-        Flexible(
-          child: Text(
-            _name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: context.cs.onSurface,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildSearchField() {
     return TextField(
       controller: _searchController,
@@ -1032,8 +1013,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
               MenuItem(
                 icon: Icons.link,
                 label: 'header_connections'.tr(),
-                onTap: () =>
-                    showLorebookConnections(context, _bookId),
+                onTap: () => showLorebookConnections(context, _bookId),
               ),
               MenuItem(
                 icon: Icons.science_outlined,

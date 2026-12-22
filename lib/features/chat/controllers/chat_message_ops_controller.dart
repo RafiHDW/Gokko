@@ -259,35 +259,6 @@ class ChatMessageOpsController {
     _invalidateHistory();
   }
 
-  /// Replaces the text of [messageId] (and its active swipe) with [text] on
-  /// behalf of an ext-block rewrite. Unlike [editMessage] this runs while
-  /// post-generation work is in flight — the rewrite is part of it — and
-  /// skips the on-edit regexes, which are for what a person types.
-  ///
-  /// Returns the committed session, or `null` when the message is gone or the
-  /// chat moved on to another session.
-  Future<ChatSession?> replaceMessageText(String messageId, String text) async {
-    if (!_ref.mounted) return null;
-    final current = _getState().value;
-    final session = current?.session;
-    if (session == null) return null;
-    final index = session.messages.indexWhere((m) => m.id == messageId);
-    if (index < 0) return null;
-    final token = _writes.beginPublication();
-    final updated = await _writes.run(
-      () => _messageSvc.commitMessageMutation(
-        session,
-        index,
-        (latest, latestIndex) =>
-            _messageSvc.editMessage(latest, latestIndex, text),
-      ),
-    );
-    if (!_ref.mounted) return null;
-    _ref.read(cachedTokenBreakdownProvider(_charId).notifier).state = null;
-    _publish(updated, token: token);
-    return updated;
-  }
-
   Future<ChatSession> _applyRunOnEditRegexes(
     ChatSession session,
     int index,
@@ -332,24 +303,6 @@ class ChatMessageOpsController {
       messages: newMessages,
       updatedAt: currentTimestampSeconds(),
     );
-  }
-
-  Future<void> moveMessage(int fromIndex, int toIndex) async {
-    if (!_ref.mounted) return;
-    final current = _getState().value;
-    if (current == null || current.session == null) return;
-    if (fromIndex < 0 || fromIndex >= current.session!.messages.length) return;
-    if (toIndex < 0 || toIndex >= current.session!.messages.length) return;
-    final token = _writes.beginPublication();
-    final updated = await _writes.run(
-      () => _messageSvc.commitMessagesMutation(current.session!, (latest) {
-        final movedId = current.session!.messages[fromIndex].id;
-        final currentIndex = latest.messages.indexWhere((m) => m.id == movedId);
-        if (currentIndex < 0) return latest;
-        return _messageSvc.moveMessage(latest, currentIndex, toIndex);
-      }),
-    );
-    _publish(updated, token: token);
   }
 
   Future<void> deleteMessage(int index) async {
@@ -540,22 +493,6 @@ class ChatMessageOpsController {
     _publish(updated, token: token);
   }
 
-  Future<void> hideTopMessages(int count) async {
-    if (!_ref.mounted) return;
-    final current = _getState().value;
-    if (current == null || current.session == null) return;
-    final token = _writes.beginPublication();
-    final updated = await _writes.run(
-      () => _messageSvc.commitMessagesMutation(
-        current.session!,
-        (latest) => _messageSvc.hideTopMessages(latest, count),
-      ),
-    );
-    if (!_ref.mounted) return;
-    _dropTokenBreakdown();
-    _publish(updated, token: token);
-  }
-
   /// Pins the stepped history anchor on the message at [index]: the next
   /// prompt's history starts there and holds there until that window no
   /// longer fits under the trim trigger (see `ContextCalculator`). The rule in
@@ -685,22 +622,5 @@ class ChatMessageOpsController {
     if (latest.session!.id != updated.id) return;
     _invalidateHistory();
     _setState(AsyncData(latest.copyWith(session: updated)));
-  }
-
-  Future<void> clearChat() async {
-    if (!_ref.mounted) return;
-    final current = _getState().value;
-    if (current == null || current.session == null) return;
-    final token = _writes.beginPublication();
-    final cleared = await _writes.run(
-      () => ChatSessionService(_ref).clearChat(_charId, current.session!),
-    );
-    if (!_ref.mounted) return;
-    if (!_writes.isCurrentPublication(token)) return;
-    _invalidateHistory();
-    // The chat moved on while the clear was committing: the cleared session
-    // is not the one on screen.
-    if (_getState().value?.session?.id != current.session!.id) return;
-    _setState(AsyncData(ChatState(session: cleared)));
   }
 }

@@ -1,21 +1,5 @@
 import '../../models/tracker.dart';
 
-/// Test-accessible alias for [compileStudioSessionState].
-/// Only use in test code — production code calls [compileStudioSessionState]
-/// directly inside `PromptPayloadBuilder.buildFromSession`.
-// ignore: non_constant_identifier_names
-String? kCompileStudioSessionStateForTest(
-  List<Tracker> trackers,
-  String sessionId, {
-  String latestUserText = '',
-  String latestAssistantText = '',
-}) => compileStudioSessionState(
-  trackers,
-  sessionId,
-  latestUserText: latestUserText,
-  latestAssistantText: latestAssistantText,
-);
-
 /// Compile ledger tracker rows into a `<studio_session_state>` system block.
 ///
 /// Groups rows by namespace (npc, relationship, arc, world, scene) and

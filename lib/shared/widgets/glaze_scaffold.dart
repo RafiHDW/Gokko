@@ -11,9 +11,10 @@ import '../theme/app_colors.dart';
 import '../theme/surface_colors.dart';
 import 'back_pop_scope.dart';
 import 'glass_surface.dart';
-import 'glaze_action_button.dart';
+import 'content_width.dart';
 import 'glaze_background.dart';
 import 'glaze_logo.dart';
+import 'header_title.dart';
 
 /// Hide-on-scroll animation of the floating header. Exposed so overlays that
 /// belong TO the header but cannot live inside it (the chat's triggered-entries
@@ -51,6 +52,10 @@ class GlazeScaffold extends StatefulWidget {
   final String? title;
   final Widget? titleWidget;
   final Widget body;
+
+  /// The widest [body] gets, centred; the header runs the full width. Lists
+  /// and forms pass [kContentMaxWidth].
+  final double maxBodyWidth;
   final List<Widget>? actions;
   final bool showBack;
   final VoidCallback? onBack;
@@ -104,6 +109,7 @@ class GlazeScaffold extends StatefulWidget {
     this.title,
     this.titleWidget,
     required this.body,
+    this.maxBodyWidth = double.infinity,
     this.actions,
     this.showBack = true,
     this.onBack,
@@ -250,6 +256,10 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
         ? const SizedBox.shrink()
         : animatedHeader;
 
+    final body = widget.maxBodyWidth.isFinite
+        ? ContentWidth(maxWidth: widget.maxBodyWidth, child: widget.body)
+        : widget.body;
+
     final scaffold = BackPopScope(
       key: _contentKey,
       canPop: isIosLikeTargetPlatform ? navigatorCanPop : !widget.showBack,
@@ -260,7 +270,7 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
         body: widget.extendBodyBehindHeader
             ? Stack(
                 children: [
-                  Positioned.fill(child: widget.body),
+                  Positioned.fill(child: body),
                   Positioned(
                     top: 0,
                     left: 0,
@@ -276,7 +286,7 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
                     child: MediaQuery.removePadding(
                       context: context,
                       removeTop: true,
-                      child: widget.body,
+                      child: body,
                     ),
                   ),
                 ],
@@ -437,39 +447,42 @@ class GlazeAppBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (flat) {
-      return SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            if (showLeading && showBack)
-              IconButton(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.arrow_back_rounded),
-              )
-            else if (showLeading && leading != null)
-              leading!,
-            Expanded(
-              child:
-                  titleWidget ??
-                  (title != null
-                      ? tappableHeaderTitle(
-                          onTap: onTitleTap,
-                          child: Text(
-                            title!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.cs.onSurface,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w500,
+      return HeaderTitleSize(
+        size: HeaderTitleSize.page,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              if (showLeading && showBack)
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                )
+              else if (showLeading && leading != null)
+                leading!,
+              Expanded(
+                child:
+                    titleWidget ??
+                    (title != null
+                        ? tappableHeaderTitle(
+                            onTap: onTitleTap,
+                            child: Text(
+                              title!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.cs.onSurface,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          ),
-                        )
-                      : const SizedBox.shrink()),
-            ),
-            ...?actions,
-          ],
+                          )
+                        : const SizedBox.shrink()),
+              ),
+              ...?actions,
+            ],
+          ),
         ),
       );
     }
@@ -493,11 +506,8 @@ class GlazeAppBar extends ConsumerWidget {
                       tooltip: MaterialLocalizations.of(
                         context,
                       ).backButtonTooltip,
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 20,
-                      ),
-                      color: context.cs.primary,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      color: context.cs.onSurface,
                       onPressed:
                           onBack ?? () => Navigator.of(context).maybePop(),
                     )
@@ -556,22 +566,3 @@ class _GlazeLogo extends StatelessWidget {
 }
 
 // ─── Shared ghost pill button ──────────────────────────────────────────────
-
-/// Secondary toolbar action using the shared pill style.
-class GlazePillButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const GlazePillButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlazeActionButton(icon: icon, label: label, onTap: onTap);
-  }
-}

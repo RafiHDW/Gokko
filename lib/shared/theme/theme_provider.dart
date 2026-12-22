@@ -249,10 +249,6 @@ class ThemeNotifier extends StateNotifier<ThemeSettings> {
     await _saveSlots();
   }
 
-  Future<void> setAccentColor(Color color) async {
-    state = state.copyWith(accentColor: color);
-  }
-
   /// Sets the app's theme mode ([kThemeModeLight], [kThemeModeDark], or
   /// [kThemeModeSystem]) on the active built-in preset and persists it.
   /// If a non-built-in preset is active, switches back to Default first so

@@ -204,9 +204,9 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
-/// Blocks, prompts and the injection point are folded until asked for.
-Future<void> _unfold(WidgetTester tester, String label) async {
-  final header = find.text(label.tr());
+/// Everything past the everyday switches is folded until asked for.
+Future<void> _unfoldAdvanced(WidgetTester tester) async {
+  final header = find.text('section_advanced'.tr());
   await _scrollTo(tester, header);
   await tester.ensureVisible(header);
   await tester.pump();
@@ -214,7 +214,7 @@ Future<void> _unfold(WidgetTester tester, String label) async {
   await _settle(tester);
 }
 
-/// What Save wrote, read from the prefs rather than the provider: with the
+/// What was saved, read from the prefs rather than the provider: with the
 /// sheet closed nothing listens to it any more.
 Future<SummaryPromptSelection> _savedSelection() async {
   final prefs = await SharedPreferences.getInstance();
@@ -356,41 +356,39 @@ void main() {
     await _openSettings(tester);
 
     expect(find.byType(SummarySettingsSheet), findsOneWidget);
-    expect(find.text('label_enabled'.tr()), findsOneWidget);
-    // The manual tail first, under the button it is for: a share of the
-    // context by default; the token field shows only once tokens are picked.
+    expect(find.text('summary_use'.tr()), findsOneWidget);
+    // It saves itself: no check mark, nothing to forget.
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    // Auto compaction is off by default, so only its switch shows; its lines
+    // appear once it is on.
+    expect(find.text('summary_auto_label'.tr()), findsOneWidget);
+    expect(find.text('summary_trigger_label'.tr()), findsNothing);
+    await tester.tap(find.byType(Switch).last);
+    await tester.pump();
+    expect(find.text('summary_trigger_label'.tr()), findsOneWidget);
+    expect(find.text('summary_manual_section'.tr()), findsNothing);
+
+    await _unfoldAdvanced(tester);
     // Summarizing runs on the Memory slot, so the settings say where that
-    // slot is bound, next to the master switch under General.
+    // slot is bound.
     expect(
       find.text('memory_books_generation_connection'.tr()),
       findsOneWidget,
     );
     expect(find.text('summary_connection_hint'.tr()), findsOneWidget);
-    await _scrollTo(
-      tester,
-      find.text('summary_manual_tail_percent_label'.tr()),
-    );
+    await _scrollTo(tester, find.text('summary_manual_tail_label'.tr()));
     expect(find.text('summary_manual_section'.tr()), findsOneWidget);
-    expect(find.text('summary_manual_tail_label'.tr()), findsOneWidget);
-    expect(find.text('summary_manual_tail_unit_percent'.tr()), findsOneWidget);
-    expect(find.text('summary_manual_tail_percent_label'.tr()), findsOneWidget);
+    expect(find.text('summary_manual_tail_hint'.tr()), findsOneWidget);
+    // Percent by default, here and for the automatic run's own limit.
+    expect(
+      find.text('summary_manual_tail_unit_percent'.tr()),
+      findsNWidgets(2),
+    );
     expect(find.text('summary_manual_tail_tokens_label'.tr()), findsNothing);
-    // Auto compaction is off by default, so only its switch shows; its lines
-    // appear once it is on.
-    await _scrollTo(tester, find.text('summary_auto_label'.tr()));
-    expect(find.text('summary_trigger_label'.tr()), findsNothing);
-    expect(find.text('summary_auto_floor_label'.tr()), findsNothing);
-    await tester.tap(find.byType(Switch).last);
-    await tester.pump();
-    expect(find.text('summary_trigger_label'.tr()), findsOneWidget);
-    expect(find.text('summary_compact_to_label'.tr()), findsOneWidget);
     await _scrollTo(tester, find.text('summary_auto_floor_label'.tr()));
-    expect(find.text('summary_auto_floor_label'.tr()), findsOneWidget);
-    await _unfold(tester, 'summary_blocks_section');
+    expect(find.text('summary_compact_to_label'.tr()), findsOneWidget);
     await _scrollTo(tester, find.text('summary_merge_label'.tr()));
     expect(find.text('summary_block_target_label'.tr()), findsOneWidget);
-    expect(find.text('summary_merge_label'.tr()), findsOneWidget);
-    await _unfold(tester, 'summary_prompts_section');
     await _scrollTo(tester, find.byKey(const Key('summary_manage_prompts')));
     // Prompts are picked from presets, as in Memory Books: one for retelling,
     // one for merging, one for shortening, a view of them and the saved-prompt
@@ -401,7 +399,7 @@ void main() {
     expect(find.text('summary_prompt_view_current'.tr()), findsOneWidget);
     expect(find.text('memory_prompt_manage'.tr()), findsOneWidget);
     // The refusal instruction's field shows only once its switch is on.
-    expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(const Key('summary_preamble_text')), findsNothing);
     expect(find.text('Recap (recommended)'), findsOneWidget);
     expect(find.text('Keep continuity (recommended)'), findsOneWidget);
     expect(find.text('Keep facts (recommended)'), findsOneWidget);
@@ -414,7 +412,7 @@ void main() {
     await _openSheet(tester, container);
     await _openSettings(tester);
 
-    await _unfold(tester, 'summary_prompts_section');
+    await _unfoldAdvanced(tester);
     await _scrollTo(tester, find.byKey(const Key('summary_preamble')));
     expect(find.text('summary_preamble_label'.tr()), findsOneWidget);
     expect(find.text('summary_preamble_hint'.tr()), findsOneWidget);
@@ -435,7 +433,7 @@ void main() {
       find.byKey(const Key('summary_preamble_text')),
       'Retell it all.',
     );
-    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
     await tester.runAsync(() async {
@@ -461,10 +459,9 @@ void main() {
     await _openSettings(tester);
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
-    // Buffered until Save, then written — and the sheet is gone.
     expect(find.byType(SummarySettingsSheet), findsNothing);
     await tester.runAsync(() async {
       expect(
@@ -483,23 +480,22 @@ void main() {
     });
   });
 
-  testWidgets('dismissing the settings writes nothing', (tester) async {
+  testWidgets('a change is saved without leaving the settings', (tester) async {
     final container = await _seed();
     await _openSheet(tester, container);
 
     await _openSettings(tester);
     await tester.tap(find.byType(Switch).first);
-    await tester.pump();
-    // Back, not Save.
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump(const Duration(milliseconds: 500));
     await _settle(tester);
 
+    expect(find.byType(SummarySettingsSheet), findsOneWidget);
     await tester.runAsync(() async {
       expect(
         await container
             .read(summaryServiceProvider)
             .isSummaryEnabled(_sessionId),
-        isTrue,
+        isFalse,
       );
     });
   });
@@ -511,13 +507,13 @@ void main() {
     await _openSheet(tester, container);
     await _openSettings(tester);
 
-    await _unfold(tester, 'summary_prompts_section');
+    await _unfoldAdvanced(tester);
     await _scrollTo(tester, find.byKey(const Key('summary_prompt_merge')));
     await tester.tap(find.byKey(const Key('summary_prompt_merge')));
     await _settle(tester);
     await tester.tap(find.text('Tight'));
     await _settle(tester);
-    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
     await tester.runAsync(() async {
@@ -537,7 +533,7 @@ void main() {
     await _openSheet(tester, container);
     await _openSettings(tester);
 
-    await _unfold(tester, 'summary_prompts_section');
+    await _unfoldAdvanced(tester);
     await _scrollTo(tester, find.byKey(const Key('summary_prompt_retell')));
     expect(find.text('summary_prompt_chat_own'.tr()), findsOneWidget);
 
@@ -545,7 +541,7 @@ void main() {
     await _settle(tester);
     await tester.tap(find.text('State of play'));
     await _settle(tester);
-    await tester.tap(find.byIcon(Icons.check_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
 
     await tester.runAsync(() async {

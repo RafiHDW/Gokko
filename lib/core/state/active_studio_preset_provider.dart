@@ -26,12 +26,6 @@ class ActiveStudioPresetNotifier extends AsyncNotifier<String> {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(activeStudioPresetKey) ?? 'default';
   }
-
-  Future<void> set(String presetId) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(activeStudioPresetKey, presetId);
-    state = AsyncData(presetId);
-  }
 }
 
 /// The Studio preset a turn actually runs: the one [activeStudioPresetProvider]

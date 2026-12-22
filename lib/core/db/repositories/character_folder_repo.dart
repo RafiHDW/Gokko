@@ -66,17 +66,6 @@ class CharacterFolderRepo {
     );
   }
 
-  Future<void> setColor(String folderId, String? color) async {
-    await (_db.update(
-      _db.characterFolders,
-    )..where((t) => t.folderId.equals(folderId))).write(
-      CharacterFoldersCompanion(
-        color: Value(color),
-        updatedAt: Value(currentTimestampSeconds()),
-      ),
-    );
-  }
-
   /// Deletes the folder and its membership rows (characters are untouched).
   Future<void> delete(String folderId) async {
     await _db.transaction(() async {
@@ -93,13 +82,6 @@ class CharacterFolderRepo {
 
   Stream<List<CharacterFolderMemberRow>> watchMembers() {
     return _db.select(_db.characterFolderMembers).watch();
-  }
-
-  Future<Set<String>> getFolderIdsForChar(String charId) async {
-    final rows = await (_db.select(
-      _db.characterFolderMembers,
-    )..where((t) => t.charId.equals(charId))).get();
-    return rows.map((r) => r.folderId).toSet();
   }
 
   /// Idempotent: re-adding a character already in the folder is a no-op, which
@@ -120,12 +102,6 @@ class CharacterFolderRepo {
     await (_db.delete(_db.characterFolderMembers)
           ..where((t) => t.folderId.equals(folderId) & t.charId.equals(charId)))
         .go();
-  }
-
-  Future<void> deleteMembersForChar(String charId) async {
-    await (_db.delete(
-      _db.characterFolderMembers,
-    )..where((t) => t.charId.equals(charId))).go();
   }
 
   Future<List<CharacterFolderMemberRow>> getAllMembers() async {

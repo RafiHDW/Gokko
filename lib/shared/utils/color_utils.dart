@@ -43,10 +43,3 @@ Color contrastFor(Color bg, {bool secondary = false}) {
   final dark = const Color(0xFF1A1A1B);
   return lum > 0.5 ? dark : light;
 }
-
-Color? ensureTextContrast(Color? text, Color bg) {
-  if (text == null) return contrastFor(bg);
-  final ratio = contrastRatio(text, bg);
-  if (ratio < 2.5) return contrastFor(bg);
-  return text;
-}

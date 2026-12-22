@@ -35,22 +35,6 @@ class PresetFolder {
     this.createdAt = 0,
     this.updatedAt = 0,
   });
-
-  PresetFolder copyWith({
-    String? id,
-    String? name,
-    String? color,
-    int? sortOrder,
-    int? createdAt,
-    int? updatedAt,
-  }) => PresetFolder(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    color: color ?? this.color,
-    sortOrder: sortOrder ?? this.sortOrder,
-    createdAt: createdAt ?? this.createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
-  );
 }
 
 /// Stable key identifying a preset inside folder membership maps. Chat and

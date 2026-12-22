@@ -57,7 +57,7 @@ void main() {
         find.text('Mira looked at the water and did not step forward.'),
         findsOneWidget,
       );
-      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).first);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
       await settle(tester);
       expect(find.text('Next request'), findsOneWidget);
       await closeK8(tester);

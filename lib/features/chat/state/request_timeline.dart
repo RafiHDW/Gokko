@@ -84,8 +84,6 @@ class RequestGroup {
 
   int get startedAtMs => entries.first.createdAtMs;
   int get endedAtMs => entries.last.createdAtMs;
-  int get requestCount => entries.fold(0, (sum, e) => sum + e.attempts);
-  bool get hasFailure => entries.any((e) => e.failed);
   bool get hasRetry => entries.any((e) => e.attempts > 1);
 
   /// The family that names the group: the turn's generator, or whatever the

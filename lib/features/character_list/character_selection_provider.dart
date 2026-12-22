@@ -17,11 +17,6 @@ class CharacterSelectionNotifier extends Notifier<CharacterSelectionState> {
   @override
   CharacterSelectionState build() => const CharacterSelectionState();
 
-  /// Enters selection mode with [id] selected.
-  void start(String id) {
-    state = CharacterSelectionState(active: true, ids: {id});
-  }
-
   /// Toggles [id]; exits selection mode when the last item is removed.
   void toggle(String id) {
     final next = {...state.ids};

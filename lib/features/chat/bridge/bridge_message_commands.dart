@@ -223,20 +223,6 @@ class MessageBridgeCommands {
     return _host.callJs('updateMessage', json);
   }
 
-  Future<void> updateMessageContent(
-    String messageId,
-    String text,
-    bool isUser,
-  ) async {
-    final resolved = await _host.resolveImgResults(text);
-    final json = jsonEncode({
-      'id': messageId,
-      'text': resolved,
-      'isUser': isUser,
-    });
-    return _host.callJs('updateMessage', json);
-  }
-
   Future<void> removeMessage(String messageId) {
     _host.removeCachedTriggeredRegexes(messageId);
     return _host.callJs('removeMessage', messageId);

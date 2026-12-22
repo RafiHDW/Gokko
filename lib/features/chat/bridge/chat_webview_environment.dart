@@ -37,10 +37,10 @@ WebViewEnvironment? get chatWebViewEnvironment => _chatWebViewEnvironment;
 /// controller should also pass it as `webViewController`, so the request runs
 /// on that WebView and no throwaway is created at all.
 CookieManager webViewCookieManager() => CookieManager.instance(
-      webViewEnvironment: defaultTargetPlatform == TargetPlatform.windows
-          ? _chatWebViewEnvironment
-          : null,
-    );
+  webViewEnvironment: defaultTargetPlatform == TargetPlatform.windows
+      ? _chatWebViewEnvironment
+      : null,
+);
 
 /// Cleaned-up User-Agent for the janitorai WebViews, or `null` to keep the
 /// native UA (no override).
@@ -315,15 +315,6 @@ Future<void> initChatWebViewEnvironment() async {
 
 WebUri? _localFileServingBaseUrl() =>
     _chatWebViewLocalFileBaseUrl ?? _chatWebViewAssetBaseUrl;
-
-/// Origin (`http://127.0.0.1:<port>`) of the loopback server that hands the
-/// chat its local files, or null where there is none. A plugin frame may show
-/// pictures from it only when its payload names it (the ExtBlocks page).
-String? chatWebViewLocalFileOrigin() {
-  final base = _chatWebViewLocalFileBaseUrl;
-  if (base == null) return null;
-  return '${base.scheme}://${base.host}:${base.port}';
-}
 
 /// Loopback servers whose accept loop has ended — the listening socket failed
 /// or was closed, so the server will never answer again.

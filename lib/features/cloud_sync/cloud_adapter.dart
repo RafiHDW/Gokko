@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 abstract class CloudAdapter {
-  Future<bool> isConnected();
   Future<void> ensureFolder(String path);
   Future<void> upload(String path, String data);
   Future<void> uploadBinary(String path, Uint8List data);

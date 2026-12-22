@@ -87,8 +87,7 @@ class DatacatLeaseStore {
   }
 
   /// How many of the current lease's character slots are left.
-  int get remainingBudget =>
-      _token == null ? 0 : _budget - _characters.length;
+  int get remainingBudget => _token == null ? 0 : _budget - _characters.length;
 }
 
 /// Starts a hosted human-verification challenge.
@@ -113,19 +112,6 @@ Future<DatacatDeviceFlow> startDatacatVerification({String? action}) async {
     );
   }
   return flow;
-}
-
-/// Whether the challenge behind [flow] has been solved yet.
-///
-/// Public and unauthenticated, and only ever advisory: the token exchange is
-/// what actually decides, so this exists to describe a pending challenge, not
-/// to gate one.
-Future<bool> datacatVerificationSolved(DatacatDeviceFlow flow) async {
-  final data = await datacatGet('/verifications/${flow.id}');
-  final status = datacatString(
-    datacatMap(data['verification'])['status'] ?? data['status'],
-  ).toLowerCase();
-  return status == 'verified' || status == 'exchanged';
 }
 
 /// Exchanges a solved challenge for a lease, and stores it.

@@ -6,7 +6,6 @@ import '../../../core/llm/memory/memory_settings_mapper.dart';
 import '../../../core/llm/memory_draft_planner.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/models/memory_entry_revisions.dart';
-import '../../../core/models/pipeline_settings.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
 import '../../chat/chat_provider.dart';
@@ -42,14 +41,6 @@ class MemoryBookController {
   MemoryGlobalSettings get globalSettings =>
       _ref.read(memoryGlobalSettingsProvider);
 
-  /// Global pipeline LLM settings (singleton, SharedPreferences-backed).
-  PipelineSettings get pipelineSettings => _ref.read(pipelineSettingsProvider);
-
-  /// Returns the global [PipelineSettings]. Kept as a method for call-site
-  /// compatibility — pipeline settings are now a singleton global, so this
-  /// is just [pipelineSettings].
-  PipelineSettings globalPipelineAsPipeline() => pipelineSettings;
-
   Future<void> load() {
     final repo = _ref.read(memoryBookRepoProvider);
     return _bookWrites.run(() async {
@@ -76,100 +67,6 @@ class MemoryBookController {
 
   MemoryBookSettings globalSettingsAsBookSettings() =>
       _settingsMapper.globalToBook(globalSettings);
-
-  /// The active retrieval mode, as shown on the collapsed configuration row.
-  String get modeLabel => switch (globalSettings.memoryMode) {
-    'balanced' => 'memory_mode_balanced'.tr(),
-    'deep' => 'memory_mode_deep'.tr(),
-    'legacy' => 'memory_mode_legacy'.tr(),
-    // `agentic` was removed in Phase 4 — migrate to `deep` for display.
-    'agentic' => 'memory_mode_deep'.tr(),
-    _ => 'memory_mode_fast'.tr(),
-  };
-
-  /// The configuration shown above the list, as label/value rows.
-  ///
-  /// Was a single `•`-joined string of 13 fields: it did not fit the 12 px
-  /// subtitle it rendered into, and it glued translated fragments to English
-  /// literals (`msgs`, `Batch`, `th=`, `entries`, `chunks`), which no locale
-  /// could repair. Each row now carries its own key on both halves.
-  List<MemoryConfigRow> get configRows {
-    if (_book == null) return const [];
-    final s = globalSettings;
-    final pg = pipelineSettings;
-
-    final packing = switch (s.memoryPackingMode) {
-      'full' => 'memory_packing_full'.tr(),
-      'chunk_first' => 'memory_packing_chunk_first'.tr(),
-      _ => 'memory_packing_hybrid'.tr(),
-    };
-    final maxTokens = pg.memoryBookApi.generationMaxTokens;
-    final budget = s.maxInjectedTokens == null
-        ? 'memory_books_summary_auto_out'.tr()
-        : 'memory_tokens_n'.plural(s.maxInjectedTokens!);
-
-    return [
-      MemoryConfigRow('memory_mode'.tr(), modeLabel),
-      MemoryConfigRow(
-        'memory_books_auto_create'.tr(),
-        s.autoCreateEnabled
-            ? 'memory_books_summary_auto_on'.tr()
-            : 'memory_books_summary_auto_off'.tr(),
-      ),
-      MemoryConfigRow(
-        'memory_books_auto_generate'.tr(),
-        s.autoGenerateEnabled
-            ? 'memory_books_summary_auto_text'.tr()
-            : 'memory_books_summary_manual_text'.tr(),
-      ),
-      MemoryConfigRow(
-        'memory_books_auto_approve'.tr(),
-        s.autoApproveEnabled
-            ? 'memory_books_summary_auto_on'.tr()
-            : 'memory_books_summary_auto_off'.tr(),
-      ),
-      MemoryConfigRow(
-        'memory_books_auto_create_interval'.tr(),
-        'memory_messages_n'.plural(s.autoCreateInterval),
-      ),
-      MemoryConfigRow('memory_books_batch_size'.tr(), '${s.batchSize}'),
-      MemoryConfigRow(
-        'label_embedding_target'.tr(),
-        s.injectionTarget == 'macro'
-            ? 'memory_injection_macro'.tr()
-            : 'memory_injection_hard_block'.tr(),
-      ),
-      MemoryConfigRow(
-        'memory_books_max_entries_prompt'.tr(),
-        '${s.maxInjectedEntries}',
-      ),
-      MemoryConfigRow('memory_budget'.tr(), budget),
-      MemoryConfigRow('memory_packing_mode'.tr(), packing),
-      MemoryConfigRow(
-        'memory_excerpt_chunks_per_entry'.tr(),
-        'memory_chunks_shape'.tr(
-          namedArgs: {
-            'chunks': '${s.memoryExcerptChunksPerEntry}',
-            'tokens': '${s.memoryExcerptTokensPerChunk}',
-          },
-        ),
-      ),
-      MemoryConfigRow('label_model'.tr(), searchModelLabel),
-      MemoryConfigRow(
-        'memory_books_generation_max_tokens'.tr(),
-        maxTokens != null && maxTokens > 0
-            ? 'memory_tokens_n'.plural(maxTokens)
-            : 'memory_books_summary_auto_out'.tr(),
-      ),
-    ];
-  }
-
-  String get searchModelLabel {
-    final pg = pipelineSettings;
-    return pg.memoryBookApi.generationModel.isNotEmpty
-        ? pg.memoryBookApi.generationModel
-        : 'memory_books_current_llm_model'.tr();
-  }
 
   /// Scans chat messages and creates draft segments for uncovered messages.
   /// Returns a result message to display to the user.
@@ -238,9 +135,6 @@ class MemoryBookController {
   }
 
   Future<void> deleteDraft(String draftId) => _deleteDrafts({draftId});
-
-  Future<void> deleteAllDrafts() =>
-      _deleteDrafts({...?_book?.pendingDrafts.map((draft) => draft.id)});
 
   Future<void> _deleteDrafts(Set<String> draftIds) async {
     if (_book == null) return;
@@ -329,25 +223,6 @@ class MemoryBookController {
     return result;
   }
 
-  Future<MemoryEntry?> restoreEntryRevision(
-    MemoryEntry entry,
-    String revisionId,
-  ) async {
-    if (_book == null) return null;
-    final embeddings = _ref.read(embeddingRepoProvider);
-    MemoryEntry? restored;
-    await _change((repo) async {
-      restored = await repo.restoreEntryRevision(
-        sessionId: _sessionId,
-        expected: entry,
-        revisionId: revisionId,
-      );
-    });
-    if (restored == null) return null;
-    await embeddings.deleteByEntryId(restored!.id);
-    return restored;
-  }
-
   Future<void> editDraft(MemoryDraft draft, MemoryEntry result) async {
     if (_book == null) return;
     // Editing a draft that has an active generation would create ambiguous
@@ -383,19 +258,4 @@ class MemoryBookController {
         )
         .toList();
   }
-
-  bool get isGenerating => _jobs.isBusy(_sessionId);
-
-  int get activeEntryCount =>
-      _book?.entries.where((e) => e.status == 'active').length ?? 0;
-  int get needsRebuildCount =>
-      _book?.entries.where((e) => e.status == 'needs_rebuild').length ?? 0;
-}
-
-/// One label/value line of [MemoryBookController.configRows].
-class MemoryConfigRow {
-  final String label;
-  final String value;
-
-  const MemoryConfigRow(this.label, this.value);
 }

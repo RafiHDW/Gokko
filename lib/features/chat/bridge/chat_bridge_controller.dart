@@ -429,8 +429,6 @@ class ChatBridgeController {
     return true;
   }
 
-  bool get hasChrome => _chromeKey != null;
-
   /// Sends [json] (a JSON object) to the page's chrome.
   Future<void> applyChrome(String json) async {
     final key = _chromeKey;
@@ -776,8 +774,6 @@ class ChatBridgeController {
     isStreamingUpdate: isStreamingUpdate,
     isLast: isLast,
   );
-  Future<void> updateMessageContent(String id, String text, bool isUser) =>
-      messages.updateMessageContent(id, text, isUser);
   Future<void> removeMessage(String id) => messages.removeMessage(id);
   Future<void> retireTypingPlaceholder() => messages.retireTypingPlaceholder();
   Future<void> setLastMessage(String? id) => messages.setLastMessage(id);
@@ -815,9 +811,6 @@ class ChatBridgeController {
   /// The theme's own message layout — see [ThemeBridgeCommands.setThemeLayout].
   Future<void> setThemeLayout(String? layoutJson) =>
       theme.setThemeLayout(layoutJson);
-  Future<void> setPerformanceMode(bool enabled) =>
-      theme.setPerformanceMode(enabled);
-
   // Identity
   Future<void> setIdentity({
     String? charName,
@@ -836,8 +829,6 @@ class ChatBridgeController {
     personaAvatarPath: personaAvatarPath,
     greetingTotal: greetingTotal,
   );
-  Future<void> applyLayout(String l) => identity.applyLayout(l);
-
   // Layout
   Future<void> setSearch({
     required String query,
@@ -883,8 +874,6 @@ class ChatBridgeController {
 
   Future<void> setSelectionMode(bool enabled) =>
       layout.setSelectionMode(enabled);
-  Future<void> toggleMessageSelection(String id) =>
-      layout.toggleMessageSelection(id);
   Future<void> selectMessagesAbove() => layout.selectMessagesAbove();
   Future<void> selectMessagesBelow() => layout.selectMessagesBelow();
   Future<void> trackpadScroll({

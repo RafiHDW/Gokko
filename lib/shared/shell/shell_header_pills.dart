@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/app_colors.dart';
+import '../widgets/header_title.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/glaze_logo.dart';
 import '../widgets/glaze_scaffold.dart' show tappableHeaderTitle;
@@ -72,7 +73,7 @@ class ShellHeaderPills extends StatelessWidget {
                           tooltip: MaterialLocalizations.of(
                             context,
                           ).backButtonTooltip,
-                          iconSize: 17,
+                          iconSize: 20,
                           constraints: const BoxConstraints.tightFor(
                             width: 44,
                             height: 44,
@@ -80,7 +81,7 @@ class ShellHeaderPills extends StatelessWidget {
                           onPressed:
                               config.onBack ??
                               () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+                          icon: const Icon(Icons.arrow_back_rounded),
                         )
                       else if (config.leading != null || showBrandMark)
                         SizedBox(
@@ -135,38 +136,41 @@ class _FlatHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = config.title;
-    return SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          if (config.showBack)
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed:
-                  config.onBack ?? () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-          Expanded(
-            child:
-                config.titleWidget ??
-                (title == null
-                    ? const SizedBox.shrink()
-                    : tappableHeaderTitle(
-                        onTap: config.onTitleTap,
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.cs.onSurface,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w500,
+    return HeaderTitleSize(
+      size: HeaderTitleSize.page,
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            if (config.showBack)
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed:
+                    config.onBack ?? () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+            Expanded(
+              child:
+                  config.titleWidget ??
+                  (title == null
+                      ? const SizedBox.shrink()
+                      : tappableHeaderTitle(
+                          onTap: config.onTitleTap,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.cs.onSurface,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
-                      )),
-          ),
-          ...?config.actions,
-        ],
+                        )),
+            ),
+            ...?config.actions,
+          ],
+        ),
       ),
     );
   }

@@ -4,7 +4,6 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../../utils/id_generator.dart';
-import '../../utils/time_helpers.dart';
 import '../app_db.dart';
 import 'ledger_reconciliation_run_repo.dart';
 
@@ -13,8 +12,6 @@ final class CardEvolutionCollectorClaimOutcome {
 
   final String kind;
   final CardEvolutionCollectorRunRow? row;
-
-  bool get canRun => kind == 'claimed' || kind == 'existing';
 }
 
 const collectorReconciliationBatchSize = 3;
@@ -26,7 +23,6 @@ final class CardEvolutionCollectorBatch {
 
   final List<LedgerReconciliationSuccessfulRunRow> runs;
 
-  LedgerReconciliationSuccessfulRunRow get first => runs.first;
   LedgerReconciliationSuccessfulRunRow get boundary => runs.last;
 
   String get rangeHash => sha256
@@ -44,16 +40,6 @@ class CardEvolutionCollectorRunRepo {
   CardEvolutionCollectorRunRepo(this.db);
 
   final AppDatabase db;
-
-  /// Read-only audit history for Agent Ops, newest collector first.
-  Future<List<CardEvolutionCollectorRunRow>> readSession(String sessionId) =>
-      (db.select(db.cardEvolutionCollectorRuns)
-            ..where((row) => row.sessionId.equals(sessionId))
-            ..orderBy([
-              (row) => OrderingTerm.desc(row.collectorOrdinal),
-              (row) => OrderingTerm.desc(row.createdAt),
-            ]))
-          .get();
 
   Future<CardEvolutionCollectorRunRow?> getById(String id) => (db.select(
     db.cardEvolutionCollectorRuns,
@@ -209,63 +195,6 @@ class CardEvolutionCollectorRunRepo {
     return changed == 1;
   }
 
-  /// Commits observation effects and collector completion atomically. If a
-  /// chat mutation removed the claimed collector while its model call was in
-  /// flight, no effects are applied.
-  Future<bool> completeWithEffects({
-    required String id,
-    required String ownerId,
-    required String modelOutputHash,
-    required int now,
-    required Future<void> Function() applyEffects,
-    Future<bool> Function()? validateEvidence,
-    String? lastCallId,
-  }) => db.transaction(() async {
-    final claimed =
-        await (db.select(db.cardEvolutionCollectorRuns)..where(
-              (row) =>
-                  row.id.equals(id) &
-                  row.ownerId.equals(ownerId) &
-                  row.status.equals('claimed') &
-                  row.leaseExpiresAt.isBiggerThanValue(now),
-            ))
-            .getSingleOrNull();
-    if (claimed == null) return false;
-    if (validateEvidence != null && !await validateEvidence()) return false;
-    await applyEffects();
-    final changed =
-        await (db.update(db.cardEvolutionCollectorRuns)..where(
-              (row) =>
-                  row.id.equals(id) &
-                  row.ownerId.equals(ownerId) &
-                  row.status.equals('claimed') &
-                  row.leaseExpiresAt.isBiggerThanValue(now),
-            ))
-            .write(
-              CardEvolutionCollectorRunsCompanion(
-                status: const Value('completed'),
-                modelOutputHash: Value(modelOutputHash),
-                lastCallId: lastCallId == null
-                    ? const Value.absent()
-                    : Value(lastCallId),
-                completedAt: Value(now),
-              ),
-            );
-    if (changed != 1) {
-      throw StateError('Collector claim changed in transaction');
-    }
-    return true;
-  });
-
-  Future<void> abandon({required String id, required String ownerId}) =>
-      (db.delete(db.cardEvolutionCollectorRuns)..where(
-            (row) =>
-                row.id.equals(id) &
-                row.ownerId.equals(ownerId) &
-                row.status.equals('claimed'),
-          ))
-          .go();
-
   Future<bool> markFailed({
     required String id,
     required String ownerId,
@@ -304,34 +233,6 @@ class CardEvolutionCollectorRunRepo {
         )
         .getSingle();
     return row.read<int>('ordinal');
-  }
-
-  Future<int> latestDeliveredWriterBoundary(String sessionId) async {
-    final claims =
-        await (db.select(db.cardEvolutionClaims)
-              ..where((row) => row.sessionId.equals(sessionId))
-              ..where((row) => row.status.equals('completed'))
-              ..where((row) => row.predecessorRunOrdinal.isBiggerThanValue(0))
-              ..orderBy([
-                (row) => OrderingTerm.desc(row.predecessorRunOrdinal),
-              ]))
-            .get();
-    for (final claim in claims) {
-      final boundary =
-          await (db.select(db.cardEvolutionCollectorRuns)
-                ..where((row) => row.sessionId.equals(sessionId))
-                ..where(
-                  (row) =>
-                      row.collectorOrdinal.equals(claim.predecessorRunOrdinal),
-                )
-                ..where((row) => row.status.equals('completed')))
-              .getSingleOrNull();
-      if (boundary != null &&
-          boundary.reconciliationChainHash == claim.predecessorCursorHash) {
-        return claim.predecessorRunOrdinal;
-      }
-    }
-    return 0;
   }
 
   /// Missing non-overlapping batches from the valid logical reconciliation
@@ -394,68 +295,6 @@ class CardEvolutionCollectorRunRepo {
     return batches;
   }
 
-  /// Valid reconciliation batches that can be started from the Collector UI.
-  /// Failed and live in-flight rows use their dedicated recovery paths.
-  Future<List<CardEvolutionCollectorBatch>> unclaimedValidPairs(
-    String sessionId, {
-    List<LedgerReconciliationSuccessfulRunRow>? validatedRuns,
-  }) async {
-    final runs = validatedRuns ?? await _validOrLegacyRuns(sessionId);
-    final collectors = await (db.select(
-      db.cardEvolutionCollectorRuns,
-    )..where((row) => row.sessionId.equals(sessionId))).get();
-    final now = currentTimestampSeconds();
-    final batches = <CardEvolutionCollectorBatch>[];
-    for (
-      var index = 0;
-      index + collectorReconciliationBatchSize <= runs.length;
-      index += collectorReconciliationBatchSize
-    ) {
-      final batch = CardEvolutionCollectorBatch(
-        runs.sublist(index, index + collectorReconciliationBatchSize),
-      );
-      final hasCompatibleClaim = collectors.any(
-        (collector) =>
-            collector.reconciliationRunId == batch.boundary.id &&
-            collector.rangeHash == batch.rangeHash &&
-            (collector.status != 'claimed' || collector.leaseExpiresAt > now),
-      );
-      if (!hasCompatibleClaim) batches.add(batch);
-    }
-    return batches;
-  }
-
-  /// Resolves collector boundaries back to their exact logical batches.
-  Future<List<LedgerReconciliationSuccessfulRunRow>> runsForCollectors(
-    String sessionId,
-    List<CardEvolutionCollectorRunRow> collectors,
-  ) async {
-    if (collectors.isEmpty) return const [];
-    final runs = await _validOrLegacyRuns(sessionId);
-    final byBoundary = <String, CardEvolutionCollectorBatch>{};
-    for (
-      var index = 0;
-      index + collectorReconciliationBatchSize <= runs.length;
-      index += collectorReconciliationBatchSize
-    ) {
-      final batch = CardEvolutionCollectorBatch(
-        runs.sublist(index, index + collectorReconciliationBatchSize),
-      );
-      byBoundary[batch.boundary.id] = batch;
-    }
-    final result = <LedgerReconciliationSuccessfulRunRow>[];
-    for (final collector in collectors) {
-      final batch = byBoundary[collector.reconciliationRunId];
-      if (batch == null ||
-          batch.boundary.chainHash != collector.reconciliationChainHash ||
-          batch.rangeHash != collector.rangeHash) {
-        return const [];
-      }
-      result.addAll(batch.runs);
-    }
-    return result;
-  }
-
   Future<List<LedgerReconciliationSuccessfulRunRow>> _validOrLegacyRuns(
     String sessionId, {
     LedgerReconciliationSuccessfulRunRow? currentRun,
@@ -465,35 +304,5 @@ class CardEvolutionCollectorRunRepo {
     // Batching needs an authoritative predecessor. Never infer one from raw
     // rows when the canonical logical chain cannot be projected.
     return logical;
-  }
-
-  /// Exact [count] completed collectors ending at [boundary]. Gaps or claimed
-  /// rows fail closed, so a writer never substitutes newer reconciliation data.
-  Future<List<CardEvolutionCollectorRunRow>> completedBoundary(
-    String sessionId,
-    int boundary, {
-    required int count,
-  }) async {
-    if (count <= 0 || boundary < count) return const [];
-    final rows =
-        await (db.select(db.cardEvolutionCollectorRuns)
-              ..where((row) => row.sessionId.equals(sessionId))
-              ..where(
-                (row) => row.collectorOrdinal.isBetweenValues(
-                  boundary - count + 1,
-                  boundary,
-                ),
-              )
-              ..where((row) => row.status.equals('completed'))
-              ..orderBy([(row) => OrderingTerm.asc(row.collectorOrdinal)]))
-            .get();
-    if (rows.length != count ||
-        rows.indexed.any(
-          (entry) =>
-              entry.$2.collectorOrdinal != boundary - count + 1 + entry.$1,
-        )) {
-      return const [];
-    }
-    return rows;
   }
 }

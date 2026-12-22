@@ -90,9 +90,6 @@ enum AgentOperationStatus {
   invalidOutput,
   error;
 
-  /// Whether the operation ultimately succeeded (produced a usable result).
-  bool get isOk => this == AgentOperationStatus.ok;
-
   /// Whether the operation failed (any non-ok, non-aborted, non-disabled).
   bool get isFailure =>
       this != AgentOperationStatus.ok &&

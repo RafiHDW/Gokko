@@ -125,12 +125,6 @@ class MemoryDraftJobsState {
   bool isBusy(String sessionId) =>
       jobs.values.any((job) => job.sessionId == sessionId);
 
-  /// The generating draft ids of one session, as the rows read them.
-  Set<String> draftIdsFor(String sessionId) => {
-    for (final job in jobs.values)
-      if (job.sessionId == sessionId) job.draftId,
-  };
-
   MemoryDraftJobsState copyWith({
     Map<String, MemoryDraftJob>? jobs,
     MemoryDraftJobFailure? lastFailure,
@@ -156,9 +150,6 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
 
   @override
   MemoryDraftJobsState build() => const MemoryDraftJobsState();
-
-  bool isGenerating(String sessionId, String draftId) =>
-      state.isGenerating(sessionId, draftId);
 
   /// Generates one draft. Returns when the request has settled; the state
   /// carries everything a reader needs meanwhile, so callers do not have to

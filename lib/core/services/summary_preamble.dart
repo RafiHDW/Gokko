@@ -37,11 +37,6 @@ class SummaryPreamble {
   String apply(String template) =>
       active ? '${text.trim()}\n\n${template.trimLeft()}' : template;
 
-  SummaryPreamble copyWith({bool? enabled, String? text}) => SummaryPreamble(
-    enabled: enabled ?? this.enabled,
-    text: text ?? this.text,
-  );
-
   Map<String, dynamic> toJson() => {'enabled': enabled, 'text': text};
 
   factory SummaryPreamble.fromJson(Map<String, dynamic> json) {

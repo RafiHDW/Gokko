@@ -22,7 +22,7 @@ import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_toast.dart';
-import '../../shared/widgets/help_tip.dart';
+import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
@@ -224,24 +224,6 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
-  Widget _titleText(String text, {bool help = false}) => Row(
-    children: [
-      Flexible(
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w500,
-            color: context.cs.onSurface,
-          ),
-        ),
-      ),
-      if (help) const HelpTip(term: 'persona'),
-    ],
-  );
-
   Widget _buildSearchField() {
     return TextField(
       controller: _searchCtrl,
@@ -292,9 +274,9 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
     } else if (_searchExpanded) {
       titleWidget = _buildSearchField();
     } else if (folderId != null) {
-      titleWidget = _titleText(_folderName(folderId) ?? 'menu_personas'.tr());
+      titleWidget = HeaderTitle(_folderName(folderId) ?? 'menu_personas'.tr());
     } else {
-      titleWidget = _titleText('menu_personas'.tr(), help: true);
+      titleWidget = HeaderTitle('menu_personas'.tr(), help: 'persona');
     }
 
     return GlazeListScreen(

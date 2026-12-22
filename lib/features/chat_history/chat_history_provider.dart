@@ -288,16 +288,6 @@ class ChatHistoryNotifier extends AsyncNotifier<List<ChatSessionInfo>> {
     return sessionId.substring(0, separator);
   }
 
-  Future<void> clearChat(String sessionId) async {
-    final clearedSession = await ref
-        .read(sessionDeletionRepoProvider)
-        .clearSession(sessionId: sessionId, replacementMessages: const []);
-    if (clearedSession == null) return;
-    ChatSessionService.updateCache(clearedSession);
-    ref.invalidate(memoryBookProvider(sessionId));
-    await SyncDeletionTracker.recordSessionRuntimeClear(sessionId);
-  }
-
   Future<void> renameSession(String sessionId, String newName) async {
     final chatRepo = ref.read(chatRepoProvider);
     final updated = await chatRepo.renameSession(

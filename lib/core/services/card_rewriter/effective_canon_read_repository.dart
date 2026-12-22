@@ -72,13 +72,6 @@ class EffectiveCanonReadRepository {
     () => _read(sessionId: sessionId, characterId: characterId),
   );
 
-  /// Reads using the caller's existing transaction.  This deliberately does
-  /// not reconcile source lineage or open a second transaction.
-  Future<EffectiveCanonAssemblyInput> readInTransaction({
-    required String sessionId,
-    required String characterId,
-  }) => _read(sessionId: sessionId, characterId: characterId);
-
   Future<EffectiveCanonAssemblyInput> readFromSource({
     required String sessionId,
     required Character sourceCharacter,

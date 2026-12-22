@@ -71,12 +71,6 @@ class CharacterSessionBaselineRepo {
     );
   }
 
-  Future<void> deleteBySessionId(String sessionId) {
-    return (db.delete(
-      db.characterSessionBaselineRows,
-    )..where((row) => row.chatSessionId.equals(sessionId))).go();
-  }
-
   Future<void> copyForSessionBranch({
     required String fromSessionId,
     required String toSessionId,

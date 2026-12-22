@@ -14,7 +14,6 @@ import 'package:glaze_flutter/features/chat_history/chat_picker_sheet.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_connections_sheet.dart';
 import 'package:glaze_flutter/features/personas/persona_connections_sheet.dart';
 import 'package:glaze_flutter/features/presets/preset_connections_sheet.dart';
-import 'package:glaze_flutter/shared/widgets/connection_sheet_widgets.dart';
 
 /// The first "add chat" of a run of the app, before anything read the chats.
 void main() {
@@ -70,14 +69,7 @@ void main() {
         ),
       );
       await settle();
-      tester
-          .widget<ConnectionSection>(
-            find.ancestor(
-              of: find.byIcon(Icons.chat),
-              matching: find.byType(ConnectionSection),
-            ),
-          )
-          .onAdd!();
+      await tester.tap(find.byKey(const Key('used_by_add_chat')));
       await settle();
 
       expect(find.byType(ChatPickerSheet), findsOneWidget);

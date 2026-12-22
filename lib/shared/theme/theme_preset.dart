@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -162,20 +160,6 @@ abstract class ThemePreset with _$ThemePreset {
       _$ThemePresetFromJson(json);
 }
 
-/// The names of the layout parts, as a theme file's `layout` object spells
-/// them and as the preset stores them.
-const kThemeLayoutParts = <String, String>{
-  'message': 'layoutMessage',
-  'css': 'layoutCss',
-  'contentCss': 'layoutContentCss',
-  'header': 'layoutHeader',
-  'composer': 'layoutComposer',
-  'drawerCard': 'layoutDrawerCard',
-  'drawerTab': 'layoutDrawerTab',
-  'chromeCss': 'layoutChromeCss',
-  'settings': 'layoutSettings',
-};
-
 /// The preset's own layout, part by part, as the page takes it.
 extension ThemePresetLayout on ThemePreset {
   /// The message template and stylesheet, or null when the theme has neither.
@@ -263,10 +247,6 @@ extension ThemePresetX on ThemePreset {
       _parseBubbleGradient(userBubbleGradient);
   BubbleGradient? get charBubbleGradientParsed =>
       _parseBubbleGradient(charBubbleGradient);
-  LinearGradient? get userBubbleGradientValue =>
-      _toLinearGradient(userBubbleGradientParsed);
-  LinearGradient? get charBubbleGradientValue =>
-      _toLinearGradient(charBubbleGradientParsed);
   Color? get userQuoteParsed => _parseNullableHex(userQuoteColor);
   Color? get charQuoteParsed => _parseNullableHex(charQuoteColor);
   Color? get userTextParsed => _parseNullableHex(userTextColor);
@@ -280,11 +260,6 @@ extension ThemePresetX on ThemePreset {
   Color? get uiTextGrayParsed => _parseNullableHex(uiTextGrayColor);
   Color? get borderParsed => _parseNullableHex(borderColor);
   FontWeight get uiFontWeightValue => _fontWeightFromInt(uiFontWeight);
-  FontWeight get userMessageFontWeightValue =>
-      _fontWeightFromInt(userMessageFontWeight);
-  FontWeight get charMessageFontWeightValue =>
-      _fontWeightFromInt(charMessageFontWeight);
-
   double get chatFontSizeValue {
     final v = chatFontSize;
     if (v is num) return v.toDouble();
@@ -366,23 +341,6 @@ BubbleGradient? _parseBubbleGradient(String? raw) {
   final c2 = _parseNullableHex(parts[2]);
   if (angle == null || c1 == null || c2 == null) return null;
   return BubbleGradient(angle, c1, c2);
-}
-
-/// Convert a [BubbleGradient] into a Flutter [LinearGradient] whose direction
-/// mirrors the CSS `linear-gradient(<angle>deg, …)` convention so the in-app
-/// preview matches the WebView rendering.
-LinearGradient? _toLinearGradient(BubbleGradient? g) {
-  if (g == null) return null;
-  final rad = g.angle * math.pi / 180.0;
-  // CSS angle: 0deg points up (gradient line toward the last stop), clockwise.
-  // Screen y grows downward, so the direction vector is (sin, -cos).
-  final dx = math.sin(rad);
-  final dy = -math.cos(rad);
-  return LinearGradient(
-    begin: Alignment(-dx, -dy),
-    end: Alignment(dx, dy),
-    colors: [g.color1, g.color2],
-  );
 }
 
 FontWeight _fontWeightFromInt(int value) {

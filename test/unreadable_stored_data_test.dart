@@ -8,7 +8,6 @@ import 'package:glaze_flutter/core/db/app_db.dart' hide ChatSummary;
 import 'package:glaze_flutter/core/db/app_db.dart' as rows show ChatSummary;
 import 'package:glaze_flutter/core/db/repositories/character_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
-import 'package:glaze_flutter/core/db/repositories/global_variables_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/studio_preset_repo.dart';
 import 'package:glaze_flutter/core/llm/summary_service.dart';
 import 'package:glaze_flutter/core/db/repositories/summary_repo.dart';
@@ -261,17 +260,5 @@ void main() {
       throwsFormatException,
     );
     expect((await db.select(db.characters).getSingle()).extensionsJson, '[1]');
-  });
-
-  test('global variables it cannot read are set aside', () async {
-    const key = 'glaze.global_variables';
-    SharedPreferences.setMockInitialValues({key: '{"cut'});
-    final repo = GlobalVariablesRepo.withPrefsLoader(
-      SharedPreferences.getInstance,
-    );
-    await repo.update((vars) => {...vars, 'a': 1});
-    final prefs = await SharedPreferences.getInstance();
-    expect(jsonDecode(prefs.getString(key)!), {'a': 1});
-    expect(prefs.getString('$key.unreadable'), '{"cut');
   });
 }

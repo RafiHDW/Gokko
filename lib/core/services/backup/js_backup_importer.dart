@@ -16,9 +16,7 @@ import 'js_preset_importer.dart';
 import 'library_replacement.dart';
 
 class JsBackupImporter extends BackupHelpers {
-  @override
   final AppDatabase db;
-  @override
   final ImageStorageService imageStorage;
 
   final ImportCancellationToken _cancel;
@@ -35,8 +33,12 @@ class JsBackupImporter extends BackupHelpers {
     void Function(String stage)? onProgress,
     void Function()? onReplaced,
   }) async {
-    final kv = Map<String, dynamic>.from(data['keyvalue'] as Map<dynamic, dynamic>? ?? {});
-    final ls = Map<String, dynamic>.from(data['localStorage'] as Map<dynamic, dynamic>? ?? {});
+    final kv = Map<String, dynamic>.from(
+      data['keyvalue'] as Map<dynamic, dynamic>? ?? {},
+    );
+    final ls = Map<String, dynamic>.from(
+      data['localStorage'] as Map<dynamic, dynamic>? ?? {},
+    );
 
     final characterImporter = JsCharacterImporter(db, imageStorage);
     final lorebookImporter = JsLorebookImporter(db, imageStorage);
@@ -44,7 +46,11 @@ class JsBackupImporter extends BackupHelpers {
     final chatImporter = JsChatImporter(db, imageStorage);
     final presetImporter = JsPresetImporter(db, imageStorage);
 
-    Future<void> step(String name, String label, Future<void> Function() fn) async {
+    Future<void> step(
+      String name,
+      String label,
+      Future<void> Function() fn,
+    ) async {
       _cancel.check();
       onProgress?.call(label);
       try {
@@ -57,23 +63,67 @@ class JsBackupImporter extends BackupHelpers {
     // Several steps write preferences next to their rows, so those are put
     // back when the rows are.
     await restoringPreferencesOnError(
-      () => replaceLibrary(db, () => keepingLocalConnections(db, () async {
-        await clearLibraryTables(db);
-        await step('importCharacters', 'Importing characters...', () => characterImporter.importCharacters(data['characters']));
-        await step('importPersonas', 'Importing personas...', () => characterImporter.importPersonas(data['personas']));
-        await step('importLorebooks', 'Importing lorebooks...', () => lorebookImporter.importLorebooks(kv));
-        await step('importCharacterBooks', 'Importing character books...', () => lorebookImporter.importCharacterBooks(data['characters']));
-        await step('importApiConfigs', 'Importing API configs...', () => apiConfigImporter.importApiConfigs(kv, ls, data));
-        await step('importLorebookSettings', 'Importing lorebook settings...', () => lorebookImporter.importLorebookSettings(kv, ls));
-        await step('importChats', 'Importing chats...', () => chatImporter.importChats(kv));
-        await step('importPresets', 'Importing presets...', () => presetImporter.importPresets(kv, ls));
-        await step('importJsActiveSelections', 'Importing settings...', () => _importJsActiveSelections(kv, ls));
-        await step('importTheme', 'Importing theme...', () => presetImporter.importTheme(ls, kv));
-        _cancel.check();
-        if (await _libraryIsEmpty()) {
-          throw NothingToImportException(presetImporter.skipped);
-        }
-      }, foreign: true), onReplaced: onReplaced),
+      () => replaceLibrary(
+        db,
+        () => keepingLocalConnections(db, () async {
+          await clearLibraryTables(db);
+          await step(
+            'importCharacters',
+            'Importing characters...',
+            () => characterImporter.importCharacters(data['characters']),
+          );
+          await step(
+            'importPersonas',
+            'Importing personas...',
+            () => characterImporter.importPersonas(data['personas']),
+          );
+          await step(
+            'importLorebooks',
+            'Importing lorebooks...',
+            () => lorebookImporter.importLorebooks(kv),
+          );
+          await step(
+            'importCharacterBooks',
+            'Importing character books...',
+            () => lorebookImporter.importCharacterBooks(data['characters']),
+          );
+          await step(
+            'importApiConfigs',
+            'Importing API configs...',
+            () => apiConfigImporter.importApiConfigs(kv, ls, data),
+          );
+          await step(
+            'importLorebookSettings',
+            'Importing lorebook settings...',
+            () => lorebookImporter.importLorebookSettings(kv, ls),
+          );
+          await step(
+            'importChats',
+            'Importing chats...',
+            () => chatImporter.importChats(kv),
+          );
+          await step(
+            'importPresets',
+            'Importing presets...',
+            () => presetImporter.importPresets(kv, ls),
+          );
+          await step(
+            'importJsActiveSelections',
+            'Importing settings...',
+            () => _importJsActiveSelections(kv, ls),
+          );
+          await step(
+            'importTheme',
+            'Importing theme...',
+            () => presetImporter.importTheme(ls, kv),
+          );
+          _cancel.check();
+          if (await _libraryIsEmpty()) {
+            throw NothingToImportException(presetImporter.skipped);
+          }
+        }, foreign: true),
+        onReplaced: onReplaced,
+      ),
     );
 
     // Image files keep the ids of the backup, so writing one can replace a
@@ -97,7 +147,9 @@ class JsBackupImporter extends BackupHelpers {
     List<dynamic> incoming,
   ) async {
     final stored = prefs.getString('gz_global_regex_scripts');
-    final existing = stored == null ? const <dynamic>[] : jsonDecode(stored) as List;
+    final existing = stored == null
+        ? const <dynamic>[]
+        : jsonDecode(stored) as List;
     final existingIds = {
       for (final script in existing)
         if (script is Map) script['id']?.toString(),
@@ -130,7 +182,9 @@ class JsBackupImporter extends BackupHelpers {
   }
 
   Future<void> _importJsActiveSelections(
-      Map<String, dynamic> kv, Map<String, dynamic> ls) async {
+    Map<String, dynamic> kv,
+    Map<String, dynamic> ls,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
 
     final activePresetId =
@@ -158,8 +212,7 @@ class JsBackupImporter extends BackupHelpers {
         await prefs.setString('presetConnections', presetConnections);
       } catch (_) {}
     } else if (presetConnections is Map) {
-      await prefs.setString(
-          'presetConnections', jsonEncode(presetConnections));
+      await prefs.setString('presetConnections', jsonEncode(presetConnections));
     }
 
     final personaConnections =
@@ -170,7 +223,9 @@ class JsBackupImporter extends BackupHelpers {
       } catch (_) {}
     } else if (personaConnections is Map) {
       await prefs.setString(
-          'personaConnections', jsonEncode(personaConnections));
+        'personaConnections',
+        jsonEncode(personaConnections),
+      );
     }
 
     for (final entry in ls.entries) {
@@ -199,8 +254,7 @@ class JsBackupImporter extends BackupHelpers {
       await _mergeRegexScripts(prefs, regexScriptsRaw);
     }
 
-    final memSettingsRaw =
-        ls['gz_memory_settings'] ?? kv['gz_memory_settings'];
+    final memSettingsRaw = ls['gz_memory_settings'] ?? kv['gz_memory_settings'];
     if (memSettingsRaw is String) {
       try {
         await prefs.setString('memorySettings', memSettingsRaw);

@@ -31,6 +31,4 @@ class DevModeNotifier extends Notifier<bool> {
     final prefs = await ref.read(sharedPreferencesProvider.future);
     await prefs.setBool(prefsKey, value);
   }
-
-  Future<void> toggle() => set(!state);
 }

@@ -1661,15 +1661,6 @@ class SyncEngine {
     ];
   }
 
-  Future<bool> cloudHasData() async {
-    try {
-      final files = await _adapter.listFolder(cloudBase);
-      return files.isNotEmpty;
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> wipeCloudData({
     required void Function(SyncProgress) onProgress,
   }) async {

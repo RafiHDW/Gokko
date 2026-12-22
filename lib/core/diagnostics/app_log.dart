@@ -195,8 +195,6 @@ abstract final class AppLog {
     flush();
   }
 
-  static void info(String message) => _append(LogLevel.info, message);
-
   static void warn(String message) => _append(LogLevel.warn, message);
 
   static void error(Object error, StackTrace? stack, {String? context}) {

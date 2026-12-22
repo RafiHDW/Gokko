@@ -1601,15 +1601,6 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     return b.scrollToTop();
   }
 
-  /// Arm a one-shot "stick to bottom on the next append" so sending a message
-  /// scrolls the view down even if the user had scrolled up. Called before the
-  /// new message is dispatched so the flag is set ahead of the append.
-  Future<void> requestScrollToBottomOnAppend() {
-    final b = _bridge;
-    if (b == null) return Future.value();
-    return b.requestScrollToBottomOnAppend();
-  }
-
   /// Re-asserts the WebView's bottom padding to [px]. Used on app resume to
   /// reconcile a stale padding: the native WebView freezes its JS while
   /// backgrounded, so an inset change pushed during the background transition
@@ -1629,37 +1620,10 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     );
   }
 
-  /// Pushes the mirrored glass rects at the page directly, bypassing the
-  /// widget property and the rebuild it would take to carry them down.
-  ///
-  /// The chrome moves every frame of a keyboard, drawer or composer-growth
-  /// animation, and the strips have to move with it or they sit where the
-  /// chrome was until it settles. That is affordable frame by frame only
-  /// without a rebuild, which is what this is for. The property path stays as
-  /// the level-triggered one: it re-asserts the same rects when the page is
-  /// (re)initialized or the session switches.
-  Future<void> applyBlurRegions(List<ChatOverlayBlurRegion> regions) {
-    final b = _bridge;
-    if (b == null || !_ready) return Future.value();
-    return b.setOverlayBlurRegions(regions);
-  }
-
   Future<void> scrollToMessage(String id, {bool highlight = false}) {
     final b = _bridge;
     if (b == null) return Future.value();
     return b.scrollToMessage(id, highlight: highlight);
-  }
-
-  Future<void> setSearch(String q, int i) {
-    final b = _bridge;
-    if (b == null) return Future.value();
-    return b.setSearch(query: q, activeIndex: i);
-  }
-
-  Future<void> toggleMessageSelection(String id) {
-    final b = _bridge;
-    if (b == null) return Future.value();
-    return b.toggleMessageSelection(id);
   }
 
   /// Selects every message above the last tapped one; a second call with that

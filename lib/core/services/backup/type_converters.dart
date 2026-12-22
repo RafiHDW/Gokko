@@ -13,17 +13,6 @@ mixin TypeConverters {
     return null;
   }
 
-  List<int> toIntList(dynamic value) {
-    if (value is List) {
-      return value.map((e) {
-        if (e is int) return e;
-        if (e is num) return e.toInt();
-        return int.tryParse(e.toString()) ?? 0;
-      }).toList();
-    }
-    return [1, 2];
-  }
-
   List<String> toStringList(dynamic value) {
     if (value is List) return value.map((e) => e.toString()).toList();
     if (value is String && value.isNotEmpty) {

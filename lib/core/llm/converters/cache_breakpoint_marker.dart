@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
-const String cacheBreakpointModeDepth = 'depth';
 const String cacheBreakpointModeStablePrefix = 'stable_prefix';
 
 /// Adds one `cache_control` marker to the last content block that is identical

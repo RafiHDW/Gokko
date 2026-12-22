@@ -82,24 +82,24 @@ class CharacterRepo implements SyncCharacterStore {
     final chatAt = _db.chatSessionPreviews.updatedAt.max();
     final lastChats = Subquery(
       _db.selectOnly(_db.chatSessionPreviews).join([
-        innerJoin(
-          member,
-          member.charId.equalsExp(_db.chatSessionPreviews.characterId),
-          useColumns: false,
-        ),
-      ])
+          innerJoin(
+            member,
+            member.charId.equalsExp(_db.chatSessionPreviews.characterId),
+            useColumns: false,
+          ),
+        ])
         ..addColumns([groupKey, chatAt])
         ..groupBy([groupKey]),
       'last_chats',
     );
     final lastChatAt = lastChats.ref(chatAt);
     return _db.select(_db.characters).join([
-      leftOuterJoin(
-        lastChats,
-        lastChats.ref(groupKey).equalsExp(_groupKey(_db.characters)),
-        useColumns: false,
-      ),
-    ])
+        leftOuterJoin(
+          lastChats,
+          lastChats.ref(groupKey).equalsExp(_groupKey(_db.characters)),
+          useColumns: false,
+        ),
+      ])
       ..where(_listPredicate(includeHidden))
       ..orderBy([
         OrderingTerm.asc(lastChatAt.isNull()),
@@ -206,16 +206,14 @@ class CharacterRepo implements SyncCharacterStore {
   }) {
     if (sort == CharacterSortField.lastChat) {
       return _lastChatPage(
-            limit: limit,
-            offset: offset,
-            dir: dir,
-            includeHidden: includeHidden,
-          )
-          .watch()
-          .map(
-            (rows) =>
-                rows.map((r) => _toModel(r.readTable(_db.characters))).toList(),
-          );
+        limit: limit,
+        offset: offset,
+        dir: dir,
+        includeHidden: includeHidden,
+      ).watch().map(
+        (rows) =>
+            rows.map((r) => _toModel(r.readTable(_db.characters))).toList(),
+      );
     }
     return (_db.select(_db.characters)
           ..where((t) => _listPredicate(includeHidden))
@@ -369,7 +367,6 @@ class CharacterRepo implements SyncCharacterStore {
     });
   }
 
-  @override
   Future<void> delete(String id) async {
     await CharacterDeletionRepo(_db).deleteCharacters({id});
   }

@@ -27,6 +27,9 @@ class GenericEditorField {
   type; // 'text', 'number', 'tags', 'textarea', 'greeting_list', 'select', 'switch', 'info'
   final bool expandable;
   final String? helpTerm;
+
+  /// One line of help under the label.
+  final String? description;
   final String? placeholder;
   final int? rows;
   final List<Map<String, dynamic>>?
@@ -40,6 +43,7 @@ class GenericEditorField {
     this.type = 'text',
     this.expandable = false,
     this.helpTerm,
+    this.description,
     this.placeholder,
     this.rows,
     this.options,
@@ -48,11 +52,24 @@ class GenericEditorField {
   });
 }
 
+/// A group of fields. Name first, then what the thing does, then when it
+/// applies, and one [advanced] section last.
 class GenericEditorSection {
   final String? title;
+
+  /// Muted line under the [title].
+  final String? description;
   final List<GenericEditorField> fields;
 
-  const GenericEditorSection({this.title, required this.fields});
+  /// Folded until tapped, titled "Advanced" unless [title] says otherwise.
+  final bool advanced;
+
+  const GenericEditorSection({
+    this.title,
+    this.description,
+    required this.fields,
+    this.advanced = false,
+  });
 }
 
 class GenericEditor extends StatefulWidget {
@@ -461,7 +478,10 @@ class _GenericEditorState extends State<GenericEditor> {
   static const double _narrowDesktopAvatarMax = 320;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      QuietMenuGroups(child: Builder(builder: _buildForm));
+
+  Widget _buildForm(BuildContext context) {
     _desktop = isDesktopLayout(context);
     _filling =
         widget.fillField != null &&
@@ -612,7 +632,8 @@ class _GenericEditorState extends State<GenericEditor> {
     bool fills(GenericEditorField field) =>
         _filling && field.key == widget.fillField;
     final group = MenuGroup(
-      header: section.title,
+      header: section.advanced ? null : section.title,
+      description: section.description,
       headerVariant: MenuGroupHeaderVariant.accentCaps,
       items: [
         for (final field in visibleFields)
@@ -621,6 +642,12 @@ class _GenericEditorState extends State<GenericEditor> {
               : _buildFieldItem(field),
       ],
     );
+    if (section.advanced) {
+      return MenuCollapsibleSection(
+        label: section.title ?? 'section_advanced'.tr(),
+        children: [group],
+      );
+    }
     return visibleFields.any(fills) ? Expanded(child: group) : group;
   }
 
@@ -640,6 +667,7 @@ class _GenericEditorState extends State<GenericEditor> {
         return MenuFieldItem(
           label: field.label,
           helpTerm: field.helpTerm,
+          description: field.description,
           controller: ctrl,
           placeholder: field.placeholder,
           keyboardType: field.type == 'number'
@@ -661,6 +689,7 @@ class _GenericEditorState extends State<GenericEditor> {
           builder: (anchor) => MenuSelectorItem(
             label: field.label,
             helpTerm: field.helpTerm,
+            description: field.description,
             currentValue: _getSelectedLabel(field),
             onTap: () => _openSelectSelector(field, anchor),
           ),
@@ -669,6 +698,7 @@ class _GenericEditorState extends State<GenericEditor> {
         return MenuSwitchItem(
           label: field.label,
           helpTerm: field.helpTerm,
+          description: field.description,
           value: _localItem[field.key] as bool? ?? false,
           onChanged: (value) {
             setState(() => _localItem[field.key] = value);

@@ -13,7 +13,6 @@ abstract class SyncCharacterStore {
   Future<List<Character>> getAll();
   Future<Character?> getById(String id);
   Future<void> put(Character c);
-  Future<void> delete(String id);
 }
 
 abstract class SyncChatStore {
@@ -27,7 +26,6 @@ abstract class SyncChatStore {
     required String sessionId,
     required ChatSession? Function(ChatSession session) mutate,
   });
-  Future<void> delete(String id);
 }
 
 abstract class SyncPersonaStore {
@@ -46,15 +44,12 @@ abstract class SyncPresetStore {
 
 abstract class SyncApiConfigStore {
   Future<List<ApiConfig>> getAll();
-  Future<ApiConfig?> getById(String id);
   Future<void> put(ApiConfig c);
   Future<void> delete(String id);
 }
 
 abstract class SyncLorebookStore {
   Future<List<Lorebook>> getAll();
-  Future<Lorebook?> getById(String id);
-  Future<void> put(Lorebook l);
 
   /// [keepUnreadable] keeps the stored entries this build cannot read; false
   /// when [lorebooks] are complete copies that replace the stored ones.

@@ -17,7 +17,7 @@ import '../../../core/utils/error_format.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
-import '../../../shared/widgets/help_tip.dart';
+import '../../../shared/widgets/header_title.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -987,23 +987,9 @@ class _JanitorLorebookCaptureState
       // The help sits with the title it explains — the same inline [HelpTip]
       // every group header uses — and the header's action slot carries the
       // settings that change what the flow does.
-      titleWidget: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              'catalog_lorebooks_title'.tr(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-                color: cs.onSurface,
-              ),
-            ),
-          ),
-          const HelpTip(term: _kHelpTermExtraction, size: 18),
-        ],
+      titleWidget: HeaderTitle(
+        'catalog_lorebooks_title'.tr(),
+        help: _kHelpTermExtraction,
       ),
       startExpanded: true,
       // Past the first stage a back gesture steps back one stage — the same

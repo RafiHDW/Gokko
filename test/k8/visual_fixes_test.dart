@@ -17,7 +17,6 @@ import 'package:glaze_flutter/features/settings/widgets/chat_layout_picker.dart'
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
-import 'package:glaze_flutter/shared/widgets/connection_sheet_widgets.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_fab.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_switch.dart';
 import 'package:glaze_flutter/shared/widgets/selection_bar.dart';
@@ -255,9 +254,7 @@ void main() {
               textScaler: TextScaler.linear(2.0),
             ),
             child: const Scaffold(
-              body: SingleChildScrollView(
-                child: LorebookConnectionsSheet(lorebookId: 'lb-overflow-test'),
-              ),
+              body: LorebookConnectionsSheet(lorebookId: 'lb-overflow-test'),
             ),
           ),
         ),
@@ -273,12 +270,12 @@ void main() {
           'Overflow errors: ${errors.map((e) => e.exceptionAsString()).join('\n')}',
     );
 
-    final chips = tester
-        .widgetList<ConnectionScopeChip>(find.byType(ConnectionScopeChip))
-        .toList();
-    expect(chips, hasLength(3));
-    expect(chips.any((c) => c.color == Colors.purple), isFalse);
-    expect(chips.any((c) => c.color == darkTheme.colorScheme.primary), isTrue);
+    expect(find.byKey(const Key('used_by_add_character')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('used_by_add_chat')),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
 
     await _capturePreview('lorebook-connections-320-2x');
   });

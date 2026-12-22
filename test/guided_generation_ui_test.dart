@@ -34,6 +34,9 @@ void main() {
   final editor = File(
     'lib/features/presets/preset_editor_screen.dart',
   ).readAsStringSync();
+  final parts = File(
+    'lib/features/presets/preset_part_editors.dart',
+  ).readAsStringSync();
   final guidanceField = File(
     'lib/features/chat/widgets/composer_guidance_field.dart',
   ).readAsStringSync();
@@ -50,25 +53,24 @@ void main() {
   group('the Guided Generation block is editable', () {
     test('the block routes to its own editor', () {
       expect(editor, contains("block.id == 'guided_generation'"));
-      expect(editor, contains('_GuidedGenerationBlockEditor('));
+      expect(editor, contains('GuidedPartEditor('));
     });
 
     test('it offers both prompts and the explanatory line', () {
-      final body = _bodyAfter(editor, 'class _GuidedGenerationBlockEditor');
+      final body = _bodyAfter(parts, 'class GuidedPartEditor');
 
       expect(body, contains("'guided_generation_block_hint'.tr()"));
       expect(body, contains("'label_guided_generation_prompt'.tr()"));
       expect(body, contains("'label_guided_impersonation_prompt'.tr()"));
       // The same role/insertion/depth the other blocks carry.
-      expect(body, contains("key: 'role'"));
-      expect(body, contains("key: 'insertionMode'"));
-      expect(body, contains("key: 'depth'"));
+      expect(body, contains('_placeSection()'));
+      expect(body, contains('_advancedSection()'));
     });
 
     test('the prompts are lifted out before the rest is read as a block', () {
       // `PresetBlock.fromJson` would drop them, and the preset would silently
       // keep its old text while the editor showed the new one.
-      final body = _bodyAfter(editor, 'class _GuidedGenerationBlockEditor');
+      final body = _bodyAfter(parts, 'class GuidedPartEditor');
 
       expect(body, contains('..remove(_generationKey)'));
       expect(body, contains('..remove(_impersonationKey)'));

@@ -109,10 +109,6 @@ class DropboxAdapter implements CloudAdapter {
   }
 
   @override
-  Future<bool> isConnected() =>
-      _auth.isConnected ? Future.value(true) : Future.value(false);
-
-  @override
   Future<void> ensureFolder(String path) async {
     final stripped = _stripPrefix(path);
     if (_ensuredFolders.contains(stripped)) return;

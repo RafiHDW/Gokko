@@ -14,7 +14,6 @@ import 'package:glaze_flutter/features/chat/composer_pins_provider.dart';
 import 'package:glaze_flutter/features/chat/state/chat_drawer_editing_provider.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/chat/widgets/composer_buttons.dart';
-import 'package:glaze_flutter/features/chat/widgets/input_bar.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -866,47 +865,6 @@ void main() {
 
       await tester.tap(stopButton);
       expect(stopCalls, 1);
-    });
-  });
-
-  group('InputBar', () {
-    late List<String> sentMessages;
-
-    Widget buildInputBar() {
-      sentMessages = [];
-      return ProviderScope(
-        child: MaterialApp(
-          home: Scaffold(
-            body: InputBar(
-              onSend: (text) => sentMessages.add(text),
-              isGenerating: false,
-            ),
-          ),
-        ),
-      );
-    }
-
-    testWidgets('TextField has textCapitalization.sentences', (tester) async {
-      await tester.pumpWidget(buildInputBar());
-      final textField = tester.widget<TextField>(find.byType(TextField));
-      expect(textField.textCapitalization, TextCapitalization.sentences);
-    });
-
-    testWidgets('onTap unfocuses then refocuses when already focused', (
-      tester,
-    ) async {
-      await tester.pumpWidget(buildInputBar());
-
-      final textField = tester.widget<TextField>(find.byType(TextField));
-      final focusNode = textField.focusNode!;
-
-      focusNode.requestFocus();
-      await tester.pump();
-      expect(focusNode.hasFocus, isTrue);
-
-      await tester.tap(find.byType(TextField));
-      await tester.pump();
-      expect(focusNode.hasFocus, isTrue);
     });
   });
 }

@@ -592,19 +592,9 @@ session itself is deleted.
 
 ### Write path
 
-Studio Ledger applies typed tracker operations, re-reads the resulting state,
-and upserts an immutable snapshot at that anchor via
-`TrackerSnapshotRepo.upsertTrackers`. The snapshot is initially `committed=0`.
-
-`commitLatest` is called by `ChatNotifier.sendMessage` just before the next
-generation starts. Committed snapshots are surfaced by the read path;
-uncommitted snapshots are tentative state from the most recent Ledger pass.
-
-`CleanerStage` normally pre-creates the `'cleaned'` agent swipe and immediately
-clones the parent agent-swipe snapshot into its new anchor, before cleaner
-streaming begins. `PostCleanerService.applyCleanedText` retains the same clone
-as a fallback for the append-after-cleaning path when no pre-created swipe is
-available.
+Nothing in Gokko writes new snapshots: Studio Ledger did, and it is gone. A
+library from Glaze can hold them, so branches copy them, message deletes roll
+them back, and backups and cloud sync carry them.
 
 ### Read path (snapshot-first)
 

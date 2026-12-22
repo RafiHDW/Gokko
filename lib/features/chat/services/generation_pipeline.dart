@@ -29,8 +29,6 @@ import '../state/continue_failure_provider.dart';
 
 // Re-export for backward compatibility (tracker_memory_recovery_service,
 // test files).
-export 'pipeline_utils.dart'
-    show extractRecentHistoryText, selectStudioLedgerTextAfterCleaner;
 
 /// Result of [GenerationPipeline.run] when the regen target's id did not
 /// match what the service wrote back (e.g. a stale completion after a new

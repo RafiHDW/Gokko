@@ -10,9 +10,6 @@ import 'st_chat_reader.dart';
 
 export 'st_chat_reader.dart' show ChatImportResult;
 
-@Deprecated('Use FileExportResult instead.')
-typedef ChatExportResult = FileExportResult;
-
 Future<FileExportResult> exportChatAsJsonl({
   required ChatSession session,
   required Character character,

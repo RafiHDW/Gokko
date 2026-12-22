@@ -21,8 +21,6 @@ class MagicDrawerStatsService {
 
   bool _disposed = false;
 
-  bool get isActive => !_disposed;
-
   void _ensureActive() {
     if (_disposed) {
       throw StateError('MagicDrawerStatsService has been disposed');

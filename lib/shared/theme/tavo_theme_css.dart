@@ -54,8 +54,6 @@ class _CssOutput {
   final content = StringBuffer();
   final chrome = StringBuffer();
 
-  bool get isEmpty => page.isEmpty && content.isEmpty && chrome.isEmpty;
-
   void add(_Kind kind, String text) {
     if (text.trim().isEmpty) return;
     _buffer(kind).writeln(text);
@@ -66,12 +64,6 @@ class _CssOutput {
     _Kind.content => content,
     _Kind.chrome => chrome,
   };
-
-  void addAll(_CssOutput other) {
-    add(_Kind.page, other.page.toString());
-    add(_Kind.content, other.content.toString());
-    add(_Kind.chrome, other.chrome.toString());
-  }
 }
 
 enum _Kind { page, content, chrome }

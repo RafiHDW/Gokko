@@ -85,47 +85,6 @@ class SessionLorebookEmbeddingJobRepo {
         )..where((row) => row.id.equals(pending.id))).getSingle();
       });
 
-  Future<int> recoverInterrupted() {
-    final now = currentTimestampSeconds();
-    return (db.update(
-      db.sessionLorebookEmbeddingJobRows,
-    )..where((row) => row.status.equals('running'))).write(
-      SessionLorebookEmbeddingJobRowsCompanion(
-        status: const Value('pending'),
-        lastError: const Value('interrupted'),
-        updatedAt: Value(now),
-      ),
-    );
-  }
-
-  Future<SessionLorebookEmbeddingJobRow?> getById(String id) => (db.select(
-    db.sessionLorebookEmbeddingJobRows,
-  )..where((row) => row.id.equals(id))).getSingleOrNull();
-
-  Future<bool> supersede({
-    required String id,
-    required String expectedCheckpointId,
-    required String expectedContentHash,
-    String? reason,
-  }) async {
-    final changed =
-        await (db.update(db.sessionLorebookEmbeddingJobRows)..where(
-              (row) =>
-                  row.id.equals(id) &
-                  row.status.equals('running') &
-                  row.checkpointId.equals(expectedCheckpointId) &
-                  row.expectedContentHash.equals(expectedContentHash),
-            ))
-            .write(
-              SessionLorebookEmbeddingJobRowsCompanion(
-                status: const Value('superseded'),
-                lastError: Value(reason),
-                updatedAt: Value(currentTimestampSeconds()),
-              ),
-            );
-    return changed == 1;
-  }
-
   Future<bool> finish({
     required String id,
     required String expectedCheckpointId,

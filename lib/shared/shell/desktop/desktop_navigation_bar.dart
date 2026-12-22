@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/platform/desktop_window.dart';
 import '../../theme/surface_colors.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/nav_tab_button.dart';
@@ -36,7 +37,9 @@ class DesktopNavigationBar extends ConsumerWidget {
         (entries) => resolveShellHeader(entries, branch)?.config,
       ),
     );
-    final back = config?.showBack == true || !isRoot;
+    // Everywhere else the page draws its own arrow, and one way back is enough.
+    // The app's own title bar carries the title without it.
+    final back = usesCustomAppTitleBar && (config?.showBack == true || !isRoot);
     final backLabel = MaterialLocalizations.of(context).backButtonTooltip;
 
     void selectTab(int index) => handleNavTabTap(
@@ -68,7 +71,7 @@ class DesktopNavigationBar extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (back)
-                          const Icon(Icons.arrow_back_ios_new_rounded, size: 15)
+                          const Icon(Icons.arrow_back_rounded, size: 18)
                         else
                           const ShellBrandMark(),
                         const SizedBox(width: 8),

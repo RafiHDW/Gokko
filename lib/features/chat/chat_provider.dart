@@ -436,14 +436,6 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     tagEnd: tagEnd,
   );
 
-  /// Replaces a message's text for an ext-block rewrite; see
-  /// [ChatMessageOpsController.replaceMessageText].
-  Future<ChatSession?> replaceMessageText(String messageId, String text) =>
-      _messageOpsCtrl.replaceMessageText(messageId, text);
-
-  Future<void> moveMessage(int fromIndex, int toIndex) =>
-      _messageOpsCtrl.moveMessage(fromIndex, toIndex);
-
   Future<void> deleteMessage(int index) => _messageOpsCtrl.deleteMessage(index);
 
   Future<void> deleteMessages(Set<int> indices) =>
@@ -468,9 +460,6 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   Future<void> toggleMessageHidden(int index) =>
       _messageOpsCtrl.toggleMessageHidden(index);
 
-  Future<void> setMessagesHidden(Set<String> ids, {required bool hidden}) =>
-      _messageOpsCtrl.setMessagesHidden(ids, hidden: hidden);
-
   Future<void> toggleImageHidden(int index) =>
       _messageOpsCtrl.toggleImageHidden(index);
 
@@ -482,14 +471,6 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
 
   /// See [ChatMessageOpsController.unpinHistoryAnchor].
   Future<void> unpinHistoryAnchor() => _messageOpsCtrl.unpinHistoryAnchor();
-
-  Future<void> hideTopMessages(int count) =>
-      _messageOpsCtrl.hideTopMessages(count);
-
-  Future<void> clearChat() async {
-    await stopReply();
-    await _messageOpsCtrl.clearChat();
-  }
 
   Future<void> setSwipe(int messageIndex, int swipeId) =>
       _swipeCtrl.setSwipe(messageIndex, swipeId);
@@ -538,8 +519,6 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     _pendingImpersonationGuidance = null;
     return _runSessionChange(_sessionCtrl.createNewSession);
   }
-
-  Future<List<ChatSession>> getSessions() => _sessionCtrl.getSessions();
 
   Future<ChatSession?> branchSession(int index) async {
     _sessionChangesInFlight++;

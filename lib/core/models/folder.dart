@@ -44,22 +44,4 @@ class Folder {
     this.createdAt = 0,
     this.updatedAt = 0,
   });
-
-  Folder copyWith({
-    String? id,
-    FolderDomain? domain,
-    String? name,
-    String? color,
-    int? sortOrder,
-    int? createdAt,
-    int? updatedAt,
-  }) => Folder(
-    id: id ?? this.id,
-    domain: domain ?? this.domain,
-    name: name ?? this.name,
-    color: color ?? this.color,
-    sortOrder: sortOrder ?? this.sortOrder,
-    createdAt: createdAt ?? this.createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
-  );
 }

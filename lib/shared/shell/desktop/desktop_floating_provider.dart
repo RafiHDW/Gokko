@@ -223,14 +223,6 @@ class DesktopWindowsNotifier extends Notifier<List<DesktopWindow>> {
     }
   }
 
-  void closeAll() {
-    for (final window in state) {
-      final rect = window.rect;
-      if (rect != null) _lastRects[window.rootView] = rect;
-    }
-    state = const [];
-  }
-
   /// Raises window [id] to the top, restoring it if minimized.
   void focus(int id) {
     final window = byId(id);

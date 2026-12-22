@@ -72,8 +72,6 @@ class ChatSessionController {
     _setState(AsyncData(ChatState(session: session)));
   }
 
-  Future<List<ChatSession>> getSessions() => _sessionSvc.getSessions(_charId);
-
   Future<ChatSession?> branchSession(int index) async {
     final epoch = ++_switchEpoch;
     final current = _getState().value;

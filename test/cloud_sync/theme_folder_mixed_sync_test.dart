@@ -209,7 +209,6 @@ class DeviceManifestProvider implements SyncManifestProvider {
   Future<void> writeLocalManifest(SyncManifest manifest) async =>
       stored = jsonEncode(manifest.toJson());
 
-  @override
   Future<void> clearLocalManifest() async => stored = null;
 
   @override

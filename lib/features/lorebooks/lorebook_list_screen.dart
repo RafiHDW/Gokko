@@ -28,7 +28,7 @@ import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_toast.dart';
-import '../../shared/widgets/help_tip.dart';
+import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
@@ -211,24 +211,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
-  Widget _titleText(String text, {bool help = false}) => Row(
-    children: [
-      Flexible(
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w500,
-            color: context.cs.onSurface,
-          ),
-        ),
-      ),
-      if (help) const HelpTip(term: 'lorebook'),
-    ],
-  );
-
   Widget _buildSearchField() {
     return TextField(
       controller: _searchCtrl,
@@ -265,13 +247,13 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     if (editing) {
       titleWidget = _editorChrome.titleWidget;
     } else if (settings) {
-      titleWidget = _titleText('section_global_settings'.tr());
+      titleWidget = HeaderTitle('section_global_settings'.tr());
     } else if (_searchExpanded) {
       titleWidget = _buildSearchField();
     } else if (folderId != null) {
-      titleWidget = _titleText(_folderName(folderId) ?? 'menu_lorebooks'.tr());
+      titleWidget = HeaderTitle(_folderName(folderId) ?? 'menu_lorebooks'.tr());
     } else {
-      titleWidget = _titleText('menu_lorebooks'.tr(), help: true);
+      titleWidget = HeaderTitle('menu_lorebooks'.tr(), help: 'lorebook');
     }
 
     return GlazeListScreen(

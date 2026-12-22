@@ -54,14 +54,6 @@ class DatacatApiException implements Exception {
   /// unapproved scope. Retrying changes nothing.
   bool get isForbidden => status == 403;
 
-  /// Whether the linked user token was missing, expired, or no longer bound to
-  /// a logged-in account. The account has to be linked again.
-  bool get isUnauthorized => status == 401;
-
-  /// Whether the thing asked for is gone: an expired link or challenge (410),
-  /// or a character/creator that is not there (404).
-  bool get isGone => status == 404 || status == 410;
-
   /// Whether the flow is not in the state this call needs, so the answer is to
   /// wait and ask again — a token exchange for a link the user has not approved
   /// yet, or for a challenge they have not solved.
@@ -78,8 +70,6 @@ class DatacatApiException implements Exception {
   /// that answers 403 by verifying again would put a challenge in front of the
   /// user that cannot possibly help.
   bool get isClientNotApproved => code == 'CLIENT_API_CLIENT_NOT_APPROVED';
-
-  bool get isRateLimited => status == 429;
 
   @override
   String toString() => message;

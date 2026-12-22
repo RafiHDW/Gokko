@@ -50,7 +50,6 @@ class SharedFakeCloud implements CloudAdapter {
   /// Called after each successful upload, with its path.
   void Function(String path)? afterUpload;
 
-  @override
   Future<bool> isConnected() async => true;
   @override
   Future<void> ensureFolder(String path) async {
@@ -195,7 +194,6 @@ class ApiStore extends _MapStore<ApiConfig> implements SyncApiConfigStore {
 }
 
 class LorebookStore extends _MapStore<Lorebook> implements SyncLorebookStore {
-  @override
   Future<void> put(Lorebook l) async => data[l.id] = l;
   @override
   Future<void> putAll(
@@ -264,7 +262,6 @@ class ChatStore implements SyncChatStore {
   Future<ChatSession?> getById(String id) async => data[id];
   @override
   Future<void> put(ChatSession s) async => data[s.id] = s;
-  @override
   Future<void> delete(String id) async => data.remove(id);
 }
 
@@ -440,7 +437,6 @@ class PrefsManifestProvider implements SyncManifestProvider {
   @override
   Future<void> writeLocalManifest(SyncManifest m) =>
       builder.writeLocalManifest(m);
-  @override
   Future<void> clearLocalManifest() => builder.clearLocalManifest();
   @override
   Future<void> clearDeleted(Set<String> keys) => builder.clearDeleted(keys);

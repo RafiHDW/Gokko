@@ -38,15 +38,3 @@ dynamic parseExtraRequestValue(String value) {
     return value;
   }
 }
-
-List<ExtraRequestParameter> mergeExtraRequestParameters(
-  List<ExtraRequestParameter> base,
-  List<ExtraRequestParameter> overrides,
-) {
-  final merged = <String, ExtraRequestParameter>{};
-  for (final parameter in [...base, ...overrides]) {
-    final key = parameter.key.trim();
-    if (key.isNotEmpty) merged[key] = parameter;
-  }
-  return merged.values.toList(growable: false);
-}

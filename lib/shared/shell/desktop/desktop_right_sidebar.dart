@@ -383,8 +383,8 @@ class _StripBackButton extends ConsumerWidget {
             )
           : null,
       child: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-        color: context.cs.primary,
+        icon: const Icon(Icons.arrow_back_rounded),
+        color: context.cs.onSurface,
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
         onPressed: () => panel.back.run(() => closeRightSidebarPanel(ref)),
       ),

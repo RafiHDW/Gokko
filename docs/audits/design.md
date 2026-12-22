@@ -297,6 +297,10 @@ order. Small change, used in every chat.
 *Done when* a new reply is one tap or one swipe, and the old one is kept.
 
 **3. One frame for everything** · U1–U4, U8, U9
+**Done** on 2026-12-22, except U4 (autosave), which goes with the screens it is
+about: memory and summary in batch 5, creating a character in batch 4. Imported
+glass themes keep their floating header, now with the plain arrow.
+
 Flat header, plain arrow, one switch, autosave, one desktop back control and a
 900 cap across Memory, Inspector, Author's Notes, Glossary, Backups, Cloud Sync
 and the editors. Mostly shared widgets. Do this before batches 4–7.
@@ -309,9 +313,21 @@ Character editor, persona editor, details, variations.
 Memory, memory settings, summary settings, entry editor. Off / Suggest /
 Automatic, one Advanced section, one save model.
 
+**Done** on 2026-12-22. New memories has four choices, not three: "Mark only"
+is what the app always did out of the box (suggestions line up, the model is
+asked on a tap), and folding it into Suggest would have started spending
+requests for everyone. The three stored switches stay as they were. Summary and
+memory keep a settings page each, since each opens from its own tab. The entry
+editor keeps Save: its text is long and has no undo. Author's Notes is done
+too; the Inspector, requests, triggered items, statistics and tokenizer rows go
+with batch 8.
+
 **6. Prompt editors**
 Preset editor and its parts, lorebook list, entries, entry and settings, regex
 list and editor. One shared editor pattern with name first and Advanced last.
+The preset editor, its parts and "Where it's used" (presets, personas and
+lorebooks share one sheet) are done. The shared form is quiet now, so the
+character and persona editors follow it.
 
 **7. Finding and importing** · F2
 Catalog and library filters, link import, logins, refused card, extraction.
@@ -333,8 +349,6 @@ If only two get done, do 1 and 2: they decide whether a new user stays.
 
 ## Other things noticed
 
-- [UI_KIT.md](../UI_KIT.md) describes the kit's page header as a floating glass
-  one; DESIGN.md makes the flat one the rule. Update it with batch 3.
 - [WORKFLOW.md](../WORKFLOW.md) still tells you in one place to open pull
   requests against `hydall/Glaze:main`.
 - Eleven existing screenshot tests fail against today's app (chat header,

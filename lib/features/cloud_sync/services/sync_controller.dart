@@ -56,7 +56,6 @@ class SyncController {
   bool get isConnectingGdrive => _isConnectingGdrive;
   bool get isDisconnecting => _isDisconnecting;
   bool get isWiping => _isWiping;
-  bool get isResolvingConflicts => _isResolvingConflicts;
   Map<String, dynamic>? get syncResult => _syncResult;
   bool get syncIncludeApiKeys => _syncIncludeApiKeys;
   String? get gdriveFolderId => _gdriveFolderId;

@@ -19,7 +19,6 @@ import '../../core/utils/id_generator.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
-import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/banner_crop.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../../shared/widgets/banner_crop_sheet.dart';
@@ -31,7 +30,7 @@ import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_tab_bar.dart';
 import '../../shared/widgets/glaze_toast.dart';
-import '../../shared/widgets/help_tip.dart';
+import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/sheet_view.dart';
 
 /// Opens the editor for character [charId]: on desktop in a floating window of
@@ -703,11 +702,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(charactersProvider, (_, _) {
-      unawaited(
-        _session?.refresh(
-          () => _characters.getById(_effectiveId),
-        ),
-      );
+      unawaited(_session?.refresh(() => _characters.getById(_effectiveId)));
     });
     if (_loading) {
       return SheetView(
@@ -746,25 +741,12 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
           ? {const SingleActivator(LogicalKeyboardKey.escape): _handleBack}
           : const {},
       child: SheetView(
-        titleWidget: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                widget.isNew
-                    ? "${'create_new'.tr()} ${'sheet_title_char_options'.tr()}"
-                    : "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w500,
-                  color: context.cs.onSurface,
-                ),
-              ),
-            ),
-            const HelpTip(term: 'character'),
-          ],
+        maxBodyWidth: double.infinity,
+        titleWidget: HeaderTitle(
+          widget.isNew
+              ? "${'create_new'.tr()} ${'sheet_title_char_options'.tr()}"
+              : "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
+          help: 'character',
         ),
         showBack: true,
         canPop: !_hasUnsavedNewDraft,

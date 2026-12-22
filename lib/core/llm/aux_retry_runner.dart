@@ -46,12 +46,6 @@ class AuxCallOutcome {
   });
 
   bool get isOk => status == AgentOperationStatus.ok;
-
-  LlmCaptureContext? get selectedCaptureContext {
-    final context = captureContext;
-    if (context == null || attempts.isEmpty) return context;
-    return context.withAttempt(attempts.last.attempt);
-  }
 }
 
 /// Retry policy for [AuxRetryRunner]. Default: 3 attempts, 1s/2s/4s

@@ -75,10 +75,10 @@ class PublicLorebook {
   /// Convert to a Glaze [Lorebook]. When [characterId] is given the book is
   /// scoped to that character, otherwise global.
   Lorebook toLorebook({String? characterId}) => convertJanitorScript(
-        rawEntries,
-        name: title.isNotEmpty ? title : 'Janitor Lorebook',
-        characterId: characterId,
-      );
+    rawEntries,
+    name: title.isNotEmpty ? title : 'Janitor Lorebook',
+    characterId: characterId,
+  );
 
   /// Convert to a SillyTavern World Info `{entries:{...}}` map for `.json`
   /// export.
@@ -118,14 +118,18 @@ List<JanitorScriptRef> lorebookScriptRefs(Map<String, dynamic>? meta) {
   if (scripts is! List) return const [];
   return scripts
       .whereType<Map<String, dynamic>>()
-      .where((s) =>
-          (s['type'] == 'lorebook' || s['type'] == 'advanced') &&
-          s['id'] != null)
-      .map((s) => JanitorScriptRef(
-            id: s['id'].toString(),
-            title: (s['title'] ?? '').toString(),
-            isPublic: s['is_public'] != false,
-          ))
+      .where(
+        (s) =>
+            (s['type'] == 'lorebook' || s['type'] == 'advanced') &&
+            s['id'] != null,
+      )
+      .map(
+        (s) => JanitorScriptRef(
+          id: s['id'].toString(),
+          title: (s['title'] ?? '').toString(),
+          isPublic: s['is_public'] != false,
+        ),
+      )
       .toList();
 }
 
@@ -205,8 +209,9 @@ String _parsePublishedContent(String html) {
 /// Never throws — returns '' when the page can't be read (e.g. closed page).
 Future<String> _fetchScriptDescription(String scriptId) async {
   try {
-    final body =
-        await JanitorWebViewProxy.instance.fetch('$_origin/scripts/$scriptId');
+    final body = await JanitorWebViewProxy.instance.fetch(
+      '$_origin/scripts/$scriptId',
+    );
     return _parsePublishedContent(body);
   } catch (e) {
     debugPrint('[janitor-public-lore] scripts page $scriptId failed: $e');
@@ -222,19 +227,24 @@ Future<PublicLorebook> fetchPublicLorebook(
   String title = '',
 }) async {
   try {
-    final body = await JanitorWebViewProxy.instance
-        .fetch('$_origin/hampter/script/$scriptId');
+    final body = await JanitorWebViewProxy.instance.fetch(
+      '$_origin/hampter/script/$scriptId',
+    );
     final rec = jsonDecode(body);
     if (rec is! Map) {
       return PublicLorebook(
-          id: scriptId, title: title, error: 'response was not JSON');
+        id: scriptId,
+        title: title,
+        error: 'response was not JSON',
+      );
     }
     // The real description lives on the lorebook's public /scripts page, not in
     // the /hampter record (whose `description` is usually empty). Stored as
     // plain text (closed pages fall back to the empty hampter description).
     final pageDesc = await _fetchScriptDescription(scriptId);
     final description = _stripHtml(
-        pageDesc.isNotEmpty ? pageDesc : (rec['description'] ?? '').toString());
+      pageDesc.isNotEmpty ? pageDesc : (rec['description'] ?? '').toString(),
+    );
     final entries = parseScriptEntries(rec);
     final usable = entries
         .whereType<Map<String, dynamic>>()
@@ -344,31 +354,21 @@ List<String> publicEntryContents(List<PublicLorebook> books) {
   return out;
 }
 
-/// Split raw captured lorebook text into keyless entries (one per blank-line
-/// separated block), in JanitorAI's native shape. Used by the "download raw"
-/// path so the same [convertJanitorScript] / [janitorScriptToTavernJson]
-/// builders produce a Glaze [Lorebook] or a SillyTavern `.json` with no trigger
-/// keys/rules. Port of JAR `app.js` `downloadRaw`.
-List<Map<String, dynamic>> rawLorebookEntries(String text) {
-  final blocks = text
-      .split(RegExp(r'\n\s*\n'))
-      .map((b) => b.trim())
-      .where((b) => b.isNotEmpty)
-      .toList();
-  return [
-    for (var i = 0; i < blocks.length; i++)
-      {'content': blocks[i], 'comment': 'Entry ${i + 1}', 'key': <String>[]},
-  ];
-}
-
 // ─── Conversion ──────────────────────────────────────────────────────────────
 
 List<String> _asKeys(dynamic v) {
   if (v is List) {
-    return v.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+    return v
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
   if (v is String) {
-    return v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    return v
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
   return const [];
 }
@@ -431,10 +431,15 @@ String? _placementPosition(Map<String, dynamic> e) {
 LorebookEntry _toEntry(Map<String, dynamic> e, int index) {
   final keys = _asKeys(e['key'] ?? e['keys'] ?? e['keysRaw'] ?? e['keywords']);
   final secondary = _asKeys(
-      e['keysecondary'] ?? e['secondary_keys'] ?? e['keySecondary']);
+    e['keysecondary'] ?? e['secondary_keys'] ?? e['keySecondary'],
+  );
   final content = (e['content'] ?? e['text'] ?? '').toString();
   final comment =
-      (e['comment'] ?? e['title'] ?? e['name'] ?? e['category'] ?? 'Entry $index')
+      (e['comment'] ??
+              e['title'] ??
+              e['name'] ??
+              e['category'] ??
+              'Entry $index')
           .toString()
           .trim();
   final rawProb = e['probability'];
@@ -458,9 +463,12 @@ LorebookEntry _toEntry(Map<String, dynamic> e, int index) {
             selective: stBool(e['selective']) ?? true,
           ),
     probability: probability,
-    caseSensitive: e['case_sensitive'] is bool ? e['case_sensitive'] as bool : null,
-    matchWholeWords:
-        e['match_whole_words'] is bool ? e['match_whole_words'] as bool : null,
+    caseSensitive: e['case_sensitive'] is bool
+        ? e['case_sensitive'] as bool
+        : null,
+    matchWholeWords: e['match_whole_words'] is bool
+        ? e['match_whole_words'] as bool
+        : null,
     preventRecursion: e['prevent_recursion'] == true,
   );
 }
@@ -516,7 +524,8 @@ int _tavernPosition(dynamic pos) {
 Map<String, dynamic> _tavernEntry(Map<String, dynamic> e, int uid) {
   final key = _asKeys(e['key'] ?? e['keys'] ?? e['keysRaw'] ?? e['keywords']);
   final keysecondary = _asKeys(
-      e['keysecondary'] ?? e['secondary_keys'] ?? e['keySecondary']);
+    e['keysecondary'] ?? e['secondary_keys'] ?? e['keySecondary'],
+  );
   final content = (e['content'] ?? e['text'] ?? '').toString().trim();
   final comment =
       (e['comment'] ?? e['title'] ?? e['name'] ?? e['category'] ?? 'Entry $uid')
@@ -555,15 +564,19 @@ Map<String, dynamic> _tavernEntry(Map<String, dynamic> e, int uid) {
     'preventRecursion': e['prevent_recursion'] == true,
     'delayUntilRecursion': false,
     'scanDepth': null,
-    'caseSensitive':
-        e['case_sensitive'] is bool ? e['case_sensitive'] : null,
-    'matchWholeWords':
-        e['match_whole_words'] is bool ? e['match_whole_words'] : null,
+    'caseSensitive': e['case_sensitive'] is bool ? e['case_sensitive'] : null,
+    'matchWholeWords': e['match_whole_words'] is bool
+        ? e['match_whole_words']
+        : null,
     'useGroupScoring': null,
     'automationId': '',
     'selectiveLogic': stInt(e['selectiveLogic']) ?? 0,
     'ignoreBudget': false,
-    'characterFilter': {'isExclude': false, 'names': <String>[], 'tags': <String>[]},
+    'characterFilter': {
+      'isExclude': false,
+      'names': <String>[],
+      'tags': <String>[],
+    },
   };
 }
 
@@ -582,10 +595,7 @@ Map<String, dynamic> janitorScriptToTavernJson(
     out['$uid'] = entry;
     uid += 1;
   }
-  return {
-    if (name.isNotEmpty) 'name': name,
-    'entries': out,
-  };
+  return {if (name.isNotEmpty) 'name': name, 'entries': out};
 }
 
 int _glazeTavernPosition(String pos) {

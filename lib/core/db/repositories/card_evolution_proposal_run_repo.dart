@@ -56,39 +56,4 @@ final class CardEvolutionProposalRunRepo {
     }
     return cancelled;
   }
-
-  Future<bool> cancelPendingJobInTransaction({
-    required CardEvolutionProposalRunRow proposal,
-    String reason = 'chatEvidenceChanged',
-    int? now,
-  }) async {
-    final job =
-        await (db.select(db.rewriteJobs)..where(
-              (row) =>
-                  row.id.equals(proposal.rewriteJobId) &
-                  row.chatSessionId.equals(proposal.sessionId) &
-                  row.characterId.equals(proposal.characterId) &
-                  row.status.equals('pending'),
-            ))
-            .getSingleOrNull();
-    if (job == null) return false;
-    final changed =
-        await (db.update(db.rewriteJobs)..where(
-              (row) =>
-                  row.id.equals(proposal.rewriteJobId) &
-                  row.chatSessionId.equals(proposal.sessionId) &
-                  row.characterId.equals(proposal.characterId) &
-                  row.status.equals('pending') &
-                  row.version.equals(job.version),
-            ))
-            .write(
-              RewriteJobsCompanion(
-                status: const Value('cancelled'),
-                statusReason: Value(reason),
-                version: Value(job.version + 1),
-                updatedAt: Value(now ?? currentTimestampSeconds()),
-              ),
-            );
-    return changed == 1;
-  }
 }

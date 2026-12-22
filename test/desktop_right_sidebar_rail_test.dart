@@ -67,7 +67,7 @@ void main() {
     expect(find.text('panel body'), findsOneWidget);
 
     final sidebar = tester.getRect(find.byType(DesktopRightSidebar));
-    final back = tester.getRect(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    final back = tester.getRect(find.byIcon(Icons.arrow_back_rounded));
     final firstIcon = tester.getRect(find.byType(MagicDrawerStripIcon).first);
 
     // The panel's back button tops the rail, as Vue's sheet header ran across
@@ -89,14 +89,14 @@ void main() {
     var steps = 0;
     final owner = Object();
     panel.back.claim(owner, () => steps++);
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(steps, 1);
     expect(ref.read(rightSidebarPanelProvider), same(panel));
 
     // ...and with none claimed, back closes the panel.
     panel.back.release(owner);
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(ref.read(rightSidebarPanelProvider), isNull);
     expect(find.text('panel body'), findsNothing);

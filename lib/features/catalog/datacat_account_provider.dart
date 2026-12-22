@@ -76,17 +76,6 @@ class DatacatAccountNotifier extends Notifier<DatacatAccount> {
     );
   }
 
-  /// Re-reads the link from the server, so a token revoked on the website
-  /// stops being shown as linked here.
-  Future<void> refresh() async {
-    state = state.copyWith(busy: true);
-    try {
-      _apply(await datacatAccountStatus());
-    } finally {
-      state = state.copyWith(busy: false);
-    }
-  }
-
   /// Applies the outcome of a completed device flow.
   void applyStatus(DatacatAccountStatus status) => _apply(status);
 

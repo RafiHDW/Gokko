@@ -114,17 +114,6 @@ class ChatMessageService {
     return _persist(session, newMessages);
   }
 
-  ChatSession moveMessage(ChatSession session, int fromIndex, int toIndex) {
-    final msgs = session.messages;
-    if (fromIndex < 0 || fromIndex >= msgs.length) return session;
-    if (toIndex < 0 || toIndex >= msgs.length) return session;
-    if (fromIndex == toIndex) return session;
-    final newMessages = List<ChatMessage>.from(msgs);
-    final moved = newMessages.removeAt(fromIndex);
-    newMessages.insert(toIndex, moved);
-    return _persist(session, newMessages);
-  }
-
   Future<ChatSession> deleteMessage(ChatSession session, int index) {
     return deleteMessages(session, {index});
   }
@@ -397,20 +386,6 @@ class ChatMessageService {
       return m;
     }).toList();
     if (!changed) return session;
-    return _persist(session, newMessages);
-  }
-
-  ChatSession hideTopMessages(ChatSession session, int count) {
-    final visibleIndices = <int>[];
-    for (int i = 0; i < session.messages.length; i++) {
-      if (!session.messages[i].isHidden) visibleIndices.add(i);
-    }
-    final toHide = visibleIndices.take(count).toList();
-    if (toHide.isEmpty) return session;
-    final newMessages = List<ChatMessage>.from(session.messages);
-    for (final idx in toHide) {
-      newMessages[idx] = newMessages[idx].copyWith(isHidden: true);
-    }
     return _persist(session, newMessages);
   }
 
@@ -1416,5 +1391,4 @@ class ChangeSwipeResult {
   const ChangeSwipeResult.noop() : this._(null, false);
 
   bool get isUpdated => session != null;
-  bool get isNoop => session == null && !needsRegen;
 }

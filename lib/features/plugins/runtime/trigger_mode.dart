@@ -35,16 +35,4 @@ enum TriggerMode {
         return TriggerMode.auto;
     }
   }
-
-  /// Stable name used for logging / diagnostics.
-  String get name {
-    switch (this) {
-      case TriggerMode.continueGeneration:
-        return 'continue';
-      case TriggerMode.regenerate:
-        return 'regenerate';
-      case TriggerMode.auto:
-        return 'auto';
-    }
-  }
 }

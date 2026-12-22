@@ -336,6 +336,15 @@ class MenuGroup extends StatelessWidget {
     final flat = style == MenuGroupStyle.quiet || menuGroupsFlat(context);
     // The title stands above the block, so the fill holds rows only.
     if (quiet && !MenuGroupNesting.of(context)) {
+      final block = _QuietBlock(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: items,
+          ),
+        ),
+      );
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Column(
@@ -346,16 +355,11 @@ class MenuGroup extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: _kQuietGutter),
                 child: _buildHeader(context, hasItems: hasItems),
               ),
+            // An item that stretches needs the block to stretch with it.
             if (hasItems)
-              _QuietBlock(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: items,
-                  ),
-                ),
-              ),
+              items.any((item) => item is Expanded)
+                  ? Expanded(child: block)
+                  : block,
           ],
         ),
       );
@@ -903,8 +907,11 @@ class MenuFieldItem extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          color: context.cs.onSurfaceVariant,
+                          color: quiet
+                              ? context.cs.onSurface
+                              : context.cs.onSurfaceVariant,
                           fontSize: 13,
+                          fontWeight: quiet ? FontWeight.w500 : null,
                         ),
                       ),
                     ),
@@ -1244,113 +1251,6 @@ class _MenuRangeItemState extends State<MenuRangeItem> {
 }
 
 // ── Script list item ──────────────────────────────────────────────────────────
-
-/// List item for named scripts (regex, lorebook, etc.) with a toggle switch
-/// and a trailing more-vert action. Visual style matches [MenuItem].
-class MenuScriptItem extends StatefulWidget {
-  final String name;
-  final String? subtitle;
-  final bool enabled;
-  final ValueChanged<bool> onToggle;
-  final VoidCallback onTap;
-  final VoidCallback onMore;
-
-  const MenuScriptItem({
-    super.key,
-    required this.name,
-    this.subtitle,
-    required this.enabled,
-    required this.onToggle,
-    required this.onTap,
-    required this.onMore,
-  });
-
-  @override
-  State<MenuScriptItem> createState() => _MenuScriptItemState();
-}
-
-class _MenuScriptItemState extends State<MenuScriptItem> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        Haptics.selectionClick();
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        color: _pressed
-            ? context.cs.primary.withValues(alpha: 0.08)
-            : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.name,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      color: widget.enabled
-                          ? context.cs.onSurfaceVariant
-                          : context.cs.onSurfaceVariant.withValues(alpha: 0.4),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (widget.subtitle != null &&
-                      widget.subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.subtitle!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.cs.onSurfaceVariant.withValues(
-                          alpha: 0.45,
-                        ),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            GlazeSwitch(
-              value: widget.enabled,
-              onChanged: widget.onToggle,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                Haptics.selectionClick();
-                widget.onMore();
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
-                child: Icon(
-                  Icons.more_vert,
-                  size: 20,
-                  color: context.cs.onSurfaceVariant.withValues(alpha: 0.45),
-                ),
-              ),
-            )),
-          ],
-        ),
-      ),
-    ));
-  }
-}
 
 // ── Selector item ──────────────────────────────────────────────────────────────
 
