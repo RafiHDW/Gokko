@@ -1271,65 +1271,86 @@ void main() {
       });
     }
 
-    test('without a remembered base scope the folders change is a conflict, '
-        'never a silent loss', () async {
+    test(
+      'without a remembered base scope the folders of both sides stay',
+      () async {
+        final a = device(Build.fixed);
+        final b = device(Build.fixed);
+        await a.putFolder('x', 'Dark');
+        await a.sync();
+        await b.sync();
+        await a.folders.delete('x');
+        await a.sync();
+        await b.putFolder('l', 'Worlds', domain: 'lorebook');
+        // An upgraded device has not recorded any scope yet.
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(FolderSyncScope.prefsKey);
+
+        expect(await b.pull(), isEmpty);
+        expect(await b.lorebookFolderIds(), {'l'});
+
+        await b.push();
+        expect(cloudDomainOf('l'), 'lorebook');
+        expect(await a.pull(), isEmpty);
+        expect(await a.lorebookFolderIds(), {'l'});
+        expect(await b.pull(), isEmpty);
+        for (final d in [a, b]) {
+          expect(await d.themeFolders(), isEmpty);
+        }
+      },
+    );
+
+    test('lorebook folders added on two devices combine', () async {
       final a = device(Build.fixed);
       final b = device(Build.fixed);
-      await a.putFolder('x', 'Dark');
+      await a.putFolder('base', 'Base', domain: 'lorebook');
       await a.sync();
       await b.sync();
-      await a.folders.delete('x');
+
+      await a.putFolder('la', 'From A', domain: 'lorebook');
+      await b.putFolder('lb', 'From B', domain: 'lorebook');
       await a.sync();
-      await b.putFolder('l', 'Worlds', domain: 'lorebook');
-      // An upgraded device has not recorded any scope yet.
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(FolderSyncScope.prefsKey);
+      expect(await b.push(), 1, reason: 'B must pull before replacing it');
+      expect(cloudDomainOf('lb'), isNull);
 
-      final conflicts = await b.pull();
-      expect(conflicts.map((c) => c.key), [foldersKey]);
-      expect(await b.lorebookFolderIds(), {'l'});
-
-      await b.resolve(conflicts, 'local');
-      expect(cloudDomainOf('l'), 'lorebook');
-      expect(await a.pull(), isEmpty);
-      expect(await a.lorebookFolderIds(), {'l'});
       expect(await b.pull(), isEmpty);
+      expect(await b.push(), 0);
+      expect(await a.pull(), isEmpty);
+      expect(await a.push(), 0);
       for (final d in [a, b]) {
-        expect(await d.themeFolders(), isEmpty);
+        expect(await d.lorebookFolderIds(), {'base', 'la', 'lb'});
+        expect(await d.pull(), isEmpty);
       }
     });
 
     for (final choice in ['cloud', 'local']) {
-      test('lorebook folders added on two devices: explicit conflict, then '
-          '"$choice" converges', () async {
-        final a = device(Build.fixed);
-        final b = device(Build.fixed);
-        await a.putFolder('base', 'Base', domain: 'lorebook');
-        await a.sync();
-        await b.sync();
+      test(
+        'a lorebook folder renamed on two devices: "$choice" converges',
+        () async {
+          final a = device(Build.fixed);
+          final b = device(Build.fixed);
+          await a.putFolder('f', 'Base', domain: 'lorebook');
+          await a.sync();
+          await b.sync();
+          await a.putFolder('f', 'From A', domain: 'lorebook');
+          await b.putFolder('f', 'From B', domain: 'lorebook');
+          await a.sync();
 
-        await a.putFolder('la', 'From A', domain: 'lorebook');
-        await b.putFolder('lb', 'From B', domain: 'lorebook');
-        await a.sync();
-        expect(await b.push(), 1, reason: 'B must pull before replacing it');
-        expect(cloudDomainOf('lb'), isNull);
-
-        final conflicts = await b.pull();
-        expect(conflicts.map((c) => c.key), [foldersKey]);
-        expect(await b.lorebookFolderIds(), {'base', 'lb'});
-
-        await b.resolve(conflicts, choice);
-        final winner = choice == 'cloud' ? 'la' : 'lb';
-        expect(await a.pull(), isEmpty);
-        expect(await b.pull(), isEmpty);
-        expect(await a.push(), 0);
-        expect(await b.push(), 0);
-        for (final d in [a, b]) {
-          expect(await d.lorebookFolderIds(), {'base', winner});
-        }
-        expect(await a.pull(), isEmpty);
-        expect(await b.pull(), isEmpty);
-      });
+          final conflicts = await b.pull();
+          expect(conflicts.map((c) => c.key), ['$foldersKey/genericFolders/f']);
+          await b.resolve(conflicts, choice);
+          expect(await a.pull(), isEmpty);
+          expect(await b.pull(), isEmpty);
+          expect(await a.push(), 0);
+          expect(await b.push(), 0);
+          expect(
+            cloud.files[cloudPath('folders', 'folders')],
+            contains(choice == 'cloud' ? 'From A' : 'From B'),
+          );
+          expect(await a.pull(), isEmpty);
+          expect(await b.pull(), isEmpty);
+        },
+      );
     }
   });
 }

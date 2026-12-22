@@ -10,6 +10,8 @@ import 'folder_sync_scope.dart';
 import 'sync_binary_asset_syncer.dart';
 import 'sync_chat_pictures.dart';
 import 'sync_deleted_pictures.dart';
+import 'sync_collection_writer.dart';
+import 'sync_collections.dart';
 import 'sync_conflict.dart';
 import 'sync_queue.dart';
 import 'sync_gallery_merge.dart';
@@ -125,6 +127,33 @@ class SyncEngine {
   );
   late final _partsUpgrade = SyncPartsUpgrade(_adapter, _memoryBookRepo);
 
+  late final _collections = SyncCollections(
+    readLocal: (type) => _readLocalEntity(type, type),
+    write: SyncCollectionWriter(
+      _lorebookRepo,
+      _embeddingRepo,
+      _apiRepo,
+      _presetRepo,
+      _themePresetRepo,
+      _folderStore,
+      _characterFolderStore,
+    ).write,
+    ownership: () => _themeFolderStore?.ownership(),
+    transaction: _transaction,
+    includeKeys: () => _includeApiKeys,
+  );
+
+  /// Collections this pull merges item by item, and the answers for items
+  /// changed on both sides.
+  final Set<String> _merging = {};
+  ItemChoice? Function(String key) _choose = _askUser;
+  static ItemChoice? _askUser(String key) => null;
+  final List<SyncConflict> _itemConflicts = [];
+
+  /// Whether the last pull left something here that the cloud does not have.
+  bool get leftToUpload => _leftToUpload;
+  bool _leftToUpload = false;
+
   /// Pulled entries of which this device kept something of its own. The local
   /// copy is then not the cloud's, and the next push sends it.
   final Set<String> _keptLocal = {};
@@ -187,10 +216,17 @@ class SyncEngine {
   Future<void> _loadState(SyncManifest previous) async {
     await _merged.load(previous);
     _chatPictures.load(previous);
+    _collections.load(previous);
+    _merging.clear();
+    _choose = _askUser;
+    _itemConflicts.clear();
+    _leftToUpload = false;
   }
 
   Map<String, dynamic> _saveState(Map<String, dynamic> localState) =>
-      _chatPictures.saveInto(_merged.saveInto(localState));
+      _collections.saveInto(
+        _chatPictures.saveInto(_merged.saveInto(localState)),
+      );
 
   /// Uploads what changed here since the last sync. An entry whose cloud
   /// copy moved since then is left alone (see [SyncPushPlan]) and counted in
@@ -713,6 +749,7 @@ class SyncEngine {
     }
     final uploadedManifest = updatedManifest.copyWith(entries: uploadedEntries);
     _chatPictures.finishPush(uploadedManifest);
+    await _collections.settle(keptEntries);
     final keptManifest = updatedManifest.copyWith(
       entries: keptEntries,
       localState: _saveState(updatedManifest.localState),
@@ -919,6 +956,12 @@ class SyncEngine {
         keptBases[cloudEntry.key] = previouslyAccepted;
         continue;
       }
+      if (action == SyncPullAction.conflict &&
+          _mergesByItem(localEntry, cloudEntry)) {
+        _merging.add(cloudEntry.key);
+        pullEntries.add(cloudEntry);
+        continue;
+      }
       if (action == SyncPullAction.conflict) {
         keptBases[cloudEntry.key] = previouslyAccepted;
         final localData = await _readLocalEntity(
@@ -977,12 +1020,13 @@ class SyncEngine {
           keptBases: keptBases,
           foldEntries: foldEntries,
         );
-      } on SyncPullIncompleteException {
-        // The conflicts are shown all the same, so resolving them must work.
-        if (conflicts.isNotEmpty) {
+      } finally {
+        // The conflicts are shown even when some items did not arrive, so
+        // resolving them must work.
+        _itemConflicts.forEach(onConflict);
+        if (conflicts.isNotEmpty || _itemConflicts.isNotEmpty) {
           await _saveCloudManifestForPendingPull(cloudManifest);
         }
-        rethrow;
       }
     } else if (conflicts.isEmpty) {
       onProgress(
@@ -994,11 +1038,20 @@ class SyncEngine {
         acceptedCloudEntries: acceptedCloudEntries,
         keptBases: keptBases,
       );
-    }
-    if (conflicts.isNotEmpty) {
+    } else {
       await _saveCloudManifestForPendingPull(cloudManifest);
     }
   }
+
+  /// Whether the items of this collection can be combined one by one.
+  static bool _mergesByItem(
+    SyncManifestEntry? local,
+    SyncManifestEntry cloud,
+  ) =>
+      SyncCollections.handles(cloud.type) &&
+      !cloud.deleted &&
+      local != null &&
+      !local.deleted;
 
   Future<void> applyPendingPull({
     required void Function(SyncProgress) onProgress,
@@ -1025,6 +1078,11 @@ class SyncEngine {
     previousManifest = aligned.base;
     cloudManifest = aligned.cloud!;
     await _loadState(previousManifest);
+    _choose = (key) => resolvedAsCloud?.contains(key) ?? false
+        ? ItemChoice.cloud
+        : pushLocalChanges
+        ? ItemChoice.local
+        : null;
 
     final pullEntries = <SyncManifestEntry>[];
     final acceptedCloudEntries = <SyncManifestEntry>[];
@@ -1074,6 +1132,12 @@ class SyncEngine {
       }
       if (action == SyncPullAction.keepLocal) {
         keptBases[cloudEntry.key] = previouslyAccepted;
+        continue;
+      }
+      if (action == SyncPullAction.conflict &&
+          _mergesByItem(localEntry, cloudEntry)) {
+        _merging.add(cloudEntry.key);
+        pullEntries.add(cloudEntry);
         continue;
       }
       if (action == SyncPullAction.conflict) {
@@ -1216,6 +1280,8 @@ class SyncEngine {
           }
           // The queue may have needed more than one try.
           errors.remove(entry);
+          // Part of it still waits for an answer.
+          if (_itemConflicts.any((c) => c.type == entry.type)) return;
           appliedEntries.add(applied);
         });
       }
@@ -1399,6 +1465,7 @@ class SyncEngine {
         entries[kept.key] = base;
       }
     }
+    await _collections.settle(entries);
     await _manifestBuilder.writeLocalManifest(
       rebuilt.copyWith(
         createdAt: cloudManifest.createdAt != 0
@@ -1460,6 +1527,9 @@ class SyncEngine {
   Future<void> resolveConflict(SyncConflict conflict, String choice) async {
     await _loadKeyPolicy();
     await _loadState(await _manifestBuilder.readLocalManifest());
+    if (conflict.item case final item?) {
+      return _resolveItem(conflict, item, choice);
+    }
     var agreedEntry = conflict.cloudEntry;
     if (choice == 'cloud') {
       // A parent deletion must wait for all dependent conflict decisions.
@@ -1510,6 +1580,85 @@ class SyncEngine {
         localState: _saveState(previous.localState),
       ),
     );
+  }
+
+  /// Settles one item of a collection. The collection keeps its base until the
+  /// pull that follows the last answer.
+  Future<void> _resolveItem(
+    SyncConflict conflict,
+    String item,
+    String choice,
+  ) async {
+    if (choice == 'cloud') {
+      final listed = (await _loadCloudManifestForPendingPull())
+          ?.entries[entryKey(conflict.type, conflict.id)];
+      _choose = (key) => key == conflict.key ? ItemChoice.cloud : null;
+      await _mergeCollection(
+        listed ??
+            SyncManifestEntry(
+              type: conflict.type,
+              id: conflict.id,
+              path: conflict.cloudEntry.path,
+              updatedAt: 0,
+              hash: '',
+            ),
+        resolving: true,
+      );
+    } else {
+      _collections.keepLocal(conflict.type, item);
+    }
+    final previous = await _manifestBuilder.readLocalManifest();
+    await _manifestBuilder.writeLocalManifest(
+      previous.copyWith(localState: _saveState(previous.localState)),
+    );
+  }
+
+  /// Combines a collection that changed on both sides, item by item.
+  Future<void> _mergeCollection(
+    SyncManifestEntry entry, {
+    bool resolving = false,
+  }) async {
+    final cloud = await SyncSerialization.readRequiredCloudEntity(
+      _adapter,
+      entry,
+    );
+    // Before the presets, as in [_pullEntry].
+    final covers = entry.type == 'theme_presets'
+        ? await _binarySyncer.fetchPresetImages([
+            for (final item in _itemsOf(cloud)) Preset.fromJson(item),
+          ])
+        : const <String, String>{};
+    final result = await _collections.merge(
+      entry,
+      cloud,
+      choose: _choose,
+      resolving: resolving,
+    );
+    if (covers.isNotEmpty) await _binarySyncer.movePresetImages(covers);
+    if (entry.type == 'lorebooks' && !resolving) {
+      await _merged.foldLinks(entry, cloud, await _booksForLinks(cloud));
+    }
+    _itemConflicts
+      ..removeWhere((c) => c.type == entry.type)
+      ..addAll(result.conflicts);
+    if (result.keptLocal) {
+      _keptLocal.add(entry.key);
+      _leftToUpload = true;
+    }
+  }
+
+  /// The books here after a merge. An older version's file names one link on
+  /// each of its books; the ones only this device has add none.
+  Future<List<Lorebook>> _booksForLinks(Map<String, dynamic> cloud) async {
+    final there = {
+      for (final book in _itemsOf(cloud).map(LorebookCodec.decodeBook))
+        book.id: book,
+    };
+    return [
+      for (final book in await _lorebookRepo.getAll())
+        there[book.id] ??
+            book.copyWith(activationScope: 'global', activationTargetId: null),
+    ];
   }
 
   Future<bool> cloudHasData() async {
@@ -1638,6 +1787,9 @@ class SyncEngine {
     }
     if (entry.type == 'chat') {
       _chatPictures.uploaded(_announcedDetails[entry.key]!, data);
+    }
+    if (SyncCollections.handles(entry.type)) {
+      await _collections.uploaded(_announcedDetails[entry.key] ?? entry, data);
     }
     return true;
   }
@@ -1805,6 +1957,11 @@ class SyncEngine {
       return entry;
     }
 
+    if (_merging.contains(entry.key)) {
+      await _mergeCollection(entry);
+      return entry;
+    }
+
     final cloudData = await SyncSerialization.readRequiredCloudEntity(
       _adapter,
       entry,
@@ -1835,6 +1992,9 @@ class SyncEngine {
         if (charId != null) await _profiles.ensureAvatar(charId);
       default:
         await _applyCloudEntity(entry.type, entry.id, cloudData);
+    }
+    if (SyncCollections.handles(entry.type)) {
+      await _collections.received(entry, cloudData);
     }
     return entry;
   }
@@ -1941,7 +2101,9 @@ class SyncEngine {
           localAll.map((a) => a.toJson()),
         );
         final cloudHash = SyncSerialization.computeApiPresetsHash(cloudItems);
-        return localHash == cloudHash;
+        if (localHash != cloudHash) return false;
+        await _collections.received(cloudEntry, cloudData);
+        return true;
       default:
         return false;
     }

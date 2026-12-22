@@ -30,6 +30,28 @@ abstract final class FolderSyncScope {
     Map<String, dynamic> payload,
     ThemeFolderOwnership ownership,
   ) {
+    final (folders: kept, members: keptMembers) = rows(payload, ownership);
+    int byKey(Map<String, dynamic> a, Map<String, dynamic> b, String k) =>
+        '${a[k]}'.compareTo('${b[k]}');
+    kept.sort((a, b) => byKey(a, b, 'folderId'));
+    keptMembers.sort((a, b) {
+      final f = byKey(a, b, 'folderId');
+      return f != 0 ? f : byKey(a, b, 'memberId');
+    });
+    return SyncSerialization.computeSyncHash({
+      'genericFolders': kept,
+      'genericMembers': keptMembers,
+      'presetFolders': payload['presetFolders'] ?? const <Object>[],
+      'presetMembers': payload['presetMembers'] ?? const <Object>[],
+    });
+  }
+
+  /// The generic folder rows of [payload] that the generic apply writes.
+  static ({
+    List<Map<String, dynamic>> folders,
+    List<Map<String, dynamic>> members,
+  })
+  rows(Map<String, dynamic> payload, ThemeFolderOwnership ownership) {
     final folders = _maps(payload['genericFolders']);
     final members = _maps(payload['genericMembers']);
     final memberIdsOf = <String, List<String>>{};
@@ -56,19 +78,7 @@ abstract final class FolderSyncScope {
             keptIds.contains(m['folderId']))
           m,
     ];
-    int byKey(Map<String, dynamic> a, Map<String, dynamic> b, String k) =>
-        '${a[k]}'.compareTo('${b[k]}');
-    kept.sort((a, b) => byKey(a, b, 'folderId'));
-    keptMembers.sort((a, b) {
-      final f = byKey(a, b, 'folderId');
-      return f != 0 ? f : byKey(a, b, 'memberId');
-    });
-    return SyncSerialization.computeSyncHash({
-      'genericFolders': kept,
-      'genericMembers': keptMembers,
-      'presetFolders': payload['presetFolders'] ?? const <Object>[],
-      'presetMembers': payload['presetMembers'] ?? const <Object>[],
-    });
+    return (folders: kept, members: keptMembers);
   }
 
   /// Scope hash of a payload with no generic or preset folders.

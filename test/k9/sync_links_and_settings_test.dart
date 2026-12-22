@@ -93,7 +93,7 @@ void main() {
       a.lorebooks.data['L1'] = lorebook('L1', 'A');
       await a.push();
       b.lorebooks.data['L1'] = lorebook('L1', 'B');
-      expect(keys(await b.pull()), ['lorebooks:lorebooks']);
+      expect(keys(await b.pull()), ['lorebooks:lorebooks/items/L1']);
       expect(linkSet(b.links), all);
       await b.resolveEach('local');
       await b.push();

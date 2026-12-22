@@ -66,6 +66,7 @@ class SyncService {
   int _autoSyncMessageCount = 5;
   int _messageCounter = 0;
   bool _operationInProgress = false;
+  bool _leftToUpload = false;
   int _cloudNewerCount = 0;
 
   final DropboxAuth _dropboxAuth = DropboxAuth();
@@ -296,6 +297,7 @@ class SyncService {
               }
             },
           );
+          _leftToUpload = engine.leftToUpload;
           // Whatever the push left is now downloaded or a conflict.
           _cloudNewerCount = 0;
           if (_conflicts.isNotEmpty) {
@@ -324,6 +326,11 @@ class SyncService {
     await fullPush(onProgress: onProgress, includeApiKeys: includeApiKeys);
     if (_status != SyncStatus.error) {
       await fullPull(onProgress: onProgress);
+    }
+    // The push left what the cloud had newer. Combined now, it goes up, so the
+    // other devices get this device's part of it too.
+    if (_status == SyncStatus.idle && _leftToUpload) {
+      await fullPush(onProgress: onProgress, includeApiKeys: includeApiKeys);
     }
   }
 

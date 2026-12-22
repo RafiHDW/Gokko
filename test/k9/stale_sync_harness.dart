@@ -574,10 +574,12 @@ class Device {
     return List.of(conflicts);
   });
 
-  /// `SyncService.fullSync`: push, then pull.
+  /// `SyncService.fullSync`: push, then pull, then push what the pull combined.
   Future<List<SyncConflict>> fullSync() async {
     await push();
-    return pull();
+    final found = await pull();
+    if (found.isEmpty && _engine.leftToUpload) await push();
+    return found;
   }
 
   Future<void> deleteChat(String id) => run(() async {

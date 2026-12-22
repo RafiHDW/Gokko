@@ -93,7 +93,7 @@ void main() {
     cloud.downloadFailures.add(cloudPath('character', 'X'));
 
     await expectLater(b.pull(), incomplete([charX]));
-    expect(keys(b.conflicts), [books]);
+    expect(keys(b.conflicts), ['$books/items/L1']);
     cloud.downloadFailures.clear();
     await b.resolveEach('cloud');
     expect(b.lorebooks.data['L1']!.name, 'by A');

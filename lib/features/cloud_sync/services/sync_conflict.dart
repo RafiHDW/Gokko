@@ -8,6 +8,9 @@ class SyncConflict {
   final SyncManifestEntry cloudEntry;
   final String name;
 
+  /// The item in conflict when the entry is a whole collection.
+  final String? item;
+
   const SyncConflict({
     required this.key,
     required this.type,
@@ -15,7 +18,11 @@ class SyncConflict {
     required this.localEntry,
     required this.cloudEntry,
     required this.name,
+    this.item,
   });
+
+  /// [key] of the conflict about [item] of the collection [entryKey].
+  static String itemKey(String entryKey, String item) => '$entryKey/$item';
 }
 
 class SyncConflictDetector {
