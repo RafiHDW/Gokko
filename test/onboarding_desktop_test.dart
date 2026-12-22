@@ -49,7 +49,7 @@ void main() {
         await pumpDesktop(tester, const OnboardingScreen());
 
         expect(find.byType(OnboardingDesktopWizard), findsOneWidget);
-        expect(find.text('Welcome\nto Gokko'), findsOneWidget);
+        expect(find.text('Welcome to Gokko'), findsOneWidget);
         expect(find.byType(BottomSheet), findsNothing);
       },
       variant: const TargetPlatformVariant({TargetPlatform.windows}),
@@ -62,12 +62,12 @@ void main() {
 
         await tester.tap(find.text('Next'));
         await settleRoute(tester);
-        expect(find.text('Make It Yours'), findsOneWidget);
+        expect(find.text('Make it yours'), findsOneWidget);
 
         // Back returns to the first slide.
         await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
         await settleRoute(tester);
-        expect(find.text('Welcome\nto Gokko'), findsOneWidget);
+        expect(find.text('Welcome to Gokko'), findsOneWidget);
       },
       variant: const TargetPlatformVariant({TargetPlatform.windows}),
     );
@@ -84,21 +84,9 @@ void main() {
         );
 
         expect(find.byType(OnboardingDesktopWizard), findsOneWidget);
-      },
-      variant: const TargetPlatformVariant({TargetPlatform.windows}),
-    );
-
-    testWidgets(
-      'skip confirmation opens as a desktop window',
-      (tester) async {
-        await pumpDesktop(tester, const OnboardingScreen());
-
-        await tester.tap(find.text('Skip Setup'));
+        await tester.tap(find.text('Next'));
         await settleRoute(tester);
-
-        expect(find.text('Skip Setup?'), findsOneWidget);
-        expect(find.byType(GlazeSheetWindow), findsOneWidget);
-        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.byType(OnboardingDesktopWizard), findsOneWidget);
       },
       variant: const TargetPlatformVariant({TargetPlatform.windows}),
     );

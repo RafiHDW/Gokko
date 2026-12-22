@@ -185,7 +185,7 @@ class MessageNotificationPresenter {
 
   /// Whether this platform puts a runtime permission dialog in front of the
   /// user before it will post anything. Windows and Linux do not — there is
-  /// nothing to ask for there, so nothing to put in onboarding either.
+  /// nothing to ask for there.
   static bool get promptsForPermission =>
       !kIsWeb && (Platform.isAndroid || _isDarwin);
 
@@ -230,8 +230,7 @@ class MessageNotificationPresenter {
           // Every request flag is off on purpose. Darwin shows the system
           // permission dialog from inside `initialize()`, which runs at
           // startup — so asking here is the same "prompt on app open" that
-          // [requestPermission] exists to replace. Onboarding asks, with a
-          // reason on screen and a Skip.
+          // [requestPermission] exists to replace.
           iOS: const DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
@@ -298,9 +297,8 @@ class MessageNotificationPresenter {
   ///
   /// Deliberately not called from [ensureInitialized]: that runs at startup, so
   /// asking there put the system dialog in front of a reader who had not been
-  /// told what it was for. Onboarding calls this instead, from a slide that
-  /// explains that notifications are what let a generation finish in the
-  /// background — and that offers Skip.
+  /// told what it was for. The first finished reply asks instead, when being told
+  /// about the next one starts to make sense.
   ///
   /// Returns whether permission is granted afterwards. A platform that cannot
   /// answer (Linux, Windows, an older Android that grants it at install) is
