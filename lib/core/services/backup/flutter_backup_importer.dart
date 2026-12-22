@@ -29,7 +29,9 @@ import 'backup_exporter.dart';
 import 'backup_helpers.dart';
 import 'backup_secrets.dart';
 import 'backup_sync_history.dart';
+import 'generated_pictures.dart';
 import 'library_replacement.dart';
+import 'picture_restorer.dart';
 
 class FlutterBackupImporter extends BackupHelpers {
   static const int _batchSize = 500;
@@ -48,6 +50,9 @@ class FlutterBackupImporter extends BackupHelpers {
   /// After restoring a backup without keys: the connections that had one and
   /// have none here either.
   List<ApiConfig> missingKeys = const [];
+
+  /// Pictures of the backup that could not be restored.
+  final List<String> skipped = [];
 
   FlutterBackupImporter(this.db, this.imageStorage, [this._cancel = noCancel]);
 
@@ -161,6 +166,11 @@ class FlutterBackupImporter extends BackupHelpers {
         .toList();
     final galleryFiles = archive.files
         .where((f) => f.isFile && f.name.startsWith('gallery/'))
+        .toList();
+    final generatedFiles = archive.files
+        .where(
+          (f) => f.isFile && f.name.startsWith('${GeneratedPictures.folder}/'),
+        )
         .toList();
     final hasPlugins =
         manifestJson[BackupExporter.pluginsFlag] == true ||
@@ -279,7 +289,9 @@ class FlutterBackupImporter extends BackupHelpers {
 
     onProgress?.call('Restoring gallery...');
     _cancel.check();
-    await _restoreGalleryFromZip(galleryFiles);
+    final pictures = PictureRestorer(db, imageStorage, _cancel, skipped);
+    await pictures.restoreGallery(galleryFiles);
+    await pictures.restoreGenerated(generatedFiles);
 
     if (hasPlugins) {
       onProgress?.call('Restoring plugins...');
@@ -867,7 +879,9 @@ class FlutterBackupImporter extends BackupHelpers {
           if (entryData != null) {
             restoredEntries.add({...entryData, 'imagePath': savedPath});
           }
-        } catch (_) {}
+        } catch (e) {
+          skipped.add('Image $charId/$id: $e');
+        }
       }
 
       if (restoredEntries.isNotEmpty) {
@@ -932,7 +946,7 @@ class FlutterBackupImporter extends BackupHelpers {
       try {
         final bytes = f.readBytes();
         f.clear();
-        if (bytes == null) continue;
+        if (bytes == null) throw const FormatException('unreadable');
         final savedPath = await imageStorage.saveAvatar(base, bytes);
         if (f.name.startsWith('avatars/characters/') || !f.name.contains('/')) {
           await db.customStatement(
@@ -945,46 +959,9 @@ class FlutterBackupImporter extends BackupHelpers {
             [savedPath, base],
           );
         }
-      } catch (_) {}
-    }
-  }
-
-  Future<void> _restoreGalleryFromZip(List<ArchiveFile> galleryFiles) async {
-    // group by charId (gallery/<charId>/<id>.<ext>)
-    final grouped = <String, List<Map<String, dynamic>>>{};
-    for (final f in galleryFiles) {
-      _cancel.check();
-      final rel = f.name.substring('gallery/'.length);
-      final parts = rel.split('/');
-      if (parts.length < 2) continue;
-      final charId = parts.first;
-      final filename = parts.last;
-      final ext = p.extension(filename).replaceFirst('.', '');
-      final id = p.basenameWithoutExtension(filename);
-      try {
-        final bytes = f.readBytes();
-        f.clear();
-        if (bytes == null) continue;
-        final savedPath = await imageStorage.saveBytes(
-          bytes,
-          'gallery/$charId',
-          id,
-          ext.isEmpty ? 'png' : ext,
-        );
-        grouped.putIfAbsent(charId, () => []).add({
-          'id': id,
-          'characterId': charId,
-          'imagePath': savedPath,
-        });
-      } catch (_) {}
-    }
-    for (final e in grouped.entries) {
-      try {
-        await db.customStatement(
-          'UPDATE characters SET gallery_json = ? WHERE char_id = ?',
-          [jsonEncode(e.value), e.key],
-        );
-      } catch (_) {}
+      } catch (e) {
+        skipped.add('Avatar ${f.name}: $e');
+      }
     }
   }
 }

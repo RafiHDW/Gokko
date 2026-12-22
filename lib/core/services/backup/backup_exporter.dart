@@ -21,6 +21,8 @@ import '../swipe_regeneration_default.dart';
 import '../usage_stats_ledger.dart';
 import 'backup_secrets.dart';
 import 'backup_sync_history.dart';
+import 'backup_table_pager.dart';
+import 'generated_pictures.dart';
 
 class BackupExporter {
   // Schema version history:
@@ -46,6 +48,9 @@ class BackupExporter {
   //  15 — added installed plugins: packages under plugins/ and their data
   //         under plugin_data/ (manifest flag 'plugins').
   //
+  // Archives since then may also hold generated/, the pictures old chats refer
+  // to. The version stayed: an older app skips the folder and loses nothing.
+  //
   // A "To share" archive (apiKeysIncluded: false) has the same shape without
   // credentials, and `pluginPackages` instead of `plugins`.
   static const int schemaVersion = 15;
@@ -58,11 +63,6 @@ class BackupExporter {
   /// restore installs them and leaves this device's plugin data alone. Apart
   /// from [pluginsFlag], which older versions answer by replacing everything.
   static const pluginPackagesFlag = 'pluginPackages';
-
-  /// Rows fetched per page while serializing a table. The whole table is never
-  /// materialized at once — `chat_sessions` stores every message of every chat
-  /// and can be hundreds of MB, which previously caused an out-of-memory crash.
-  static const int _tablePageSize = 500;
 
   /// Table files up to this size are deflate-compressed in memory. Larger ones
   /// are stored uncompressed and streamed straight from the staging file, so a
@@ -136,6 +136,9 @@ class BackupExporter {
 
   /// Takes this device's keys out of text; null when they are included.
   KnownKeyRedactor? _redactor;
+
+  /// Pictures the exported chats refer to, noted while their rows are written.
+  final _generated = GeneratedPictures();
 
   Future<String> export() async {
     final tempFile = await buildArchive(Directory.systemTemp);
@@ -305,7 +308,16 @@ class BackupExporter {
       }
     }
 
-    // 6. plugins/... and plugin_data/... — installed plugin packages, the
+    // 6. generated/<file> — pictures from before in-chat image generation was
+    // removed, as far as a chat still shows them.
+    for (final file in await _generated.files(_imageStorage.baseDir)) {
+      await encoder.addFile(
+        file,
+        '${GeneratedPictures.folder}/${p.basename(file.path)}',
+      );
+    }
+
+    // 7. plugins/... and plugin_data/... — installed plugin packages, the
     // registry and what each plugin keeps, copied from disk as-is. A plugin
     // may keep a key anywhere in what it saves, so a keyless archive has the
     // packages and a registry without their settings, and no plugin data.
@@ -328,26 +340,14 @@ class BackupExporter {
 
   String _redact(String json) => _redactor?.apply(json) ?? json;
 
-  /// Serializes a table to NDJSON on disk, one page of rows at a time.
-  ///
-  /// Drift doesn't support true row-streaming, so we page with LIMIT/OFFSET
-  /// over a stable `rowid` order. Peak RAM is bounded by [_tablePageSize] rows
-  /// plus the largest single row, instead of the entire table.
+  /// Serializes a table to NDJSON on disk, one page of rows at a time (see
+  /// [BackupTablePager]).
   Future<void> _writeTableAsNdjson(String tableName, File out) async {
-    final orderBy = tableName == 'lorebook_use_acceptance_records'
-        ? " ORDER BY CASE acceptance_kind WHEN 'variation' THEN 0 ELSE 1 END, accepted_at, acceptance_id, rowid"
-        : ' ORDER BY rowid';
     final sink = out.openWrite();
     try {
-      var offset = 0;
-      while (true) {
-        final rows = await _db
-            .customSelect(
-              'SELECT * FROM $tableName$orderBy LIMIT $_tablePageSize OFFSET $offset',
-            )
-            .get();
-        if (rows.isEmpty) break;
+      await for (final rows in BackupTablePager(_db).pages(tableName)) {
         for (final row in rows) {
+          _generated.collect(tableName, row.data);
           try {
             final opened = BackupSecrets.openRow(tableName, row.data);
             final data = includeApiKeys
@@ -359,8 +359,7 @@ class BackupExporter {
             // skip unserializable rows
           }
         }
-        offset += rows.length;
-        if (rows.length < _tablePageSize) break;
+        // Without this the sink keeps every page until the disk caught up.
         await sink.flush();
       }
     } finally {

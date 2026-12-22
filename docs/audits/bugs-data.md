@@ -31,21 +31,21 @@ sync account was touched.
 | D7 | Pulling a chat replaces the character's avatar with the cloud's | Fixed | S | 3 |
 | D8 | Lorebook links disappear after a pull | Fixed | M | 3 |
 | D9 | Gallery images never reach a second device | Fixed | M | 3 |
-| D10 | Old SillyTavern chats import with missing messages or today's date | Confirmed (test) | S | 2 |
-| D11 | A restore drops gallery labels, dates and order | Confirmed (test) | S | 2 |
+| D10 | Old SillyTavern chats import with missing messages or today's date | Fixed | S | 2 |
+| D11 | A restore drops gallery labels, dates and order | Fixed | S | 2 |
 | D12 | An image that failed to upload is never retried | Fixed | M | 3 |
 | D13 | Memory book settings never sync | Fixed | S | 3 |
 | D14 | Edits to two different lorebooks force an all-or-nothing choice | Confirmed (test) | L | 6 |
 | D15 | Chat pictures are uploaded although sync means to strip them | Confirmed (test) | M | 4 |
-| D16 | Pictures made by older builds are missing after a restore | Confirmed (code) | S | 2 |
+| D16 | Pictures made by older builds are missing after a restore | Fixed | S | 2 |
 | D17 | "Sync done" appears while conflicts are waiting | Confirmed (code) | S | 4 |
 | D18 | Sync fails on short network problems instead of retrying | Confirmed (code) | S | 4 |
 | D19 | An interrupted pull can leave trackers or folders half empty | Confirmed (code) | M | 4 |
 | D20 | A keyless restore can put a key in the wrong profile | Fixed | S | 2 |
 | D21 | A crash while saving can leave a broken image | Confirmed (code) | S | 5 |
 | D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Confirmed (test) | M | 5 |
-| D23 | Deleted characters leave files behind, here and in the cloud | Confirmed (code) | M | 4 |
-| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Confirmed (code) | L | 5, 6 |
+| D23 | Deleted characters leave files behind, here and in the cloud | Importers fixed, rest confirmed (code) | M | 4 |
+| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Export fixed, rest confirmed (code) | L | 5, 6 |
 | D25 | Dead code and outdated docs | Confirmed (code) | S | 5 |
 
 ## Findings
@@ -263,6 +263,9 @@ sync account was touched.
   skipped messages and show the number.
 - **Checked:** the numeric message disappeared, both text dates became "now",
   and an ISO date was right.
+- **Fixed:** as proposed, in `StChatReader` and `parseStDate`. Undated messages at the
+  start of a chat take the next known time, else the chat's own creation date, else none.
+  The number of unreadable messages is shown after a chat import and listed after a restore.
 
 ### D11. A restore drops gallery labels, dates and order
 
@@ -276,6 +279,9 @@ sync account was touched.
   entries from file names only for images it does not list.
 - **Checked:** label and date were present in the backup and absent after the
   restore. The change of order follows from the code and was not run.
+- **Fixed:** as proposed, in `PictureRestorer`. An entry's path changes only when it does
+  not lead to the picture on this device, and is then stored relative. Pictures and
+  avatars that could not be written are listed after the restore.
 
 ### D12. An image that failed to upload is never retried
 
@@ -352,6 +358,8 @@ sync account was touched.
   messages still point at.
 - **Fix:** add `generated/` to the backup, limited to files a chat refers to.
 - **Checked:** read only.
+- **Fixed:** as proposed, in `GeneratedPictures`. A stored absolute path is now also found
+  when the backup came from another platform, such as a Windows path on a phone.
 
 ### D17. "Sync done" appears while conflicts are waiting
 
@@ -457,6 +465,8 @@ sync account was touched.
 - **Fix:** delete the binaries with the entry on both sides, share one cleanup
   between local and synced deletes, and clear every library table on import.
 - **Checked:** read only.
+- **Fixed (importers only):** `clearLibraryTables` empties every table but the Studio
+  presets, which no other app's backup can replace. A new table is covered by default.
 
 ### D24. Large libraries: slow sync, slow deletes, memory-heavy backup
 
@@ -482,6 +492,8 @@ sync account was touched.
 - **Checked:** the journal mode was read from a test database opened with the
   same options. The rest was read, not measured. Indexes were reviewed and no
   missing one stood out.
+- **Fixed (export only):** `BackupTablePager` limits a page to 4 MB as well as 500 rows,
+  for every table. One larger chat is still read whole, alone.
 
 ### D25. Dead code and outdated docs
 

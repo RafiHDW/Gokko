@@ -13,7 +13,7 @@ import '../../db/repositories/preset_repo.dart';
 import '../../import/silly_tavern_preset_parser.dart';
 import '../../import/st_lorebook_importer.dart';
 import '../../models/character.dart';
-import '../../models/chat_message.dart';
+import '../../models/chat_message.dart' show ChatSession;
 import '../../models/lorebook.dart';
 import '../../models/persona.dart';
 import '../../utils/id_generator.dart';
@@ -22,6 +22,7 @@ import '../character_book_converter.dart';
 import '../character_importer.dart';
 import '../chat_import_export.dart';
 import '../image_storage_service.dart';
+import '../st_chat_reader.dart';
 import 'archive_stream.dart';
 import 'backup_cancel.dart';
 import 'library_replacement.dart';
@@ -334,6 +335,12 @@ class StBackupImporter {
           parsed = importChatFromJsonlString(
               utf8.decode(f.content as List<int>, allowMalformed: true));
         }
+        if (parsed.skipped > 0) {
+          result.errors.add(
+            'Chat ${f.name}: ${parsed.skipped} unreadable '
+            '${parsed.skipped == 1 ? 'message' : 'messages'} skipped',
+          );
+        }
         if (parsed.messages.isEmpty) continue;
 
         final idx = (nextIdxByChar[glazeCharId] ?? 0) + 1;
@@ -369,28 +376,12 @@ class StBackupImporter {
   /// Streams a `.jsonl` chat file line-by-line, never holding the whole
   /// file in memory.
   Future<ChatImportResult> _parseJsonlChat(ArchiveFile file) async {
-    final messages = <ChatMessage>[];
-    String? userName;
-    var index = 0;
+    final reader = StChatReader();
     await for (final line in readArchiveFileLines(file)) {
       _cancel.check();
-      if (line.trim().isEmpty) continue;
-      Map<String, dynamic> obj;
-      try {
-        obj = jsonDecode(line) as Map<String, dynamic>;
-      } catch (_) {
-        continue;
-      }
-      if (obj.containsKey('chat_metadata')) {
-        userName = obj['user_name'] as String?;
-        continue;
-      }
-      final msg = convertStMessage(obj, index);
-      if (msg == null) continue;
-      messages.add(msg);
-      index++;
+      reader.addLine(line);
     }
-    return ChatImportResult(messages: messages, userName: userName);
+    return reader.finish();
   }
 
   /// Returns what is left to do once the import is committed: selecting the
