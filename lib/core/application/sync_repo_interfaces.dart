@@ -119,6 +119,14 @@ abstract class SyncStudioPresetStore {
   Future<StudioPreset?> getById(String id);
   Future<void> put(StudioPreset preset);
   Future<void> delete(String id);
+
+  /// The stored parts this build cannot read, by the names in
+  /// `StudioPresetParts`. Null when one is not even JSON, so there is no
+  /// telling what it held.
+  Future<Map<String, Object?>?> unreadableParts(String id);
+
+  /// [put], with [parts] stored where [preset] has blanks for them.
+  Future<void> putWithParts(StudioPreset preset, Map<String, Object?> parts);
 }
 
 abstract class SyncChatSummaryStore {

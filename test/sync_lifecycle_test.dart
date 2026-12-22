@@ -351,6 +351,19 @@ class FakeStudioConfigStore implements SyncStudioConfigStore {
 }
 
 class FakeStudioPresetStore implements SyncStudioPresetStore {
+  final Map<String, Map<String, Object?>> parts = {};
+  @override
+  Future<Map<String, Object?>?> unreadableParts(String id) async =>
+      parts[id] ?? const {};
+  @override
+  Future<void> putWithParts(
+    StudioPreset preset,
+    Map<String, Object?> parts,
+  ) async {
+    await put(preset);
+    this.parts[preset.id] = parts;
+  }
+
   final Map<String, StudioPreset> data = {};
   @override
   Future<List<StudioPreset>> getAll() async => data.values.toList();

@@ -24,7 +24,7 @@ import 'sync_publication_store.dart';
 import 'sync_push_plan.dart';
 import 'sync_serialization.dart';
 import 'theme_folder_state.dart';
-import '../../../core/models/memory_book.dart';
+import '../../../core/models/memory_book_codec.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/models/lorebook_codec.dart';
@@ -32,6 +32,7 @@ import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/models/studio_agent_codec.dart';
 import '../../../core/models/studio_preset_codec.dart';
+import '../../../core/models/studio_preset_parts.dart';
 import '../../../core/services/credentials/connection_keys.dart';
 import '../../../core/services/credentials/credential_filter.dart';
 import '../../../core/services/usage_stats_ledger.dart';
@@ -1557,6 +1558,9 @@ class SyncEngine {
         'chat' => entry.hash, // Checked in bulk against session metadata.
         'memory_book' => SyncSerialization.computeMemoryBookHash(data),
         'studio_config' => SyncSerialization.computeStudioConfigHash(data),
+        'studio_preset' => SyncSerialization.computeSyncHash(
+          {...data}..remove(StudioPresetParts.key),
+        ),
         'lorebooks' ||
         'api_presets' ||
         'theme_presets' ||
@@ -1838,7 +1842,7 @@ class SyncEngine {
     SyncManifestEntry entry,
     Map<String, dynamic> data,
   ) async {
-    final book = MemoryBook.fromJson(data);
+    final book = MemoryBookCodec.decodeBook(data);
     final local = entry.detail != null
         ? null
         : await _memoryBookRepo.getBySessionId(entry.id);
@@ -1958,7 +1962,13 @@ class SyncEngine {
         case 'memory_book':
           final mb = await _memoryBookRepo.getBySessionId(id);
           if (mb == null) return null;
-          return mb.toJson();
+          if (MemoryBookCodec.isDamaged(mb)) {
+            debugPrint('[sync] a memory book is not uploaded: damaged here');
+            return null;
+          }
+          return mb.unreadableEntries.isEmpty && mb.unreadableDrafts.isEmpty
+              ? mb.toJson()
+              : MemoryBookCodec.encodeBook(mb);
         case 'lorebooks':
           final all = await _lorebookRepo.getAll()
             ..sort((a, b) => a.id.compareTo(b.id));
@@ -2029,12 +2039,16 @@ class SyncEngine {
         case 'studio_preset':
           if (_studioPresetStore == null) return null;
           final preset = await _studioPresetStore.getById(id);
-          return preset == null
-              ? null
-              : SyncSerialization.settingsPayload(
-                  preset.toJson(),
-                  includeKeys: _includeApiKeys,
-                );
+          if (preset == null) return null;
+          final parts = await _studioPresetStore.unreadableParts(id);
+          if (parts == null) {
+            debugPrint('[sync] a Studio preset is not uploaded: damaged here');
+            return null;
+          }
+          return SyncSerialization.settingsPayload({
+            ...preset.toJson(),
+            if (parts.isNotEmpty) StudioPresetParts.key: parts,
+          }, includeKeys: _includeApiKeys);
         case 'chat_summary':
           if (_chatSummaryStore == null) return null;
           return _chatSummaryStore.getBySessionId(id);
@@ -2131,10 +2145,18 @@ class SyncEngine {
       case 'studio_preset':
         if (_studioPresetStore != null) {
           final mine = await _studioPresetStore.getById(id);
-          await _studioPresetStore.put(
-            StudioPresetCodec.decodePreset(
-              SyncSerialization.refillSettings(data, mine?.toJson()),
-            ).preset,
+          final json = SyncSerialization.refillSettings(
+            StudioPresetParts.inPlace(data),
+            mine == null
+                ? null
+                : {
+                    ...mine.toJson(),
+                    ...?await _studioPresetStore.unreadableParts(id),
+                  },
+          );
+          await _studioPresetStore.putWithParts(
+            StudioPresetCodec.decodePreset(json).preset,
+            StudioPresetParts.unreadableIn(json),
           );
         }
         break;

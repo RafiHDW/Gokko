@@ -7,6 +7,7 @@ import '../../models/studio_config.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_block_migration.dart';
 import '../../models/studio_preset_codec.dart';
+import '../../models/studio_preset_parts.dart';
 import '../app_db.dart';
 
 class StudioPresetRepo implements SyncStudioPresetStore {
@@ -62,6 +63,57 @@ class StudioPresetRepo implements SyncStudioPresetStore {
 
   @override
   Future<void> put(StudioPreset preset) => upsert(preset);
+
+  @override
+  Future<Map<String, Object?>?> unreadableParts(String id) async {
+    final row = await (db.select(
+      db.studioPresetRows,
+    )..where((t) => t.presetId.equals(id))).getSingleOrNull();
+    if (row == null) return const {};
+    try {
+      return StudioPresetParts.unreadableIn({
+        'blocks': _decodeStored(row.blocksJson),
+        'agents': _decodeStored(row.agentsJson),
+        'agentEnabled': _decodeStored(row.agentEnabledJson),
+        'runtime': _decodeStored(row.runtimeSettingsJson),
+      });
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Object? _decodeStored(String text) =>
+      text.isEmpty ? null : jsonDecode(text);
+
+  @override
+  Future<void> putWithParts(StudioPreset preset, Map<String, Object?> parts) =>
+      db.transaction(() async {
+        await upsert(preset);
+        if (parts.isEmpty) return;
+        Value<String> raw(String name) => parts.containsKey(name)
+            ? Value(jsonEncode(parts[name]))
+            : const Value.absent();
+        final runtime = parts['runtime'];
+        await (db.update(
+          db.studioPresetRows,
+        )..where((t) => t.presetId.equals(preset.id))).write(
+          StudioPresetRowsCompanion(
+            blocksJson: raw('blocks'),
+            agentsJson: raw('agents'),
+            agentEnabledJson: raw('agentEnabled'),
+            runtimeSettingsJson: runtime is Map
+                ? Value(
+                    jsonEncode({
+                      ...runtime,
+                      'agentBlockRestoreState': preset.agentBlockRestoreState,
+                      'controllerAlternativeBlockIds':
+                          preset.controllerAlternativeBlockIds,
+                    }),
+                  )
+                : raw('runtime'),
+          ),
+        );
+      });
 
   Future<void> upsert(StudioPreset preset) async {
     final normalized = _normalizePreset(preset);

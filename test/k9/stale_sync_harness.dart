@@ -219,6 +219,19 @@ class StudioPresetStore extends _MapStore<StudioPreset>
     implements SyncStudioPresetStore {
   @override
   Future<void> put(StudioPreset preset) async => data[preset.id] = preset;
+
+  final Map<String, Map<String, Object?>> parts = {};
+  @override
+  Future<Map<String, Object?>?> unreadableParts(String id) async =>
+      parts[id] ?? const {};
+  @override
+  Future<void> putWithParts(
+    StudioPreset preset,
+    Map<String, Object?> parts,
+  ) async {
+    await put(preset);
+    this.parts[preset.id] = parts;
+  }
 }
 
 class ChatStore implements SyncChatStore {
