@@ -271,7 +271,8 @@ test.describe('phone chat', () => {
 
     const draft = page.locator('.message-section[data-message-id="draft"]');
     const reply = page.locator('.message-section[data-message-id="reply"]');
-    const labels = ['Copy', 'Edit', 'Regenerate', 'Delete', 'More actions'];
+    // Copy and Delete are in the menu: a phone has one line for the row.
+    const labels = ['Edit', 'Regenerate', 'More actions'];
     const row = draft.locator('.msg-trailing-actions');
     const buttons = row.getByRole('button');
     await expect(buttons).toHaveCount(labels.length);
@@ -279,8 +280,8 @@ test.describe('phone chat', () => {
       const button = buttons.nth(index);
       await expect(button).toHaveAccessibleName(label);
       const bounds = await button.boundingBox();
-      expect(bounds.width).toBeCloseTo(48);
-      expect(bounds.height).toBeCloseTo(48);
+      expect(bounds.width).toBeCloseTo(44);
+      expect(bounds.height).toBeCloseTo(44);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
     }
     const regenerate = draft.getByRole('button', { name: 'Regenerate' });

@@ -10,6 +10,7 @@ import { textareaCaretRect } from './textarea_caret.js';
 import { SwipeGestureHandler } from './swipe_gesture_handler.js';
 import { ScrollRelay } from './scroll_relay.js';
 import { InteractionDispatch } from './interaction_dispatch.js';
+import { setupRegenerateHold } from './regenerate_hold.js';
 import { PanelHost } from './panel_host.js';
 import { formatMessageBody } from '../renderer/macros_in_message.js';
 import { sanitizeExtBlockHtml } from './html_sanitizer.js';
@@ -33,6 +34,7 @@ const SCROLL_TO_TOP_THRESHOLD_PX = 100;
  * their own; without this the correction after a chat's opening jump read as
  * the reader scrolling up and put the button on screen unprompted. */
 const USER_SCROLL_INPUT_WINDOW_MS = 1000;
+import { relabelControls, setControlLabels } from '../renderer/control_labels.js';
 import { ICON } from '../renderer/icon_library.js';
 import { applyTypingPhase } from '../renderer/typing_phase.js';
 import { retryFailedLocalImages } from '../renderer/local_image_retry.js';
@@ -134,7 +136,7 @@ export class Bridge {
     this._swipeHandler = new SwipeGestureHandler(
       (name, args) => this._sendToFlutter(name, args),
       () => this.virtualList.container,
-      () => this.isGenerating,
+      () => this.replyBusy,
       () => this.disableSwipeRegeneration,
     );
     // Windows-only path: the embedder never delivers touchpad pans to WebView2
@@ -244,6 +246,7 @@ export class Bridge {
 
   setGenerating(value) {
     this.isGenerating = !!value;
+    this._syncControlsBusy();
     this._syncGenerationTimer();
   }
 
@@ -253,11 +256,13 @@ export class Bridge {
    * there without one for as long as that write takes. */
   setSendPending(value) {
     this.isSendPending = !!value;
+    this._syncControlsBusy();
     this._syncGenerationTimer();
   }
 
   setPostGenRunning(value) {
     this.isPostGenRunning = !!value;
+    this._syncControlsBusy();
   }
 
   // The image stage is the only thing that generates from an `[IMG:GEN…]` tag,
@@ -267,6 +272,7 @@ export class Bridge {
   // and the ticker is woken for the clocks that just started.
   setImageGenerating(value) {
     this.isGeneratingImage = !!value;
+    this._syncControlsBusy();
     refreshImgGenPlaceholderState();
     this._imgGenTimer.ensureRunning();
   }
@@ -726,6 +732,7 @@ export class Bridge {
     document.addEventListener('selectionchange', () => this._selectionManager.handleSelectionChange());
     this._setupEditCaretKeeper();
 
+    setupRegenerateHold(this._interaction);
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }
 
@@ -1199,6 +1206,10 @@ export class Bridge {
     if (msg.swipeTotal !== undefined) section.dataset.swipeTotal = String(msg.swipeTotal);
     if (msg.agentSwipeIndex !== undefined) section.dataset.agentSwipeId = String(msg.agentSwipeIndex);
     if (msg.agentSwipeTotal !== undefined) section.dataset.agentSwipeTotal = String(msg.agentSwipeTotal);
+    // A full map leaves the count out once there is a single pass again.
+    if (msg.agentSwipeFinalCount !== undefined || msg.role !== undefined) {
+      section.dataset.agentSwipeFinalCount = String(msg.agentSwipeFinalCount || 0);
+    }
     if (msg.greetingTotal !== undefined) section.dataset.greetingTotal = String(msg.greetingTotal);
     if (msg.greetingIndex !== undefined) section.dataset.greetingId = String(msg.greetingIndex);
 
@@ -1237,51 +1248,35 @@ export class Bridge {
     const isLast = section.dataset.isLast === 'true';
     const isError = msg.isError !== undefined ? !!msg.isError : section.classList.contains('error');
     const isGenerating = msg.isGenerating !== undefined ? !!msg.isGenerating : !!this.isGenerating;
-    const swipeIndex = msg.swipeIndex !== undefined ? msg.swipeIndex : parseInt(section.dataset.swipeId || '0', 10);
-    const swipeTotal = msg.swipeTotal !== undefined ? msg.swipeTotal : parseInt(section.dataset.swipeTotal || '0', 10);
-    const agentSwipeIndex = msg.agentSwipeIndex !== undefined ? msg.agentSwipeIndex : parseInt(section.dataset.agentSwipeId || '0', 10);
-    const agentSwipeTotal = msg.agentSwipeTotal !== undefined ? msg.agentSwipeTotal : parseInt(section.dataset.agentSwipeTotal || '0', 10);
-    const agentSwipeFinalCount = msg.agentSwipeFinalCount !== undefined ? msg.agentSwipeFinalCount : 0;
-    const greetingIndex = msg.greetingIndex !== undefined ? msg.greetingIndex : parseInt(section.dataset.greetingId || '0', 10);
-    const greetingTotal = msg.greetingTotal !== undefined ? msg.greetingTotal : parseInt(section.dataset.greetingTotal || '0', 10);
-    const messageIndex = parseInt(section.dataset.messageIndex || '-1', 10);
-    const hasSwipes = isChar && swipeTotal > 1;
-    const hasAgentSwipes = isChar && agentSwipeFinalCount > 1;
-    const hasGreetings = isChar && messageIndex === 0 && greetingTotal > 1;
-    const showRegen = ((!isChar && isLast) || isError) && !isGenerating && !isEditing;
+    const read = (value, name) => (value !== undefined ? value : parseInt(section.dataset[name] || '0', 10)) || 0;
+    const isFirst = section.dataset.messageIndex === '0';
+    const idle = !isGenerating && !isEditing;
 
     // Built off-DOM and then reconciled, so taps on the arrows survive an
     // update landing mid-press (see _reconcileControls).
     const fresh = document.createElement('div');
+    fresh.append(...this.renderer.createVersionControls({
+      messageId: section.dataset.messageId,
+      isChar,
+      isLast,
+      isGreeting: isFirst && !isError,
+      idle,
+      swipeIndex: read(msg.swipeIndex, 'swipeId'),
+      swipeTotal: read(msg.swipeTotal, 'swipeTotal'),
+      agentSwipeIndex: read(msg.agentSwipeIndex, 'agentSwipeId'),
+      agentSwipeTotal: read(msg.agentSwipeTotal, 'agentSwipeTotal'),
+      agentSwipeFinalCount: read(msg.agentSwipeFinalCount, 'agentSwipeFinalCount'),
+      greetingIndex: read(msg.greetingIndex, 'greetingId'),
+      greetingTotal: isFirst ? read(msg.greetingTotal, 'greetingTotal') : 0,
+    }));
 
-    if (hasSwipes) {
-      fresh.appendChild(this.renderer._createSwitcher(section.dataset.messageId, swipeIndex || 0, swipeTotal, 'swipe'));
-    } else if (hasGreetings) {
-      fresh.appendChild(this.renderer._createSwitcher(section.dataset.messageId, greetingIndex || 0, greetingTotal, 'greeting'));
-    }
-
-    // Nested swipes: blue sub-swipe switcher.
-    if (hasAgentSwipes) {
-      fresh.appendChild(this.renderer._createSwitcher(section.dataset.messageId, agentSwipeIndex || 0, agentSwipeTotal, 'agent-swipe'));
-    }
-
-    if (isChar && isLast && !isGenerating && !isEditing) {
-      const guided = document.createElement('div');
-      guided.className = 'msg-guided-swipe-btn tavo-action-bar-button';
-      guided.dataset.action = 'toggle-guided';
-      guided.dataset.messageId = section.dataset.messageId;
-      guided.title = 'Guided swipe';
-      guided.innerHTML = ICON.guided;
-      fresh.appendChild(guided);
-    }
-
-    this.renderer.syncRegenerateButton(section, showRegen);
+    this.renderer.syncRegenerateButton(section, !isChar && isLast && idle);
     this._reconcileControls(center, fresh);
   }
 
   /* Puts the freshly built footer controls into `center`. When the set of
    * controls is the same as what is on screen — the common case while the
-   * reader flips through variations — only the counters are rewritten and the
+   * reader flips through variations — only counters and states are rewritten and the
    * existing buttons stay. Replacing them on every update meant a tap that was
    * pressed on one arrow and released on its replacement never became a click,
    * so quick taps on the switcher were silently dropped. */
@@ -1293,11 +1288,24 @@ export class Bridge {
       center.replaceChildren(...fresh.children);
       return;
     }
-    const nextCounts = fresh.querySelectorAll('.msg-switcher-count');
-    center.querySelectorAll('.msg-switcher-count').forEach((count, i) => {
-      const text = nextCounts[i]?.textContent ?? '';
-      if (count.textContent !== text) count.textContent = text;
+    const nextButtons = fresh.querySelectorAll('button');
+    center.querySelectorAll('button').forEach((button, i) => {
+      const next = nextButtons[i];
+      if (!next) return;
+      for (const name of ['aria-label', 'title', 'aria-disabled', 'data-edge', 'data-label', 'data-label-values']) {
+        const value = next.getAttribute(name);
+        if (value === null) button.removeAttribute(name);
+        else if (button.getAttribute(name) !== value) button.setAttribute(name, value);
+      }
+      if (button.classList.contains('msg-switcher-count') && button.textContent !== next.textContent) {
+        button.textContent = next.textContent;
+      }
     });
+  }
+
+  /** The message menu's "Regenerate with instructions". */
+  openGuidedRegenerate(messageId) {
+    this._swipeHandler.openGuidedSwipe(messageId);
   }
 
   setLastMessage(newLastId) {
@@ -1306,7 +1314,8 @@ export class Bridge {
       delete prevLast.dataset.isLast;
       refreshMessageLayout(prevLast, { isLast: false });
       this.renderer.syncRegenerateButton(prevLast, false);
-      prevLast.querySelector('.msg-center-controls .msg-guided-swipe-btn')?.remove();
+      // Handed the newest place over: its row goes back to an older message's.
+      if (prevLast.dataset.messageId !== newLastId) this._syncReplyRow(prevLast);
     }
     if (!newLastId) return;
     const newLast = this.virtualList.itemMap.get(newLastId)?.el;
@@ -1316,8 +1325,36 @@ export class Bridge {
 
     if (newLast.classList.contains('user')) {
       this.renderer.syncRegenerateButton(newLast, true);
+    } else {
+      this._syncReplyRow(newLast);
     }
-    // For char messages: renderer rebuilds controls on next render; flag is enough.
+  }
+
+  /* Rebuilds a reply's own controls from what its section already knows. */
+  _syncReplyRow(section) {
+    if (!section?.classList.contains('char') || section.classList.contains('editing')) return;
+    this._syncMessageControls(section, {});
+  }
+
+  /* A reply, its follow-up work or a send is running. */
+  get replyBusy() {
+    return !!(this.isGenerating || this.isSendPending || this.isPostGenRunning || this.isGeneratingImage);
+  }
+
+  /* Switches the version controls on or off with [replyBusy]. Called by every
+   * setter behind it, so the row can never offer a second reply meanwhile —
+   * and always comes back, also when the run ended without touching the
+   * message. */
+  _syncControlsBusy() {
+    const busy = this.replyBusy;
+    this.renderer.controlsBusy = busy;
+    for (const section of this._allMessageSections()) {
+      if (section.dataset?.isLast === 'true') this._syncReplyRow(section);
+      section.querySelectorAll?.('.msg-footer .msg-switcher-btn, .msg-footer .msg-regenerate').forEach((btn) => {
+        if (busy || btn.dataset.edge) btn.setAttribute('aria-disabled', 'true');
+        else btn.removeAttribute('aria-disabled');
+      });
+    }
   }
 
   removeMessage(messageId) {
@@ -1853,6 +1890,9 @@ export class Bridge {
     this.batterySaver = !!s.batterySaver;
     this.disableSwipeRegeneration = !!s.disableSwipeRegeneration;
     this.disableStreamAutoScroll = !!s.disableStreamAutoScroll;
+    if (setControlLabels(s.controlLabels)) {
+      this._allMessageSections().forEach(relabelControls);
+    }
     applyMessageSettingsClasses(s);
     this.translationEnabled = !!s.translationEnabled;
     const container = document.getElementById('chat-container') || document.body;
@@ -1930,6 +1970,8 @@ export class Bridge {
     // it (a cancelled edit) goes back on screen, a stale one is dropped.
     const section = this._translationSection(messageId);
     if (section) this._reapplyTranslation(section);
+    // The editor puts back the footer it found; the chat may have moved on.
+    this._syncReplyRow(section);
   }
 
   setBackgroundImage(url, blur) { this._background.setImage(url, blur); }

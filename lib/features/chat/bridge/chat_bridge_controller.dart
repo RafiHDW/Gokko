@@ -910,6 +910,8 @@ class ChatBridgeController {
   Future<void> setOverlayBlurRegions(List<ChatOverlayBlurRegion> regions) =>
       layout.setOverlayBlurRegions(regions);
   Future<void> startEdit(String id) => layout.startEdit(id);
+  Future<void> openGuidedRegenerate(String id) =>
+      layout.openGuidedRegenerate(id);
   Future<void> stopEdit(String id) => layout.stopEdit(id);
   Future<void> setMessageSettings({
     required bool batterySaver,

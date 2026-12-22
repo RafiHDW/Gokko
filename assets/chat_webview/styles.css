@@ -1078,21 +1078,35 @@
   gap: 4px;
   height: 22px;
 }
+/* The arrows and the counter are buttons drawn as plain glyphs and text. */
+.msg-switcher-btn,
+.msg-switcher-count {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}
 .msg-switcher-btn {
-  width: 20px;
-  height: 20px;
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 0.8;
 }
 .msg-switcher-btn:hover { opacity: 1; }
 .msg-switcher-btn svg { width: 16px; height: 16px; fill: currentColor; }
 .msg-switcher-count {
-  font-size: 11px;
+  position: relative;
   min-width: 28px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
   /* Tapping the counter opens the variation picker. */
   cursor: pointer;
   align-self: stretch;
@@ -1102,6 +1116,15 @@
   -webkit-user-select: none;
   user-select: none;
 }
+.msg-switcher-count[aria-disabled="true"] { cursor: default; }
+.msg-switcher-btn:focus-visible,
+.msg-switcher-count:focus-visible,
+.msg-regenerate:focus-visible,
+.guided-btn:focus-visible {
+  outline: 2px solid var(--vk-blue);
+  outline-offset: 1px;
+}
+.msg-switcher-count:focus-visible { border-radius: 6px; }
 
 /* Nested swipes: blue agent-switcher (tertiary accent). */
 .agent-switcher {
@@ -1130,6 +1153,40 @@
 }
 .msg-regenerate.icon-only { padding: 2px 6px; }
 .msg-regenerate svg { width: 14px; height: 14px; fill: currentColor; }
+/* Another version, spelled out: the newest reply's one coloured control. */
+.msg-regenerate-pill {
+  margin: 0;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border-radius: 15px;
+  border-color: rgba(var(--primary-rgb, 121, 150, 206), 0.45);
+  background-color: rgba(var(--ui-bg-rgb), var(--element-opacity, 0.8));
+  background-image: linear-gradient(
+    rgba(var(--primary-rgb, 121, 150, 206), 0.16),
+    rgba(var(--primary-rgb, 121, 150, 206), 0.16)
+  );
+  color: var(--text-black, var(--text-color));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.msg-regenerate-pill svg { width: 16px; height: 16px; flex: none; color: var(--vk-blue); }
+.msg-regenerate-pill:hover { border-color: rgba(var(--primary-rgb, 121, 150, 206), 0.8); }
+/* Nothing to do at this end, or a reply is already being worked on. */
+.msg-switcher-btn[aria-disabled="true"],
+.msg-regenerate[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.msg-switcher-btn[aria-disabled="true"]:active,
+.msg-regenerate[aria-disabled="true"]:active { transform: none; }
 .msg-regenerate.studio-final-only {
     color: var(--vk-blue);
     gap: 4px;
@@ -1148,28 +1205,6 @@
     line-height: 1;
     margin-left: -2px;
   }
-
-.msg-guided-swipe-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(var(--ui-bg-rgb), var(--element-opacity, 0.8));
-  backdrop-filter: var(--element-backdrop, blur(var(--element-blur, 12px)));
-  -webkit-backdrop-filter: var(--element-backdrop, blur(var(--element-blur, 12px)));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 2px 6px;
-  color: var(--text-gray);
-  height: 22px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.msg-guided-swipe-btn.active {
-  background-color: var(--vk-blue);
-  color: white;
-  border-color: var(--vk-blue);
-}
-.msg-guided-swipe-btn svg { width: 14px; height: 14px; fill: currentColor; }
 
 .msg-rerun-cleaner {
   display: flex;
@@ -1257,6 +1292,43 @@
     background-color: rgba(var(--primary-rgb, 121, 150, 206), 0.16);
   }
   .msg-trailing-actions svg { width: 18px; height: 18px; }
+  /* Drawn 36px high, touched over 44. */
+  .msg-switcher {
+    height: 36px;
+    box-sizing: border-box;
+    border-radius: 18px;
+    padding: 0;
+    gap: 0;
+  }
+  .msg-switcher-btn { width: 36px; height: 34px; border-radius: 17px; }
+  .msg-switcher-btn svg { width: 20px; height: 20px; }
+  .msg-switcher-count { min-width: 30px; font-size: 12.5px; }
+  .msg-regenerate-pill {
+    height: 36px;
+    box-sizing: border-box;
+    border-radius: 18px;
+    font-size: 13px;
+  }
+  .msg-switcher-btn::after,
+  .msg-switcher-count::after,
+  .msg-regenerate-pill::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+}
+/* A phone keeps the row to one line: Copy and Delete are in the menu. */
+@media (pointer: coarse) and (max-width: 767px) {
+  .msg-trailing-actions > .msg-copy-btn,
+  .msg-trailing-actions > .msg-delete-btn { display: none; }
+  .msg-trailing-actions .msg-inline-action { width: 44px; height: 44px; }
+  .msg-regenerate-pill { gap: 5px; padding: 0 10px 0 8px; }
+  .message-section.char[data-is-last] .msg-footer { gap: 4px; }
+}
+/* The word matters more than its glyph where only one of them fits. */
+@media (pointer: coarse) and (max-width: 340px) {
+  .msg-regenerate-pill { padding: 0 8px; }
+  .msg-regenerate-pill svg { display: none; }
 }
 .msg-inline-action:hover {
   color: var(--text-black, #fff);
@@ -1275,6 +1347,8 @@
 }
 .message-section.error .msg-edit-btn,
 .message-section[data-message-id="__streaming__"] .msg-inline-action,
+.message-section[data-message-id="__streaming__"] .msg-regenerate-pill,
+.message-section:has(.typing-container) .msg-regenerate-pill,
 .message-section:has(.typing-container) .msg-inline-action {
   display: none;
 }
@@ -1356,7 +1430,6 @@
  * highlight rectangle and replaces it with a quick press animation. */
 .msg-switcher-btn,
 .msg-regenerate,
-.msg-guided-swipe-btn,
 .msg-rerun-cleaner,
 .msg-inline-action,
 .msg-actions-btn,
@@ -1370,7 +1443,6 @@
 }
 .msg-switcher-btn:active,
 .msg-regenerate:active,
-.msg-guided-swipe-btn:active,
 .msg-rerun-cleaner:active,
 .msg-inline-action:active,
 .msg-actions-btn:active,
@@ -1383,7 +1455,6 @@
 @media (prefers-reduced-motion: reduce) {
   .msg-switcher-btn,
   .msg-regenerate,
-  .msg-guided-swipe-btn,
   .msg-inline-action,
   .msg-actions-btn { transition: none; }
 }
@@ -1526,6 +1597,7 @@
   gap: 8px;
 }
 .guided-btn {
+  padding: 0;
   width: 28px;
   height: 28px;
   display: flex;
@@ -1541,6 +1613,11 @@
 .guided-btn.confirm { color: #4CAF50; }
 .guided-btn.cancel  { color: #ff4444; }
 .guided-btn svg { width: 16px; height: 16px; fill: currentColor; }
+@media (pointer: coarse) {
+  .guided-btn { width: 44px; height: 44px; }
+  .guided-btn svg { width: 20px; height: 20px; }
+  .guided-swipe-actions { gap: 0; }
+}
 
 @keyframes slideDownFade {
   from { transform: translateY(-6px); opacity: 0; }
@@ -1874,6 +1951,11 @@
 }
 .message-section.layout-bubble.msg-hidden .msg-body { opacity: 0.45; }
 .message-section.layout-bubble .msg-trailing-actions { margin-left: auto; }
+.message-section.char[data-is-last]:not(.layout-themed) .msg-meta:not(:has(.msg-continuing)) { display: none; }
+/* The newest reply's row may use the whole line, past the bubble's 92%. */
+@media (max-width: 767px) {
+  .message-section.layout-bubble.char[data-is-last] .msg-footer { width: calc(100% / 0.92); }
+}
 
 /* ============================================================
  * Default layout (chat-log style: avatar + name + full-width body)
@@ -1939,8 +2021,8 @@
  * Default and Janitor layouts, reading view
  * One clear header (avatar, name, menu), then the text. Everything a reader
  * only needs now and then — copy, edit, delete, the number, the clock and the
- * stats — is in the header's menu. A theme with its own message template
- * (.layout-themed) keeps every piece it may place.
+ * stats — is in the header's menu; the newest reply keeps its whole row. A theme
+ * with its own message template (.layout-themed) keeps every piece it may place.
  * ============================================================ */
 .msg-header-menu { display: none; }
 .message-section.layout-default:not(.layout-themed) {
@@ -1973,10 +2055,10 @@
 .message-section.layout-default:not(.layout-themed) .msg-name > :not(.msg-name-label) { flex: none; }
 .message-section.layout-default:not(.layout-themed) .header-idx,
 .message-section.layout-default:not(.layout-themed) .msg-time,
-.message-section.layout-default:not(.layout-themed) .msg-trailing-actions > .msg-copy-btn,
-.message-section.layout-default:not(.layout-themed) .msg-trailing-actions > .msg-edit-btn,
-.message-section.layout-default:not(.layout-themed) .msg-trailing-actions > .msg-delete-btn,
-.message-section.layout-default:not(.layout-themed) .msg-trailing-actions > .msg-actions-btn {
+.message-section.layout-default:not(.layout-themed):not(.char[data-is-last]) .msg-trailing-actions > .msg-copy-btn,
+.message-section.layout-default:not(.layout-themed):not(.char[data-is-last]) .msg-trailing-actions > .msg-edit-btn,
+.message-section.layout-default:not(.layout-themed):not(.char[data-is-last]) .msg-trailing-actions > .msg-delete-btn,
+.message-section.layout-default:not(.layout-themed):not(.char[data-is-last]) .msg-trailing-actions > .msg-actions-btn {
   display: none;
 }
 /* The clock stays on the reply being written: there it says it is working. */
@@ -2012,6 +2094,9 @@
 .message-section.layout-default:not(.layout-themed):not(.editing) .msg-center-controls:not(:empty),
 .message-section.layout-default:not(.layout-themed):not(.editing) .msg-trailing-actions > *,
 .message-section.layout-default:not(.layout-themed):not(.editing) .msg-continuing { margin-top: 8px; }
+/* The newest reply's row: versions at the start of the text, the rest at its end. */
+.message-section.layout-default.char[data-is-last]:not(.layout-themed) .msg-center-controls { margin-left: 0; }
+.message-section.layout-default.char[data-is-last]:not(.layout-themed) .msg-trailing-actions { margin-left: auto; }
 /* The reader's own turns sit on a soft band, to be found while scrolling. */
 .message-section.layout-default.user:not(.layout-themed):not(.layout-janitor):not(.selected) {
   background: rgba(var(--primary-rgb, 121, 150, 206), 0.09);
@@ -2028,6 +2113,13 @@
   margin-left: var(--janitor-gutter);
 }
 .message-section.layout-janitor:not(.layout-themed) .msg-content-stack { width: auto; }
+/* A phone is too narrow to indent the newest reply's row as well. */
+@media (max-width: 767px) {
+  .message-section.layout-janitor.char[data-is-last]:not(.layout-themed):not(.editing) .msg-footer {
+    width: calc(100% + var(--janitor-gutter));
+    margin-left: calc(-1 * var(--janitor-gutter));
+  }
+}
 /* No avatar beside the text: the text takes the width back. */
 #chat-container.hide-user-avatar .message-section.layout-janitor.user,
 #chat-container.hide-char-avatar .message-section.layout-janitor.char,
@@ -2045,7 +2137,6 @@
 .message-section.native-lite .msg-reasoning,
 .message-section.native-lite .msg-switcher,
 .message-section.native-lite .msg-regenerate,
-.message-section.native-lite .msg-guided-swipe-btn,
 .message-section.native-lite .msg-rerun-cleaner,
 .message-section.native-lite .msg-inline-action,
 .message-section.native-lite .msg-actions-btn,
@@ -2065,7 +2156,6 @@
 .message-section.native-lite .msg-ext-badge.running { animation: none; }
 .message-section.native-lite .msg-reasoning-content { transition: none; }
 .message-section.native-lite .reasoning-arrow,
-.message-section.native-lite .msg-guided-swipe-btn,
 .message-section.native-lite .msg-rerun-cleaner,
 .message-section.native-lite .edit-btn,
 .message-section.native-lite .msg-lb-trigger-menu,

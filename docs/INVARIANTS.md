@@ -1428,6 +1428,16 @@ previous healthy text back inside the error window.
 It calls `abortGeneration()` first, then proceeds with the new generation.
 If abort fails to clear `isGenerating`, the subsequent check rejects.
 
+The controls under a message do not use it. They call
+`ChatNotifier.writeNewVersion(messageId)`, which refuses while a send, a reply,
+image generation or post-generation work is running, or an edit is open: one tap
+starts one reply and never stops another. It checks again after its waits, with
+nothing awaited between that check and claiming `isGenerating`. The page
+mirrors this (`replyBusy` in `chat_bridge_controller.js`) to switch the controls
+off, but the notifier is what enforces it. `pastLastVersion` (the arrow or the
+swipe past the last version, `onRegenerate` mode `new_variant`) also requires
+the last version to be on screen and refuses a greeting.
+
 ---
 
 ## 8. Continue Message Invariants
@@ -2064,7 +2074,7 @@ Before merging any structural PR:
 
 - [ ] Chat generation produces correct responses end-to-end
 - [ ] Stop generation (abort) preserves partial text when available
-- [ ] Regenerate while generating aborts the current generation first
+- [ ] The version controls are off while a reply or its follow-up work runs
 - [ ] Switching characters during generation continues background generation
 - [ ] Leaving a chat mid-generation and returning shows the typing bubble again,
       still with its elapsed clock running (INV-C8)

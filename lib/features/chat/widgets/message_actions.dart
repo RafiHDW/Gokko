@@ -154,7 +154,12 @@ void showMessageContextMenu({
 
   /// The message as it is stored, for Copy and the line under the title.
   ChatMessage? message,
-  Future<bool> Function()? beforeRegenerate,
+
+  /// Asked before Continue; false keeps it from starting.
+  Future<bool> Function()? beforeContinue,
+
+  /// Opens the instructions box under the message. Null leaves the entry out.
+  VoidCallback? onRegenerateWithInstructions,
 }) {
   // Notifier is read fresh inside each onTap callback instead of captured
   // here. If the provider is invalidated while the menu is open (e.g. by a
@@ -177,6 +182,22 @@ void showMessageContextMenu({
       session.historyAnchorPinned &&
       session.historyAnchorId == messageId;
 
+  // Only the newest reply is written again or carried on, and only while
+  // nothing else is being written.
+  final failed = isError || (message?.isError ?? false);
+  bool stillLastAndIdle() {
+    final now = ref.read(chatProvider(charId)).value;
+    if (now == null) return false;
+    return now.messages.lastOrNull?.id == messageId &&
+        !now.isGenerating &&
+        !now.isGeneratingImage &&
+        !now.isPostGenRunning &&
+        !now.isSendPending;
+  }
+
+  final canWrite = !isUser && isLast && !isGenerating && stillLastAndIdle();
+  void close() => Navigator.of(context, rootNavigator: true).pop();
+
   final items = <BottomSheetItem>[
     if (isTypingTarget || isActivelyGenerating)
       BottomSheetItem(
@@ -184,49 +205,48 @@ void showMessageContextMenu({
         iconColor: Theme.of(context).colorScheme.error,
         label: 'action_stop_generation'.tr(),
         onTap: () {
-          Navigator.of(context, rootNavigator: true).pop();
+          close();
           ref.read(chatProvider(charId).notifier).abortGeneration();
         },
       )
     else ...[
+      if (canWrite && onRegenerateWithInstructions != null)
+        BottomSheetItem(
+          icon: Icons.auto_fix_high_outlined,
+          label: 'action_regenerate_guided'.tr(),
+          onTap: () {
+            close();
+            onRegenerateWithInstructions();
+          },
+        ),
+      if (canWrite && !failed)
+        BottomSheetItem(
+          icon: Icons.play_arrow_rounded,
+          label: 'action_continue_reply'.tr(),
+          onTap: () async {
+            close();
+            if (await beforeContinue?.call() == false) return;
+            if (!context.mounted || !stillLastAndIdle()) return;
+            await ref.read(chatProvider(charId).notifier).continueMessage();
+          },
+        ),
       if (message != null && message.content.isNotEmpty)
         BottomSheetItem(
           icon: Icons.copy_rounded,
           label: 'action_copy'.tr(),
           onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
+            close();
             Clipboard.setData(ClipboardData(text: message.content));
             GlazeToast.show(context, 'chat_copied'.tr());
           },
         ),
-      if (!isGenerating)
-        BottomSheetItem(
-          icon: Icons.edit_outlined,
-          label: 'action_edit'.tr(),
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            startEditingMessage(ref, charId, messageId);
-          },
-        ),
-      if ((!isUser && isLast && !isGenerating) || isError)
-        BottomSheetItem(
-          icon: Icons.refresh,
-          label: 'action_regenerate'.tr(),
-          onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
-            if (await beforeRegenerate?.call() == false) return;
-            await ref
-                .read(chatProvider(charId).notifier)
-                .regenerateLastAssistant();
-          },
-        ),
-      if (!isError && !isActivelyGenerating)
+      if (!failed && !isActivelyGenerating)
         BottomSheetItem(
           icon: Icons.call_split,
           label: 'action_branch_here'.tr(),
           hint: 'action_branch_hint'.tr(),
           onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
+            close();
             final branch = await ref
                 .read(chatProvider(charId).notifier)
                 .branchSession(messageIndex);
@@ -239,21 +259,38 @@ void showMessageContextMenu({
             }
           },
         ),
-      if (canPinAnchor && !isGenerating)
+      if (!isGenerating)
         BottomSheetItem(
-          icon: Icons.anchor,
-          label: pinnedHere
-              ? 'action_unpin_cache_anchor'.tr()
-              : 'action_pin_cache_anchor'.tr(),
-          hint: 'action_pin_cache_anchor_hint'.tr(),
-          onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
-            final notifier = ref.read(chatProvider(charId).notifier);
-            if (pinnedHere) {
-              await notifier.unpinHistoryAnchor();
-            } else {
-              await notifier.pinHistoryAnchor(messageIndex);
-            }
+          icon: Icons.delete_outline_rounded,
+          label: 'action_delete'.tr(),
+          isDestructive: true,
+          onTap: () {
+            close();
+            deleteMessageWithConfirmation(
+              context,
+              ref,
+              charId: charId,
+              sessionId: sessionId,
+              messageIndex: messageIndex,
+            );
+          },
+        ),
+      if (canWrite)
+        BottomSheetItem(
+          icon: Icons.refresh,
+          label: 'action_regenerate'.tr(),
+          onTap: () {
+            close();
+            ref.read(chatProvider(charId).notifier).writeNewVersion(messageId);
+          },
+        ),
+      if (!isGenerating)
+        BottomSheetItem(
+          icon: Icons.edit_outlined,
+          label: 'action_edit'.tr(),
+          onTap: () {
+            close();
+            startEditingMessage(ref, charId, messageId);
           },
         ),
       if (canDeleteSwipe && !isGenerating)
@@ -282,20 +319,22 @@ void showMessageContextMenu({
             delete: (notifier) => notifier.deleteActiveAgentSwipe(messageIndex),
           ),
         ),
-      if (!isGenerating)
+      // Last: a tuning tool, and the one entry most readers never need.
+      if (canPinAnchor && !isGenerating)
         BottomSheetItem(
-          icon: Icons.delete_outline_rounded,
-          label: 'action_delete'.tr(),
-          isDestructive: true,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            deleteMessageWithConfirmation(
-              context,
-              ref,
-              charId: charId,
-              sessionId: sessionId,
-              messageIndex: messageIndex,
-            );
+          icon: Icons.anchor,
+          label: pinnedHere
+              ? 'action_unpin_cache_anchor'.tr()
+              : 'action_pin_cache_anchor'.tr(),
+          hint: 'action_pin_cache_anchor_hint'.tr(),
+          onTap: () async {
+            close();
+            final notifier = ref.read(chatProvider(charId).notifier);
+            if (pinnedHere) {
+              await notifier.unpinHistoryAnchor();
+            } else {
+              await notifier.pinHistoryAnchor(messageIndex);
+            }
           },
         ),
     ],

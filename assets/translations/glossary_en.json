@@ -172,7 +172,7 @@
                 {
                     "id": "swipes",
                     "name": "Swipes",
-                    "desc": "Multiple generated replies for the same message position. If you don't like the AI's reply, swipe or tap arrows to see another version. Only the version you land on is included in the conversation. You can also request a [[guided-swipe]] to steer the next attempt in a specific direction."
+                    "desc": "Multiple generated replies for the same message position. If you don't like the AI's reply, tap Regenerate or the right arrow to write another version; the old one is kept, and the arrows (or a swipe) switch between them. Only the version you land on is included in the conversation. You can also request a [[guided-swipe]] to steer the next attempt in a specific direction."
                 },
                 {
                     "id": "guided-swipe",

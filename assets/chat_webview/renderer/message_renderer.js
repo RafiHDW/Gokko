@@ -1,4 +1,5 @@
 import { reportCssErrors } from './css_diagnostics.js';
+import { applyControlLabel, controlLabel } from './control_labels.js';
 import { ICON } from './icon_library.js';
 import { createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
 import { isolateImgGenPlaceholders } from './imggen_placeholder.js';
@@ -39,8 +40,8 @@ import { DEFAULT_TYPING_TEXT } from './typing_phase.js';
  *       (bubble layout) .bubble-meta — gen-stat / token-count-inline / bubble-time
  *     .msg-footer
  *       .msg-meta            — gen-stat (full layout only)
- *       .msg-center-controls — .msg-switcher / .msg-guided-swipe-btn
- *       .msg-trailing-actions (> .msg-copy-btn .msg-edit-btn .msg-regenerate .msg-delete-btn .msg-actions-btn) or .edit-buttons
+ *       .msg-center-controls — .msg-switcher / .msg-regenerate-pill (newest reply)
+ *       .msg-trailing-actions (> .msg-edit-btn .msg-copy-btn .msg-regenerate .msg-delete-btn .msg-actions-btn) or .edit-buttons
  *   .guided-swipe-container (toggled by bridge)
  * ============================================================ */
 
@@ -58,6 +59,9 @@ export class Renderer {
     this._lastTimestamps = { date: null, idx: -1 };
     this.selectionManager = null;
     this.allowMessageScripts = false;
+    // A reply, its follow-up work or a send is running. The bridge keeps it;
+    // the version controls are drawn switched off while it holds.
+    this.controlsBusy = false;
     // The "Allow external media" setting; on until Flutter says otherwise.
     this.allowExternalMedia = true;
     // Id of the oldest message the next prompt still carries. Every render of
@@ -143,6 +147,7 @@ export class Renderer {
     if (messageData.swipeTotal != null) section.dataset.swipeTotal = String(messageData.swipeTotal);
     if (messageData.agentSwipeIndex != null) section.dataset.agentSwipeId = String(messageData.agentSwipeIndex);
     if (messageData.agentSwipeTotal != null) section.dataset.agentSwipeTotal = String(messageData.agentSwipeTotal);
+    if (messageData.agentSwipeFinalCount) section.dataset.agentSwipeFinalCount = String(messageData.agentSwipeFinalCount);
     if (messageData.greetingTotal != null) section.dataset.greetingTotal = String(messageData.greetingTotal);
     // Mirrors swipeId: the greeting arrows need the current index to know when
     // they sit on an edge, since greeting navigation no longer wraps around.
@@ -354,7 +359,7 @@ if (messageData.isEditing) classes.push('editing');
       className: 'msg-actions-btn msg-header-menu',
       action: 'open-actions',
       messageId: m.id,
-      label: 'Message actions',
+      labelKey: 'more',
       iconHtml: ICON.more,
     });
     header.appendChild(menu);
@@ -370,7 +375,13 @@ if (messageData.isEditing) classes.push('editing');
     const label = document.createElement('div');
     label.className = 'guidance-label';
     const labelText = document.createElement('span');
-    labelText.textContent = `GUIDED ${(type || 'SWIPE').toUpperCase()}`;
+    const kind = (type || 'SWIPE').toUpperCase();
+    if (kind === 'SWIPE') {
+      labelText.dataset.labelText = 'guidanceVersion';
+      labelText.textContent = controlLabel('guidanceVersion');
+    } else {
+      labelText.textContent = `GUIDED ${kind}`;
+    }
     label.appendChild(labelText);
 
     const body = document.createElement('div');
@@ -750,35 +761,26 @@ if (messageData.isEditing) classes.push('editing');
     center.className = 'msg-center-controls tavo-action-bar-button-group';
 
     const isChar = this._roleKey(m.role) === 'char';
-    const hasSwipes = isChar && m.swipeTotal && m.swipeTotal > 1;
-    const hasAgentSwipes = isChar && m.agentSwipeFinalCount && m.agentSwipeFinalCount > 1;
-    const hasGreetings = isChar && m.messageIndex === 0 && m.greetingTotal && m.greetingTotal > 1;
     // `isSendPending` is the window between the user's bubble being painted
     // and its generation being published: nothing streams yet, but the reply
     // is on its way, so this message is not one to offer a re-roll of.
-    const showRegen = ((!isChar && m.isLast) || m.isError)
-      && !m.isGenerating && !m.isSendPending && !m.isEditing;
+    const idle = !m.isGenerating && !m.isSendPending && !m.isEditing;
+    const showRegen = !isChar && m.isLast && idle;
 
-    if (hasSwipes) {
-      center.appendChild(this._createSwitcher(m.id, m.swipeIndex || 0, m.swipeTotal, 'swipe'));
-    } else if (hasGreetings) {
-      center.appendChild(this._createSwitcher(m.id, m.greetingIndex || 0, m.greetingTotal, 'greeting'));
-    }
-
-    // Nested swipes: blue sub-swipe switcher (final/cleaned/regen-final).
-    if (hasAgentSwipes) {
-      center.appendChild(this._createSwitcher(m.id, m.agentSwipeIndex || 0, m.agentSwipeTotal, 'agent-swipe'));
-    }
-
-    if (isChar && m.isLast && !m.isGenerating && !m.isEditing) {
-      const guided = document.createElement('div');
-      guided.className = 'msg-guided-swipe-btn tavo-action-bar-button';
-      guided.dataset.action = 'toggle-guided';
-      guided.dataset.messageId = m.id;
-      guided.title = 'Guided swipe';
-      guided.innerHTML = ICON.guided;
-      center.appendChild(guided);
-    }
+    center.append(...this.createVersionControls({
+      messageId: m.id,
+      isChar,
+      isLast: !!m.isLast,
+      isGreeting: m.messageIndex === 0 && !m.isError,
+      idle,
+      swipeIndex: m.swipeIndex || 0,
+      swipeTotal: m.swipeTotal || 0,
+      agentSwipeIndex: m.agentSwipeIndex || 0,
+      agentSwipeTotal: m.agentSwipeTotal || 0,
+      agentSwipeFinalCount: m.agentSwipeFinalCount || 0,
+      greetingIndex: m.greetingIndex || 0,
+      greetingTotal: m.messageIndex === 0 ? (m.greetingTotal || 0) : 0,
+    }));
 
     footer.appendChild(center);
 
@@ -790,18 +792,18 @@ if (messageData.isEditing) classes.push('editing');
       trailing.className = 'msg-trailing-actions tavo-action-bar-button-group';
 
       trailing.appendChild(this._createInlineAction({
-        className: 'msg-copy-btn',
-        action: 'copy-message',
-        messageId: m.id,
-        label: 'Copy',
-        iconHtml: ICON.copy + ICON.copied,
-      }));
-      trailing.appendChild(this._createInlineAction({
         className: 'msg-edit-btn',
         action: 'edit-message',
         messageId: m.id,
-        label: 'Edit',
+        labelKey: 'edit',
         iconHtml: ICON.edit,
+      }));
+      trailing.appendChild(this._createInlineAction({
+        className: 'msg-copy-btn',
+        action: 'copy-message',
+        messageId: m.id,
+        labelKey: 'copy',
+        iconHtml: ICON.copy + ICON.copied,
       }));
       if (showRegen) {
         trailing.appendChild(this._createRegenerateButton(m.id));
@@ -811,7 +813,7 @@ if (messageData.isEditing) classes.push('editing');
         className: 'msg-delete-btn',
         action: 'delete-message',
         messageId: m.id,
-        label: 'Delete',
+        labelKey: 'delete',
         iconHtml: ICON.trash,
       }));
 
@@ -819,7 +821,7 @@ if (messageData.isEditing) classes.push('editing');
         className: 'msg-actions-btn',
         action: 'open-actions',
         messageId: m.id,
-        label: 'More actions',
+        labelKey: 'more',
         iconHtml: ICON.more,
       }));
       footer.appendChild(trailing);
@@ -828,14 +830,13 @@ if (messageData.isEditing) classes.push('editing');
     return footer;
   }
 
-  _createInlineAction({ className, action, messageId, label, iconHtml }) {
+  _createInlineAction({ className, action, messageId, labelKey, iconHtml }) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `msg-inline-action ${className} tavo-action-bar-button`;
     btn.dataset.action = action;
     btn.dataset.messageId = messageId;
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
+    applyControlLabel(btn, labelKey);
     btn.innerHTML = iconHtml;
     return btn;
   }
@@ -845,10 +846,11 @@ if (messageData.isEditing) classes.push('editing');
       className: 'msg-regenerate icon-only',
       action: 'regenerate',
       messageId,
-      label: 'Regenerate',
+      labelKey: 'regenerate',
       iconHtml: ICON.regen,
     });
     button.dataset.mode = 'magic';
+    if (this.controlsBusy) button.setAttribute('aria-disabled', 'true');
     return button;
   }
 
@@ -863,36 +865,103 @@ if (messageData.isEditing) classes.push('editing');
     }
   }
 
-  _createSwitcher(messageId, index, total, kind) {
+  /* Everything between the stats and the actions of a footer, in order. The
+   * one description of that row: the full render and the bridge's in-place
+   * sync both take it from here.
+   *
+   * The newest reply always carries its arrows and a labelled Regenerate, so
+   * another version is one tap away even while there is only one. A greeting
+   * is not a reply: it switches between the greetings the card brought and
+   * never asks the model for one. */
+  createVersionControls(s) {
+    const row = [];
+    const newest = s.isChar && s.isLast && s.idle && !s.isGreeting;
+
+    if (s.isChar && (s.swipeTotal > 1 || newest)) {
+      row.push(this._createSwitcher(
+        s.messageId, s.swipeIndex, Math.max(1, s.swipeTotal), 'swipe', { writes: newest },
+      ));
+    } else if (s.isChar && s.greetingTotal > 1) {
+      row.push(this._createSwitcher(s.messageId, s.greetingIndex, s.greetingTotal, 'greeting'));
+    }
+
+    // Nested swipes: blue sub-swipe switcher (final/cleaned/regen-final).
+    if (s.isChar && s.agentSwipeFinalCount > 1) {
+      row.push(this._createSwitcher(s.messageId, s.agentSwipeIndex, s.agentSwipeTotal, 'agent-swipe'));
+    }
+
+    if (newest) row.push(this._createRegeneratePill(s.messageId));
+    return row;
+  }
+
+  _createRegeneratePill(messageId) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'msg-regenerate msg-regenerate-pill tavo-action-bar-button';
+    button.dataset.action = 'regenerate';
+    button.dataset.mode = 'magic';
+    button.dataset.messageId = messageId;
+    applyControlLabel(button, 'regenerateReply');
+    if (this.controlsBusy) button.setAttribute('aria-disabled', 'true');
+    button.innerHTML = ICON.regen;
+    const text = document.createElement('span');
+    text.dataset.labelText = 'regenerateShort';
+    text.textContent = controlLabel('regenerateShort');
+    button.appendChild(text);
+    return button;
+  }
+
+  /* `writes`: the arrow past the last version writes a new one. */
+  _createSwitcher(messageId, index, total, kind, { writes = false } = {}) {
+    const names = {
+      greeting: ['greeting-prev', 'greeting-next', 'previousGreeting', 'nextGreeting', 'greetingCount'],
+      'agent-swipe': ['agent-swipe-left', 'agent-swipe-right', 'previousPass', 'nextPass', 'passCount'],
+      swipe: ['swipe-left', 'swipe-right', 'previousVersion', 'nextVersion', 'versionCount'],
+    }[kind];
+    const atStart = index <= 0;
+    const atEnd = index >= total - 1;
+
     const wrap = document.createElement('div');
     wrap.className = 'msg-switcher tavo-action-bar-button-group';
     wrap.dataset.kind = kind;
     if (kind === 'agent-swipe') wrap.classList.add('agent-switcher');
 
-    const prev = document.createElement('div');
-    prev.className = 'msg-switcher-btn prev tavo-action-bar-button';
-    prev.dataset.action = kind === 'greeting' ? 'greeting-prev'
-      : kind === 'agent-swipe' ? 'agent-swipe-left' : 'swipe-left';
-    prev.dataset.messageId = messageId;
-    prev.innerHTML = ICON.swipeLeft;
-    wrap.appendChild(prev);
+    const arrow = (side, action, labelKey, iconHtml, edge) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `msg-switcher-btn ${side} tavo-action-bar-button`;
+      btn.dataset.action = action;
+      btn.dataset.messageId = messageId;
+      applyControlLabel(btn, labelKey);
+      // `aria-disabled` rather than `disabled`: keyboard focus stays on the
+      // arrow while the reader steps to the end of the list.
+      if (edge) btn.dataset.edge = '1';
+      if (edge || this.controlsBusy) btn.setAttribute('aria-disabled', 'true');
+      btn.innerHTML = iconHtml;
+      return btn;
+    };
 
-    const count = document.createElement('div');
+    wrap.appendChild(arrow('prev', names[0], names[2], ICON.swipeLeft, atStart));
+
+    const count = document.createElement('button');
+    count.type = 'button';
     count.className = 'msg-switcher-count';
     // Tapping the counter opens a picker over every variation (Flutter sheet).
     count.dataset.action = 'open-variants';
     count.dataset.kind = kind;
     count.dataset.messageId = messageId;
     count.textContent = `${index + 1}/${total}`;
+    applyControlLabel(count, names[4], { index: index + 1, total });
+    if (total < 2) {
+      count.dataset.edge = '1';
+      count.setAttribute('aria-disabled', 'true');
+    }
     wrap.appendChild(count);
 
-    const next = document.createElement('div');
-    next.className = 'msg-switcher-btn next tavo-action-bar-button';
-    next.dataset.action = kind === 'greeting' ? 'greeting-next'
-      : kind === 'agent-swipe' ? 'agent-swipe-right' : 'swipe-right';
-    next.dataset.messageId = messageId;
-    next.innerHTML = ICON.swipeRight;
-    wrap.appendChild(next);
+    const writesNext = writes && atEnd;
+    wrap.appendChild(arrow(
+      'next', names[1], writesNext ? 'newVersion' : names[3], ICON.swipeRight, atEnd && !writesNext,
+    ));
 
     return wrap;
   }

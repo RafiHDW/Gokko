@@ -727,9 +727,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
     final studioRegexScripts = prefs.getString(
       SyncSerialization.studioRegexScriptsKey,
     );
-    final appSettings = AppSettingsPreferences.encode(
-      AppSettingsPreferences.read(prefs),
-    );
+    final appSettings = AppSettingsPreferences.encodeForSync(prefs);
     {
       const type = 'local_storage';
       final payload = SyncSerialization.localStoragePayload(

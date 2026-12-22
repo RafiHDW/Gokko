@@ -95,10 +95,10 @@ the footer; the template chooses where they go and what to show around them.
 | `time`     | the time (and the hidden-message eye)                        |
 | `guidance` | the guidance block, if the message has one                   |
 | `content`  | the content stack: reasoning, body, image, footer            |
-| `footer`   | the footer with the swipe arrows, regenerate and menu        |
+| `footer`   | the footer with the version arrows, regenerate, edit and menu |
 
 A piece the template does not place is kept out of sight, not removed, so
-live updates (a new swipe, a token count, a name change) keep working.
+live updates (a new version, a token count, a name change) keep working.
 
 | Field | |
 |---|---|
@@ -107,7 +107,7 @@ live updates (a new swipe, a token count, a name change) keep working.
 | `text`, `reasoning` | as sent by the app (already formatted for display) |
 | `timestamp`, `time`, `date` | timestamp and ready-made labels |
 | `index` | 1-based message number (`null` when unknown) |
-| `swipe.index`, `swipe.total` | 1-based current variation |
+| `swipe.index`, `swipe.total` | 1-based current version |
 | `tokens`, `genTime`, `model` | generation stats (`''` when absent) |
 | `isLast`, `isError`, `isHidden`, `isTyping` | state flags |
 
@@ -117,6 +117,20 @@ message id filled in: `open-actions`, `regenerate`, `translate`, `swipe-left`,
 `agent-swipe-right`, `memory-click`, `inject-click`, `toggle-hidden`,
 `output-limit-click`, `macro-limit-click`, `rerun-cleaner`, `toggle-guided`, `edit-save`,
 `edit-cancel`, `stop`.
+
+`swipe-right` moves to the next version, and past the last version of the
+newest reply it writes a new one, as the app's own arrow does. The reader's
+"Swipe to Regenerate" setting covers only the touch gesture, so it does not
+change this. On an older message, on a greeting, and while a reply is on its
+way, `swipe-right` past the last version does nothing. `regenerate` always asks
+for a new version and works on the newest message; `toggle-guided` opens the box
+for doing it with instructions. Holding a `regenerate` element opens that box
+too.
+
+`regenerate`, `toggle-guided`, `edit-message`, `delete-message` and the writing
+step of `swipe-right` answer only to a real press on the template's own
+elements. The same `data-action` inside a message's text, or a click made by a
+script, does nothing.
 
 ### Header
 

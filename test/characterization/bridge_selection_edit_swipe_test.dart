@@ -340,7 +340,8 @@ void main() {
       final classBody = _extractBlockBody(swipeGestureHandlerJs, idx);
       final hasGenerating =
           classBody.contains('isGenerating') ||
-          classBody.contains('generating');
+          classBody.contains('generating') ||
+          classBody.contains('_isBusy');
       expect(hasGenerating, isTrue);
     });
 

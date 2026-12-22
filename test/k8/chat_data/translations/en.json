@@ -126,7 +126,7 @@
   "coverage_matched_keys": "Keys found: {}",
   "coverage_nothing_recorded": "Nothing recorded",
   "coverage_memory_counts": "{} of {} entries, {} tokens",
-  "action_branch_here": "Branch from here",
+  "action_branch_here": "New chat from here",
   "action_branch_hint": "Opens a copy of the chat up to this message",
   "action_delete_version": "Delete this version",
   "action_delete_pass": "Delete this rewrite",

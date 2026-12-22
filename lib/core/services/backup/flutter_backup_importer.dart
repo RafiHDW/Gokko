@@ -17,6 +17,7 @@ import '../../llm/vector_math.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_codec.dart';
 import '../image_storage_service.dart';
+import '../swipe_regeneration_default.dart';
 import '../usage_stats_ledger.dart';
 import 'archive_stream.dart';
 import 'backup_cancel.dart';
@@ -395,6 +396,7 @@ class FlutterBackupImporter extends BackupHelpers {
 
     final prefs = await SharedPreferences.getInstance();
     await UsageStatsLedger.restoreBackup(prefs, map);
+    SwipeRegenerationDefault.completeOlderBackup(prefs, map);
     for (final entry in map.entries) {
       final key = entry.key;
       if (BackupSyncHistory.deviceLocal(key)) continue;

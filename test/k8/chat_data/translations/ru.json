@@ -144,7 +144,7 @@
   "coverage_matched_keys": "Найденные ключи: {}",
   "coverage_nothing_recorded": "Ничего не записано",
   "coverage_memory_counts": "{} из {} записей, {} токенов",
-  "action_branch_here": "Ветка отсюда",
+  "action_branch_here": "Новый чат отсюда",
   "action_branch_hint": "Откроет копию чата до этого сообщения",
   "action_delete_version": "Удалить этот вариант",
   "action_delete_pass": "Удалить эту правку",

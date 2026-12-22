@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:collection/collection.dart';
 
 import '../../../core/models/chat_message.dart';
@@ -428,6 +429,16 @@ class ChatWebViewSyncDispatcher {
     }
   }
 
+  String? _controlsLanguage;
+
+  /// The page's controls carry words from here, so a new language is pushed
+  /// like a changed setting. One translated word stands for all of them.
+  bool _controlsLanguageChanged() {
+    final previous = _controlsLanguage;
+    _controlsLanguage = 'action_regenerate_reply'.tr();
+    return previous != null && previous != _controlsLanguage;
+  }
+
   void _maybeApplyMessageSettings({
     required ChatBridgeController bridge,
     required ChatWebViewWidgetFields old,
@@ -440,7 +451,8 @@ class ChatWebViewSyncDispatcher {
         current.hideTps != old.hideTps ||
         current.disableSwipeRegeneration != old.disableSwipeRegeneration ||
         current.studioEnabled != old.studioEnabled ||
-        current.disableStreamAutoScroll != old.disableStreamAutoScroll) {
+        current.disableStreamAutoScroll != old.disableStreamAutoScroll ||
+        _controlsLanguageChanged()) {
       bridge.setMessageSettings(
         batterySaver: current.batterySaver,
         hideMessageId: current.hideMessageId,

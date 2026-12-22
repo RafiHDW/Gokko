@@ -231,7 +231,7 @@ help text.
 | Text rules (regex) | Regex extensions, scripts |
 | Smart search | Embeddings, vector search |
 | Example messages | Mes examples, dialogue examples |
-| Swipe / another reply | Variation, version, pass (of a reply) |
+| Version (of a reply) | Swipe, variation, variant (the gesture itself is still a swipe) |
 | Log in to Chub | Chub authentication |
 
 - Address the reader as "you". Short sentences, no exclamation marks.
