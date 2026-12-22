@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_db.dart';
 import '../tables.dart';
+import '../../llm/memory/memory_settings_mapper.dart';
 import '../../models/chat_message.dart';
 import '../../models/memory_book.dart';
 import '../../models/memory_entry_revisions.dart';
@@ -27,45 +28,11 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
   Future<MemoryBook> ensureForSession(String sessionId) async {
     final existing = await getBySessionId(sessionId);
     if (existing != null) return existing;
-    final global = _ref.read(memoryGlobalSettingsProvider);
     final book = MemoryBook(
       id: 'memorybook_$sessionId',
       sessionId: sessionId,
-      settings: MemoryBookSettings(
-        enabled: global.enabled,
-        memoryMode: global.memoryMode,
-        autoCreateEnabled: global.autoCreateEnabled,
-        autoGenerateEnabled: global.autoGenerateEnabled,
-        autoApproveEnabled: global.autoApproveEnabled,
-        maxInjectedEntries: global.maxInjectedEntries,
-        memoryExcerptingEnabled: global.memoryExcerptingEnabled,
-        memoryPackingMode: global.memoryPackingMode,
-        memoryExcerptTokensPerChunk: global.memoryExcerptTokensPerChunk,
-        memoryExcerptChunksPerEntry: global.memoryExcerptChunksPerEntry,
-        chunkFirstTopEntries: global.chunkFirstTopEntries,
-        chunkFirstTopChunks: global.chunkFirstTopChunks,
-        maxInjectedTokens: global.maxInjectedTokens,
-        memoryBudgetPreset: global.memoryBudgetPreset,
-        autoCreateInterval: global.autoCreateInterval,
-        autoCreateLagMessages: global.autoCreateLagMessages,
-        useDelayedAutomation: global.useDelayedAutomation,
-        injectionTarget: global.injectionTarget,
-        batchSize: global.batchSize,
-        vectorSearchEnabled: global.vectorSearchEnabled,
-        keyMatchMode: global.keyMatchMode,
-        promptPreset: global.promptPreset,
-        diversityAware: global.diversityAware,
-        diversityPenalty: global.diversityPenalty,
-        recencyBoost: global.recencyBoost,
-        recencyHalfLifeDays: global.recencyHalfLifeDays,
-        importanceBoost: global.importanceBoost,
-        importanceWeight: global.importanceWeight,
-        sourceWindowExclusion: global.sourceWindowExclusion,
-        factualContinuityGuardEnabled: global.factualContinuityGuardEnabled,
-        queryIncludeAssistant: global.queryIncludeAssistant,
-        queryRecentTurns: global.queryRecentTurns,
-        queryMaxChars: global.queryMaxChars,
-        cadenceInterval: global.cadenceInterval,
+      settings: const MemorySettingsMapper().globalToBook(
+        _ref.read(memoryGlobalSettingsProvider),
       ),
     );
     await put(book);
@@ -179,6 +146,17 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
       ),
     );
   }
+
+  /// Writes the memory switch into every book that says otherwise. The other
+  /// settings are only read from the global copy; the switch is also a chat's
+  /// own (`MemorySettingsMapper.effective`), so flipping it has to reach them.
+  Future<void> setEnabledEverywhere(bool enabled) => transaction(() async {
+    for (final row in await select(memoryBookRows).get()) {
+      final settings = _parseSettings(row.settingsJson);
+      if (settings == null || settings.enabled == enabled) continue;
+      await updateSettings(row.sessionId, settings.copyWith(enabled: enabled));
+    }
+  });
 
   /// Checks that the exact entries selected for a prepared request are still
   /// active and unchanged. Historical source validation belongs to the
@@ -500,6 +478,18 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
     });
     return didDelete;
   }
+
+  /// Atomically removes the drafts with [draftIds].
+  Future<void> deleteDrafts(String sessionId, Set<String> draftIds) =>
+      transaction(() async {
+        final existing = await getBySessionId(sessionId);
+        if (existing == null) return;
+        final kept = existing.pendingDrafts
+            .where((d) => !draftIds.contains(d.id))
+            .toList();
+        if (kept.length == existing.pendingDrafts.length) return;
+        await put(existing.copyWith(pendingDrafts: kept));
+      });
 
   /// Retains manifested history as invalid evidence when its source is deleted.
   /// Legacy records retain their existing deletion behavior.

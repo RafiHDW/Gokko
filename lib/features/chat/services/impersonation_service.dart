@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +21,7 @@ import '../../../core/services/preset_defaults.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/persona_resolution.dart';
 import '../../../core/state/preset_resolution.dart';
+import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 
 /// Result of resolving whether impersonation can run for the current context.
@@ -33,7 +35,8 @@ enum ImpersonationOutcome { ok, notConfigured, aborted, failed }
 /// Unlike the main [StreamGenerationService] this path is intentionally
 /// message-less — it appends a synthetic user turn carrying the impersonation
 /// instruction to a throwaway session copy, streams the completion, and reports
-/// the running text through [onDelta].
+/// the running text through `onDelta`. A request that failed is told to
+/// `onFailure`, in the words a failed reply uses.
 class ImpersonationService {
   final Ref _ref;
   final String _charId;
@@ -63,6 +66,7 @@ class ImpersonationService {
     String? guidanceText,
     required void Function(CancelToken) setCancelToken,
     required void Function(String text) onDelta,
+    required void Function(String reason) onFailure,
   }) async {
     final cancelToken = CancelToken();
     setCancelToken(cancelToken);
@@ -218,6 +222,13 @@ class ImpersonationService {
           outcome = ImpersonationOutcome.aborted;
         } else {
           outcome = ImpersonationOutcome.failed;
+          onFailure(
+            idleTimedOut
+                ? 'error_first_chunk_timeout'.tr(
+                    namedArgs: {'seconds': '${idleTimeoutMs ~/ 1000}'},
+                  )
+                : formatError(error),
+          );
         }
       },
     );

@@ -462,6 +462,17 @@ up and the merged ones are archived. A retelling aims at the block size or a
 third of its messages, whichever is less; a merge at the block size or half of
 its parts (`mergeTargetFor`), since the parts are summaries already.
 
+An automatic run that fails is not repeated after every reply, because each try
+is paid for. `autoRunBackoffProvider` keeps a record per chat: after the first
+failure the chat has to grow by 10 messages before the next try, after the
+second by 30, and the third in a row stops the runs and tells the reader once
+in a toast. The Summary tab shows the reason and a retry button from the first
+failure on. A run whose text was thrown away counts as failed. The record is
+cleared by a run that works, by one the reader starts, and by a change of the
+summary connection, its settings or its prompts (`setupId`). It is kept in the
+preferences, so a restart does not start over. Covered by
+`test/auto_summary_backoff_test.dart`.
+
 An automatic run makes at most `SummaryGenerationService._maxSteps` blocks, so
 it never holds the next turn for long; the manual run ("Compact history") has
 no such cap and goes on, one block per request, until nothing older than the
@@ -603,9 +614,28 @@ a `WidgetRef` after the await — a ref whose widget is gone throws instead of
 persisting, which is how finished drafts used to be discarded.
 
 Whoever writes a memory book from outside the sheet bumps
-`memoryBookRevisionProvider` afterwards, so an open sheet re-reads rather than
-saving its own stale copy back over the write. Covered by
-`test/memory_draft_jobs_test.dart`.
+`memoryBookRevisionProvider` afterwards, so an open sheet re-reads. That goes
+for deleting messages and variations too. The sheet never saves its whole copy
+of a book: `MemoryBookController` makes each change through one repository call
+and reads the book back, so memories removed meanwhile stay removed. Covered by
+`test/memory_draft_jobs_test.dart` and `test/memory_settings_scope_test.dart`.
+
+### INV-M3c: Memory settings are global ✅ ENFORCED
+
+The global `MemoryGlobalSettings` decide for every chat: injection, prompt
+building and automatic drafts read them, not the copy a `MemoryBook` stores.
+`MemorySettingsMapper.effective` is the one place that combines the two. Only
+the on/off switch is also per chat, because a plugin may switch memory off in
+one chat; flipping the switch in the sheet writes it to every book. Covered by
+`test/memory_settings_scope_test.dart`.
+
+### INV-M3d: Automatic drafts work through the queue ✅ ENFORCED
+
+Each turn `MemoryDraftStage` adds the newly planned drafts and then fills its
+batch from everything stored without text: drafts never tried first, then the
+ones that failed. One failure ends the batch. Failures wait and stop the same
+way as automatic summaries (INV-S4), and a single draft is given up after three
+failed tries. Covered by `test/memory_draft_queue_test.dart`.
 
 ### INV-M3b: Memory drafting runs on the shared auxiliary client ✅ ENFORCED
 

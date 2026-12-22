@@ -1,17 +1,23 @@
-import '../../../core/models/memory_book.dart';
-import '../../../core/state/memory_settings_provider.dart';
+import '../../models/memory_book.dart';
+import '../../state/memory_settings_provider.dart';
 
 /// Pure bidirectional mapper between the global [MemoryGlobalSettings]
 /// (singleton, SharedPreferences-backed) and the per-session
 /// [MemoryBookSettings] snapshot stored inside a [MemoryBook].
 ///
-/// Extracted from [MemoryBookController] (plan §6) to keep the read/write
-/// mapping in one testable place. The mapper is pure: it does not touch `Ref`
-/// and only converts between the two settings shapes. The host controller
-/// still owns the persistence side effects (saving the global settings +
-/// updating the book's settings).
+/// Memory settings are global: whatever acts on them reads the global copy
+/// ([effective]), never the snapshot, which other chats would keep outdated.
+/// The mapper is pure: it does not touch `Ref` and saves nothing.
 class MemorySettingsMapper {
   const MemorySettingsMapper();
+
+  /// The settings memory runs on in the chat that [book] belongs to: the
+  /// global ones. Only the switch is also the chat's own, since a plugin may
+  /// turn memory off for a single chat (`memory.update({ enabled })`).
+  MemoryBookSettings effective(MemoryGlobalSettings g, MemoryBook? book) =>
+      globalToBook(
+        g,
+      ).copyWith(enabled: g.enabled && (book?.settings.enabled ?? true));
 
   /// Project the global settings into the per-session book-settings snapshot.
   MemoryBookSettings globalToBook(MemoryGlobalSettings g) {
@@ -49,6 +55,9 @@ class MemorySettingsMapper {
       queryIncludeAssistant: g.queryIncludeAssistant,
       queryRecentTurns: g.queryRecentTurns,
       queryMaxChars: g.queryMaxChars,
+      cadenceInterval: g.cadenceInterval,
+      consolidationEnabled: g.consolidationEnabled,
+      consolidationThreshold: g.consolidationThreshold,
     );
   }
 

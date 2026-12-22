@@ -277,7 +277,6 @@ lib/
 │       ├── lorebook_provider.dart    # LorebooksNotifier + settings/activations
 │       ├── global_regex_provider.dart # GlobalRegexNotifier
 │       ├── memory_settings_provider.dart # MemoryGlobalSettings + notifier
-│       ├── memory_book_ops_provider.dart # Memory book CRUD helpers
 │       ├── chat_session_ops_provider.dart # Cross-session ops (branch, delete, etc.)
 │       ├── persona_resolution.dart   # Resolves active persona for a character
 │       ├── preset_resolution.dart    # Resolves active preset for a character

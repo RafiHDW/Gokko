@@ -10,6 +10,7 @@ import '../state/lorebook_provider.dart';
 import '../state/memory_settings_provider.dart';
 import '../state/summary_providers.dart';
 import 'lorebook_timed_state.dart';
+import 'memory/memory_settings_mapper.dart';
 import 'prompt_builder.dart';
 import 'prompt_inputs.dart';
 import '../models/ledger_prompt_injection_policy.dart';
@@ -116,7 +117,10 @@ class PromptInputsCollector {
         : null;
     final memoryEntries = memoryBook?.entries ?? [];
 
-    final memorySettings = _ref.read(memoryGlobalSettingsProvider);
+    final memorySettings = const MemorySettingsMapper().effective(
+      _ref.read(memoryGlobalSettingsProvider),
+      memoryBook,
+    );
 
     var history = session?.messages ?? [];
     var runtimePromptBlocks = const <RuntimePromptBlock>[];
@@ -153,42 +157,26 @@ class PromptInputsCollector {
       memoryEnabled: memorySettings.enabled,
       memoryMode: memorySettings.memoryMode,
       memoryMaxInjected: memorySettings.maxInjectedEntries,
-      memoryExcerptingEnabled:
-          memoryBook?.settings.memoryExcerptingEnabled ??
-          memorySettings.memoryExcerptingEnabled,
-      memoryPackingMode:
-          memoryBook?.settings.memoryPackingMode ??
-          memorySettings.memoryPackingMode,
-      memoryExcerptTokensPerChunk:
-          memoryBook?.settings.memoryExcerptTokensPerChunk ??
-          memorySettings.memoryExcerptTokensPerChunk,
-      memoryExcerptChunksPerEntry:
-          memoryBook?.settings.memoryExcerptChunksPerEntry ??
-          memorySettings.memoryExcerptChunksPerEntry,
-      chunkFirstTopEntries:
-          memoryBook?.settings.chunkFirstTopEntries ??
-          memorySettings.chunkFirstTopEntries,
-      chunkFirstTopChunks:
-          memoryBook?.settings.chunkFirstTopChunks ??
-          memorySettings.chunkFirstTopChunks,
+      memoryExcerptingEnabled: memorySettings.memoryExcerptingEnabled,
+      memoryPackingMode: memorySettings.memoryPackingMode,
+      memoryExcerptTokensPerChunk: memorySettings.memoryExcerptTokensPerChunk,
+      memoryExcerptChunksPerEntry: memorySettings.memoryExcerptChunksPerEntry,
+      chunkFirstTopEntries: memorySettings.chunkFirstTopEntries,
+      chunkFirstTopChunks: memorySettings.chunkFirstTopChunks,
       memoryKeyMatchMode: memorySettings.keyMatchMode,
       memoryInjectionTarget: memorySettings.injectionTarget,
-      memoryMaxInjectedTokens: memoryBook?.settings.maxInjectedTokens,
-      memoryMaxInjectionBudgetPercent:
-          memoryBook?.settings.maxInjectionBudgetPercent ?? 0.35,
-      memoryDiversityAware: memoryBook?.settings.diversityAware ?? true,
-      memoryDiversityPenalty: memoryBook?.settings.diversityPenalty ?? 0.15,
-      memoryRecencyBoost: memoryBook?.settings.recencyBoost ?? true,
-      memoryRecencyHalfLifeDays:
-          memoryBook?.settings.recencyHalfLifeDays ?? 100,
-      memoryImportanceBoost: memoryBook?.settings.importanceBoost ?? true,
-      memoryImportanceWeight: memoryBook?.settings.importanceWeight ?? 0.5,
-      memorySourceWindowExclusion:
-          memoryBook?.settings.sourceWindowExclusion ?? true,
-      memoryQueryIncludeAssistant:
-          memoryBook?.settings.queryIncludeAssistant ?? true,
-      memoryQueryRecentTurns: memoryBook?.settings.queryRecentTurns ?? 6,
-      memoryQueryMaxChars: memoryBook?.settings.queryMaxChars ?? 1500,
+      memoryMaxInjectedTokens: memorySettings.maxInjectedTokens,
+      memoryMaxInjectionBudgetPercent: memorySettings.maxInjectionBudgetPercent,
+      memoryDiversityAware: memorySettings.diversityAware,
+      memoryDiversityPenalty: memorySettings.diversityPenalty,
+      memoryRecencyBoost: memorySettings.recencyBoost,
+      memoryRecencyHalfLifeDays: memorySettings.recencyHalfLifeDays,
+      memoryImportanceBoost: memorySettings.importanceBoost,
+      memoryImportanceWeight: memorySettings.importanceWeight,
+      memorySourceWindowExclusion: memorySettings.sourceWindowExclusion,
+      memoryQueryIncludeAssistant: memorySettings.queryIncludeAssistant,
+      memoryQueryRecentTurns: memorySettings.queryRecentTurns,
+      memoryQueryMaxChars: memorySettings.queryMaxChars,
       memoryContextBudgetTokens: chatApi.contextSize,
       runtimePromptBlocks: runtimePromptBlocks,
       effectiveCanonProjection: null,

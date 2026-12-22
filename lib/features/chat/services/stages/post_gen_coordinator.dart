@@ -95,10 +95,8 @@ class PostGenCoordinator {
       notifService,
     );
     _runInBackground(
-      () => draftStage.run(
-        result.session,
-        generationLease: ordinaryMemoryLease,
-      ),
+      () =>
+          draftStage.run(result.session, generationLease: ordinaryMemoryLease),
       'memory auto-draft',
       notifService,
       onTaskNotStarted: ordinaryMemoryLease?.release,

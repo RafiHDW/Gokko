@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,14 +30,17 @@ class LiveChat {
   final FakeModelServer model;
 
   /// Opens `c_0`, holding [messages], next to a second chat `c_1`.
-  static Future<LiveChat> open(List<ChatMessage> messages) async {
+  static Future<LiveChat> open(
+    List<ChatMessage> messages, {
+    List<Override> overrides = const [],
+  }) async {
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
     ChatSessionService.clearCache();
     final model = await FakeModelServer.start();
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final container = ProviderContainer(
-      overrides: [appDbProvider.overrideWithValue(db)],
+      overrides: [appDbProvider.overrideWithValue(db), ...overrides],
     );
     await container
         .read(characterRepoProvider)

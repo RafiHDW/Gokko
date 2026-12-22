@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/llm/memory/memory_settings_mapper.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/models/pipeline_settings.dart';
@@ -12,7 +13,7 @@ import '../../../core/state/memory_settings_provider.dart';
 import '../../../core/utils/error_format.dart';
 import '../../chat/chat_provider.dart';
 import '../../chat/memory_draft_generator.dart';
-import '../controllers/memory_settings_mapper.dart';
+import 'auto_run_backoff_provider.dart';
 import 'memory_active_drafts_provider.dart';
 import 'memory_book_revision_provider.dart';
 
@@ -51,6 +52,12 @@ final memoryDraftGeneratorProvider = Provider<GenerateMemoryDraft>((ref) {
     cancelToken: cancelToken,
   );
 });
+
+/// The connection and settings a draft is written with, as a short id.
+Future<String> memoryDraftSetupId(Ref ref) {
+  final settings = ref.read(memoryGlobalSettingsProvider);
+  return memorySetupId(ref, [settings.promptPreset, settings.customPrompts]);
+}
 
 /// One manual memory-draft generation that is still running.
 class MemoryDraftJob {
@@ -281,6 +288,10 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
         if (!_owns(jobKey, token)) return;
         _bumpBookRevision();
       }
+      // The reader's own run worked, so automatic ones may start again.
+      await ref
+          .read(autoRunBackoffProvider.notifier)
+          .succeeded(AutoRunKind.drafts, sessionId, item: draftId);
     } catch (e) {
       if (!_owns(jobKey, token)) return;
       // Normalized here, once, because both surfaces show the same string: the
@@ -311,6 +322,17 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
         wasRegeneration: draft.content.isNotEmpty,
       );
       _bumpBookRevision();
+      await ref
+          .read(autoRunBackoffProvider.notifier)
+          .failed(
+            AutoRunKind.drafts,
+            sessionId,
+            messageCount: session.messages.length,
+            setup: await memoryDraftSetupId(ref),
+            reason: message,
+            startOver: true,
+            item: draftId,
+          );
     } finally {
       if (identical(_tokens[jobKey], token)) {
         _tokens.remove(jobKey);
