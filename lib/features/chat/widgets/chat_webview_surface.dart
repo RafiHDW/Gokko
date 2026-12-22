@@ -290,6 +290,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     bridge.onInjectClick = callbacks.onInjectClick;
     bridge.onOutputLimitClick = callbacks.onOutputLimitClick;
     bridge.onMacroLimitClick = callbacks.onMacroLimitClick;
+    bridge.onErrorFixClick = callbacks.onErrorFixClick;
     bridge.onImgRetry = callbacks.onImgRetry;
     bridge.onImgEnableRetry = callbacks.onImgEnableRetry;
     bridge.onImgFind = callbacks.onImgFind;

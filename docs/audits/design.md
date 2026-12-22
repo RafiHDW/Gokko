@@ -290,6 +290,9 @@ Setup (persona, provider picker, first chat), Setup → API, connections picker,
 the "required" sheets, error dialog.
 *Done when* a new user can go from launch to a streamed reply with only a key
 to paste, and can switch model without leaving a chat.
+**Done.** Setup is one row of tabs: Presets, Connection, Agents. A new
+connection starts from the list of providers. A failed reply says what went
+wrong in plain words, with a button to the connection or to the models.
 
 **2. Fixing replies** · F5
 Reply controls in the chat page, message actions sheet, swipe default, chat ⋮

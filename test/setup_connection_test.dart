@@ -21,6 +21,8 @@ import 'package:glaze_flutter/features/settings/widgets/auxiliary_slots_tab.dart
 import 'package:glaze_flutter/shared/widgets/glaze_error_block.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_list_item.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_tab_bar.dart';
+import 'package:glaze_flutter/shared/widgets/menu_group.dart';
 
 import 'helpers/character_library_fixture.dart';
 import 'helpers/pump_glaze_app.dart';
@@ -132,6 +134,41 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('Setup has one row of tabs, and keeps the form across them', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    expect(find.byType(GlazeTabBar), findsOneWidget);
+    final form = tester.state(find.byType(ApiSettingsScreen));
+    await app.tap(find.text('Agents'));
+    expect(find.byType(AuxiliarySlotsTab), findsOneWidget);
+    expect(find.byType(GlazeTabBar), findsOneWidget);
+    await app.tap(find.text('Presets'));
+    expect(find.byType(AuxiliarySlotsTab), findsNothing);
+    await app.tap(find.text('Agents'));
+    expect(tester.state(find.byType(ApiSettingsScreen)), same(form));
+
+    // A swipe moves the row too.
+    await tester.fling(
+      find.byType(AuxiliarySlotsTab),
+      const Offset(300, 0),
+      1000,
+    );
+    await app.settle();
+    expect(find.byType(AuxiliarySlotsTab), findsNothing);
+    expect(_connection('Harbour'), findsOneWidget);
+    expect(
+      app.container
+          .read(routerProvider)
+          .routeInformationProvider
+          .value
+          .uri
+          .queryParameters['section'],
+      'api',
+    );
+    await app.finish();
+  });
+
   testWidgets('a model picked in Setup is the one chat uses, and back', (
     tester,
   ) async {
@@ -145,10 +182,12 @@ void main() {
     // Chat's own switcher.
     await go(app, '/');
     final chats = tester.element(find.byType(ChatHistoryScreen));
-    unawaited(showChatApiSwitcher(chats, chats as WidgetRef, charId: 'c1'));
+    unawaited(showChatModelPicker(chats, chats as WidgetRef, charId: 'c1'));
     await app.settle();
-    await app.tap(find.widgetWithText(GlazeListItem, 'Quill'));
+    await app.tap(find.widgetWithText(MenuItem, 'Harbour').first);
+    await app.tap(find.text('Quill'));
     expect(active(app)?.id, 'quill');
+    await app.back();
 
     await go(app, '/setup?section=api');
     expect(find.widgetWithText(TextField, 'quill-2'), findsOneWidget);
@@ -198,26 +237,32 @@ void main() {
     expect(config.apiKey, quill.apiKey);
   });
 
-  testWidgets('with no API configured Setup offers to add one, and cancelling '
+  testWidgets('with no connection Setup offers to add one, and cancelling '
       'adds nothing', (tester) async {
     final app = await open(tester, configs: const []);
     expect(find.byType(LibraryMessage), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     await go(app, '/setup?section=api');
-    expect(find.text('No API configs yet'), findsOneWidget);
+    expect(find.text('No connections yet'), findsOneWidget);
 
-    await app.tap(find.text('Add API Config'));
-    await tester.enterText(find.byType(TextField), 'Dropped');
+    await app.tap(find.text('Add connection'));
     await app.back();
     expect(app.container.read(apiListProvider).value, isEmpty);
 
-    await app.tap(find.text('Add API Config'));
-    await tester.enterText(find.byType(TextField), 'First');
-    await app.tap(find.text('Create'));
-    expect(active(app)?.name, 'First');
-    expect(_connection('First'), findsOneWidget);
+    await app.tap(find.text('Add connection'));
+    await app.tap(find.text('OpenRouter'));
+    expect(active(app)?.name, 'OpenRouter');
+    expect(active(app)?.protocol, 'openrouter');
+    expect(active(app)?.apiKey, isEmpty);
+    expect(_connection('OpenRouter'), findsOneWidget);
     // Nothing to ask a provider about yet.
     expect(transport.endpoints, isEmpty);
+
+    // A second one gets a name of its own.
+    await app.tap(find.byTooltip('New connection'));
+    await app.tap(find.text('OpenRouter').last);
+    expect(active(app)?.name, 'OpenRouter 2');
+    expect(app.container.read(apiListProvider).value, hasLength(2));
     await app.finish();
   });
 
@@ -320,17 +365,17 @@ void main() {
     await app.finish();
   });
 
-  testWidgets('each API tab opens on its own settings', (tester) async {
+  testWidgets('each half opens on its own settings', (tester) async {
     final app = await open(tester);
     expect(
-      tester.getCenter(find.text('LLM')).dx,
+      tester.getCenter(find.text('Connection').first).dx,
       lessThan(tester.getCenter(find.text('Agents')).dx),
     );
     expect(find.text('Embeddings'), findsNothing);
     await app.tap(find.text('Agents'));
     expect(find.byType(AuxiliarySlotsTab), findsOneWidget);
     expect(find.widgetWithText(TextField, 'harbour-mini'), findsNothing);
-    await app.tap(find.text('LLM'));
+    await app.tap(find.text('Connection').first);
     expect(find.byType(AuxiliarySlotsTab), findsNothing);
     expect(find.widgetWithText(TextField, 'harbour-mini'), findsOneWidget);
     await app.finish();

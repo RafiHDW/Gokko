@@ -112,7 +112,6 @@ class _ApiConnectionGroupState extends State<ApiConnectionGroup> {
               );
             },
           ),
-        ApiModelField(form: form, probe: widget.probe),
         Consumer(
           builder: (context, ref, _) => ListenableBuilder(
             listenable: form.apiKey,
@@ -149,6 +148,7 @@ class _ApiConnectionGroupState extends State<ApiConnectionGroup> {
             },
           ),
         ),
+        ApiModelField(form: form, probe: widget.probe),
         MenuSwitchItem(
           label: 'label_stream'.tr(),
           helpTerm: 'streaming',

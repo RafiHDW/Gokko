@@ -648,7 +648,7 @@ void main() {
     await tester.tap(find.text('Presets').first);
     await pumpNavigation(tester);
     expect(find.byType(PresetListScreen), findsOneWidget);
-    await tester.tap(find.text('API').first);
+    await tester.tap(find.text('Connection').first);
     await pumpNavigation(tester);
     expect(
       tester

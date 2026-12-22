@@ -1110,7 +1110,10 @@ export class Bridge {
     if (msg.sourceText != null) section.dataset.sourceText = msg.sourceText;
     else if (msg.text != null) delete section.dataset.sourceText;
 
-    if (msg.isError !== undefined) section.classList.toggle('error', !!msg.isError);
+    if (msg.isError !== undefined) {
+      section.classList.toggle('error', !!msg.isError);
+      section.dataset.errorFix = msg.errorFix || '';
+    }
 
     // A background update (memory badge, LEDGER clock, gen-time) can land while
     // the section is open for editing. `updateMessageContent` clears `.msg-body`

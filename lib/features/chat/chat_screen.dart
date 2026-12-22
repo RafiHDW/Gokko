@@ -62,6 +62,7 @@ import 'chat_provider.dart';
 import 'controllers/chat_message_selection_controller.dart';
 import 'chat_search_delegate.dart';
 import 'chat_state.dart';
+import 'services/reply_error_fix.dart';
 import 'state/chat_body_selectors.dart';
 import 'state/lorebook_coverage_provider.dart';
 import 'state/memory_activity_provider.dart';
@@ -477,11 +478,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final activePresetName = presetName?.isNotEmpty == true
         ? presetName!
         : 'tab_presets'.tr();
-    final activeApiName = activeApi.name?.isNotEmpty == true
-        ? activeApi.name!
-        : activeApi.model?.isNotEmpty == true
+    final activeModelName = activeApi.model?.isNotEmpty == true
         ? activeApi.model!
-        : 'tab_api'.tr();
+        : activeApi.name?.isNotEmpty == true
+        ? activeApi.name!
+        : 'chat_menu_api'.tr();
 
     final flatChrome = preset.usesSolidSurfaces;
     final flatHeader = !externalHeader && (desktop || flatChrome);
@@ -505,13 +506,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (!iconOnly && !externalHeader) const SizedBox(width: 6),
       ChatHeaderSwitchPill(
         icon: Icons.cloud_outlined,
-        label: activeApiName,
-        tooltip: '${'tab_api'.tr()}: $activeApiName',
+        label: activeModelName,
+        tooltip: '${'chat_menu_api'.tr()}: $activeModelName',
         iconOnly: iconOnly,
         inTitleBar: externalHeader,
         flat: flatHeader && iconOnly,
         onTap: () =>
-            unawaited(showChatApiSwitcher(context, ref, charId: charId)),
+            unawaited(showChatModelPicker(context, ref, charId: charId)),
       ),
     ];
     final menu = ChatMenuButton(
@@ -1926,6 +1927,25 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           },
                           onOutputLimitClick: (_) =>
                               showOutputLimitSheet(context),
+                          onErrorFixClick: (id) {
+                            final message = widget.state.messages
+                                .where((m) => m.id == id)
+                                .firstOrNull;
+                            if (message == null) return;
+                            switch (ReplyErrorFix.of(message)) {
+                              case ReplyErrorFix.connection:
+                                openConnectionSettings(context, ref);
+                              case ReplyErrorFix.model:
+                                unawaited(
+                                  showChatModelPicker(
+                                    context,
+                                    ref,
+                                    charId: widget.charId,
+                                  ),
+                                );
+                              case null:
+                            }
+                          },
                           onMacroLimitClick: (id) {
                             final idx = widget.state.messages.indexWhere(
                               (m) => m.id == id,

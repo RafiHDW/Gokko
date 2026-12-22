@@ -8,6 +8,9 @@ import '../../../core/models/api_config.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/preset_switcher.dart';
+import '../../onboarding/connect/ai_provider_preset.dart';
+import '../../onboarding/widgets/onboarding_connect_step.dart'
+    show aiProviderLabel;
 import '../api_list_provider.dart';
 import '../api_preset_selection_provider.dart';
 import '../api_preset_sort.dart';
@@ -58,32 +61,65 @@ class ApiConnectionsSheet {
     ref.read(apiPresetSelectionProvider.notifier).clear();
   }
 
-  /// Creates a connection and makes it the active one.
+  /// Asks who to connect to, then makes that connection the active one. The
+  /// form opens on it with everything but the key filled in.
   Future<void> create() => GlazeBottomSheet.show<void>(
     context,
     title: 'settings_new_config_title'.tr(),
-    input: BottomSheetInput(
-      placeholder: 'My OpenAI',
-      confirmLabel: 'btn_create'.tr(),
-      onConfirm: (name) async {
-        _pop();
-        final trimmed = name.trim();
-        if (trimmed.isEmpty) return;
-        // Whatever is still pending belongs to the connection being left.
-        form.flush();
-        final config = ApiConfig(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: trimmed,
-          mode: 'chat',
-        );
-        await ref.read(apiListProvider.notifier).put(config);
-        if (!context.mounted) return;
-        await ref.read(apiListProvider.future);
-        if (!context.mounted) return;
-        await setActiveApiConfig(ref, config.id);
-      },
-    ),
+    items: [
+      for (final preset in AiProviderPreset.values)
+        BottomSheetItem(
+          icon: preset.icon,
+          label: aiProviderLabel(preset),
+          hint: preset.needsKey ? null : 'onboarding_provider_local_sub'.tr(),
+          onTap: () => _create(
+            aiProviderLabel(preset),
+            (id, name) => preset.buildConfig(
+              id: id,
+              name: name,
+              key: '',
+              address: '',
+              model: '',
+            ),
+          ),
+        ),
+      BottomSheetItem(
+        icon: Icons.tune_rounded,
+        label: 'onboarding_provider_other'.tr(),
+        hint: 'onboarding_provider_other_sub'.tr(),
+        onTap: () => _create(
+          'settings_new_config_title'.tr(),
+          (id, name) => ApiConfig(id: id, name: name, mode: 'chat'),
+        ),
+      ),
+    ],
   );
+
+  Future<void> _create(
+    String label,
+    ApiConfig Function(String id, String name) build,
+  ) async {
+    _pop();
+    // Whatever is still pending belongs to the connection being left.
+    form.flush();
+    final taken = {
+      for (final config in ref.read(apiListProvider).value ?? <ApiConfig>[])
+        config.name,
+    };
+    var name = label;
+    for (var n = 2; taken.contains(name); n++) {
+      name = '$label $n';
+    }
+    final config = build(
+      DateTime.now().millisecondsSinceEpoch.toString(),
+      name,
+    );
+    await ref.read(apiListProvider.notifier).put(config);
+    if (!context.mounted) return;
+    await ref.read(apiListProvider.future);
+    if (!context.mounted) return;
+    await setActiveApiConfig(ref, config.id);
+  }
 
   List<PresetSwitcherEntry> _entries(BuildContext _, WidgetRef ref) {
     final list = ref.watch(apiListProvider).value ?? const <ApiConfig>[];

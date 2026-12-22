@@ -13,7 +13,8 @@ import 'api_settings_screen.dart';
 
 enum SetupSection {
   presets('tab_presets'),
-  api('tab_api');
+  api('tab_api'),
+  agents('studio_agents');
 
   const SetupSection(this.labelKey);
   final String labelKey;
@@ -33,7 +34,7 @@ enum SetupSection {
       .toString();
 }
 
-/// Pseudo-branches the two kept-alive sections publish their headers under, so
+/// Pseudo-branches the two kept-alive screens publish their headers under, so
 /// the one behind never reaches the app bar. Between the title bar's (-800)
 /// and the glossary's (-900).
 const int _presetsHeaderBranch = -801;
@@ -55,6 +56,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   bool _visitedApi = false;
 
   bool get _showPresets => widget.section == SetupSection.presets;
+
+  /// Kept while Presets is on, so the form behind it stays as it was left.
+  bool _showAgents = false;
+
+  void _go(SetupSection section) {
+    if (section == widget.section) return;
+    context.go(section.location(GoRouterState.of(context).uri));
+  }
 
   int get _sectionBranch =>
       _showPresets ? _presetsHeaderBranch : _apiHeaderBranch;
@@ -87,6 +96,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   void _visit() {
     _visitedPresets |= _showPresets;
     _visitedApi |= !_showPresets;
+    if (!_showPresets) _showAgents = widget.section == SetupSection.agents;
   }
 
   @override
@@ -128,14 +138,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                 GlazeTabItem(label: section.labelKey.tr()),
             ],
             activeIndex: widget.section.index,
-            onChanged: (next) {
-              if (next == widget.section.index) return;
-              context.go(
-                SetupSection.values[next].location(
-                  GoRouterState.of(context).uri,
-                ),
-              );
-            },
+            onChanged: (next) => _go(SetupSection.values[next]),
           ),
           Divider(height: 1, color: context.cs.outlineVariant),
           Expanded(
@@ -160,7 +163,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                     hasChrome: true,
                     headerBranch: _apiHeaderBranch,
                     child: _visitedApi
-                        ? ApiSettingsScreen(startExpanded: true, inSetup: true)
+                        ? ApiSettingsScreen(
+                            startExpanded: true,
+                            inSetup: true,
+                            showAgents: _showAgents,
+                            onShowAgents: (on) => _go(
+                              on ? SetupSection.agents : SetupSection.api,
+                            ),
+                          )
                         : const SizedBox.shrink(),
                   ),
                 ],

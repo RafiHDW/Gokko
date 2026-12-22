@@ -56,6 +56,9 @@ class MessageActionsCallbacks {
   final InjectClickCallback? onInjectClick;
   final InjectClickCallback? onOutputLimitClick;
   final InjectClickCallback? onMacroLimitClick;
+
+  /// The button of a failed reply, see `ReplyErrorFix`.
+  final InjectClickCallback? onErrorFixClick;
   final MemoryClickCallback? onMemoryClick;
   final GuidedSwipeCallback? onGuidedSwipe;
 
@@ -74,6 +77,7 @@ class MessageActionsCallbacks {
     this.onInjectClick,
     this.onOutputLimitClick,
     this.onMacroLimitClick,
+    this.onErrorFixClick,
     this.onMemoryClick,
     this.onGuidedSwipe,
   });

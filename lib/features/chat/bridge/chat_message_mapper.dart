@@ -7,6 +7,7 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/utils/think_tags.dart';
+import 'package:glaze_flutter/features/chat/services/reply_error_fix.dart';
 import 'package:glaze_flutter/features/chat/services/reply_issue.dart';
 
 part 'chat_message_mapper.freezed.dart';
@@ -234,6 +235,7 @@ class ChatMessageMapper {
       if (m.tokens != null) 'tokens': m.tokens,
       if (m.ttftMs != null) 'ttftMs': m.ttftMs,
       'isError': m.isError,
+      'errorFix': ?ReplyErrorFix.of(m)?.label,
       if (!m.isError && !m.isTyping && _hitOutputLimit(m))
         'outputLimitHit': true,
       if (!m.isError && !m.isTyping && _hitMacroLimit(m)) 'macroLimitHit': true,
