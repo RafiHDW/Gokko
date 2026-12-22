@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/summary_block.dart';
+import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
+import 'package:glaze_flutter/core/state/summary_providers.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_generation_settings_sheet.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_graph_panel.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
 import 'package:glaze_flutter/features/chat/widgets/summary_settings_sheet.dart';
+
+import 'package:glaze_flutter/features/memory/state/auto_run_backoff_provider.dart';
 
 import 'memory_fixture.dart';
 import 'support.dart';
@@ -159,6 +164,54 @@ void main() {
     await tester.tap(find.byTooltip('Cancel'));
     await settle(tester);
     expect(find.text('Compact history'), findsOneWidget);
+  });
+
+  testWidgets('failed automatic runs say why and offer a retry', (
+    tester,
+  ) async {
+    Future<void> fail(ProviderContainer container) => tester.runAsync(() async {
+      await container
+          .read(summaryCompactionSettingsProvider.notifier)
+          .save(const SummaryCompactionSettings(autoEnabled: true));
+      await container
+          .read(memoryGlobalSettingsProvider.notifier)
+          .save(const MemoryGlobalSettings(autoGenerateEnabled: true));
+      final backoff = container.read(autoRunBackoffProvider.notifier);
+      for (final kind in AutoRunKind.values) {
+        final times = kind == AutoRunKind.summary
+            ? AutoRunBackoff.maxFailures
+            : 1;
+        for (var i = 0; i < times; i++) {
+          await backoff.failed(
+            kind,
+            memSessionId,
+            messageCount: 40,
+            setup: 'x',
+            reason: 'HTTP 402 - Payment Required',
+          );
+        }
+      }
+    });
+    ProviderContainer container() => ProviderScope.containerOf(
+      tester.element(find.byType(MemorySheet)),
+      listen: false,
+    );
+
+    await open(tester, MemoryTab.summary);
+    await fail(container());
+    await settle(tester);
+    expect(find.text('Automatic summary stopped'), findsOneWidget);
+    expect(find.text('HTTP 402 - Payment Required'), findsOneWidget);
+    await preview('summary-auto-stopped-412');
+
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, MemoryTab.books);
+    await fail(container());
+    await tapText(tester, 'Drafts (3)');
+    expect(find.text('Automatic memory drafts failed'), findsOneWidget);
+    expect(find.text('Retry'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await preview('memory-auto-failed-412');
   });
 
   testWidgets('empty, large text, Russian, light', (tester) async {
