@@ -46,12 +46,24 @@ String? resolveGlazeFilePath(String? path) {
   final base = _cachedAppDataDir;
   if (base == null) return path;
 
-  if (!p.isAbsolute(path)) {
-    return p.joinAll([base, ...path.split(RegExp(r'[/\\]'))]);
-  }
   // Absolute: first prefer the matching file in this build channel's data
   // root. A copied/imported database can still contain paths from another
   // installed channel, whose source files may also continue to exist.
+  final rebased = rebaseGlazePath(path, base);
+  if (rebased != null) return rebased;
+  if (!p.isAbsolute(path)) {
+    return p.joinAll([base, ...path.split(RegExp(r'[/\\]'))]);
+  }
+  return path;
+}
+
+/// The file under the data root [base] that the absolute [path] names, when
+/// [path] lies in a Gokko or Glaze data folder and the file exists here.
+///
+/// [path] may be spelled for another platform: a backup made on Windows can be
+/// restored on a phone, where `C:\…` does not count as absolute.
+String? rebaseGlazePath(String path, String base) {
+  if (!p.isAbsolute(path) && !_foreignAbsoluteRegex.hasMatch(path)) return null;
   final normalized = path.replaceAll('\\', '/');
   // Desktop channels use sibling roots, and the pre-Gokko names. Match all of
   // them so a copied DB can move in either direction: stable <-> dev.
@@ -66,9 +78,11 @@ String? resolveGlazeFilePath(String? path) {
       if (File(rebased).existsSync()) return rebased;
     }
   }
-  if (File(path).existsSync()) return path;
-  return path;
+  return null;
 }
+
+/// An absolute path as Windows, or as any other platform, spells it.
+final RegExp _foreignAbsoluteRegex = RegExp(r'^(?:[a-zA-Z]:[/\\]|/)');
 
 /// [path] spelled relative to the Glaze data root when it lives inside it.
 ///

@@ -27,11 +27,20 @@ class ChatImportSaveResult {
     required this.count,
     required this.sessionId,
     required this.sessionIndex,
+    this.skipped = 0,
   });
 
   final int count;
+
+  /// Messages of the file that could not be read.
+  final int skipped;
   final String? sessionId;
   final int? sessionIndex;
+
+  /// [message], followed by how many messages are missing, if any are.
+  String withSkipped(String message) => skipped == 0
+      ? message
+      : '$message. ${'chat_import_skipped'.plural(skipped)}';
 }
 
 class ChatActionsService {
@@ -123,10 +132,11 @@ class ChatActionsService {
     ChatImportResult importResult,
   ) async {
     if (importResult.messages.isEmpty) {
-      return const ChatImportSaveResult(
+      return ChatImportSaveResult(
         count: 0,
         sessionId: null,
         sessionIndex: null,
+        skipped: importResult.skipped,
       );
     }
 
@@ -168,6 +178,7 @@ class ChatActionsService {
       count: importResult.messages.length,
       sessionId: newSession.id,
       sessionIndex: newIdx,
+      skipped: importResult.skipped,
     );
   }
 }
