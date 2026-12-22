@@ -45,7 +45,6 @@ abstract class CatalogFilters with _$CatalogFilters {
     @Default(false) bool nsfl,
     @Default([]) List<int> tagIds,
     @Default([]) List<String> tagNames,
-    @Default([]) List<String> excludeTagNames,
     @Default(29) int minTokens,
     @Default(100000) int maxTokens,
 

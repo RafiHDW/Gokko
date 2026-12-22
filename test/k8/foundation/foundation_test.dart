@@ -92,7 +92,7 @@ void main() {
       for (final label in [
         'Personas',
         'Lorebooks',
-        'Regex scripts',
+        'Text rules (regex)',
         'Plugins',
         'Glossary',
         'Backups',

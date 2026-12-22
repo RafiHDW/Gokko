@@ -225,9 +225,7 @@ Future<CatalogSearchResult> chubSearch({
   if (filters.maxTokens < 100000) params.write('&max_tokens=${filters.maxTokens}');
 
   final includeTags = filters.tagNames;
-  final excludeTags = filters.excludeTagNames;
   if (includeTags.isNotEmpty) params.write('&topics=${includeTags.map(Uri.encodeComponent).join(',')}');
-  if (excludeTags.isNotEmpty) params.write('&excludetopics=${excludeTags.map(Uri.encodeComponent).join(',')}');
 
   // Chub-only content flags, mapped straight onto the site's own parameters.
   if (filters.nsfwOnly) params.write('&nsfw_only=true');

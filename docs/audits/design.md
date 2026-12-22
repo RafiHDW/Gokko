@@ -353,6 +353,10 @@ JanitorAI shows no card size, because its search cannot filter by one.
 The word list from DESIGN.md across all strings, Statistics, Triggered items,
 Inspector, Update sheet. Can run in small pieces beside the others.
 
+**Done** on 2026-12-22. The `+` drawer opens on Actions only over the keyboard;
+the desktop sidebar is the list of tools, so it still opens on Tools. Statistics
+puts General first, but opened from a chat it still starts on that chat.
+
 If only two get done, do 1 and 2: they decide whether a new user stays.
 
 ## Choices made without asking
@@ -366,8 +370,6 @@ If only two get done, do 1 and 2: they decide whether a new user stays.
 
 ## Other things noticed
 
-- [WORKFLOW.md](../WORKFLOW.md) still tells you in one place to open pull
-  requests against `hydall/Glaze:main`.
 - Eleven existing screenshot tests fail against today's app (chat header,
   lorebook capture, theme editor, tools, setup). They look for texts and icons
   that have changed.

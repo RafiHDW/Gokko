@@ -114,6 +114,9 @@ void main() {
   ) async {
     final db = await _seed(tester);
     await _pump(tester, db);
+    // Opened from More, it starts on everything.
+    expect(find.text('Overall'), findsOneWidget);
+    await tapText(tester, 'Chat');
     expect(find.text('Mira'), findsOneWidget);
     expect(find.text('Chat 1'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('12')), findsWidgets);
@@ -142,6 +145,7 @@ void main() {
   testWidgets('an empty app says so instead of showing zeros', (tester) async {
     final db = await _seed(tester, empty: true);
     await _pump(tester, db);
+    await tapText(tester, 'Chat');
     expect(find.textContaining('There are no chats yet'), findsOneWidget);
     await preview('stats-empty-412');
     await tapText(tester, 'Character');
