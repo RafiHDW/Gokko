@@ -12,15 +12,13 @@ import '../bridge/chat_bridge_controller.dart';
 ///   * No-op when a session switch is in progress (defer to caller).
 ///   * First load (old empty) → `setMessages`.
 ///   * Cleared (new empty) → `clearAll` + an empty `setMessages`.
-///   * Head prepend → `prependMessages` for the prefix.
-///   * Tail append → `appendMessages`.
-///   * Any pure removal — head truncation, tail truncation, mid-chat
-///     delete, scattered bulk delete → `removeMessage` per removed id.
-///   * Shorter with a reorder → `clearAll` + `setMessages`.
-///   * Same length with at least one swap → `clearAll` + `setMessages`.
-///   * Same length, per-index change → `updateMessage` if the
-///     content / swipe / hidden / typing / error / guidance / greeting
-///     fields differ.
+///   * Otherwise, all of these that apply, in one pass: new messages above
+///     → `prependMessages`; removed ones (head or tail trim, mid-chat or
+///     scattered delete) → `removeMessage` each; new messages below
+///     → `appendMessages`; kept messages whose shown fields changed
+///     → `updateMessage` each.
+///   * Anything else — a reorder, an insert in the middle, a swap
+///     → `clearAll` + `setMessages`.
 class ChatMessageSync {
   const ChatMessageSync();
 
@@ -53,7 +51,6 @@ class ChatMessageSync {
 
     final oldIds = oldMsgs.map((m) => m.id).toList();
     final newIds = newMsgs.map((m) => m.id).toList();
-    final newLen = newIds.length;
 
     if (oldIds.isEmpty) {
       onDomReset?.call();
@@ -77,51 +74,8 @@ class ChatMessageSync {
       return;
     }
 
-    if (newIds.length > oldIds.length) {
-      final oldFirstId = oldIds.first;
-      final newIdx = newIds.indexOf(oldFirstId);
-      if (newIdx > 0) {
-        await bridge.prependMessages(
-          newMsgs.sublist(0, newIdx),
-          visibleStartIndex: visibleStartIndex,
-        );
-        return;
-      }
-      if (newLen > oldIds.length) {
-        final appends = newMsgs.sublist(oldIds.length, newLen);
-        await bridge.appendMessages(
-          appends,
-          startIndex: visibleStartIndex + oldIds.length,
-        );
-        if (appends.isNotEmpty && !busy) {
-          await bridge.setLastMessage(
-            lastUserMessageId(appends) ?? newMsgs.lastOrNull?.id,
-          );
-        }
-        return;
-      }
-    }
-
-    if (newIds.length < oldIds.length) {
-      // Every shrink that keeps the surviving ids in order — a head trim from
-      // scrollback windowing, a tail trim from a branch/abort, a delete from
-      // the middle, a bulk delete of scattered messages — is a plain list of
-      // removals. Emitting them one by one keeps the WebView's exit animation
-      // and its scroll position; the `clearAll` + `setMessages` fallback below
-      // flashes the loading screen and re-renders the whole window instead,
-      // which is what made a delete land late and with a visible stall.
-      final removed = _removedIdsIfSubsequence(oldIds, newIds);
-      if (removed != null) {
-        for (final id in removed) {
-          await bridge.removeMessage(id);
-        }
-        if (!busy) {
-          await bridge.setLastMessage(
-            lastUserMessageId(newMsgs) ?? newMsgs.lastOrNull?.id,
-          );
-        }
-        return;
-      }
+    final diff = _ListDiff.of(oldIds, newIds);
+    if (diff == null) {
       onDomReset?.call();
       await bridge.clearAll();
       await bridge.setMessages(newMsgs, visibleStartIndex: visibleStartIndex);
@@ -133,81 +87,48 @@ class ChatMessageSync {
       return;
     }
 
-    final minLen = newLen < oldIds.length ? newLen : oldIds.length;
-    var anyUpdated = false;
-    for (int i = 0; i < minLen; i++) {
-      if (i >= newIds.length) break;
-      if (newIds[i] != oldIds[i]) {
-        onDomReset?.call();
-        await bridge.clearAll();
-        await bridge.setMessages(newMsgs, visibleStartIndex: visibleStartIndex);
-        if (!busy) {
-          await bridge.setLastMessage(
-            lastUserMessageId(newMsgs) ?? newMsgs.lastOrNull?.id,
-          );
-        }
-        return;
-      }
-      final o = oldMsgs[i];
-      final n = newMsgs[i];
-
-      final contentChanged = o.content != n.content;
-      final swipeChanged = o.swipeId != n.swipeId;
-      final swipeTotalChanged = o.swipes.length != n.swipes.length;
-      final agentSwipeChanged = o.agentSwipeId != n.agentSwipeId;
-      final agentSwipeTotalChanged =
-          o.agentSwipes.length != n.agentSwipes.length;
-      final hiddenChanged = o.isHidden != n.isHidden;
-      final imageHiddenChanged = o.imageHidden != n.imageHidden;
-      final typingChanged = o.isTyping != n.isTyping;
-      final errorChanged = o.isError != n.isError;
-      final guidanceChanged = o.guidanceText != n.guidanceText;
-      final greetingChanged = o.greetingIndex != n.greetingIndex;
-      final studioOutputsChanged =
-          o.studioOutputs.length != n.studioOutputs.length ||
-          _studioOutputsDiffer(o.studioOutputs, n.studioOutputs);
-      // Badge fields: genTime/tokens can change without any other field moving
-      // (e.g. POST-cleaner finalizes a swipe that already streamed its content
-      // into the bubble, so content/isTyping are unchanged but the badge must
-      // update). Without these checks, updateMessage is skipped and the WebView
-      // keeps the stale (or null) badge until a session re-entry forces a full
-      // reload from DB.
-      final genTimeChanged = o.genTime != n.genTime;
-      final tokensChanged = o.tokens != n.tokens;
-      final ttftChanged = o.ttftMs != n.ttftMs;
-      // The ledger stamps the game clock onto the message after the turn,
-      // post-bubble-render — the same badge-style update path as genTime.
-      final timeChanged = o.time != n.time;
-
-      final needsUpdate =
-          contentChanged ||
-          swipeChanged ||
-          hiddenChanged ||
-          imageHiddenChanged ||
-          swipeTotalChanged ||
-          agentSwipeChanged ||
-          agentSwipeTotalChanged ||
-          typingChanged ||
-          errorChanged ||
-          guidanceChanged ||
-          greetingChanged ||
-          studioOutputsChanged ||
-          genTimeChanged ||
-          tokensChanged ||
-          ttftChanged ||
-          timeChanged;
-
-      if (needsUpdate) {
-        await bridge.updateMessage(n);
-        anyUpdated = true;
-      }
+    // One rebuild can carry several changes at once — a page of older messages
+    // and a new reply, a delete and an edit. The next diff starts from
+    // [newMsgs], so whatever is not sent here never reaches the page.
+    if (diff.prepended > 0) {
+      await bridge.prependMessages(
+        newMsgs.sublist(0, diff.prepended),
+        visibleStartIndex: visibleStartIndex,
+      );
     }
+
+    // Removals one by one keep the WebView's exit animation and its scroll
+    // position; `clearAll` + `setMessages` flashes the loading screen and
+    // re-renders the whole window instead, which is what made a delete land
+    // late and with a visible stall.
+    for (final id in diff.removedIds) {
+      await bridge.removeMessage(id);
+    }
+
+    final appendAt = diff.prepended + diff.kept;
+    final appends = newMsgs.sublist(appendAt);
+    if (appends.isNotEmpty) {
+      await bridge.appendMessages(
+        appends,
+        startIndex: visibleStartIndex + appendAt,
+      );
+    }
+
+    final oldById = {for (final m in oldMsgs) m.id: m};
+    var anyUpdated = false;
+    for (final message in newMsgs.getRange(diff.prepended, appendAt)) {
+      if (!_needsUpdate(oldById[message.id]!, message)) continue;
+      await bridge.updateMessage(message);
+      anyUpdated = true;
+    }
+
     // Same-length per-index edits (e.g. user editMessage while the
     // last message is still a user message) need a fresh setLastMessage
     // because the WebView footer/regen controls are not re-rendered by
     // `updateMessage`. The previous dispatcher call relied on a
     // changing isGenerating flag, which does not move on edit.
-    if (anyUpdated && !busy) {
+    if (!busy &&
+        (anyUpdated || appends.isNotEmpty || diff.removedIds.isNotEmpty)) {
       await bridge.setLastMessage(
         lastUserMessageId(newMsgs) ?? newMsgs.lastOrNull?.id,
       );
@@ -215,29 +136,76 @@ class ChatMessageSync {
   }
 }
 
-/// Returns the ids present in [oldIds] but not in [newIds] when [newIds] is a
-/// subsequence of [oldIds] — i.e. the diff is a pure removal with no reorder,
-/// no insert and no id reuse. Returns null otherwise, so the caller falls back
-/// to a full re-render.
-///
-/// Both lists are id lists in chat order. Runs a single linear walk: every
-/// `newIds` entry must be matched, in order, against the remaining `oldIds`.
-List<String>? _removedIdsIfSubsequence(
-  List<String> oldIds,
-  List<String> newIds,
-) {
-  final removed = <String>[];
-  var newIdx = 0;
-  for (final oldId in oldIds) {
-    if (newIdx < newIds.length && newIds[newIdx] == oldId) {
-      newIdx++;
-    } else {
-      removed.add(oldId);
+/// How one id list turns into the next when the ids they share are one
+/// unbroken run of the new list, in the same order.
+class _ListDiff {
+  const _ListDiff({
+    required this.prepended,
+    required this.kept,
+    required this.removedIds,
+  });
+
+  /// New ids above the shared run.
+  final int prepended;
+
+  /// Length of the shared run. Everything after it is new.
+  final int kept;
+
+  final List<String> removedIds;
+
+  /// Null when the lists differ by more than this — a reorder, an insert in
+  /// the middle, nothing shared, or ids both dropped and added — which takes a
+  /// full re-render.
+  static _ListDiff? of(List<String> oldIds, List<String> newIds) {
+    final inNew = newIds.toSet();
+    final shared = <String>[];
+    final removed = <String>[];
+    for (final id in oldIds) {
+      (inNew.contains(id) ? shared : removed).add(id);
     }
+    if (shared.isEmpty) return null;
+    final start = newIds.indexOf(shared.first);
+    final end = start + shared.length;
+    if (end > newIds.length) return null;
+    for (var i = 0; i < shared.length; i++) {
+      if (newIds[start + i] != shared[i]) return null;
+    }
+    if (removed.isNotEmpty && shared.length != newIds.length) return null;
+    return _ListDiff(
+      prepended: start,
+      kept: shared.length,
+      removedIds: removed,
+    );
   }
-  // Some new id never matched → the lists diverge by more than deletions.
-  if (newIdx != newIds.length) return null;
-  return removed;
+}
+
+/// Whether the bubble on screen for [o] no longer matches [n].
+bool _needsUpdate(ChatMessage o, ChatMessage n) {
+  if (identical(o, n)) return false;
+  return o.content != n.content ||
+      o.reasoning != n.reasoning ||
+      o.swipeId != n.swipeId ||
+      o.swipes.length != n.swipes.length ||
+      o.agentSwipeId != n.agentSwipeId ||
+      o.agentSwipes.length != n.agentSwipes.length ||
+      o.isHidden != n.isHidden ||
+      o.imageHidden != n.imageHidden ||
+      o.isTyping != n.isTyping ||
+      o.isError != n.isError ||
+      o.guidanceText != n.guidanceText ||
+      o.greetingIndex != n.greetingIndex ||
+      _studioOutputsDiffer(o.studioOutputs, n.studioOutputs) ||
+      // Badge fields: genTime/tokens can change without any other field moving
+      // (e.g. POST-cleaner finalizes a swipe that already streamed its content
+      // into the bubble, so content/isTyping are unchanged but the badge must
+      // update). Without these checks the WebView keeps the stale (or null)
+      // badge until a session re-entry forces a full reload from DB.
+      o.genTime != n.genTime ||
+      o.tokens != n.tokens ||
+      o.ttftMs != n.ttftMs ||
+      // The ledger stamps the game clock onto the message after the turn,
+      // post-bubble-render — the same badge-style update path as genTime.
+      o.time != n.time;
 }
 
 /// Appends the virtual streaming message only after persisted message changes
