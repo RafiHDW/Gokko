@@ -331,7 +331,12 @@ void main() {
     expect(find.textContaining('May 3, 2026'), findsNWidgets(3));
     await preview('sync-conflicts-412');
 
-    await tester.ensureVisible(find.text("Keep this device's").first);
+    // Centred: at the top edge it would sit under the sheet's solid header.
+    await Scrollable.ensureVisible(
+      tester.element(find.text("Keep this device's").first),
+      alignment: 0.5,
+    );
+    await tester.pump();
     await tester.tap(find.text("Keep this device's").first);
     await settle(tester);
     expect(sync.log, ['resolve a local']);
