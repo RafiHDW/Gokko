@@ -6,15 +6,12 @@ import 'package:path/path.dart' as p;
 import '../models/chat_message.dart';
 import '../models/character.dart';
 import 'file_export_result.dart';
+import 'st_chat_reader.dart';
+
+export 'st_chat_reader.dart' show ChatImportResult;
 
 @Deprecated('Use FileExportResult instead.')
 typedef ChatExportResult = FileExportResult;
-
-class ChatImportResult {
-  final List<ChatMessage> messages;
-  final String? userName;
-  ChatImportResult({required this.messages, this.userName});
-}
 
 Future<FileExportResult> exportChatAsJsonl({
   required ChatSession session,
@@ -117,121 +114,9 @@ Future<ChatImportResult> importChatFromJsonl(String filePath) async {
 }
 
 ChatImportResult importChatFromJsonlString(String content) {
-  final lines = content.split('\n');
-  final messages = <ChatMessage>[];
-  String? userName;
-
-  for (final line in lines) {
-    final trimmed = line.trim();
-    if (trimmed.isEmpty) continue;
-
-    Map<String, dynamic> obj;
-    try {
-      obj = jsonDecode(trimmed) as Map<String, dynamic>;
-    } catch (_) {
-      continue;
-    }
-
-    if (obj.containsKey('chat_metadata')) {
-      userName = obj['user_name'] as String?;
-      continue;
-    }
-
-    final msg = convertStMessage(obj, messages.length);
-    if (msg == null) continue;
-
-    messages.add(msg);
-  }
-
-  return ChatImportResult(messages: messages, userName: userName);
-}
-
-ChatMessage? convertStMessage(Map<String, dynamic> obj, int index) {
-  try {
-    final isUser = _parseBool(obj['is_user']) ?? false;
-    final isSystem = _parseBool(obj['is_system']) ?? false;
-    final text = (obj['mes'] as String?) ?? '';
-    final sendDate = obj['send_date'] as String?;
-
-    final extra = obj['extra'];
-    final extraMap = extra is Map<String, dynamic>
-        ? extra
-        : const <String, dynamic>{};
-    // Written by our own export when `is_system` had to carry two states at
-    // once. Present only on Glaze-written files, and authoritative there.
-    final glazeRole = extraMap['glazeRole'] as String?;
-    final glazeHidden = extraMap['glazeHidden'];
-
-    String role;
-    if (glazeRole != null && glazeRole.isNotEmpty) {
-      role = glazeRole;
-    } else if (isUser) {
-      // `is_user` outranks `is_system`: SillyTavern leaves `is_user` alone when
-      // it hides a message, so both flags together is a hidden user message,
-      // never a system one (its own system lines are always `is_user: false`).
-      role = 'user';
-    } else if (isSystem) {
-      role = 'system';
-    } else {
-      role = 'assistant';
-    }
-
-    // In the SillyTavern format `is_system` means "kept out of the prompt" —
-    // that is exactly [ChatMessage.isHidden], not our system role, which we do
-    // send. So a foreign `is_system` line imports as hidden; without this an
-    // ST/Tavo hidden message came back visible *and* went to the model.
-    final isHidden = glazeHidden is bool ? glazeHidden : isSystem;
-
-    if (text.trim().isEmpty) return null;
-
-    final timestamp = _parseSTDate(sendDate);
-
-    final swipesRaw = obj['swipes'];
-    final swipes = swipesRaw is List
-        ? swipesRaw.map((s) => s.toString()).toList()
-        : <String>[];
-    final swipeId = _parseInt(obj['swipe_id']) ?? 0;
-
-    final reasoning = extraMap['reasoning'] as String?;
-
-    return ChatMessage(
-      id:
-          extraMap['glazeMessageId'] as String? ??
-          'imp_${DateTime.now().millisecondsSinceEpoch}_$index',
-      role: role,
-      content: text,
-      timestamp: timestamp,
-      swipes: swipes,
-      swipeId: swipeId,
-      reasoning: reasoning,
-      isHidden: isHidden,
-    );
-  } catch (_) {
-    return null;
-  }
-}
-
-bool? _parseBool(dynamic value) {
-  if (value is bool) return value;
-  if (value is String) return value.toLowerCase() == 'true';
-  if (value is int) return value != 0;
-  return null;
-}
-
-int? _parseInt(dynamic value) {
-  if (value is int) return value;
-  if (value is String) return int.tryParse(value);
-  if (value is double) return value.toInt();
-  return null;
-}
-
-int _parseSTDate(String? dateStr) {
-  if (dateStr == null) return DateTime.now().millisecondsSinceEpoch;
-  try {
-    final parsed = DateTime.tryParse(dateStr);
-    if (parsed != null) return parsed.millisecondsSinceEpoch;
-  } catch (_) {}
-  return DateTime.now().millisecondsSinceEpoch;
+  final reader = StChatReader();
+  content.split('\n').forEach(reader.addLine);
+  return reader.finish();
 }
 
 String _formatSTDate(DateTime dt) {

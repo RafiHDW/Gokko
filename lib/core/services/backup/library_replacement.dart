@@ -48,25 +48,22 @@ Future<T> replaceLibrary<T>(
   return result;
 }
 
-/// Empties the tables a backup from another app replaces.
+/// Tables that stay when a backup from another app replaces the library.
+///
+/// Studio presets are the user's own setup. No other app's backup can bring
+/// any, and the built-in one is only made with a new database.
+const _keptTables = {'studio_preset_rows'};
+
+/// Empties the library before a backup from another app fills it: every table
+/// but [_keptTables], so a new table is covered without being named here. The
+/// rows of the old library left in one would attach to imported chats and
+/// characters that happen to get the same id.
+///
+/// Call it inside [replaceLibrary], which brings the rows back on a failure.
 Future<void> clearLibraryTables(AppDatabase db) async {
-  const tables = [
-    'characters',
-    'chat_sessions',
-    'presets',
-    'api_configs',
-    'personas',
-    'lorebooks',
-    'embeddings',
-    'chat_summaries',
-    'memory_book_rows',
-    'extension_presets',
-    'info_blocks',
-  ];
-  for (final table in tables) {
-    try {
-      await db.customStatement('DELETE FROM $table');
-    } catch (_) {}
+  for (final table in db.allTables) {
+    if (_keptTables.contains(table.actualTableName)) continue;
+    await db.customStatement('DELETE FROM "${table.actualTableName}"');
   }
 }
 

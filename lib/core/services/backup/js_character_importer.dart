@@ -176,7 +176,10 @@ class JsCharacterImporter extends BackupHelpers {
         if (imageUrl.startsWith('data:')) {
           final galId = g['id'] as String? ?? 'gal_${charId}_$i';
           final bytes = dataUrlToBytes(imageUrl);
-          if (bytes == null) continue;
+          if (bytes == null) {
+            skipped.add('Image $charId/$galId: unreadable');
+            continue;
+          }
           final mime = dataUrlMime(imageUrl);
           final ext = mime == 'image/png'
               ? 'png'

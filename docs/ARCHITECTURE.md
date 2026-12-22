@@ -210,6 +210,9 @@ lib/
 │   │   ├── backup_service.dart           # Top-level backup orchestrator (thin)
 │   │   ├── backup/
 │   │   │   ├── backup_exporter.dart      # Serializes to Glaze-native ZIP
+│   │   │   ├── backup_table_pager.dart   # Reads tables for the export, paged by size
+│   │   │   ├── generated_pictures.dart   # Old generated/ pictures that chats still show
+│   │   │   ├── picture_restorer.dart     # Writes gallery and generated/ pictures back
 │   │   │   ├── backup_helpers.dart       # ZIP read/write, JSON helpers
 │   │   │   ├── backup_cancel.dart        # Cooperative cancel for long imports
 │   │   │   ├── archive_stream.dart       # Streaming ZIP entry reader

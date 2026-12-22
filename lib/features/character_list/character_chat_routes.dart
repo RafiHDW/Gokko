@@ -72,7 +72,9 @@ Future<String?> importChatRoute(
     if (!context.mounted) return null;
     GlazeToast.show(
       context,
-      saved.count == 0 ? 'no_results'.tr() : 'import_success'.tr(),
+      saved.withSkipped(
+        saved.count == 0 ? 'no_results'.tr() : 'import_success'.tr(),
+      ),
     );
     final index = saved.sessionIndex;
     return saved.count > 0 && index != null

@@ -1046,6 +1046,7 @@
   "studio_history_rotated_desc": "{arg0} older messages were removed from the active prompt window after a completed reply. They remain in the chat and can be moved into Memory Book.",
   "studio_history_open_memory": "Memory",
   "import_success": "Import successful",
+  "chat_import_skipped": {"one": "{} message could not be read and was skipped", "other": "{} messages could not be read and were skipped"},
   "import_failed_count": "{} failed",
   "import_progress_title": "Importing characters",
   "import_progress_count": "{} of {}",
