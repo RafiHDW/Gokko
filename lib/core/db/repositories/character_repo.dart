@@ -128,6 +128,15 @@ class CharacterRepo implements SyncCharacterStore {
     return rows.map(_toModel).toList();
   }
 
+  /// Every avatar path in use, without reading the characters themselves.
+  Future<Set<String>> getAvatarPaths() async {
+    final path = _db.characters.avatarPath;
+    final query = _db.selectOnly(_db.characters, distinct: true)
+      ..addColumns([path])
+      ..where(path.isNotNull());
+    return {for (final row in await query.get()) row.read(path)!};
+  }
+
   Stream<List<Character>> watchAll() {
     return (_db.select(_db.characters)
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))

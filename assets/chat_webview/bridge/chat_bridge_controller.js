@@ -82,6 +82,7 @@ export class Bridge {
     // Placeholder element lifted out by clearAll, waiting for the setMessages
     // that follows it. See _keepingPlaceholderLast().
     this._parkedPlaceholder = null;
+    this._repeatedDateLine = null;
     // Whether Flutter still believes a typing placeholder is on screen. The
     // page may carry that node across a re-render of the same list, but it
     // must never bring one back on its own: `updateMessage` is rAF-batched, so
@@ -1050,21 +1051,33 @@ export class Bridge {
 
   prependMessages(messagesJson) {
     this.flush();
+    this._dropRepeatedDateLine();
     this._suppressLoadMore = true;
     const messages = JSON.parse(messagesJson);
     const container = this.virtualList.container;
     const topBefore = container.scrollTop;
     const scrollBefore = container.scrollHeight;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const msg = messages[i];
-      const rendered = this.renderer.renderMessage(msg);
-      for (let j = rendered.length - 1; j >= 0; j--) {
-        const el = rendered[j];
-        this._reapplyTranslation(el);
-        const id = el.dataset.messageId || `__date_${el.dataset.dateSeparator || Date.now()}`;
-        this.virtualList.prepend(id, el);
-      }
+    const usedDates = new Set();
+    // Rendered in reading order, so each day's line comes out above that day's
+    // first message, and put in as one block. The list's old first line is a
+    // repeat when the page ends on the same day.
+    const page = this.renderer.renderOlderPage(messages);
+    const head = this.virtualList.items[0];
+    if (head?.el.dataset.dateSeparator && head.el.dataset.dateSeparator === page.lastDate) {
+      this._repeatedDateLine = head;
     }
+    const ids = page.elements.map((el) => {
+      if (el.dataset.messageId) return el.dataset.messageId;
+      // Messages out of date order can name one day twice; the second line
+      // needs an id of its own or it would take the first one's place.
+      const base = `__date_${el.dataset.dateSeparator}`;
+      let id = base;
+      for (let n = 2; this.virtualList.hasMessage(id) || usedDates.has(id); n++) id = `${base}_${n}`;
+      usedDates.add(id);
+      return id;
+    });
+    page.elements.forEach((el) => this._reapplyTranslation(el));
+    this.virtualList.prependBatch(ids, page.elements);
     const scrollAfter = container.scrollHeight;
     // Absolute, not `+=`: where the browser anchors natively (Chromium) the
     // layout the read above just forced has already moved `scrollTop` by the
@@ -1081,7 +1094,20 @@ export class Bridge {
     // position the blank-viewport recovery guessed from the estimates.
     this.virtualList.updateWindow();
     this._hideLoadingScreen();
+    setTimeout(() => this._dropRepeatedDateLine(), 200);
     setTimeout(() => { this._suppressLoadMore = false; }, 500);
+  }
+
+  /* The day a page of older messages ended on had its line here before the
+   * page came in. The line goes once the page has settled: a reader at the
+   * very top has it as the first row on screen, which is what holds their
+   * place while the new rows take their real heights. */
+  _dropRepeatedDateLine() {
+    const line = this._repeatedDateLine;
+    this._repeatedDateLine = null;
+    if (line && this.virtualList.itemMap.get(line.id) === line) {
+      this.virtualList.removeInPlace(line.id);
+    }
   }
 
   updateMessage(messageJson) {
@@ -1181,16 +1207,24 @@ export class Bridge {
     // datasets above are what `stopEdit` re-renders from, so the saved text
     // still reaches the bubble when the edit ends.
     if (!section.classList.contains('editing')) {
-      const isUser = section.classList.contains('user');
-      this.renderer.updateMessageContent(
-        section,
-        msg.text != null ? msg.text : (section.dataset.rawText || ''),
-        msg.reasoning ?? null,
-        isUser,
-        !!msg.isTyping,
-        animate,
-      );
-      if (!msg.isTyping) this._reapplyTranslation(section);
+      const translation = this._translations.get(msg.id);
+      if (translation && !msg.isTyping && !animate
+          && translation.original === section.dataset.rawText) {
+        // Straight to the translation: writing the original first would
+        // rebuild a body that shows the right thing already.
+        this._paintTranslation(section);
+      } else {
+        const isUser = section.classList.contains('user');
+        this.renderer.updateMessageContent(
+          section,
+          msg.text != null ? msg.text : (section.dataset.rawText || ''),
+          msg.reasoning ?? null,
+          isUser,
+          !!msg.isTyping,
+          animate,
+        );
+        if (!msg.isTyping) this._reapplyTranslation(section);
+      }
     }
     this._imgGenTimer.ensureRunning();
 

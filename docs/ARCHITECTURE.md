@@ -49,7 +49,7 @@ lib/
 │   ├── constants/
 │   │   └── image_gen_patterns.dart     # IMG-tag regex constants
 │   ├── db/
-│   │   ├── app_db.dart                 # AppDatabase composition root (56 tables, schema v130)
+│   │   ├── app_db.dart                 # AppDatabase composition root (59 tables, schema v147)
 │   │   ├── migrations/                 # Integrity, Studio legacy, and version-range upgrades
 │   │   ├── studio_preset_seed.dart     # Historical/default Studio preset seed data
 │   │   ├── tables.dart                 # Barrel for seven domain table parts
@@ -235,7 +235,6 @@ lib/
 │   │   │   ├── data_url_helpers.dart         # Data URL parsing/encoding
 │   │   │   ├── type_converters.dart          # ST→Glaze type conversions
 │   │   │   └── service_prefs_writer.dart     # Writes imported prefs to SharedPreferences
-│   │   ├── migration_service.dart    # Migrates legacy Glaze-JS data to Drift DB
 │   │   ├── card_rewriter/             # Manual rewrite + Automated Card Evolution
 │   │   │   ├── automated_card_evolution_service.dart # Compatibility facade
 │   │   │   ├── card_evolution_collector_coordinator.dart
@@ -1271,7 +1270,7 @@ lorebook execution, and finalization. Supporting ownership is split among
 
 ## 5. Database Layer
 
-`AppDatabase` is at schema **v131** and registers **56 tables**. The current
+`AppDatabase` is at schema **v147** and registers **59 tables**. The current
 source of truth is the `@DriftDatabase(tables: [...])` list in
 `lib/core/db/app_db.dart`; generated `app_db.g.dart` reflects that declaration.
 Do not maintain a hand-copied table-by-table inventory here.
@@ -1324,7 +1323,10 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `sync_controller.dart` — UI-facing sync actions
 - `sync_manifest.dart` — reads/writes cloud JSON manifest (ETags + timestamps)
 - `sync_serialization.dart` — entity → JSON envelope
-- `sync_conflict.dart` — winner = newer `updatedAt`
+- `sync_push_plan.dart` — three-way decision per entry: this device, the cloud, and
+  the version both last agreed on. A change on one side travels; a change on both
+  is a conflict for the user. Timestamps decide nothing while a base exists
+- `sync_conflict.dart` — the conflict shown to the user, and the check used without a base
 - `sync_queue.dart` — serial queue preventing duplicate uploads
 - `sync_binary_asset_syncer.dart` / `sync_image_hashes.dart` — pictures up and down, and their cached hashes
 - `sync_profile_puller.dart` — applies pulled characters and personas with their pictures
@@ -1345,11 +1347,14 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 
 ### What Is Synced
 Characters, sessions, personas, presets, API configs, lorebooks, MemoryBooks,
-themes, extension presets/settings, InfoBlocks, Studio configs and presets,
+themes, Studio configs and presets,
 summaries, character folders, tracker snapshots, live tracker values, character
 knowledge, compatible Memory Graph collections, selected global local-storage
 settings, usage statistics, and supported binary assets. **Not synced:**
-embedding vectors, generation state, transient UI state, and debug traces.
+embedding vectors, generation state, transient UI state, debug traces, and
+extension presets, their settings and their info blocks. Cloud paths for those
+three still exist, but nothing uploads them. A `.glz` backup carries the presets
+and the info blocks.
 
 Manifest version 18 adds two hashes to an entry. `detail` covers an avatar's
 bytes (characters, personas) or a memory book's settings, and takes part in every

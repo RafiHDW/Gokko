@@ -5,7 +5,6 @@ import 'package:drift/drift.dart';
 import '../app_db.dart';
 import '../../models/lorebook.dart';
 import '../../models/lorebook_codec.dart';
-import '../../utils/time_helpers.dart';
 import '../../application/sync_repo_interfaces.dart';
 
 class LorebookRepo implements SyncLorebookStore {
@@ -97,60 +96,6 @@ class LorebookRepo implements SyncLorebookStore {
             ))
             .get();
     return rows.map(_toModel).toList();
-  }
-
-  Future<void> putFromJson(Map<String, dynamic> json) async {
-    final lorebook = Lorebook.fromJson(json);
-    await put(lorebook);
-  }
-
-  Future<void> createEntryFromCatalog({
-    required String characterId,
-    required List<String> keys,
-    required String content,
-    Map<String, dynamic> extensions = const {},
-    bool enabled = true,
-    int insertionOrder = 0,
-    bool caseSensitive = false,
-    String name = '',
-    int priority = 0,
-    int id = 0,
-    String comment = '',
-    bool selective = false,
-    List<String> secondaryKeys = const [],
-    bool constant = false,
-    int order = 0,
-  }) async {
-    final existing = await getById(characterId);
-    final entries = existing != null
-        ? List<LorebookEntry>.from(existing.entries)
-        : <LorebookEntry>[];
-
-    entries.add(
-      LorebookEntry(
-        id: id.toString(),
-        comment: comment,
-        enabled: enabled,
-        constant: constant,
-        keys: keys,
-        secondaryKeys: secondaryKeys,
-        content: content,
-        order: insertionOrder > 0 ? insertionOrder : order,
-        caseSensitive: caseSensitive,
-      ),
-    );
-
-    final lorebook = Lorebook(
-      id: characterId,
-      name: name.isNotEmpty ? name : 'Lorebook for $characterId',
-      enabled: false,
-      activationScope: 'character',
-      activationTargetId: characterId,
-      entries: entries,
-      updatedAt: currentTimestampSeconds(),
-    );
-
-    await put(lorebook);
   }
 
   Lorebook _toModel(LorebookRow r) {
