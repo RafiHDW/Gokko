@@ -124,6 +124,7 @@ void main() {
         getState: () => state,
         invalidateHistory: () {},
         writes: writes,
+        stopSettled: () async {},
       ),
     );
   });

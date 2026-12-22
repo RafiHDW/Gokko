@@ -73,6 +73,7 @@ has its own independent state. Switching screens does not abort other characters
 
 If an SSE stream completes after a new generation has started (e.g. very fast regen),
 the stale callback must detect the mismatch and discard the result.
+`AbortHandler.setCancelToken` also cancels the request it replaces.
 Guard: `AbortHandler.isCurrentGen(genId)` — exposed to the stream as
 `isAborted: () => !abortHandler.isCurrentGen(genId)` via `ChatGenerationService.generate()`
 → `StreamGenerationService.run()`. `AbortHandler.nextGenId()` increments `_activeGenId`
@@ -138,6 +139,32 @@ it: text has already been shown.
 
 Covered by `interrupted_reply_test.dart`, `provider_stream_error_test.dart` and
 `specs/reply_issue_notice.spec.js`.
+
+### INV-C10: A reply belongs to the chat it was asked in
+
+`ChatNotifier` is keyed by character, so every chat of a character shares one
+state and one generation slot. Four rules keep a reply out of the wrong chat
+and stop it from getting lost:
+
+- **Leaving stops the reply.** Opening another chat of the character, starting
+  or importing one, and deleting or clearing the open one call `stopReply()`
+  first. It is Stop: the partial text is saved in the chat it belongs to
+  (INV-C3).
+- **A run publishes only to its own chat.** `ChatNotifier._publishRun` drops a
+  state whose run belongs to another session, and always keeps the scroll
+  window (`visibleStartIndex`) of the state on screen, never the one the run
+  started with.
+- **A rebuild does not end a run.** `build()` returns the live state while a
+  reply is on its way and reads the row again once the chat is idle. The
+  pipeline reads its `Ref` through `StageContext.live`, so it is still mounted
+  when the reply is ready. A changed author's note or chat name goes in through
+  `adoptSessionDetails()`; do not invalidate `chatProvider` for it.
+- **Messages are not deleted under a running reply.** `deleteMessages` refuses
+  while one is written and waits for a stop being saved. If the save is refused
+  anyway (the row changed underneath), `_settleRefusedCommit` clears the
+  generating state, shows the stored chat and tells the user.
+
+Covered by `leave_during_reply_test.dart`.
 
 ---
 

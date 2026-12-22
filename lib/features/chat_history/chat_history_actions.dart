@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../chat/chat_actions_service.dart';
-import '../chat/chat_provider.dart';
 import '../chat/widgets/session_actions.dart' show sessionTitle;
 import 'chat_history_provider.dart';
 import 'chat_history_selection_provider.dart';
@@ -61,9 +60,8 @@ Future<void> showChatSessionActions(
   }
 }
 
-/// Exports one session per save dialog, in the order they appear in the list.
-/// Each export switches the character's active session, so they cannot be run
-/// concurrently.
+/// Exports one session per save dialog, in the order they appear in the list,
+/// so only one dialog is open at a time.
 Future<void> _exportSessions(
   BuildContext context,
   WidgetRef ref,
@@ -100,7 +98,6 @@ void _showRenameSheet(
         Navigator.of(context, rootNavigator: true).pop();
         if (val.trim().isEmpty) return;
         history.renameSession(info.sessionId, val.trim());
-        ref.invalidate(chatProvider(info.characterId));
         selection.clear();
       },
     ),

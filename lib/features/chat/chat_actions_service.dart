@@ -39,9 +39,11 @@ class ChatActionsService {
 
   ChatActionsService(this._ref);
 
-  Future<String> exportChat(String charId) async {
-    final chatState = _ref.read(chatProvider(charId)).value;
-    if (chatState == null || chatState.session == null) {
+  /// Exports the stored chat [sessionId], open or not, and returns the path
+  /// it was saved to (empty when the save dialog was cancelled).
+  Future<String> exportChat(String charId, String sessionId) async {
+    final session = await _ref.read(chatRepoProvider).getById(sessionId);
+    if (session == null) {
       throw StateError('No active chat session');
     }
 
@@ -57,15 +59,12 @@ class ChatActionsService {
     // The active persona is the closest thing to who sent them; without it the
     // export named every one of them the literal "User".
     final persona = _ref.read(
-      effectivePersonaForChatProvider((
-        charId: charId,
-        sessionId: chatState.session!.id,
-      )),
+      effectivePersonaForChatProvider((charId: charId, sessionId: sessionId)),
     );
     final personaName = persona?.name.trim() ?? '';
 
     final result = await exportChatAsJsonl(
-      session: chatState.session!,
+      session: session,
       character: character,
       outputDir: outputDir.path,
       userName: personaName.isEmpty ? 'User' : personaName,
@@ -84,20 +83,8 @@ class ChatActionsService {
     required String charId,
     required String sessionId,
   }) async {
-    final notifier = _ref.read(chatProvider(charId).notifier);
-    final currentSessionId = _ref.read(chatProvider(charId)).value?.session?.id;
-    final needsSwitch = currentSessionId != sessionId;
-
-    if (needsSwitch) {
-      final sessions = await notifier.getSessions();
-      final target = sessions.where((s) => s.id == sessionId).firstOrNull;
-      if (target != null) {
-        await notifier.switchSession(target.sessionIndex);
-      }
-    }
-
     try {
-      final filePath = await exportChat(charId);
+      final filePath = await exportChat(charId, sessionId);
       if (filePath.isEmpty) return; // user cancelled the save dialog
       if (context.mounted) {
         GlazeToast.show(context, 'Chat exported to $filePath');
@@ -161,6 +148,10 @@ class ChatActionsService {
       updatedAt: currentTimestampSeconds(),
     );
 
+    // The import opens in place of the chat on screen.
+    if (_ref.exists(chatProvider(charId))) {
+      await _ref.read(chatProvider(charId).notifier).stopReply();
+    }
     await repo.put(newSession);
     ChatSessionService.updateCache(newSession);
 

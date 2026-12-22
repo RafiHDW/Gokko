@@ -18,18 +18,18 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 
 | # | What the user sees | Size | Status |
 |---|---|---|---|
-| 1 | Switching chats during a reply throws you back, or loses the reply | M | Confirmed (test) |
+| 1 | Switching chats during a reply throws you back, or loses the reply | M | Fixed |
 | 2 | A preset linked to a chat or character is shown but not used | S | Fixed |
 | 3 | A network drop deletes the text already received | M | Fixed |
 | 4 | Some characters randomly do not answer | S | Fixed |
 | 5 | Deleting one old message switches off every later memory | M | Fixed |
-| 6 | Rebuilding the chat mid-reply (author's note, rename, sync) loses the reply | M | Confirmed (test) |
+| 6 | Rebuilding the chat mid-reply (author's note, rename, sync) loses the reply | M | Fixed |
 | 7 | Garbled letters in Claude, Gemini and Responses replies | S | Fixed |
 | 8 | Provider errors become empty or cut-off replies | M | Fixed |
-| 9 | Deleting a message during a reply leaves the chat stuck | S | Confirmed (test), UI route not run |
+| 9 | Deleting a message during a reply leaves the chat stuck | S | Fixed |
 | 10 | Error bubbles are sent to the model as the character's words | S | Fixed |
 | 11 | Memory settings do not reach other chats | M | Confirmed (test) |
-| 12 | Scrolled-up history collapses when the reply ends | S | Confirmed (test) |
+| 12 | Scrolled-up history collapses when the reply ends | S | Fixed |
 | 13 | The word "think" disappears from replies | S | Fixed |
 | 14 | A failed "write for me" says nothing | S | Confirmed (test) |
 | 15 | Auto-summary can bill again every turn without telling anyone | M | Confirmed (code) |
@@ -48,7 +48,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Callers:** `lib/features/chat/services/drawer_item_launcher.dart:186`, `lib/features/chat/chat_screen.dart:342`, `lib/features/chat/chat_actions_service.dart:95`, `lib/features/plugins/runtime/api/chats_api.dart:215`.
 - **Fix:** Stop the reply on switch and keep its partial text, using the same path as the Stop button. The nicer but larger option is to let it finish and save it to chat A without publishing it. Either way, guard every publish with a session id check, and cancel the old token when a new one is set.
 - **Size:** M
-- **Status:** Confirmed (test). Both outcomes reproduced: the jump back, and chat A stored without its reply. The fake server saw no sign of A's request being closed, but that signal is weak.
+- **Status:** Fixed on 2026-12-22. Opening another chat stops the reply and keeps its partial text in its own chat. Was: Confirmed (test). Both outcomes reproduced: the jump back, and chat A stored without its reply. The fake server saw no sign of A's request being closed, but that signal is weak.
 
 ### 2. A preset linked to a chat or character is shown but not used
 
@@ -94,7 +94,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Places:** `lib/features/chat/widgets/authors_note_sheet.dart:48`, `:171`; `lib/features/chat_history/chat_history_actions.dart:103`; `lib/features/chat_history/chat_history_provider.dart:260`; `lib/features/chat/chat_actions_service.dart:173`; `lib/features/cloud_sync/services/sync_controller.dart:383`.
 - **Fix:** Update the open session in place for author's note and rename. For the rest, skip or delay the rebuild while the character is generating, and make the pipeline save the reply even when it can no longer publish it.
 - **Size:** M
-- **Status:** Confirmed (test) by invalidating the provider mid-reply: the finished reply was not on screen or in the database. The individual buttons were not clicked.
+- **Status:** Fixed on 2026-12-22. Author's note and rename update the open chat in place, and any other rebuild leaves the reply running. Was: Confirmed (test) by invalidating the provider mid-reply: the finished reply was not on screen or in the database. The individual buttons were not clicked.
 
 ### 7. Garbled letters in Claude, Gemini and Responses replies
 
@@ -126,7 +126,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** The save is refused because its anchor message is gone, which is correct. The pipeline then returns without clearing the generating state (`lib/features/chat/services/generation_pipeline.dart:206-208`, `:490`). `deleteMessages` (`lib/features/chat/controllers/chat_message_ops_controller.dart:352`) has no guard.
 - **Fix:** Block deletes during a reply at the controller, or stop the reply first. Always clear the generating state when the save is refused, and tell the user.
 - **Size:** S
-- **Status:** Confirmed (test) through the notifier. The toolbar route was read in code, not clicked.
+- **Status:** Fixed on 2026-12-22. Deleting is refused with a message while a reply is written, and a refused save no longer leaves the chat stuck. Was: Confirmed (test) through the notifier. The toolbar route was read in code, not clicked.
 
 ### 10. Error bubbles are sent to the model as the character's words
 
@@ -153,7 +153,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** The scroll window is captured once at the start (`lib/features/chat/services/stream_generation_service.dart:120`) and written back with the result. The reverse also exists: two recovery paths build a fresh state whose window starts at 0, which hands the whole chat to the WebView (`lib/features/chat/services/stages/regen_resolver.dart:166`, `lib/features/chat/services/generation_pipeline.dart:331`).
 - **Fix:** Take the window from the current state when publishing, never from the captured one.
 - **Size:** S
-- **Status:** Confirmed (test) for the collapse: the window went from 140 back to 180 in a 200-message chat. The recovery paths are Confirmed (code).
+- **Status:** Fixed on 2026-12-22. Covers the two recovery paths as well. Was: Confirmed (test) for the collapse: the window went from 140 back to 180 in a 200-message chat. The recovery paths are Confirmed (code).
 
 ### 13. The word "think" disappears from replies
 
@@ -204,7 +204,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 
 All from code reading, none tested. Confirm each one before fixing it.
 
-1. Exporting a chat that is not open first switches the character to it (`lib/features/chat/chat_actions_service.dart:91-97`). During a reply this also triggers finding 1. Export should read from the database.
+1. Exporting a chat that is not open first switches the character to it (`lib/features/chat/chat_actions_service.dart:91-97`). During a reply this also triggers finding 1. Export should read from the database. **Fixed on 2026-12-22.**
 2. If storing the user's message throws, the bubble stays on screen while the text also returns to the composer (`lib/features/chat/chat_provider.dart:657-676`).
 3. "Memory changed while preparing the request" (`lib/core/llm/prompt_payload_builder.dart:756`) becomes an error bubble. One silent retry would be better.
 4. Up to 64 full prompts are kept in memory for the whole run (`lib/features/chat/services/stream_generation_service.dart:48`, `:713`). Keep only the latest few, or a hash per message.
@@ -234,7 +234,7 @@ Each batch can ship as one PR. The order puts quick, high-impact fixes first.
 4. Finding 10: keep error bubbles out of the prompt.
 5. Finding 13: stop deleting "think".
 
-### Batch 2: never lose a reply
+### Batch 2: never lose a reply — done
 
 1. Finding 1: switching chats.
 2. Finding 6: rebuilds during a reply.

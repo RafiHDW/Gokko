@@ -56,6 +56,9 @@ class ChatMessageOpsController {
   /// already took off screen. Chaining keeps the durable row in UI order.
   final ChatSessionWriteQueue _writes;
 
+  /// Completes once no stop is still being saved ([AbortHandler.settled]).
+  final Future<void> Function() _stopSettled;
+
   ChatMessageOpsController({
     required Ref ref,
     required String charId,
@@ -63,12 +66,14 @@ class ChatMessageOpsController {
     required AsyncValue<ChatState> Function() getState,
     required void Function() invalidateHistory,
     required ChatSessionWriteQueue writes,
+    required Future<void> Function() stopSettled,
   }) : _ref = ref,
        _charId = charId,
        _setState = setState,
        _getState = getState,
        _invalidateHistory = invalidateHistory,
-       _writes = writes;
+       _writes = writes,
+       _stopSettled = stopSettled;
 
   /// Hands over the Ref of the provider build under way. The chat notifier
   /// outlives a rebuild of its provider — an invalidation: the author's note
@@ -353,9 +358,33 @@ class ChatMessageOpsController {
 
   Future<void> deleteMessages(Set<int> indices) async {
     if (!_ref.mounted) return;
-    final current = _getState().value;
-    final original = current?.session;
-    if (current == null || original == null) return;
+    final asked = _getState().value;
+    if (asked == null || asked.session == null) return;
+    // The reply is saved behind the message it answers: with that one gone it
+    // would have nowhere to go.
+    if (asked.isGenerating || asked.isSendPending) {
+      GlazeToast.warningWithoutContext('delete_refused_busy'.tr());
+      return;
+    }
+    if (asked.isStopping) {
+      final ids = {
+        for (final index in indices)
+          if (index >= 0 && index < asked.messages.length)
+            asked.messages[index].id,
+      };
+      await _stopSettled();
+      if (!_ref.mounted) return;
+      final settled = _getState().value;
+      if (settled?.session?.id != asked.session!.id || settled!.isStopping) {
+        return;
+      }
+      return deleteMessages({
+        for (final (index, message) in settled.messages.indexed)
+          if (ids.contains(message.id)) index,
+      });
+    }
+    final current = asked;
+    final original = asked.session!;
 
     final svc = _messageSvc;
     final plan = svc.planDeleteMessages(original, indices);

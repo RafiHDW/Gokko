@@ -45,7 +45,7 @@ Future<void> syncAuthorsNoteEnabled(
         // ChatSession without re-reading the DB, so a stale entry would mask
         // the new enabled state (and note content) until the cache is evicted.
         ChatSessionService.updateCache(updated);
-        ref.invalidate(chatProvider(charId));
+        ref.read(chatProvider(charId).notifier).adoptSessionDetails(updated);
       }
     }
   }
@@ -168,7 +168,9 @@ class _AuthorsNoteSheetState extends ConsumerState<AuthorsNoteSheet> {
     // ChatSession without re-reading the DB, so a stale entry would mask the
     // edited note content until the cache is evicted.
     ChatSessionService.updateCache(updated);
-    _container.invalidate(chatProvider(widget.charId!));
+    _container
+        .read(chatProvider(widget.charId!).notifier)
+        .adoptSessionDetails(updated);
   }
 
   List<GenericEditorSection> get _config => [

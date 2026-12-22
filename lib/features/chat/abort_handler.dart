@@ -84,6 +84,8 @@ class AbortHandler {
       token.cancel();
       return;
     }
+    // One request at a time: the one this replaces has no reader left.
+    if (!identical(_cancelToken, token)) _cancelToken?.cancel();
     _cancelToken = token;
   }
 
