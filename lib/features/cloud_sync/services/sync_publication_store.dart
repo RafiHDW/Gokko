@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud_adapter.dart';
 import '../sync_models.dart';
+import 'sync_manifest_parts.dart';
 import 'sync_publication.dart';
 import 'sync_serialization.dart';
 
@@ -47,7 +48,10 @@ class SyncPublicationStore {
       final raw = await _adapter.download(cloudPath('manifest', 'manifest'));
       final json = jsonDecode(raw) as Map<String, dynamic>;
       if (json['entries'] is! Map) throw const FormatException();
-      listed = SyncManifest.fromJson(json);
+      listed = await SyncManifestParts.attach(
+        _adapter,
+        SyncManifest.fromJson(json),
+      );
     } on CloudFileNotFoundException {
       // A first push can leave notices before creating its manifest.
     } catch (_) {

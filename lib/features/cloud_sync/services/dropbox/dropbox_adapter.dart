@@ -32,16 +32,19 @@ class DropboxAdapter implements CloudAdapter {
       : <String>{};
 
   final DropboxAuth _auth;
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 120),
-    ),
-  );
+  final Dio _dio;
 
   final Set<String> _ensuredFolders = {};
 
-  DropboxAdapter(this._auth);
+  DropboxAdapter(this._auth, {Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 120),
+            ),
+          );
 
   /// Canonical Glaze path (`/Glaze-nightly/characters/x.json`) to the
   /// App-folder-relative path Dropbox expects (`/nightly/characters/x.json`).
@@ -206,22 +209,35 @@ class DropboxAdapter implements CloudAdapter {
 
   @override
   Future<Uint8List> downloadBinary(String path) async {
-    return _retryOn401(() async {
-      final headers = await _headers();
-      headers['Dropbox-API-Arg'] = jsonEncode({'path': _stripPrefix(path)});
-      final response = await _dio.post<List<int>>(
-        '$_contentBase/files/download',
-        options: Options(headers: headers, responseType: ResponseType.bytes),
-      );
-      return Uint8List.fromList(response.data ?? []);
-    });
+    try {
+      return await _retryOn401(() async {
+        final headers = await _headers();
+        headers['Dropbox-API-Arg'] = jsonEncode({'path': _stripPrefix(path)});
+        final response = await _dio.post<List<int>>(
+          '$_contentBase/files/download',
+          options: Options(headers: headers, responseType: ResponseType.bytes),
+        );
+        return Uint8List.fromList(response.data ?? []);
+      });
+    } on DioException catch (e) {
+      // The error body comes as bytes here too.
+      final body = e.response?.data;
+      final text = body is List<int>
+          ? utf8.decode(body, allowMalformed: true)
+          : '$body';
+      if (e.response?.statusCode == 409 && text.contains('not_found')) {
+        throw CloudFileNotFoundException(path);
+      }
+      rethrow;
+    }
   }
 
   @override
   Future<void> deleteFile(String path) async {
     try {
       await _retryOn401(
-        () => _apiCall<dynamic>('/files/delete_v2', {'path': _stripPrefix(path)}),
+        () =>
+            _apiCall<dynamic>('/files/delete_v2', {'path': _stripPrefix(path)}),
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 409 &&

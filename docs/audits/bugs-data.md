@@ -28,13 +28,13 @@ sync account was touched.
 | D4 | A bad SillyTavern or old Glaze file erases everything and reports success | Fixed | M | 1 |
 | D5 | One unreadable entry empties a lorebook, and the next save makes it permanent | Fixed | S | 1 |
 | D6 | API keys leave the device with "include API keys" off | Fixed | M | 2 |
-| D7 | Pulling a chat replaces the character's avatar with the cloud's | Confirmed (test) | S | 3 |
-| D8 | Lorebook links disappear after a pull | Confirmed (test) | M | 3 |
-| D9 | Gallery images never reach a second device | Confirmed (test) | M | 3 |
+| D7 | Pulling a chat replaces the character's avatar with the cloud's | Fixed | S | 3 |
+| D8 | Lorebook links disappear after a pull | Fixed | M | 3 |
+| D9 | Gallery images never reach a second device | Fixed | M | 3 |
 | D10 | Old SillyTavern chats import with missing messages or today's date | Confirmed (test) | S | 2 |
 | D11 | A restore drops gallery labels, dates and order | Confirmed (test) | S | 2 |
-| D12 | An image that failed to upload is never retried | Confirmed (code) | M | 3 |
-| D13 | Memory book settings never sync | Confirmed (test) | S | 3 |
+| D12 | An image that failed to upload is never retried | Fixed | M | 3 |
+| D13 | Memory book settings never sync | Fixed | S | 3 |
 | D14 | Edits to two different lorebooks force an all-or-nothing choice | Confirmed (test) | L | 6 |
 | D15 | Chat pictures are uploaded although sync means to strip them | Confirmed (test) | M | 4 |
 | D16 | Pictures made by older builds are missing after a restore | Confirmed (code) | S | 2 |
@@ -205,6 +205,8 @@ sync account was touched.
   most once per character per pull. Save a thumbnail with every pulled avatar.
 - **Checked:** 20 pulled chats wrote the same avatar 20 times over a locally
   changed one, with no conflict. The thumbnail part was read, not run.
+- **Fixed:** as proposed, in `SyncProfilePuller`. The avatar bytes have a hash of
+  their own in the manifest, so an avatar changed on both sides is a conflict.
 
 ### D8. Lorebook links disappear after a pull
 
@@ -223,6 +225,10 @@ sync account was touched.
   reload the provider.
 - **Checked:** a book linked to X and Y was linked only to X after a pull caused
   by an edit to an unrelated book.
+- **Fixed:** the map travels with the lorebooks and merges link by link
+  (`sync_lorebook_links.dart`), with removed links listed as such. A file without
+  the map only adds the links its columns name. The map in memory is reloaded
+  after a pull.
 
 ### D9. Gallery images never reach a second device
 
@@ -238,6 +244,10 @@ sync account was touched.
 - **Fix:** hand the cloud gallery to `pullCharacterGallery` and merge by image
   id. Add the sorted image ids, without paths, to the hash.
 - **Checked:** the cloud held the entry; the pulled character had none.
+- **Fixed:** galleries merge by image id (`sync_gallery_merge.dart`) and never cause
+  a conflict. A hash of the ids next to the profile hash triggers the upload.
+  Removed images are listed in the character's cloud file, so no device brings
+  them back; their cloud files stay until D23.
 
 ### D10. Old SillyTavern chats import with missing messages or today's date
 
@@ -281,6 +291,8 @@ sync account was touched.
   that refers to them, as plugins already do. Hash the bytes, cached by size
   and modified time.
 - **Checked:** read only.
+- **Fixed:** as proposed. All pictures of an entry are tried before the push reports
+  the failure, and a retry sends only the missing ones.
 
 ### D13. Memory book settings never sync
 
@@ -295,6 +307,9 @@ sync account was touched.
   raise the manifest version and follow the existing hash-migration path.
 - **Checked:** the hash was the same for on and off, and a push after a
   settings-only edit uploaded nothing.
+- **Fixed:** the settings have a hash of their own next to the entry's, covering
+  every setting that differs from its default. The old hash stays as it was, so
+  no stored hash changes (see `docs/ARCHITECTURE.md` § 6, Manifest version 18).
 
 ### D14. Edits to two different lorebooks force an all-or-nothing choice
 
@@ -492,7 +507,7 @@ discard someone's work, and most are small.
 
 1. **Stop data loss:** D1, D2, D3, D4, D5. Done.
 2. **Backup and import accuracy:** D6, D10, D11, D16, D20.
-3. **Sync carries everything:** D7, D8, D9, D12, D13.
+3. **Sync carries everything:** D7, D8, D9, D12, D13. Done.
 4. **Sync holds up when interrupted:** D15, D17, D18, D19, D23.
 5. **Storage safety and cleanup:** D21, D22, D25, and the export paging, bulk
    delete and session list parts of D24.

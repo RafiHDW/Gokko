@@ -34,6 +34,12 @@ abstract class SyncPluginStore {
   );
 }
 
+/// An image store that also keeps the small avatars lists show.
+abstract interface class SyncThumbnailStore {
+  /// Replaces the thumbnail of avatar [name].
+  Future<void> saveThumbnail(String name, Uint8List imageBytes);
+}
+
 abstract class SyncManifestProvider {
   Future<SyncManifest> buildLocalManifest({
     SyncManifest? cloudManifest,

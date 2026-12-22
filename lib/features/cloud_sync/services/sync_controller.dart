@@ -24,6 +24,7 @@ import '../../chat/composer_empty_action_provider.dart';
 import '../../chat/hidden_composer_actions_provider.dart';
 import '../../chat/quick_replies_provider.dart';
 import '../../chat/state/magic_drawer_stats_cache.dart';
+import '../../character_gallery/gallery_provider.dart';
 import '../../chat_history/chat_history_provider.dart';
 import '../../plugins/providers/plugin_library_provider.dart'
     show pluginLibraryProvider;
@@ -401,6 +402,9 @@ class SyncController {
     _ref.invalidate(personaListProvider);
     _ref.invalidate(apiListProvider);
     _ref.invalidate(lorebooksProvider);
+    // Read once at startup; a stale copy would also write itself back.
+    await loadLorebookActivations(_ref);
+    _ref.invalidate(galleryProvider);
     _ref.invalidate(chatSessionOpsProvider);
     _ref.invalidate(chatHistoryProvider);
     _ref.invalidate(activeStudioPresetProvider);

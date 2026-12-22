@@ -96,6 +96,7 @@ class SyncQueue {
   }
 
   bool _isRetryableError(dynamic e) {
+    if (e is SyncQueueAggregateError) return e.errors.any(_isRetryableError);
     final msg = e.toString();
     if (msg.contains('429')) return true;
     if (msg.contains('5') && RegExp(r'5\d\d').hasMatch(msg)) return true;

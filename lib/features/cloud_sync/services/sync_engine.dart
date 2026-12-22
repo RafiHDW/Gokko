@@ -10,16 +10,20 @@ import 'folder_sync_scope.dart';
 import 'sync_binary_asset_syncer.dart';
 import 'sync_conflict.dart';
 import 'sync_queue.dart';
+import 'sync_gallery_merge.dart';
+import 'sync_image_hashes.dart';
 import 'sync_image_stripper.dart';
+import 'sync_lorebook_links.dart';
 import 'sync_manifest.dart';
+import 'sync_manifest_parts.dart';
+import 'sync_merged_parts.dart';
+import 'sync_profile_puller.dart';
 import 'sync_publication.dart';
 import 'sync_publication_store.dart';
 import 'sync_push_plan.dart';
 import 'sync_serialization.dart';
 import 'theme_folder_state.dart';
-import '../../../core/models/character.dart';
 import '../../../core/models/memory_book.dart';
-import '../../../core/models/persona.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/models/lorebook_codec.dart';
@@ -74,7 +78,6 @@ class SyncEngine {
   final SyncSessionLorebookOverlayStore? _sessionLorebookOverlayStore;
   final SessionDeletionStore _sessionDeletionStore;
   final CharacterDeletionStore _characterDeletionStore;
-  final Future<void> Function(LorebookActivations) _saveLorebookActivations;
   final Future<void> Function(Set<String>)? _reconcilePulledSessions;
   final int _operationDelayMs;
   final Duration _wipePollInterval;
@@ -98,6 +101,13 @@ class SyncEngine {
   /// Hash of the theme folders payload this push uploaded.
   String? _uploadedThemeFoldersHash;
   late final SyncBinaryAssetSyncer _binarySyncer;
+  late final SyncMergedParts _merged;
+  late final SyncProfilePuller _profiles;
+  late final _partsUpgrade = SyncPartsUpgrade(_adapter, _memoryBookRepo);
+
+  /// Pulled entries of which this device kept something of its own. The local
+  /// copy is then not the cloud's, and the next push sends it.
+  final Set<String> _keptLocal = {};
   bool _includeApiKeys = false;
 
   /// The last pull of `api_presets` kept connections the cloud does not have.
@@ -128,7 +138,7 @@ class SyncEngine {
     this._characterKnowledgeStore,
     this._sessionDeletionStore,
     this._characterDeletionStore,
-    this._saveLorebookActivations, [
+    Future<void> Function(LorebookActivations) saveLorebookActivations, [
     this._reconciliationStateStore,
     this._sessionLorebookOverlayStore,
     this._reconcilePulledSessions,
@@ -137,11 +147,18 @@ class SyncEngine {
     this._pluginStore,
     this._themeFolderStore,
   ]) {
-    _binarySyncer = SyncBinaryAssetSyncer(
+    _binarySyncer = SyncBinaryAssetSyncer(_adapter, _presetRepo, _imageStorage);
+    _merged = SyncMergedParts(
       _adapter,
       _characterRepo,
+      _imageStorage,
+      saveLorebookActivations,
+    );
+    _profiles = SyncProfilePuller(
+      _characterRepo,
       _personaRepo,
-      _presetRepo,
+      _binarySyncer,
+      _merged,
       _imageStorage,
     );
   }
@@ -180,23 +197,28 @@ class SyncEngine {
     }
 
     onProgress(const SyncProgress(message: 'Building sync manifest...'));
-    var previousManifest = await _manifestBuilder.readLocalManifest();
+    var known = await _manifestBuilder.readLocalManifest();
     final publications = await _publications.read(allowIncompleteListing: true);
-    final cloudManifest = await _withPluginData(publications.manifest);
-    previousManifest = await _publications.withOwnPublishedBases(
-      previousManifest,
+    final listed = await _withPluginData(publications.manifest);
+    known = await _publications.withOwnPublishedBases(
+      known,
       publications,
       await _manifestBuilder.getDeviceId(),
     );
-    await _mergeCloudReconciliationState(cloudManifest, previousManifest);
+    await _mergeCloudReconciliationState(listed, known);
     // Fold the other devices' counters in first, so the upload is the union
     // rather than this device's view alone.
-    await _mergeCloudUsageStats(cloudManifest);
-    await _mergeCloudThemeFolders(cloudManifest, previousManifest);
+    await _mergeCloudUsageStats(listed);
+    await _mergeCloudThemeFolders(listed, known);
     final localManifest = await _manifestBuilder.buildLocalManifest(
-      cloudManifest: cloudManifest,
+      cloudManifest: listed,
     );
     await _rememberLocalFolderScope();
+    final (base: previousManifest, cloud: cloudManifest) = await _partsUpgrade
+        .align(local: localManifest, base: known, cloud: listed);
+    await _merged.load(previousManifest);
+    _binarySyncer.beginPush();
+    _announcedDetails.clear();
 
     final entries = [
       for (final entry in localManifest.entries.values)
@@ -212,7 +234,7 @@ class SyncEngine {
                 final cloudEntry = cloudManifest.entries[entry.key];
                 return cloudEntry != null &&
                     !cloudEntry.deleted &&
-                    cloudEntry.hash == entry.hash;
+                    cloudEntry.contentKey == entry.contentKey;
               })
               .map((entry) => entry.path)
               .toList();
@@ -254,7 +276,12 @@ class SyncEngine {
           ),
         );
         if (_unsent.contains(entry.key)) return;
-        if (await _pushEntry(entry) && entry.type == 'api_presets') {
+        final inCloud = cloudManifest?.entries[entry.key];
+        if (await _pushEntry(
+              entry,
+              cloudHasFile: inCloud != null && !inCloud.deleted,
+            ) &&
+            entry.type == 'api_presets') {
           apiPresetsPushed = true;
         }
       });
@@ -386,7 +413,27 @@ class SyncEngine {
         }
       }
 
-      if (action.needsPull) {
+      final cloudLive = cloudEntry != null && !cloudEntry.deleted;
+      var mergedMoved = false;
+      if (SyncMergedParts.handles(entry.type)) {
+        var merged = await _merged.localHash(entry);
+        if (cloudLive &&
+            _merged.lacksBase(cloudEntry) &&
+            (merged.isNotEmpty || action == SyncPushAction.upload)) {
+          await _merged.readOlderGallery(cloudEntry);
+          merged = await _merged.localHash(entry);
+        }
+        entry = entry.withParts(detail: entry.detail, merged: merged);
+        if (cloudLive && !action.needsPull) {
+          mergedMoved = _merged.cloudMoved(cloudEntry, merged);
+          if (action == SyncPushAction.equal &&
+              _merged.mustUpload(cloudEntry, merged)) {
+            action = SyncPushAction.upload;
+          }
+        }
+      }
+
+      if (action.needsPull || mergedMoved) {
         // The cloud holds a version this device has not pulled. Uploading
         // would replace it unseen; the next pull applies it or asks.
         needsPull++;
@@ -426,7 +473,12 @@ class SyncEngine {
             ) &&
             !cloudSyncPathExists(cloudListing.paths, entry.path);
         // Listing succeeded and the file is actually absent: repair it.
-        if (!listingVerifiedMissing) continue;
+        if (!listingVerifiedMissing) {
+          if (cloudLive && SyncMergedParts.handles(entry.type)) {
+            await _merged.agreed(cloudEntry, entry.merged!);
+          }
+          continue;
+        }
         if (keyBearingTypes.contains(entry.type)) {
           uploading.add(entry.key);
           entry = _asUploaded(entry, localManifest.deviceId);
@@ -498,19 +550,19 @@ class SyncEngine {
           _unsent.add(entry.key);
           continue;
         }
-        final hash = _payloadHash(entry, data);
+        final actual = await _describe(entry, data);
         // Accepted hashes can describe a different cloud representation.
         // A forced upload or repair must describe the actual local bytes.
-        if (hash != entry.hash &&
-            hash != localManifest.acceptedLocalHashes[entry.key] &&
+        if (actual.contentKey != entry.contentKey &&
+            actual.contentKey != localManifest.acceptedLocalHashes[entry.key] &&
             entry.type != 'api_presets') {
           _unsent.add(entry.key);
           continue;
         }
-        final actual = entry.copyWith(hash: hash);
         agreed(actual);
         final fingerprint = SyncPublication.fingerprint(data);
         _announcedFingerprints[entry.key] = fingerprint;
+        _announcedDetails[entry.key] = actual;
         changes[entry.key] = SyncPublicationChange(
           actual,
           fingerprint,
@@ -618,10 +670,14 @@ class SyncEngine {
       if (previousEntry != null) keptEntries[key] = previousEntry;
     }
     final uploadedManifest = updatedManifest.copyWith(entries: uploadedEntries);
-    final keptManifest = updatedManifest.copyWith(entries: keptEntries);
+    final keptManifest = updatedManifest.copyWith(
+      entries: keptEntries,
+      localState: _merged.saveInto(updatedManifest.localState),
+    );
     final manifestJson = jsonEncode(
       uploadedManifest.toJson(includeLocalState: false),
     );
+    await SyncManifestParts.upload(_adapter, uploadedEntries.values);
     await _adapter.upload(cloudPath('manifest', 'manifest'), manifestJson);
     if (ownPluginData != null) await _deletePluginData(ownPluginData);
     await _manifestBuilder.writeLocalManifest(keptManifest);
@@ -696,9 +752,9 @@ class SyncEngine {
   }) async {
     await _loadKeyPolicy();
     final publications = await _publications.read();
-    final cloudManifest = await _withPluginData(publications.manifest);
+    var cloudManifest = await _withPluginData(publications.manifest);
     if (cloudManifest == null) return;
-    final previousManifest = await _publications.withOwnPublishedBases(
+    var previousManifest = await _publications.withOwnPublishedBases(
       await _manifestBuilder.readLocalManifest(),
       publications,
       await _manifestBuilder.getDeviceId(),
@@ -709,6 +765,14 @@ class SyncEngine {
       cloudManifest: cloudManifest,
     );
     await _rememberLocalFolderScope();
+    final aligned = await _partsUpgrade.align(
+      local: localManifest,
+      base: previousManifest,
+      cloud: cloudManifest,
+    );
+    previousManifest = aligned.base;
+    cloudManifest = aligned.cloud!;
+    await _merged.load(previousManifest);
 
     final entries = cloudManifest.entries.values.toList();
     final conflicts = <SyncConflict>[];
@@ -828,7 +892,12 @@ class SyncEngine {
       onConflict(c);
     }
 
-    if (pullEntries.isNotEmpty) {
+    final foldEntries = await _entriesToFold(
+      cloudManifest,
+      localManifest,
+      pullEntries,
+    );
+    if (pullEntries.isNotEmpty || foldEntries.isNotEmpty) {
       try {
         await _applyPullEntries(
           pullEntries,
@@ -838,6 +907,7 @@ class SyncEngine {
           onProgress,
           acceptedCloudEntries: acceptedCloudEntries,
           keptBases: keptBases,
+          foldEntries: foldEntries,
         );
       } on SyncPullIncompleteException {
         // The conflicts are shown all the same, so resolving them must work.
@@ -868,17 +938,25 @@ class SyncEngine {
     bool pushLocalChanges = false,
   }) async {
     await _loadKeyPolicy();
-    final cloudManifest =
+    var cloudManifest =
         await _loadCloudManifestForPendingPull() ??
         await _withPluginData((await _publications.read()).manifest);
     if (cloudManifest == null) return;
-    final previousManifest = await _manifestBuilder.readLocalManifest();
+    var previousManifest = await _manifestBuilder.readLocalManifest();
     await _mergeCloudUsageStats(cloudManifest);
     await _mergeCloudThemeFolders(cloudManifest, previousManifest);
     final localManifest = await _manifestBuilder.buildLocalManifest(
       cloudManifest: cloudManifest,
     );
     await _rememberLocalFolderScope();
+    final aligned = await _partsUpgrade.align(
+      local: localManifest,
+      base: previousManifest,
+      cloud: cloudManifest,
+    );
+    previousManifest = aligned.base;
+    cloudManifest = aligned.cloud!;
+    await _merged.load(previousManifest);
 
     final pullEntries = <SyncManifestEntry>[];
     final acceptedCloudEntries = <SyncManifestEntry>[];
@@ -967,7 +1045,12 @@ class SyncEngine {
       }
     }
 
-    if (pullEntries.isNotEmpty) {
+    final foldEntries = await _entriesToFold(
+      cloudManifest,
+      localManifest,
+      pullEntries,
+    );
+    if (pullEntries.isNotEmpty || foldEntries.isNotEmpty) {
       await _applyPullEntries(
         pullEntries,
         localManifest,
@@ -976,6 +1059,7 @@ class SyncEngine {
         onProgress,
         acceptedCloudEntries: acceptedCloudEntries,
         keptBases: keptBases,
+        foldEntries: foldEntries,
       );
     } else {
       onProgress(
@@ -1012,7 +1096,11 @@ class SyncEngine {
     void Function(SyncProgress) onProgress, {
     List<SyncManifestEntry> acceptedCloudEntries = const [],
     Map<String, SyncManifestEntry?> keptBases = const {},
+    List<SyncManifestEntry> foldEntries = const [],
   }) async {
+    final total = pullEntries.length + foldEntries.length;
+    _keptLocal.clear();
+    _profiles.beginPull(pullEntries);
     final appliedEntries = <SyncManifestEntry>[];
     final errors = <SyncManifestEntry, Object>{};
     var processed = 0;
@@ -1031,7 +1119,10 @@ class SyncEngine {
         .where((entry) => entry.type == 'reconciliation_state')
         .toList(growable: false);
 
-    Future<void> applyEntries(List<SyncManifestEntry> entries) async {
+    Future<void> applyEntries(
+      List<SyncManifestEntry> entries, {
+      bool foldOnly = false,
+    }) async {
       final tasks = <Future<void> Function()>[];
       for (final entry in entries) {
         tasks.add(() async {
@@ -1039,19 +1130,25 @@ class SyncEngine {
           onProgress(
             SyncProgress(
               current: processed,
-              total: pullEntries.length,
+              total: total,
               message: 'Pulling ${entry.type}:${entry.id}',
             ),
           );
+          final SyncManifestEntry applied;
           try {
-            await _pullEntry(entry);
+            if (foldOnly) {
+              await _foldEntry(entry);
+              errors.remove(entry);
+              return;
+            }
+            applied = await _pullEntry(entry);
           } catch (e) {
             errors[entry] = e;
             rethrow;
           }
           // The queue may have needed more than one try.
           errors.remove(entry);
-          appliedEntries.add(entry);
+          appliedEntries.add(applied);
         });
       }
       if (tasks.isEmpty) return;
@@ -1065,8 +1162,8 @@ class SyncEngine {
     onProgress(
       SyncProgress(
         current: 0,
-        total: pullEntries.length,
-        message: 'Pulling ${pullEntries.length} items...',
+        total: total,
+        message: 'Pulling $total items...',
       ),
     );
 
@@ -1074,6 +1171,15 @@ class SyncEngine {
     // primary entities first, current lore projections second, and immutable
     // reconciliation provenance last.
     await applyEntries(primaryEntries);
+    await applyEntries(foldEntries, foldOnly: true);
+    await _profiles.retryMissingImages();
+    await _merged.finishColumns(
+      listed: {
+        for (final e in cloudManifest.entries.values)
+          if (!e.deleted) e.key,
+      },
+      chatIds: _chatIds,
+    );
     // Goes to plugins that are installed, and both write the registry.
     if (!errors.keys.any((e) => e.type == 'plugins')) {
       await applyEntries([
@@ -1119,6 +1225,48 @@ class SyncEngine {
     if (errors.isNotEmpty) throw SyncPullIncompleteException(errors);
   }
 
+  Future<Set<String>> _chatIds() async => {
+    for (final s in await _chatRepo.getAllSessionMetadata()) s.sessionId,
+  };
+
+  /// Entries this pull leaves as they are here (equal, edited here or in
+  /// conflict) but whose gallery or links moved in the cloud.
+  Future<List<SyncManifestEntry>> _entriesToFold(
+    SyncManifest cloud,
+    SyncManifest local,
+    List<SyncManifestEntry> pulling,
+  ) async {
+    final pulled = {for (final e in pulling) e.key};
+    final out = <SyncManifestEntry>[];
+    for (final entry in cloud.entries.values) {
+      if (entry.deleted ||
+          !SyncMergedParts.handles(entry.type) ||
+          pulled.contains(entry.key) ||
+          (local.entries[entry.key]?.deleted ?? true)) {
+        continue;
+      }
+      final merged = await _merged.localHash(entry);
+      if (_merged.cloudMoved(entry, merged)) {
+        out.add(entry);
+      } else {
+        await _merged.agreed(entry, merged);
+      }
+    }
+    return out;
+  }
+
+  Future<void> _foldEntry(SyncManifestEntry entry) async {
+    final cloud = await SyncSerialization.readRequiredCloudEntity(
+      _adapter,
+      entry,
+    );
+    if (entry.type == 'character') {
+      await _profiles.foldGallery(entry, cloud);
+    } else if (cloud[lorebookLinksKey] is Map) {
+      await _merged.foldLinks(entry, cloud, const []);
+    }
+  }
+
   Future<void> _finalizePull(
     SyncManifest localManifest,
     SyncManifest cloudManifest, {
@@ -1138,7 +1286,7 @@ class SyncEngine {
       final baselineEntry = localManifest.entries[accepted.key];
       if (rebuiltEntry == null ||
           baselineEntry == null ||
-          rebuiltEntry.hash != accepted.value) {
+          rebuiltEntry.contentKey != accepted.value) {
         continue;
       }
       entries[accepted.key] = baselineEntry;
@@ -1149,9 +1297,10 @@ class SyncEngine {
       entries[entry.key] = entry;
       if (rebuiltEntry != null &&
           !(entry.type == 'api_presets' && _keptConnections) &&
+          !_keptLocal.contains(entry.key) &&
           rebuiltEntry.deleted == entry.deleted &&
-          rebuiltEntry.hash != entry.hash) {
-        acceptedLocalHashes[entry.key] = rebuiltEntry.hash;
+          rebuiltEntry.contentKey != entry.contentKey) {
+        acceptedLocalHashes[entry.key] = rebuiltEntry.contentKey;
       } else {
         acceptedLocalHashes.remove(entry.key);
       }
@@ -1185,6 +1334,7 @@ class SyncEngine {
         lastSync: DateTime.now().millisecondsSinceEpoch,
         entries: entries,
         acceptedLocalHashes: acceptedLocalHashes,
+        localState: _merged.saveInto(rebuilt.localState),
       ),
     );
     await _manifestBuilder.clearDeleted({
@@ -1201,7 +1351,7 @@ class SyncEngine {
     SyncManifestEntry? localEntry,
     SyncManifestEntry? previouslyAccepted,
   ) {
-    if (cloudEntry.hash == localEntry?.hash &&
+    if (cloudEntry.contentKey == localEntry?.contentKey &&
         cloudEntry.deleted == localEntry?.deleted) {
       return true;
     }
@@ -1236,6 +1386,8 @@ class SyncEngine {
 
   Future<void> resolveConflict(SyncConflict conflict, String choice) async {
     await _loadKeyPolicy();
+    await _merged.load(await _manifestBuilder.readLocalManifest());
+    var agreedEntry = conflict.cloudEntry;
     if (choice == 'cloud') {
       // A parent deletion must wait for all dependent conflict decisions.
       if (conflict.type == 'session_lorebook_overlays' ||
@@ -1243,7 +1395,10 @@ class SyncEngine {
               (conflict.type == 'character' || conflict.type == 'chat'))) {
         return;
       }
-      await _pullEntry(conflict.cloudEntry);
+      _keptLocal.clear();
+      _profiles.beginPull([conflict.cloudEntry]);
+      agreedEntry = await _pullEntry(conflict.cloudEntry);
+      await _merged.finishColumns(chatIds: _chatIds);
     }
 
     // Only this entry's base changes; every other entry keeps the base it
@@ -1260,16 +1415,17 @@ class SyncEngine {
     // here, local differs from that base while the cloud does not, so the
     // next push uploads this copy and the next pull leaves it alone, unless
     // the cloud moves again, which is a new conflict.
-    updatedEntries[conflict.key] = conflict.cloudEntry;
+    updatedEntries[conflict.key] = agreedEntry;
     if (choice == 'cloud') {
       final rebuilt = await _manifestBuilder.buildLocalManifest(
         applyAcceptedHashes: false,
       );
-      final localHash = rebuilt.entries[conflict.key]?.hash;
+      final localHash = rebuilt.entries[conflict.key]?.contentKey;
       if (localHash != null &&
           !(conflict.type == 'api_presets' && _keptConnections) &&
-          !conflict.cloudEntry.deleted &&
-          localHash != conflict.cloudEntry.hash) {
+          !_keptLocal.contains(conflict.key) &&
+          !agreedEntry.deleted &&
+          localHash != agreedEntry.contentKey) {
         acceptedLocalHashes[conflict.key] = localHash;
       }
     }
@@ -1278,6 +1434,7 @@ class SyncEngine {
       previous.copyWith(
         entries: updatedEntries,
         acceptedLocalHashes: acceptedLocalHashes,
+        localState: _merged.saveInto(previous.localState),
       ),
     );
   }
@@ -1341,7 +1498,37 @@ class SyncEngine {
         _ => SyncSerialization.computeSyncHash(data),
       };
 
-  Future<bool> _pushEntry(SyncManifestEntry entry) async {
+  /// [entry] with the hashes of [data], the payload about to be uploaded.
+  Future<SyncManifestEntry> _describe(
+    SyncManifestEntry entry,
+    Map<String, dynamic> data,
+  ) async => entry
+      .copyWith(hash: _payloadHash(entry, data))
+      .withParts(
+        detail: switch (entry.type) {
+          'character' || 'persona' => await SyncImageHashes(
+            _imageStorage,
+          ).of(data['avatarPath'] as String?),
+          'memory_book' => SyncSerialization.memorySettingsHash(
+            data['settings'],
+          ),
+          _ => null,
+        },
+        merged: switch (entry.type) {
+          'character' => GalleryMerge.hashOf(
+            GalleryMerge.parse(data['gallery']).map((e) => e.id),
+          ),
+          'lorebooks' => LorebookLinks.hashOf(
+            LorebookLinks.parse(data[lorebookLinksKey]),
+          ),
+          _ => null,
+        },
+      );
+
+  Future<bool> _pushEntry(
+    SyncManifestEntry entry, {
+    required bool cloudHasFile,
+  }) async {
     final data = await _readLocalEntity(entry.type, entry.id);
     if (data == null ||
         (_isAnnounced(entry.type) &&
@@ -1359,22 +1546,52 @@ class SyncEngine {
     if (entry.type == 'plugins' || entry.type == pluginDataType) {
       await _pushPluginFiles(entry, data);
     }
+    if (!await _pushPictures(entry, data, cloudHasFile: cloudHasFile)) {
+      _unsent.add(entry.key);
+      return false;
+    }
     await _adapter.upload(entry.path, json);
     if (entry.type == themeFoldersType) {
       _uploadedThemeFoldersHash = SyncSerialization.computeSyncHash(data);
     }
+    if (SyncMergedParts.handles(entry.type)) {
+      _merged.uploaded(_announcedDetails[entry.key]!, data);
+    }
+    return true;
+  }
 
-    if (entry.type == 'character') {
-      await _binarySyncer.pushCharacterAvatar(entry.id);
-      await _binarySyncer.pushCharacterGallery(entry.id);
-    }
-    if (entry.type == 'persona') {
-      await _binarySyncer.pushPersonaAvatar(entry.id);
-    }
-    // Presets travel as one singleton entry, so their covers are pushed as a
-    // batch keyed by preset id rather than per manifest entry.
-    if (entry.type == 'theme_presets') {
-      await _binarySyncer.pushPresetImages();
+  /// Pictures go up before the entry that refers to them, too. False when the
+  /// avatar changed after it was announced.
+  Future<bool> _pushPictures(
+    SyncManifestEntry entry,
+    Map<String, dynamic> data, {
+    required bool cloudHasFile,
+  }) async {
+    final id = entry.id;
+    switch (entry.type) {
+      case 'character':
+        final sent = await _binarySyncer.pushAvatar(
+          data['avatarPath'] as String?,
+          expectedHash: _announcedDetails[entry.key]!.detail!,
+          folder: '$cloudBase/gallery/$id',
+          cloudPathFor: (ext) => galleryCloudPath(id, 'avatar', ext),
+        );
+        if (!sent) return false;
+        await _binarySyncer.pushGallery(
+          id,
+          _merged.newImages(id, data, cloudHasFile: cloudHasFile),
+        );
+      case 'persona':
+        return _binarySyncer.pushAvatar(
+          data['avatarPath'] as String?,
+          expectedHash: _announcedDetails[entry.key]!.detail!,
+          folder: '$cloudBase/persona_avatars/$id',
+          cloudPathFor: (ext) => personaAvatarCloudPath(id, ext),
+        );
+      // Presets travel as one singleton entry, so their covers are pushed as
+      // a batch keyed by preset id rather than per manifest entry.
+      case 'theme_presets':
+        await _binarySyncer.pushPresetImages();
     }
     return true;
   }
@@ -1494,38 +1711,76 @@ class SyncEngine {
     await SyncSerialization.deleteCloudFileIfExists(_adapter, entry);
   }
 
-  /// Downloads and applies [entry]. Throws when either fails, so the caller
-  /// never records a version this device does not hold.
-  Future<void> _pullEntry(SyncManifestEntry entry) async {
+  /// Downloads and applies [entry], pictures included. Throws when either
+  /// fails, so the caller never records a version this device does not hold.
+  /// Returns the entry to record.
+  Future<SyncManifestEntry> _pullEntry(SyncManifestEntry entry) async {
     if (entry.deleted) {
       await _deleteLocalEntity(entry.type, entry.id);
-      return;
+      if (entry.type == 'character') _merged.forgetCharacter(entry.id);
+      return entry;
     }
 
     final cloudData = await SyncSerialization.readRequiredCloudEntity(
       _adapter,
       entry,
     );
-    await _applyCloudEntity(entry.type, entry.id, cloudData);
-
-    if (entry.type == 'character') {
-      await _binarySyncer.pullCharacterAvatar(entry.id);
-      await _binarySyncer.pullCharacterGallery(entry.id);
+    switch (entry.type) {
+      case 'character' || 'persona':
+        final pulled = entry.type == 'character'
+            ? await _profiles.pullCharacter(entry, cloudData)
+            : await _profiles.pullPersona(entry, cloudData);
+        if (pulled.kept) _keptLocal.add(entry.key);
+        return pulled.entry;
+      case 'memory_book':
+        return _pullMemoryBook(entry, cloudData);
+      case 'theme_presets':
+        // Before the presets: once those match the cloud's, the next pull has
+        // no reason to look at them again.
+        final covers = await _binarySyncer.fetchPresetImages([
+          for (final item in _itemsOf(cloudData)) Preset.fromJson(item),
+        ]);
+        await _applyCloudEntity(entry.type, entry.id, cloudData);
+        await _binarySyncer.movePresetImages(covers);
+      case 'lorebooks':
+        final books = await _applyLorebooksWithEmbeddingCleanup(cloudData);
+        await _merged.foldLinks(entry, cloudData, books);
+      default:
+        await _applyCloudEntity(entry.type, entry.id, cloudData);
+        if (entry.type == 'chat') {
+          final charId = cloudData['characterId'] as String?;
+          if (charId != null) await _profiles.ensureAvatar(charId);
+        }
     }
-    if (entry.type == 'persona') {
-      await _binarySyncer.pullPersonaAvatar(entry.id);
-    }
-    if (entry.type == 'theme_presets') {
-      await _binarySyncer.pullPresetImages();
-    }
-    if (entry.type == 'chat') {
-      final charId = cloudData['characterId'] as String?;
-      if (charId != null) {
-        await _binarySyncer.sanitizeInvalidAvatarPath(charId);
-        await _binarySyncer.pullCharacterAvatar(charId);
-      }
-    }
+    return entry;
   }
+
+  /// An older version neither notices nor sends a change of the settings: its
+  /// file holds whatever it last had. They are only taken for a new book.
+  Future<SyncManifestEntry> _pullMemoryBook(
+    SyncManifestEntry entry,
+    Map<String, dynamic> data,
+  ) async {
+    final book = MemoryBook.fromJson(data);
+    final local = entry.detail != null
+        ? null
+        : await _memoryBookRepo.getBySessionId(entry.id);
+    await _memoryBookRepo.put(
+      local == null ? book : book.copyWith(settings: local.settings),
+    );
+    if (entry.detail != null) return entry;
+    final detail = SyncSerialization.memorySettingsHash(book.settings);
+    if (local != null &&
+        SyncSerialization.memorySettingsHash(local.settings) != detail) {
+      _keptLocal.add(entry.key);
+    }
+    return entry.withParts(detail: detail);
+  }
+
+  static List<Map<String, dynamic>> _itemsOf(Map<String, dynamic> data) =>
+      data.containsKey('items')
+      ? (data['items'] as List).cast<Map<String, dynamic>>()
+      : [data];
 
   Future<bool> _entriesSemanticallyEqual(
     SyncManifestEntry cloudEntry,
@@ -1535,7 +1790,7 @@ class SyncEngine {
     if (localEntry == null || localEntry.deleted || cloudEntry.deleted) {
       return false;
     }
-    if (cloudEntry.hash == localEntry.hash) return true;
+    if (cloudEntry.contentKey == localEntry.contentKey) return true;
 
     switch (cloudEntry.type) {
       case 'reconciliation_state':
@@ -1562,8 +1817,9 @@ class SyncEngine {
           localMb.toJson(),
         );
         final cloudHash = SyncSerialization.computeMemoryBookHash(cloudData);
-        final equal = localHash == cloudHash;
-        return equal;
+        return localHash == cloudHash &&
+            SyncSerialization.memorySettingsHash(localMb.settings) ==
+                SyncSerialization.memorySettingsHash(cloudData['settings']);
       case 'studio_config':
         final localConfig = await _studioConfigStore.getById(cloudEntry.id);
         if (localConfig == null) return false;
@@ -1613,7 +1869,7 @@ class SyncEngine {
         case 'character':
           final c = await _characterRepo.getById(id);
           if (c == null) return null;
-          return c.toJson();
+          return _merged.characterPayload(c);
         case 'persona':
           final p = await _personaRepo.getById(id);
           if (p == null) return null;
@@ -1632,6 +1888,7 @@ class SyncEngine {
           return {
             '__singleton': true,
             'items': all.map(LorebookCodec.encodeBook).toList(),
+            ...await _merged.linksPayload(all),
           };
         case 'api_presets':
           final all = await _apiRepo.getAll();
@@ -1738,20 +1995,8 @@ class SyncEngine {
     Map<String, dynamic> data,
   ) async {
     switch (type) {
-      case 'character':
-        await _applyCloudCharacter(id, data);
-        break;
-      case 'persona':
-        await _applyCloudPersona(id, data);
-        break;
       case 'chat':
         await _chatRepo.put(ChatSession.fromJson(data));
-        break;
-      case 'memory_book':
-        await _memoryBookRepo.put(MemoryBook.fromJson(data));
-        break;
-      case 'lorebooks':
-        await _applyLorebooksWithEmbeddingCleanup(data);
         break;
       case 'api_presets':
         await _applyApiConfigs(data);
@@ -1899,38 +2144,6 @@ class SyncEngine {
     }
   }
 
-  /// avatarPath and gallery hold device-local paths; never apply cloud values
-  /// directly — binary assets are synced in [_pullCharacterAvatar] /
-  /// [_pullCharacterGallery].
-  Future<void> _applyCloudCharacter(
-    String id,
-    Map<String, dynamic> data,
-  ) async {
-    final local = await _characterRepo.getById(id);
-    final json = Map<String, dynamic>.from(data);
-    json.remove('avatarPath');
-    json.remove('gallery');
-    var character = Character.fromJson(json);
-    if (local != null) {
-      character = character.copyWith(
-        avatarPath: local.avatarPath,
-        gallery: local.gallery,
-      );
-    }
-    await _characterRepo.put(character);
-  }
-
-  Future<void> _applyCloudPersona(String id, Map<String, dynamic> data) async {
-    final local = await _personaRepo.getById(id);
-    final json = Map<String, dynamic>.from(data);
-    json.remove('avatarPath');
-    var persona = Persona.fromJson(json);
-    if (local != null) {
-      persona = persona.copyWith(avatarPath: local.avatarPath);
-    }
-    await _personaRepo.put(persona);
-  }
-
   Future<void> _applySingleton<T>(
     Map<String, dynamic> data,
     T Function(Map<String, dynamic>) fromJson,
@@ -1976,21 +2189,12 @@ class SyncEngine {
   }
 
   /// Applies the lorebook singleton from cloud data, cleaning up embeddings for
-  /// removed lorebooks and rebuilding the lorebookActivations SharedPreferences
-  /// from the DB truth after the apply completes.
-  Future<void> _applyLorebooksWithEmbeddingCleanup(
+  /// removed lorebooks. Their links are merged apart from it (see
+  /// [SyncMergedParts.foldLinks]).
+  Future<List<Lorebook>> _applyLorebooksWithEmbeddingCleanup(
     Map<String, dynamic> data,
   ) async {
-    final List<Map<String, dynamic>> items;
-    if (data['__singleton'] == true) {
-      items = (data['items'] as List).cast<Map<String, dynamic>>();
-    } else if (data.containsKey('items')) {
-      items = (data['items'] as List).cast<Map<String, dynamic>>();
-    } else {
-      items = [data];
-    }
-
-    final parsed = items.map(LorebookCodec.decodeBook).toList();
+    final parsed = _itemsOf(data).map(LorebookCodec.decodeBook).toList();
     final cloudIds = {for (final lb in parsed) lb.id};
 
     // Delete lorebooks no longer in the cloud, including their embedding vectors.
@@ -2003,28 +2207,7 @@ class SyncEngine {
     }
 
     await _lorebookRepo.putAll(parsed, keepUnreadable: false);
-
-    await _rebuildLorebookActivationsPrefs(parsed);
-  }
-
-  /// Reads all lorebooks from the DB and rewrites the `lorebookActivations`
-  /// SharedPreferences key from their activationScope / activationTargetId
-  /// fields. Called after a lorebook pull to eliminate stale prefs that would
-  /// otherwise show phantom character/chat connections in the UI.
-  Future<void> _rebuildLorebookActivationsPrefs(List<Lorebook> all) async {
-    final charMap = <String, List<String>>{};
-    final chatMap = <String, List<String>>{};
-    for (final lb in all) {
-      final targetId = lb.activationTargetId;
-      if (targetId == null) continue;
-      if (lb.activationScope == 'character') {
-        charMap.putIfAbsent(targetId, () => []).add(lb.id);
-      } else if (lb.activationScope == 'chat') {
-        chatMap.putIfAbsent(targetId, () => []).add(lb.id);
-      }
-    }
-    final activations = LorebookActivations(character: charMap, chat: chatMap);
-    await _saveLorebookActivations(activations);
+    return parsed;
   }
 
   /// Applies cloud api_presets while keeping this device's keys: a copy
@@ -2327,6 +2510,9 @@ class SyncEngine {
   /// Fingerprints announced by the current push, and entries it did not
   /// upload because they changed after the announcement.
   final _announcedFingerprints = <String, String>{};
+
+  /// The announced entries, with the hashes of what is uploaded for them.
+  final _announcedDetails = <String, SyncManifestEntry>{};
   final _unsent = <String>{};
 
   /// Entry types whose files a push announces. Merge-only aggregates,
@@ -2417,6 +2603,9 @@ class SyncEngine {
     switch (local.type) {
       case 'reconciliation_state':
         return false;
+      case 'lorebooks':
+        // Links merge; only the books can be replaced.
+        return (await _lorebookRepo.getAll()).isNotEmpty;
       case 'local_storage':
         final prefs = await SharedPreferences.getInstance();
         return _holdsRegexScripts(

@@ -4,8 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:glaze_flutter/core/models/character.dart';
-import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/features/cloud_sync/cloud_adapter.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_binary_asset_syncer.dart';
@@ -80,34 +78,6 @@ class FakePresetStore implements SyncPresetStore {
   Future<void> delete(String id) async => data.remove(id);
 }
 
-class UnusedCharacterStore implements SyncCharacterStore {
-  @override
-  Future<List<Character>> getAll() => throw UnimplementedError();
-
-  @override
-  Future<Character?> getById(String id) => throw UnimplementedError();
-
-  @override
-  Future<void> put(Character c) => throw UnimplementedError();
-
-  @override
-  Future<void> delete(String id) => throw UnimplementedError();
-}
-
-class UnusedPersonaStore implements SyncPersonaStore {
-  @override
-  Future<List<Persona>> getAll() => throw UnimplementedError();
-
-  @override
-  Future<Persona?> getById(String id) => throw UnimplementedError();
-
-  @override
-  Future<void> put(Persona p) => throw UnimplementedError();
-
-  @override
-  Future<void> delete(String id) => throw UnimplementedError();
-}
-
 /// Mirrors ImageStorageService's path semantics: relative paths hang off the
 /// data dir, `saveBytes` writes `<base>/<subfolder>/<name>.<ext>`.
 class FakeImageStore implements SyncImageStore {
@@ -150,13 +120,7 @@ void main() {
     adapter = FakeAdapter();
     presets = FakePresetStore();
     images = FakeImageStore(tempDir.path);
-    syncer = SyncBinaryAssetSyncer(
-      adapter,
-      UnusedCharacterStore(),
-      UnusedPersonaStore(),
-      presets,
-      images,
-    );
+    syncer = SyncBinaryAssetSyncer(adapter, presets, images);
   });
 
   tearDown(() {
