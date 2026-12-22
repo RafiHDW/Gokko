@@ -266,7 +266,7 @@ class PluginPermissionItem extends ConsumerWidget {
       '',
     );
     if (!PluginPermission.all.contains(permission)) {
-      // Asked for, but nothing in Glaze provides it (e.g. Tavo's `tts`).
+      // Asked for, but nothing in Glaze provides it (`images`, Tavo's `tts`).
       return MenuItem(
         icon: icon,
         label: label,

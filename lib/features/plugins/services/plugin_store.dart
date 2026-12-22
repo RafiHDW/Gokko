@@ -10,6 +10,7 @@ import '../models/installed_plugin.dart';
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/plugin_manifest.dart';
 import '../runtime/plugin_file_store.dart';
+import '../runtime/plugin_storage_buffer.dart';
 import 'kept_plugin_data.dart';
 import 'plugin_manifest_parser.dart';
 import 'plugin_package_reader.dart';
@@ -420,6 +421,7 @@ class PluginStore {
       records.remove(existing);
       existing = null;
       previous = null;
+      await PluginStorageBuffer.flush(dataDir(id));
       final data = Directory(dataDir(id));
       if (await data.exists()) await data.delete(recursive: true);
     }
@@ -522,6 +524,7 @@ class PluginStore {
     final records = await _readRecords()
       ..removeWhere((r) => r['id'] == id);
     await _writeRecords(records);
+    await PluginStorageBuffer.flush(dataDir(id));
     for (final path in [packageDir(id), dataDir(id)]) {
       final dir = Directory(path);
       if (await dir.exists()) await dir.delete(recursive: true);

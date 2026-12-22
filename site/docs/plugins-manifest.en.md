@@ -139,7 +139,7 @@ A file handler turns an attached file into text for the message. For example, it
 
 Any field can also have `tab`, see below.
 
-`label`, `description`, `text`, option labels and text defaults can be translation keys. The values are read with `gokko.plugin.settings.get(key)`. When the user changes a setting, the plugin's frames restart with the new values.
+`label`, `description`, `text`, option labels and text defaults can be translation keys. The values are read with `gokko.plugin.settings.get(key)`. When the user changes a setting, this plugin's frames restart with the new values; other plugins keep running.
 
 ### API presets
 

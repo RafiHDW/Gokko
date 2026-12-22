@@ -16,6 +16,7 @@ import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/global_regex_provider.dart';
+import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/composer_text_bridge.dart';
 import 'package:glaze_flutter/features/chat/services/prompt_capture_view_service.dart';
 import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
@@ -127,6 +128,10 @@ class _FakeHost implements PluginApiHost {
     String scope,
     Map<String, dynamic> root,
   ) => varPushes.add('$pluginId/$scope:${jsonEncode(root)}');
+  final fileChanges = <String>[];
+  @override
+  void filesChanged(String pluginId, List<String> paths) =>
+      fileChanges.addAll(paths);
   final network = <String>[];
   @override
   void networkUsed(String pluginId, String host, {required bool blocked}) =>
@@ -945,6 +950,67 @@ void main() {
     for (final a in ['8.8.8.8', '172.32.0.1', '2001:4860:4860::8888']) {
       expect(isLocalNetworkAddress(InternetAddress(a)), isFalse, reason: a);
     }
+  });
+
+  test('reasoning a plugin edited stays edited after a swipe', () async {
+    final s = service(const ['messages']);
+    final notifier = container.read(chatProvider('char').notifier);
+    await container.read(chatProvider('char').future);
+    ChatMessage shown() =>
+        container.read(chatProvider('char')).value!.session!.messages.first;
+    Future<void> thereAndBack() async {
+      await notifier.setSwipe(0, 1);
+      await notifier.setSwipe(0, 0);
+    }
+
+    await call(s, 'messages.variants.add', [
+      'm1',
+      {'content': 'Other', 'reasoning': 'other thought'},
+      {'select': false},
+    ]);
+    final set = await call(s, 'messages.edit', [
+      {'id': 'm1', 'content': 'Hi!', 'reasoning': 'edited'},
+    ]);
+    expect(set['ok'], true, reason: '$set');
+    await thereAndBack();
+    expect(shown().content, 'Hi!');
+    expect(shown().reasoning, 'edited');
+    // Now the variant carries its own stored copies, as after any swipe.
+    await call(s, 'messages.edit', [
+      {'id': 'm1', 'reasoning': 'again'},
+    ]);
+    await thereAndBack();
+    expect(shown().content, 'Hi!');
+    expect(shown().reasoning, 'again');
+    await call(s, 'messages.edit', [
+      {'id': 'm1', 'reasoning': ''},
+    ]);
+    await thereAndBack();
+    expect(shown().reasoning, isNull);
+    // The other variant is as it was.
+    await notifier.setSwipe(0, 1);
+    expect(shown().reasoning, 'other thought');
+  });
+
+  test('image generation answers without asking the user', () async {
+    final s = service(const ['images']);
+    final out = await call(s, 'images.generate', ['a cat']);
+    expect((out['error'] as Map)['code'], 'unsupported');
+    expect(host.ui.consents, isEmpty);
+  });
+
+  test('files written or deleted are told to the frames', () async {
+    final s = service(const ['files']);
+    await call(s, 'files.save', [
+      'a.png',
+      'x',
+      {'scope': 'global'},
+    ]);
+    await call(s, 'files.remove', [
+      'a.png',
+      {'scope': 'global'},
+    ]);
+    expect(host.fileChanges, ['files/global/a.png', 'files/global/a.png']);
   });
 
   test('storage shim persists per plugin', () async {
