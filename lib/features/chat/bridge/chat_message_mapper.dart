@@ -196,6 +196,7 @@ class ChatMessageMapper {
     final displayText = stripThinkTags(content);
     // Copy and edit need the original whitespace, even for plain messages.
     final sourceText = stripThinkTags(m.content, trim: false);
+    final attachments = m.storedAttachments;
 
     return {
       'id': m.id,
@@ -211,9 +212,9 @@ class ChatMessageMapper {
       // `imagePath` stays the first attachment so nothing that only knows the
       // single-image shape breaks; `imagePaths` carries the whole set, which
       // is what the renderer lays out as a grid.
-      if (m.hasAttachments) 'imagePath': m.attachments.first,
-      if (m.hasAttachments) 'imagePaths': m.attachments,
-      if (m.hasAttachments) 'imageHidden': m.imageHidden,
+      if (attachments.isNotEmpty) 'imagePath': attachments.first,
+      if (attachments.isNotEmpty) 'imagePaths': attachments,
+      if (attachments.isNotEmpty) 'imageHidden': m.imageHidden,
       // A user message carries no name of its own: the page follows the
       // active identity (`setIdentity`) for all of them.
       if (!isUser && m.personaName != null) 'personaName': m.personaName,

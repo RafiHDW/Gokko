@@ -7,6 +7,7 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/gallery_entry.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/sync_serialization.dart';
 import 'package:glaze_flutter/features/cloud_sync/sync_models.dart';
 
 import 'stale_sync_harness.dart';
@@ -70,6 +71,10 @@ extension Pictures on Device {
       if (disk.file(e.imagePath).existsSync()) e.id,
   ]..sort();
 }
+
+/// The hash the manifest lists for [session] of a [ChatStore].
+String hashOfChat(ChatSession session) =>
+    SyncSerialization.computeChatMetadataHash(ChatStore.metadataOf(session));
 
 ChatSession chat(String id, String charId, {int updatedAt = 0}) => ChatSession(
   id: id,

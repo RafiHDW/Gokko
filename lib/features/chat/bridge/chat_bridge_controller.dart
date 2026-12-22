@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -10,6 +11,7 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/utils/image_tag_markup.dart';
+import '../../../core/utils/missing_picture.dart';
 import 'chat_webview_environment.dart';
 import 'chat_message_mapper.dart';
 import 'bridge_handlers.dart';
@@ -216,7 +218,10 @@ class ChatBridgeController {
   // private state of the host.
 
   Future<String> resolveImgResults(String text) async {
-    return ImageTagMarkup.rewriteResultPaths(text, resolveLocalFileUrl);
+    return ImageTagMarkup.rewriteResultPaths(
+      _noteMissing(text),
+      resolveLocalFileUrl,
+    );
   }
 
   /// Inverse of [resolveImgResults] for text on its way back from the page.
@@ -227,11 +232,18 @@ class ChatBridgeController {
   /// from the next start onwards — and stays broken across a restart, because
   /// the port is gone. Every text the WebView hands back is therefore put into
   /// its stored spelling first: the served file, relative to the data root.
-  String restoreImgResults(String text) =>
-      ImageTagMarkup.rewriteResultPaths(text, restoreChatWebViewLocalFilePath);
+  String restoreImgResults(String text) => MissingPicture.hideNotes(
+    ImageTagMarkup.rewriteResultPaths(text, restoreChatWebViewLocalFilePath),
+  );
+
+  static String _noteMissing(String text) => MissingPicture.isIn(text)
+      ? MissingPicture.showNotes(text, 'chat_picture_missing'.tr())
+      : text;
 
   String? resolveLocalFileUrl(String? source) {
-    return chatWebViewResolveLocalFileUrl(source);
+    return chatWebViewResolveLocalFileUrl(
+      source == null ? null : _noteMissing(source),
+    );
   }
 
   String normalizeLayout(String? layout) {

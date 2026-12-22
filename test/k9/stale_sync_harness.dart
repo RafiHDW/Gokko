@@ -95,6 +95,7 @@ class SharedFakeCloud implements CloudAdapter {
   /// What went to the trash: path to bytes. A folder takes its files along.
   final Map<String, String> trashed = {};
   final Set<String> trashFailures = {};
+  void Function(String path)? afterTrash;
 
   @override
   Future<void> trash(String path) async {
@@ -106,6 +107,7 @@ class SharedFakeCloud implements CloudAdapter {
     if (gone.isEmpty) throw CloudFileNotFoundException(path);
     for (final p in gone) {
       trashed[p] = files.remove(p)!;
+      afterTrash?.call(p);
     }
   }
 
@@ -222,17 +224,28 @@ class StudioPresetStore extends _MapStore<StudioPreset>
 class ChatStore implements SyncChatStore {
   final Map<String, ChatSession> data = {};
   @override
+  Future<ChatSession?> mutateSession({
+    required String sessionId,
+    required ChatSession? Function(ChatSession session) mutate,
+  }) async {
+    final session = data[sessionId];
+    final changed = session == null ? null : mutate(session);
+    return changed == null ? null : data[sessionId] = changed;
+  }
+
+  static SessionMetadata metadataOf(ChatSession s) => SessionMetadata(
+    sessionId: s.id,
+    characterId: s.characterId,
+    sessionIndex: s.sessionIndex,
+    updatedAt: s.updatedAt,
+    messageCount: s.messages.length,
+    lastMessageContent: s.messages.lastOrNull?.content ?? '',
+    lastMessageTimestamp: 0,
+  );
+
+  @override
   Future<List<SessionMetadata>> getAllSessionMetadata() async => [
-    for (final s in data.values)
-      SessionMetadata(
-        sessionId: s.id,
-        characterId: s.characterId,
-        sessionIndex: s.sessionIndex,
-        updatedAt: s.updatedAt,
-        messageCount: s.messages.length,
-        lastMessageContent: '',
-        lastMessageTimestamp: 0,
-      ),
+    for (final s in data.values) metadataOf(s),
   ];
   @override
   Future<ChatSession?> getById(String id) async => data[id];

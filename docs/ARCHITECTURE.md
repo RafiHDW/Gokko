@@ -390,7 +390,7 @@ lib/
 │   │   │   ├── sync_service.dart       # High-level orchestrator, lock management
 │   │   │   ├── sync_engine.dart        # Manifest diff, upload/download, conflicts
 │   │   │   ├── sync_binary_asset_syncer.dart # Avatar/gallery push/pull (extracted from SyncEngine)
-│   │   │   ├── sync_image_stripper.dart # Strips [IMG:*] tags from chat sessions before sync
+│   │   │   ├── sync_chat_pictures.dart # Chat pictures as cloud files of their own (sync_chat_picture_codec.dart)
 │   │   │   ├── sync_controller.dart    # UI-facing sync actions
 │   │   │   ├── sync_manifest.dart / sync_serialization.dart / sync_conflict.dart
 │   │   │   ├── sync_queue.dart
@@ -2199,7 +2199,7 @@ Resolved (kept for history; details in git / PR notes):
   isolate variable delta (INV-C5).
 - **Memory injection token budget** — `memory_budget.dart` + INV-PS4.
 - **JS extensions MVP** — `window.glaze` SDK, Chat WebView bridge, capability permissions, periodic/afterUser triggers, interactive panels, audioplayers-backed audio, big/medium/small connection profiles, wired `CommandRegistry`, lifecycle-paused periodic scheduler. Current module boundaries are documented in § 9.
-- **`sync_engine.dart` decomposition** — `SyncBinaryAssetSyncer` (avatar/gallery push/pull) + `sync_image_stripper.dart` extracted; `saveLorebookActivations` injected as callback (removed provider-layer import from service).
+- **`sync_engine.dart` decomposition** — `SyncBinaryAssetSyncer` (avatar/gallery push/pull) extracted; `saveLorebookActivations` injected as callback (removed provider-layer import from service).
 - **`prompt_builder.dart` decomposition** — regex application extracted to `prompt_regex_applicator.dart`; deferred-memory finalization extracted to `_finalizeDeferredMemory()`.
 - **`image_gen_service.dart` decomposition** — `[IMG:*]` tag-markup text transforms extracted to `image_tag_markup.dart` (`ImageTagMarkup`).
 - **`memory_injection_service.dart` arch fix** — removed `Ref` dependency; `MemoryGlobalSettings` injected via callback.

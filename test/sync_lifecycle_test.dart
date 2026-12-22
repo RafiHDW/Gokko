@@ -66,6 +66,16 @@ class FakeChatStore implements SyncChatStore {
   Duration putDelay = Duration.zero;
 
   @override
+  Future<ChatSession?> mutateSession({
+    required String sessionId,
+    required ChatSession? Function(ChatSession session) mutate,
+  }) async {
+    final session = data[sessionId];
+    final changed = session == null ? null : mutate(session);
+    return changed == null ? null : data[sessionId] = changed;
+  }
+
+  @override
   Future<List<SessionMetadata>> getAllSessionMetadata() async {
     return data.values
         .map(

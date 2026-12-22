@@ -874,6 +874,7 @@ void main() {
       },
       skip: 'PR-3: item-level merge of collection singletons',
     );
+
   });
 
   group('durable deletions', () {
@@ -890,15 +891,18 @@ void main() {
       },
     );
 
-    test('PR-2 (5e): a peer does not resurrect a deleted character', () async {
-      final cloud = SharedFakeCloud();
-      final a = await seededDevice(cloud);
-      final b = await syncedPeer('B', cloud);
-      await a.deleteCharacter('X');
-      await a.push();
-      await b.fullSync();
-      await a.pull();
-      expect(a.characterIds, isEmpty);
-    });
+    test(
+      'PR-2 (5e): a peer does not resurrect a deleted character',
+      () async {
+        final cloud = SharedFakeCloud();
+        final a = await seededDevice(cloud);
+        final b = await syncedPeer('B', cloud);
+        await a.deleteCharacter('X');
+        await a.push();
+        await b.fullSync();
+        await a.pull();
+        expect(a.characterIds, isEmpty);
+      },
+    );
   });
 }

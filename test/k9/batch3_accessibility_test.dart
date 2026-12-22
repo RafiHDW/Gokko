@@ -85,15 +85,15 @@ Widget _wrap({
 }
 
 Character _sampleCharacter() => Character(
-  id: 'char-1',
-  name: 'Lyra Vance',
-  description: 'A seasoned harbour cartographer.',
-  personality: 'Wry, observant, calm under pressure.',
-  scenario: 'Dusk along the amber lantern pier.',
-  firstMes: 'The tide turns early tonight.',
-  alternateGreetings: const ['Keep your voice down by the docks.'],
-  createdAt: 1700000000000,
-);
+      id: 'char-1',
+      name: 'Lyra Vance',
+      description: 'A seasoned harbour cartographer.',
+      personality: 'Wry, observant, calm under pressure.',
+      scenario: 'Dusk along the amber lantern pier.',
+      firstMes: 'The tide turns early tonight.',
+      alternateGreetings: const ['Keep your voice down by the docks.'],
+      createdAt: 1700000000000,
+    );
 
 void main() {
   setUpAll(() async {
@@ -246,7 +246,9 @@ void main() {
           expect(avatarTaps, 1);
 
           // Info accessible name must be a single announcement, not duplicated.
-          final infoSemantics = tester.getSemantics(find.byType(InkWell).last);
+          final infoSemantics = tester.getSemantics(
+            find.byType(InkWell).last,
+          );
           expect(infoSemantics.label, 'Lyra Vance, Harbour Watch');
         } finally {
           handle.dispose();
@@ -353,15 +355,10 @@ void main() {
               infoNode.getSemanticsData().hasAction(SemanticsAction.tap),
               isTrue,
             );
-            await tester.tap(
-              find.bySemanticsLabel('Lyra Vance, Harbour Watch'),
-            );
+            await tester.tap(find.bySemanticsLabel('Lyra Vance, Harbour Watch'));
             await tester.pump();
             expect(infoTaps, 1);
-            await expectLater(
-              tester,
-              meetsGuideline(labeledTapTargetGuideline),
-            );
+            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
           }
         } finally {
           handle.dispose();
@@ -585,8 +582,9 @@ void main() {
                     search: searchDelegate,
                     charId: 'char-1',
                     flat: false,
-                    headerBuilder: (toggle) =>
-                        Row(children: [const Text('Chat'), toggle]),
+                    headerBuilder: (toggle) => Row(
+                      children: [const Text('Chat'), toggle],
+                    ),
                   ),
                   SizedBox(
                     height: 160,
@@ -814,11 +812,7 @@ void main() {
 
         await tester.pumpWidget(
           _wrap(
-            child: const GlazeAppBar(
-              title: 'Glass',
-              showBack: true,
-              flat: false,
-            ),
+            child: const GlazeAppBar(title: 'Glass', showBack: true, flat: false),
           ),
         );
         await tester.pump();

@@ -20,6 +20,13 @@ abstract class SyncChatStore {
   Future<List<SessionMetadata>> getAllSessionMetadata();
   Future<ChatSession?> getById(String id);
   Future<void> put(ChatSession s);
+
+  /// Changes the stored chat in one transaction. Null when there is none, or
+  /// [mutate] returned null.
+  Future<ChatSession?> mutateSession({
+    required String sessionId,
+    required ChatSession? Function(ChatSession session) mutate,
+  });
   Future<void> delete(String id);
 }
 

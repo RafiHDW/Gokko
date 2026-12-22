@@ -159,30 +159,15 @@ void main() {
           lightWarning.withValues(alpha: 0.9),
           backdrop,
         );
-        expect(
-          contrastRatio(darkOnSuccess, darkSuccessBg),
-          greaterThanOrEqualTo(3.0),
-        );
-        expect(
-          contrastRatio(darkOnWarning, darkWarningBg),
-          greaterThanOrEqualTo(3.0),
-        );
-        expect(
-          contrastRatio(lightOnSuccess, lightSuccessBg),
-          greaterThanOrEqualTo(3.0),
-        );
-        expect(
-          contrastRatio(lightOnWarning, lightWarningBg),
-          greaterThanOrEqualTo(3.0),
-        );
+        expect(contrastRatio(darkOnSuccess, darkSuccessBg), greaterThanOrEqualTo(3.0));
+        expect(contrastRatio(darkOnWarning, darkWarningBg), greaterThanOrEqualTo(3.0));
+        expect(contrastRatio(lightOnSuccess, lightSuccessBg), greaterThanOrEqualTo(3.0));
+        expect(contrastRatio(lightOnWarning, lightWarningBg), greaterThanOrEqualTo(3.0));
       }
 
       // Small text on 12%-alpha tinted badges (e.g. Lorebook _ConnBadge) must
       // meet >= 4.5:1 contrast in both dark and light surfaces.
-      for (final darkSurface in [
-        const Color(0xFF000000),
-        const Color(0xFF181818),
-      ]) {
+      for (final darkSurface in [const Color(0xFF000000), const Color(0xFF181818)]) {
         expect(
           contrastRatio(
             darkSuccess,
@@ -198,27 +183,18 @@ void main() {
           greaterThanOrEqualTo(4.5),
         );
       }
-      for (final lightSurface in [
-        const Color(0xFFFFFFFF),
-        const Color(0xFFF6F2EA),
-      ]) {
+      for (final lightSurface in [const Color(0xFFFFFFFF), const Color(0xFFF6F2EA)]) {
         expect(
           contrastRatio(
             lightSuccess,
-            Color.alphaBlend(
-              lightSuccess.withValues(alpha: 0.12),
-              lightSurface,
-            ),
+            Color.alphaBlend(lightSuccess.withValues(alpha: 0.12), lightSurface),
           ),
           greaterThanOrEqualTo(4.5),
         );
         expect(
           contrastRatio(
             lightWarning,
-            Color.alphaBlend(
-              lightWarning.withValues(alpha: 0.12),
-              lightSurface,
-            ),
+            Color.alphaBlend(lightWarning.withValues(alpha: 0.12), lightSurface),
           ),
           greaterThanOrEqualTo(4.5),
         );
@@ -250,8 +226,9 @@ void main() {
                     isDesktop: false,
                     child: Scaffold(
                       body: Consumer(
-                        builder: (context, ref, _) =>
-                            ListView(children: pluginListGroups(context, ref)),
+                        builder: (context, ref, _) => ListView(
+                          children: pluginListGroups(context, ref),
+                        ),
                       ),
                     ),
                   ),
@@ -439,36 +416,37 @@ void main() {
       },
     );
 
-    testWidgets('GlazeTextField supports prefixIcon and clear suffixIcon', (
-      tester,
-    ) async {
-      final ctrl = TextEditingController(text: 'timeout');
-      addTearDown(ctrl.dispose);
+    testWidgets(
+      'GlazeTextField supports prefixIcon and clear suffixIcon',
+      (tester) async {
+        final ctrl = TextEditingController(text: 'timeout');
+        addTearDown(ctrl.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(kGlazeDefault),
-          home: Scaffold(
-            body: GlazeTextField(
-              controller: ctrl,
-              hint: 'Find',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.close_rounded),
-                tooltip: 'Clear',
-                onPressed: ctrl.clear,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(kGlazeDefault),
+            home: Scaffold(
+              body: GlazeTextField(
+                controller: ctrl,
+                hint: 'Find',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Clear',
+                  onPressed: ctrl.clear,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pump();
-      expect(ctrl.text, isEmpty);
-    });
+        expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.pump();
+        expect(ctrl.text, isEmpty);
+      },
+    );
 
     test(
       'Unicode grapheme initial preserves emoji surrogate pairs and translation keys exist in en & ru',
