@@ -45,8 +45,8 @@ sync account was touched.
 | D21 | A crash while saving can leave a broken image | Fixed | S | 5 |
 | D22 | An interrupted upgrade from v0.7.0 stops the app opening its data | Fixed | M | 5 |
 | D23 | Deleted characters leave files behind, here and in the cloud | Importers fixed, rest confirmed (code) | M | 4 |
-| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Export fixed, rest confirmed (code) | L | 5, 6 |
-| D25 | Dead code and outdated docs | Confirmed (code) | S | 5 |
+| D24 | Large libraries: slow sync, slow deletes, memory-heavy backup | Partly fixed | L | 5, 6 |
+| D25 | Dead code and outdated docs | Fixed outside sync | S | 5 |
 
 ## Findings
 
@@ -507,6 +507,11 @@ sync account was touched.
   missing one stood out.
 - **Fixed (export only):** `BackupTablePager` limits a page to 4 MB as well as 500 rows,
   for every table. One larger chat is still read whole, alone.
+- **Fixed (deletes and session list):** avatar use is checked with one query for the
+  whole delete, and `chatSessionOpsProvider` reads session metadata. Counted, not
+  timed: deleting 10 characters used to read the whole table 10 times more. Tests:
+  `test/large_library_reads_test.dart`. Open: the work a sync does on the whole
+  library. The journal mode was not changed.
 
 ### D25. Dead code and outdated docs
 
@@ -524,6 +529,9 @@ sync account was touched.
   three-way now). `docs/WORKFLOW.md` still sends PRs to `hydall/Glaze`.
 - **Fix:** remove the code, correct the docs, and decide whether extension
   presets should sync.
+- **Fixed (outside sync):** the unused code outside `lib/features/cloud_sync/` is gone
+  and the docs are corrected. Extension presets stay unsynced, and the docs say so.
+  The unused code inside `cloud_sync` was left to the sync work.
 
 ## Fix batches
 

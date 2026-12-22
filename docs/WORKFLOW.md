@@ -8,7 +8,8 @@ All development happens on `main`, the default branch. There is no `nightly`
 branch any more: releases are cut from `main` once a week (§ Releases).
 
 Each feature = a branch off `main`, pushed to `origin`, then a PR into
-upstream `hydall/Glaze:main`.
+`RafiHDW/Gokko:main`. Gokko is a standalone fork: no PRs to upstream
+`hydall/Glaze` unless that is asked for.
 
 - **Base every feature branch on an up-to-date `main`.**
 - **No direct commits to `main`** — always use a feature branch. The only
@@ -26,7 +27,7 @@ git checkout -b feat/xxx
 git push -u origin feat/xxx
 ```
 
-Open the PR against `hydall/Glaze:main`, not a fork's branch. Use whatever is at hand: the `gh` CLI (`gh pr create --base main`), the GitHub MCP tools when they are connected, or the web UI.
+Open the PR against `RafiHDW/Gokko:main`. Use whatever is at hand: the `gh` CLI (`gh pr create --repo RafiHDW/Gokko --base main`; without `--repo` it can pick the upstream repository), the GitHub MCP tools when they are connected, or the web UI.
 
 ## PR title and body
 

@@ -116,32 +116,6 @@ void main() {
       expect(result!.name, equals('V2'));
     });
 
-    test('createEntryFromCatalog adds entry to existing lorebook', () async {
-      await repo.createEntryFromCatalog(
-        characterId: 'char1',
-        keys: ['magic'],
-        content: 'Magic exists.',
-      );
-
-      var lb = await repo.getById('char1');
-      expect(lb, isNotNull);
-      expect(lb!.entries.length, 1);
-      expect(lb.entries.first.content, equals('Magic exists.'));
-      expect(lb.activationScope, equals('character'));
-      expect(lb.activationTargetId, equals('char1'));
-      // Seconds, like every other lorebook write.
-      expect(lb.updatedAt, lessThan(100000000000));
-
-      await repo.createEntryFromCatalog(
-        characterId: 'char1',
-        keys: ['sword'],
-        content: 'A sharp blade.',
-      );
-
-      lb = await repo.getById('char1');
-      expect(lb!.entries.length, 2);
-    });
-
     test('convertCharacterBook handles list and map entries', () {
       final listBook = convertCharacterBook({
         'name': 'List Book',
