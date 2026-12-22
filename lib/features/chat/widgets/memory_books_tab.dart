@@ -20,8 +20,10 @@ import '../../../shared/widgets/selection_bar.dart';
 import '../../../shared/widgets/swipe_tab_switcher.dart';
 import '../../../shared/widgets/tab_slide_switcher.dart';
 import '../../memory/controllers/memory_book_controller.dart';
+import '../../memory/state/auto_run_backoff_provider.dart';
 import '../../memory/state/memory_book_revision_provider.dart';
 import '../../memory/state/memory_draft_jobs_provider.dart';
+import 'auto_run_failed_note.dart';
 import 'memory/memory_books_controls.dart';
 import 'memory/memory_books_toolbar.dart';
 import 'memory/memory_draft_card.dart';
@@ -514,6 +516,7 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
           MediaQuery.paddingOf(context).bottom + 88,
         ),
         children: [
+          if (_tabIndex != _tabApproved) ?_buildAutoRunNote(isGenerating),
           // Drafts only. On the approved tab there is nothing to generate, so
           // this was a panel about the other list.
           if (_tabIndex != _tabApproved &&
@@ -538,6 +541,38 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
                 : _buildDraftsTab(drafts),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Automatic drafts that keep failing, while they are switched on.
+  Widget? _buildAutoRunNote(bool isGenerating) {
+    if (!ref.watch(memoryGlobalSettingsProvider).autoGenerateEnabled) {
+      return null;
+    }
+    final record = ref.watch(
+      autoRunBackoffProvider.select(
+        (records) =>
+            records.value?[AutoRunBackoffNotifier.key(
+              AutoRunKind.drafts,
+              widget.sessionId,
+            )],
+      ),
+    );
+    if (record == null || !record.failing) return null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: AutoRunFailedNote(
+        kind: AutoRunKind.drafts,
+        record: record,
+        onRetry: isGenerating
+            ? null
+            : () async {
+                await ref
+                    .read(autoRunBackoffProvider.notifier)
+                    .clear(AutoRunKind.drafts, widget.sessionId);
+                if (mounted) _batchGenerate();
+              },
       ),
     );
   }

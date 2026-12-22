@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models/plugin_manifest.dart';
+import '../runtime/plugin_storage_buffer.dart';
 import 'plugin_permission_settler.dart';
 import 'plugin_store.dart';
 
@@ -27,6 +28,7 @@ class KeptPluginData {
   static String _norm(Object? author) => '${author ?? ''}'.trim().toLowerCase();
 
   Future<void> setAside(String id, PluginLocalPermissions plugin) async {
+    await PluginStorageBuffer.flush(store.dataDir(id));
     final data = Directory(store.dataDir(id));
     final config = plugin.record['config'];
     final hasData = await data.exists();

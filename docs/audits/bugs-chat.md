@@ -28,13 +28,13 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 | 8 | Provider errors become empty or cut-off replies | M | Fixed |
 | 9 | Deleting a message during a reply leaves the chat stuck | S | Fixed |
 | 10 | Error bubbles are sent to the model as the character's words | S | Fixed |
-| 11 | Memory settings do not reach other chats | M | Confirmed (test) |
+| 11 | Memory settings do not reach other chats | M | Fixed |
 | 12 | Scrolled-up history collapses when the reply ends | S | Fixed |
 | 13 | The word "think" disappears from replies | S | Fixed |
-| 14 | A failed "write for me" says nothing | S | Confirmed (test) |
-| 15 | Auto-summary can bill again every turn without telling anyone | M | Confirmed (code) |
-| 16 | An open Memory panel can bring back removed memories | M | Suspected |
-| 17 | Auto memory drafts past the first batch wait forever | S | Suspected |
+| 14 | A failed "write for me" says nothing | S | Fixed |
+| 15 | Auto-summary can bill again every turn without telling anyone | M | Fixed |
+| 16 | An open Memory panel can bring back removed memories | M | Fixed |
+| 17 | Auto memory drafts past the first batch wait forever | S | Fixed |
 | 18 | Smaller items | S each | Mixed |
 | 19 | About 25,000 lines of unreachable upstream code | L | Script, needs a compiler pass |
 
@@ -144,7 +144,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** Injection reads a per-chat copy of the settings (`lib/core/llm/memory_injection_service.dart:163-241`). The sheet edits the global settings and updates only the open chat's copy (`lib/features/memory/controllers/memory_book_controller.dart:279-296`). Automatic drafts use the copy (`lib/features/chat/services/stages/memory_draft_stage.dart:120`), manual ones the global values.
 - **Fix:** Read the global settings everywhere and stop using the per-chat copy. Check first whether any per-chat override is meant to exist.
 - **Size:** M
-- **Status:** Confirmed (test). With the global maximum set to 2, the older chat still injected 7.
+- **Status:** Fixed on 2026-12-22. The global settings apply everywhere. Only the on/off switch is also per chat, because a plugin may switch memory off in one chat. Was: Confirmed (test). With the global maximum set to 2, the older chat still injected 7.
 
 ### 12. Scrolled-up history collapses when the reply ends
 
@@ -171,7 +171,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `impersonate()` ignores the `failed` result from the service (`lib/features/chat/chat_provider.dart:1057`) and only logs exceptions (`:1069`).
 - **Fix:** Show the usual error toast with the readable reason.
 - **Size:** S
-- **Status:** Confirmed (test). With the server down, the state returned to idle with no text and no error. That no toast appears is from code reading.
+- **Status:** Fixed on 2026-12-22. Was: Confirmed (test). With the server down, the state returned to idle with no text and no error. That no toast appears is from code reading.
 
 ### 15. Auto-summary can bill again every turn without telling anyone
 
@@ -180,7 +180,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `lib/features/chat/services/stages/auto_summary_stage.dart:57-60` only logs the failure, so the next reply starts over. One round can be several calls, because a long result is sent back for shortening (`lib/features/chat/services/summary_generation_service.dart:343`, `:501`, `:567-577`).
 - **Fix:** After a failure, wait until the chat has grown by a set amount before trying again, and show one notice with the reason.
 - **Size:** M
-- **Status:** Confirmed (code). Real-world cost was not measured.
+- **Status:** Fixed on 2026-12-22. It waits 10, then 30 messages, stops after three failures in a row and says so once. Automatic drafts follow the same rule. Was: Confirmed (code). Real-world cost was not measured.
 
 ### 16. An open Memory panel can bring back removed memories
 
@@ -189,7 +189,7 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `MemoryBookController.save()` (`lib/features/memory/controllers/memory_book_controller.dart:61`) writes its whole in-memory copy of the book. The panel reloads only when `memoryBookRevisionProvider` changes (`lib/features/chat/widgets/memory_books_tab.dart:298`), and message deletes never change it.
 - **Fix:** Bump the revision on message and variation deletes. Better still, replace whole-book saves with per-entry repository updates.
 - **Size:** M
-- **Status:** Suspected.
+- **Status:** Fixed on 2026-12-22. Was: Suspected; a test confirmed it.
 
 ### 17. Auto memory drafts past the first batch wait forever
 
@@ -198,15 +198,15 @@ Sizes: **S** under half a day, **M** about a day, **L** several days.
 - **Cause:** `lib/features/chat/services/stages/memory_draft_stage.dart:95` takes the first batch from newly planned drafts only. The remainder is saved as pending, counts as covered, and is not picked up later.
 - **Fix:** Fill each batch from existing pending drafts first, with a limit on retries.
 - **Size:** S
-- **Status:** Suspected.
+- **Status:** Fixed on 2026-12-22. Was: Suspected; a test confirmed it.
 
 ### 18. Smaller items
 
 All from code reading, none tested. Confirm each one before fixing it.
 
 1. Exporting a chat that is not open first switches the character to it (`lib/features/chat/chat_actions_service.dart:91-97`). During a reply this also triggers finding 1. Export should read from the database. **Fixed on 2026-12-22.**
-2. If storing the user's message throws, the bubble stays on screen while the text also returns to the composer (`lib/features/chat/chat_provider.dart:657-676`).
-3. "Memory changed while preparing the request" (`lib/core/llm/prompt_payload_builder.dart:756`) becomes an error bubble. One silent retry would be better.
+2. If storing the user's message throws, the bubble stays on screen while the text also returns to the composer (`lib/features/chat/chat_provider.dart:657-676`). **Fixed on 2026-12-22.**
+3. "Memory changed while preparing the request" (`lib/core/llm/prompt_payload_builder.dart:756`) becomes an error bubble. One silent retry would be better. **Fixed on 2026-12-22.**
 4. Up to 64 full prompts are kept in memory for the whole run (`lib/features/chat/services/stream_generation_service.dart:48`, `:713`). Keep only the latest few, or a hash per message.
 5. Macros are evaluated again for every history message on every turn (`lib/core/llm/history_assembler.dart:28`), so `{{random}}` or `{{roll}}` in an old message can change between turns. That also breaks prompt caching.
 6. Every generation loads all presets, personas and lorebooks (`lib/core/llm/prompt_payload_builder.dart:220`, `:234`, `:556`). Load by id where possible.
@@ -244,21 +244,21 @@ Each batch can ship as one PR. The order puts quick, high-impact fixes first.
 
 These share the generation pipeline, so do them together and add tests for "leave, rebuild or delete during a reply".
 
-### Batch 3: honest errors
+### Batch 3: honest errors — done
 
 1. Finding 3: keep partial text. Done.
 2. Finding 8: show the provider's error. Done.
-3. Finding 14: impersonation errors.
-4. Finding 18.2: failed save of the user's message.
-5. Finding 18.3: retry when memory changed.
+3. Finding 14: impersonation errors. Done.
+4. Finding 18.2: failed save of the user's message. Done.
+5. Finding 18.3: retry when memory changed. Done.
 
-### Batch 4: memory and summaries
+### Batch 4: memory and summaries — done
 
 1. Finding 5: later memories, with the repair. Done with batch 1.
-2. Finding 11: settings.
-3. Finding 15: auto-summary back-off.
-4. Finding 16: stale panel.
-5. Finding 17: waiting drafts.
+2. Finding 11: settings. Done.
+3. Finding 15: auto-summary back-off. Done.
+4. Finding 16: stale panel. Done.
+5. Finding 17: waiting drafts. Done.
 
 ### Batch 5: less waste
 

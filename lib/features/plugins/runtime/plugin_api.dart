@@ -95,6 +95,10 @@ abstract interface class PluginApiHost {
     Map<String, dynamic> root,
   );
 
+  /// Called when plugin files at the virtual [paths] were written or deleted,
+  /// so the plugin's frames look them up again.
+  void filesChanged(String pluginId, List<String> paths);
+
   /// Records that [pluginId] reached, or was stopped from reaching, [host]
   /// through the app.
   void networkUsed(String pluginId, String host, {required bool blocked});

@@ -124,6 +124,13 @@ void main() {
     },
   );
 
+  test('an open memory panel is told that a message was deleted', () async {
+    await store(session, [_entry('first', messages.sublist(0, 4))]);
+    final before = container.read(memoryBookRevisionProvider);
+    await container.read(_messageServiceProvider).deleteMessages(session, {1});
+    expect(container.read(memoryBookRevisionProvider), greaterThan(before));
+  });
+
   test('messages of a switched-off memory are offered again', () {
     final off = _entry('off', messages.sublist(0, 4));
     final plan = MemoryDraftPlanner.plan(

@@ -250,6 +250,7 @@
   function pageSetup(full) {
     return {
       layer: full.layer,
+      owner: full.owner,
       plugins: (full.plugins || []).map(function (p) {
         return {
           pluginId: p.pluginId,
@@ -290,6 +291,23 @@
       }) });
       payload = full;
       return window.glazePlugins.setup(pageSetup(full));
+    },
+    // Starts the plugins in [list] (again) next to the running ones.
+    addPlugins: function (list) {
+      list = list.map(function (p) {
+        return Object.assign({}, p, { package: p.package || 'http://127.0.0.1:4177/plugins/' + p.pluginId + '/' });
+      });
+      var ids = list.map(function (p) { return p.pluginId; });
+      frames.forEach(function (f, id) { if (ids.indexOf(f.pluginId) >= 0) frames.delete(id); });
+      var all = payload.plugins.slice();
+      list.forEach(function (p) {
+        var at = all.findIndex(function (x) { return x.pluginId === p.pluginId; });
+        if (at < 0) all.push(p); else all[at] = p;
+      });
+      payload = Object.assign({}, payload, { plugins: all });
+      window.glazePlugins.addPlugins(Object.assign(pageSetup(Object.assign({}, payload, { plugins: list })), {
+        order: all.map(function (p) { return p.pluginId; }),
+      }));
     },
     // [scripts]: the handler's own, when it has any.
     runFileHandler: function (pluginId, handlerId, file, scripts) {

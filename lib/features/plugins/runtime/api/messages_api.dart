@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../../../core/llm/tokenizer.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/state/persona_resolution.dart';
@@ -174,11 +176,16 @@ Future<Object?> _edit(PluginCall c) async {
         content: content,
         swipes: swipes,
         tokens: estimateTokens(content),
+        // It points into the text that was there before.
+        continuationOffset: null,
       );
     }
     if (data.containsKey('reasoning')) {
       final r = data['reasoning']?.toString();
       next = next.copyWith(reasoning: r == null || r.isEmpty ? null : r);
+    }
+    if (content is String || data.containsKey('reasoning')) {
+      next = _withShownVariantStored(next);
     }
     if (data['hidden'] is bool) {
       next = next.copyWith(isHidden: data['hidden'] as bool);
@@ -186,6 +193,42 @@ Future<Object?> _edit(PluginCall c) async {
     return [for (final x in latest) x.id == id ? next : x];
   });
   return id;
+}
+
+/// [m] with its text and reasoning written to the variant shown now as well:
+/// swiping away and back brings a variant up from there.
+ChatMessage _withShownVariantStored(ChatMessage m) {
+  final agentSwipes = [...m.agentSwipes];
+  final at = m.agentSwipeId;
+  if (at >= 0 && at < agentSwipes.length) {
+    final old = agentSwipes[at];
+    agentSwipes[at] = AgentSwipe(
+      content: m.content,
+      kind: old.kind,
+      reasoning: m.reasoning,
+      genTime: old.genTime,
+      tokens: m.tokens,
+      ttftMs: old.ttftMs,
+      time: old.time,
+      studioOutputs: old.studioOutputs,
+      parentSwipeId: old.parentSwipeId,
+    );
+  }
+  final meta = _metaOf(m, max(m.swipes.length, m.swipesMeta.length));
+  final shown = m.swipeId;
+  if (shown >= 0 && shown < meta.length) {
+    meta[shown] = {
+      ...meta[shown],
+      'reasoning': m.reasoning,
+      'tokens': m.tokens,
+      'continuationOffset': m.continuationOffset,
+      if (agentSwipes.isNotEmpty) ...{
+        'agentSwipes': [for (final s in agentSwipes) s.toJson()],
+        'agentSwipeId': at,
+      },
+    };
+  }
+  return m.copyWith(swipesMeta: meta, agentSwipes: agentSwipes);
 }
 
 Future<Object?> _remove(PluginCall c) async {

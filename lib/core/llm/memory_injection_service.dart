@@ -18,6 +18,7 @@ import 'memory_retrieval_mode.dart';
 import 'memory_selector.dart';
 import 'retrieval_query_builder.dart';
 import 'memory/memory_catalog_matcher.dart';
+import 'memory/memory_settings_mapper.dart';
 
 export 'memory/memory_catalog_matcher.dart'
     show CatalogMatchResult, MemoryCatalogMatcher;
@@ -160,7 +161,8 @@ class MemoryInjectionService {
     }
 
     final gs = _readGlobalSettings();
-    if (!gs.enabled || !book.settings.enabled) {
+    final settings = const MemorySettingsMapper().effective(gs, book);
+    if (!settings.enabled) {
       return finish(const MemorySelection());
     }
 
@@ -179,9 +181,7 @@ class MemoryInjectionService {
         .toList();
     if (activeEntries.isEmpty) return finish(const MemorySelection());
 
-    final retrievalMode = MemoryRetrievalMode.fromValue(
-      book.settings.memoryMode,
-    );
+    final retrievalMode = MemoryRetrievalMode.fromValue(settings.memoryMode);
 
     final salienceByEntryId = <String, MemorySalience>{};
     if (_salienceRepo != null &&
@@ -197,7 +197,7 @@ class MemoryInjectionService {
     if (_entityRepo != null &&
         retrievalMode.supports(MemoryRetrievalCapability.entityEnrichment)) {
       final scanText = MemoryCatalogMatcher.selectorScanText(
-        book.settings,
+        settings,
         history,
         currentText,
       );
@@ -223,42 +223,33 @@ class MemoryInjectionService {
     var queryEmotions = const <String>[];
     if (retrievalMode.supports(MemoryRetrievalCapability.emotionEnrichment)) {
       queryEmotions = RetrievalQueryBuilder.extractEmotionalContext(
-        MemoryCatalogMatcher.selectorScanText(
-          book.settings,
-          history,
-          currentText,
-        ),
+        MemoryCatalogMatcher.selectorScanText(settings, history, currentText),
       );
     }
 
     final keywordMatchedTerms = MemoryCatalogMatcher.keywordMatches(
       activeEntries,
-      MemoryCatalogMatcher.selectorScanText(
-        book.settings,
-        history,
-        currentText,
-      ),
-      book.settings.keyMatchMode,
+      MemoryCatalogMatcher.selectorScanText(settings, history, currentText),
+      settings.keyMatchMode,
     );
     final catalogMatches =
         retrievalMode.supports(MemoryRetrievalCapability.catalogMatching)
         ? await _catalogMatcher.match(
             book: book,
+            settings: settings,
             activeEntries: activeEntries,
             history: history,
             currentText: currentText,
           )
         : const CatalogMatchResult();
     if (shouldAbort?.call() == true) {
-      return finish(const MemorySelection(), settings: book.settings);
+      return finish(const MemorySelection(), settings: settings);
     }
 
     final budget = MemoryInjectionBudget.describeBudget(
       contextBudgetTokens: contextBudgetTokens,
-      percent: book.settings.maxInjectionBudgetPercent,
-      absoluteCap: retrievalMode.isLegacy
-          ? null
-          : book.settings.maxInjectedTokens,
+      percent: settings.maxInjectionBudgetPercent,
+      absoluteCap: retrievalMode.isLegacy ? null : settings.maxInjectedTokens,
     );
 
     final selection = MemorySelector.select(
@@ -272,16 +263,16 @@ class MemoryInjectionService {
         catalogMatchedTerms: catalogMatches.termsByEntryId,
         visibleMessageIds: visibleMessageIds,
         maxInjectionTokens: budget.effectiveTokens,
-        maxInjectedEntries: book.settings.maxInjectedEntries,
-        diversityAware: book.settings.diversityAware,
-        diversityPenalty: book.settings.diversityPenalty,
-        recencyBoost: book.settings.recencyBoost,
-        recencyHalfLifeDays: book.settings.recencyHalfLifeDays,
-        importanceBoost: book.settings.importanceBoost,
-        importanceWeight: book.settings.importanceWeight,
-        sourceWindowExclusion: book.settings.sourceWindowExclusion,
+        maxInjectedEntries: settings.maxInjectedEntries,
+        diversityAware: settings.diversityAware,
+        diversityPenalty: settings.diversityPenalty,
+        recencyBoost: settings.recencyBoost,
+        recencyHalfLifeDays: settings.recencyHalfLifeDays,
+        importanceBoost: settings.importanceBoost,
+        importanceWeight: settings.importanceWeight,
+        sourceWindowExclusion: settings.sourceWindowExclusion,
         currentMessageIndex: history.length,
-        chunkBudgeting: book.settings.memoryPackingMode == 'chunk_first',
+        chunkBudgeting: settings.memoryPackingMode == 'chunk_first',
         salienceByEntryId: salienceByEntryId,
         queryEmotions: queryEmotions,
         entityOverlapByEntryId: entityOverlapByEntryId,
@@ -294,7 +285,7 @@ class MemoryInjectionService {
     // pre-generation memory tracker in a later phase; until then it is
     // disabled.
 
-    return finish(selection, budget: budget, settings: book.settings);
+    return finish(selection, budget: budget, settings: settings);
   }
 
   /// Backwards-compatible facade for callers that still expect an

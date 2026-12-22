@@ -72,6 +72,7 @@ class PluginChatRuntime implements PluginHookRunner {
     required this.onCancelledSend,
     this.layer,
     this.fileHandlers = const [],
+    this.onSlowPlugin,
     this.stageFile,
     void Function(Map<String, dynamic> report)? onNetwork,
     void Function(Map<String, dynamic> report)? onHttpRequest,
@@ -96,17 +97,7 @@ class PluginChatRuntime implements PluginHookRunner {
     bridge.onPluginRequest = _fromChat;
     if (layer == null) return;
     layer.onPluginRequest = _fromLayer;
-    bridge.onPluginInsets = (insets) {
-      if (_disposed) return;
-      unawaited(
-        layer
-            .callAsyncJs(
-              'window.glazePlugins.setInsets(insets); return true;',
-              arguments: {'insets': insets},
-            )
-            .catchError((Object _) => null),
-      );
-    };
+    bridge.onPluginInsets = _toLayer;
   }
 
   final ChatBridgeController bridge;
@@ -119,6 +110,19 @@ class PluginChatRuntime implements PluginHookRunner {
       frames.handle(PluginPage.chat, message);
   Future<Map<String, dynamic>> _fromLayer(Map<String, dynamic> message) =>
       frames.handle(PluginPage.layer, message);
+
+  /// Tells the plugin layer the insets the chat page measured.
+  void _toLayer(Map<String, dynamic> insets) {
+    if (_disposed) return;
+    unawaited(
+      layer
+          ?.callAsyncJs(
+            'window.glazePlugins.setInsets(insets); return true;',
+            arguments: {'insets': insets},
+          )
+          .catchError((Object _) => null),
+    );
+  }
 
   Future<List<Map<String, String>>?> _handlerScripts(
     String pluginId,
@@ -138,8 +142,17 @@ class PluginChatRuntime implements PluginHookRunner {
   /// Shows the plugin's reason when `send:before` cancels.
   final void Function(String? message) onCancelledSend;
 
+  /// Told of a plugin whose `send:before` was given up on, so the text goes
+  /// without it.
+  final void Function(String pluginId)? onSlowPlugin;
+
+  /// How long one plugin's `send:before` may hold up a message, and how long
+  /// all of them together. The SDK gives each handler five seconds.
+  static const sendLimit = Duration(seconds: 6);
+  static const sendTotalLimit = Duration(seconds: 10);
+
   /// Sorted by plugin id: the order handlers are tried in.
-  final List<PluginFileHandlerEntry> fileHandlers;
+  List<PluginFileHandlerEntry> fileHandlers;
 
   /// Writes an attached file where the plugin [pluginId] can read it and
   /// describes it as `{path, name, mimeType, size}`.
@@ -152,6 +165,12 @@ class PluginChatRuntime implements PluginHookRunner {
 
   bool _disposed = false;
   bool _ready = false;
+
+  /// Names this runtime in the pages. A page outlives its chat and is handed
+  /// to the next runtime, so only the one that set it up last may clear it.
+  final String _owner = 'r${++_owners}';
+  static int _owners = 0;
+  bool _started = false;
 
   /// Plugin ids in setup order.
   List<String> _order = const [];
@@ -170,26 +189,31 @@ class PluginChatRuntime implements PluginHookRunner {
 
   bool get isReady => _ready && !_disposed;
 
+  static List<Map<Object?, Object?>> _entries(Map<String, Object?> payload) => [
+    for (final p
+        in payload['plugins'] is List ? payload['plugins'] as List : const [])
+      if (p is Map && p['pluginId'] is String) p,
+  ];
+
+  Set<String> _inLayer(List<Map<Object?, Object?>> entries) => layer == null
+      ? const {}
+      : {
+          for (final p in entries)
+            if (p['onePage'] == true &&
+                p['panels'] is List &&
+                (p['panels'] as List).any(
+                  (x) => x is Map && x['placement'] == 'chat',
+                ))
+              p['pluginId'] as String,
+        };
+
   /// (Re)creates every plugin frame from [payload]. Main scripts rerun.
   Future<void> setup(Map<String, Object?> payload) async {
     if (_disposed) return;
-    final entries = [
-      for (final p
-          in payload['plugins'] is List ? payload['plugins'] as List : const [])
-        if (p is Map && p['pluginId'] is String) p,
-    ];
+    final entries = _entries(payload);
     _order = [for (final p in entries) p['pluginId'] as String];
-    _mainsInLayer = this.layer == null
-        ? const {}
-        : {
-            for (final p in entries)
-              if (p['onePage'] == true &&
-                  p['panels'] is List &&
-                  (p['panels'] as List).any(
-                    (x) => x is Map && x['placement'] == 'chat',
-                  ))
-                p['pluginId'] as String,
-          };
+    _mainsInLayer = _inLayer(entries);
+    _started = true;
     frames.start(payload, relay: this.layer != null);
     const body =
         'return window.glazePlugins ? window.glazePlugins.setup(payload) : -1;';
@@ -199,7 +223,9 @@ class PluginChatRuntime implements PluginHookRunner {
     if (layer != null) {
       final count = await layer.callAsyncJs(
         body,
-        arguments: {'payload': frames.pageSetup('panels')},
+        arguments: {
+          'payload': {...frames.pageSetup('panels'), 'owner': _owner},
+        },
       );
       if (count is! num || count < 0) {
         debugPrint('[PluginRuntime] plugin host missing in the plugin layer');
@@ -208,37 +234,88 @@ class PluginChatRuntime implements PluginHookRunner {
     }
     final count = await bridge.callAsyncJs(
       body,
-      arguments: {'payload': frames.pageSetup(layer == null ? 'all' : 'chat')},
+      arguments: {
+        'payload': {
+          ...frames.pageSetup(layer == null ? 'all' : 'chat'),
+          'owner': _owner,
+        },
+      },
     );
     _ready = count is num && count >= 0;
     if (!_ready) debugPrint('[PluginRuntime] plugin host missing in WebView');
   }
 
-  Future<void> teardown() async {
-    _ready = false;
-    frames.stop();
-    const body =
-        'if (window.glazePlugins) window.glazePlugins.teardown(); return true;';
-    await Future.wait([
-      bridge.callAsyncJs(body),
-      if (layer != null) layer!.callAsyncJs(body),
-    ]);
+  /// Stops the plugins [ids] at once; the others keep running. What the
+  /// removed ones still ask for is refused from here on.
+  void removePlugins(Set<String> ids) {
+    if (_disposed || ids.isEmpty) return;
+    frames.remove(ids);
+    fileHandlers = [
+      for (final e in fileHandlers)
+        if (!ids.contains(e.pluginId)) e,
+    ];
+    _order = [
+      for (final id in _order)
+        if (!ids.contains(id)) id,
+    ];
+    _mainsInLayer = _mainsInLayer.difference(ids);
+    _fireAll('window.glazePlugins.removePlugins(ids);', {'ids': ids.toList()});
   }
 
+  /// Starts the plugins of [payload] next to the running ones; [order] is
+  /// every plugin's place in the chain of hooks.
+  Future<void> addPlugins(
+    Map<String, Object?> payload, {
+    required List<String> order,
+  }) async {
+    if (!isReady) return;
+    final entries = _entries(payload);
+    final ids = {for (final p in entries) p['pluginId'] as String};
+    frames.add(payload, order: order);
+    final known = {..._order, ...ids};
+    _order = [
+      for (final id in order)
+        if (known.contains(id)) id,
+    ];
+    _mainsInLayer = {..._mainsInLayer.difference(ids), ..._inLayer(entries)};
+    const body = 'window.glazePlugins.addPlugins(payload); return true;';
+    final layer = this.layer;
+    // The layer first, as in [setup].
+    if (layer != null) {
+      await layer.callAsyncJs(
+        body,
+        arguments: {'payload': frames.pageSetup('panels', only: ids)},
+      );
+      if (!isReady) return;
+    }
+    await bridge.callAsyncJs(
+      body,
+      arguments: {
+        'payload': frames.pageSetup(layer == null ? 'all' : 'chat', only: ids),
+      },
+    );
+  }
+
+  /// Lets go of the pages. What a newer runtime has taken over is left alone,
+  /// callbacks and frames alike.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    if (bridge.onPluginRequest == _fromChat) {
-      bridge.onPluginRequest = null;
-    }
+    _ready = false;
+    frames.stop();
     final layer = this.layer;
-    if (layer != null) {
-      bridge.onPluginInsets = null;
-      if (layer.onPluginRequest == _fromLayer) {
-        layer.onPluginRequest = null;
-      }
+    if (bridge.onPluginInsets == _toLayer) bridge.onPluginInsets = null;
+    if (bridge.onPluginRequest == _fromChat) bridge.onPluginRequest = null;
+    if (layer?.onPluginRequest == _fromLayer) layer?.onPluginRequest = null;
+    if (!_started) return;
+    for (final page in [bridge.callAsyncJs, ?layer?.callAsyncJs]) {
+      unawaited(
+        page(
+          'if (window.glazePlugins) window.glazePlugins.teardown(owner); return true;',
+          arguments: {'owner': _owner},
+        ).catchError((Object _) => null),
+      );
     }
-    unawaited(teardown().catchError((Object _) {}));
   }
 
   void _relayEmit(
@@ -292,11 +369,16 @@ class PluginChatRuntime implements PluginHookRunner {
     );
   }
 
-  void dispatchEvent(String type, Map<String, Object?> payload) =>
-      _fireAll('window.glazePlugins.dispatchEvent(type, payload);', {
-        'type': type,
-        'payload': {...payload, 'at': DateTime.now().toUtc().toIso8601String()},
-      });
+  /// [only]: just to this plugin's frames.
+  void dispatchEvent(
+    String type,
+    Map<String, Object?> payload, {
+    String? only,
+  }) => _fireAll('window.glazePlugins.dispatchEvent(type, payload, only);', {
+    'type': type,
+    'payload': {...payload, 'at': DateTime.now().toUtc().toIso8601String()},
+    'only': only,
+  });
 
   void pushVars(String pluginId, String scope, Map<String, dynamic> root) {
     frames.updateVars(pluginId, scope, root);
@@ -306,6 +388,18 @@ class PluginChatRuntime implements PluginHookRunner {
       'value': root,
     });
   }
+
+  /// Keeps what new panels of [pluginId] start with in step with what it
+  /// saved.
+  void storageChanged(String pluginId, Map<String, String> values) =>
+      frames.update(pluginId, {'storage': values});
+
+  /// Has the frames of [pluginId], or of every plugin, look the files at
+  /// [paths] up again. A path ending in `/` stands for everything in it.
+  void filesChanged(String? pluginId, List<String> paths) => _fireAll(
+    'window.glazePlugins.filesChanged(pluginId, paths);',
+    {'pluginId': pluginId, 'paths': paths},
+  );
 
   /// Message order and roles for message panels and message actions.
   void setMessages(
@@ -350,15 +444,38 @@ class PluginChatRuntime implements PluginHookRunner {
       'chatId': chatId(),
       'at': DateTime.now().toUtc().toIso8601String(),
     };
+    final sending = type == 'send:before';
+    final watch = Stopwatch()..start();
+    // What the page may take, and a little more for a page that hangs.
+    Map<String, Object?>? limits() {
+      if (!sending) return null;
+      final left = sendTotalLimit - watch.elapsed;
+      return {
+        'each': sendLimit.inMilliseconds,
+        'total': left.isNegative ? 0 : left.inMilliseconds,
+      };
+    }
+
+    Duration timeout() => sending
+        ? sendTotalLimit - watch.elapsed + const Duration(seconds: 2)
+        : const Duration(seconds: 130);
+    void slow(Object? result) {
+      if (!sending || result is! Map || result['slow'] is! List) return;
+      for (final id in result['slow'] as List) {
+        if (_order.contains(id)) onSlowPlugin?.call(id as String);
+      }
+    }
+
     try {
       final preparing = type == 'generation:prepare';
       final order = _order;
       if (_mainsInLayer.isEmpty && !preparing) {
         final result = await bridge.callAsyncJs(
-          'return await window.glazePlugins.intercept(type, payload);',
-          arguments: {'type': type, 'payload': full},
-          timeout: const Duration(seconds: 130),
+          'return await window.glazePlugins.intercept(type, payload, null, limits);',
+          arguments: {'type': type, 'payload': full, 'limits': limits()},
+          timeout: timeout(),
         );
+        slow(result);
         return result is Map ? Map<String, dynamic>.from(result) : null;
       }
       // Main scripts in both pages: each run of plugins that are in the same
@@ -374,14 +491,16 @@ class PluginChatRuntime implements PluginHookRunner {
         }
         if (run.isEmpty) continue;
         final result = await page(
-          'return await window.glazePlugins.intercept(type, payload, only);',
+          'return await window.glazePlugins.intercept(type, payload, only, limits);',
           arguments: {
             'type': type,
             'payload': {...full, 'text': text},
             'only': run,
+            'limits': limits(),
           },
-          timeout: const Duration(seconds: 130),
+          timeout: timeout(),
         );
+        slow(result);
         // Reject stale replies after teardown, a chat change or revocation.
         if (preparing &&
             (!isReady ||

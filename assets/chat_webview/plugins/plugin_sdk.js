@@ -547,6 +547,8 @@
   }
 
   /* ---------- Files ---------- */
+  // Drops what was looked up of the files at these paths.
+  var forgetFiles = function () {};
   var FILE_PATH = /^files\/(chat|global|tmp)\/[^/]+$/;
   if (glaze.files) {
     /** Virtual path of a plugin file (no existence check). */
@@ -557,14 +559,45 @@
     // Images, audio and links in plugin HTML may point at plugin files; a
     // null-origin frame cannot load those, so swap in data URLs.
     var resolved = new Map();
+    var MISS_MS = 1000;
     var fileJob = function (value) {
       var job = resolved.get(value);
       if (!job) {
-        job = glaze.files.dataUrl(value).catch(function () { return null; });
+        job = glaze.files.dataUrl(value).catch(function () { return null; }).then(function (url) {
+          // Not there (yet): asked again before long. Not at once, because
+          // writing the files that are there into a stylesheet has it read
+          // again, missing ones included.
+          if (!url) setTimeout(function () { if (resolved.get(value) === job) resolved.delete(value); }, MISS_MS);
+          return url;
+        });
         resolved.set(value, job);
       }
       return job;
     };
+    forgetFiles = function (paths) {
+      (paths || []).forEach(function (path) {
+        path = String(path);
+        if (path.slice(-1) !== '/') { resolved.delete(path); return; }
+        resolved.forEach(function (job, key) { if (key.indexOf(path) === 0) resolved.delete(key); });
+      });
+    };
+    // The app tells every frame what was written; the frame that did it is
+    // told here, before the plugin goes on and shows the file again.
+    var changes = function (name, pathsOf) {
+      var run = glaze.files[name];
+      if (!run) return;
+      glaze.files[name] = function () {
+        var args = arguments;
+        return run.apply(this, args).then(function (result) {
+          forgetFiles(pathsOf(result, args));
+          return result;
+        });
+      };
+    };
+    var pathOf = function (info) { return info && info.path; };
+    changes('save', function (path) { return [path]; });
+    changes('remove', function (_, args) { return [glaze.files.url(args[0], args[1] && args[1].scope)]; });
+    changes('pick', function (list) { return (Array.isArray(list) ? list : []).map(pathOf); });
     var resolveElement = function (el) {
       ['src', 'href', 'poster'].forEach(function (attr) {
         var value = el.getAttribute && el.getAttribute(attr);
@@ -917,7 +950,11 @@
   function withTimeout(promise, ms) {
     if (!ms) return promise;
     return new Promise(function (resolve, reject) {
-      var t = setTimeout(function () { reject(new Error('timeout')); }, ms);
+      var t = setTimeout(function () {
+        var e = new Error('timeout');
+        e.late = true;
+        reject(e);
+      }, ms);
       promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
     });
   }
@@ -931,6 +968,12 @@
     var allowEmpty = type !== 'generation:success';
     var timeout = type === 'generation:prepare' ? 0 : 5000;
     var contexts = [];
+    // A handler was given up on; the host says so to the user.
+    var slow = false;
+    var answer = function (result) {
+      if (slow) result.slow = true;
+      return result;
+    };
     for (var i = 0; i < list.length; i++) {
       let draft = text, cancelled = false, reason = null, active = true;
       const added = [];
@@ -968,15 +1011,16 @@
           contexts.push({ ...added[j], handler: i });
         }
         text = draft;
-        if (cancelled) return { text: text, cancelled: true, message: reason };
+        if (cancelled) return answer({ text: text, cancelled: true, message: reason });
       } catch (e) {
         active = false;
+        if (e && e.late === true) slow = true;
         console.error('[plugin] ' + type, e);
       }
     }
-    return contexts.length
+    return answer(contexts.length
       ? { text: text, cancelled: false, contexts: contexts }
-      : { text: text, cancelled: false };
+      : { text: text, cancelled: false });
   }
 
   var MAX_CONTEXTS = 8;
@@ -1037,6 +1081,9 @@
       }
       case 'vars':
         varCache[d.scope === 'global' ? 'global' : 'chat'] = d.value || {};
+        return;
+      case 'files':
+        forgetFiles(d.paths);
         return;
       case 'emit':
         runHandlers(emitHandlers.get(d.event), d.detail);

@@ -8,6 +8,7 @@ import '../../../core/services/memory_prompt_presets.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
 import '../../settings/api_settings_screen.dart';
+import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/editor_actions.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/menu_group.dart';
@@ -181,6 +182,16 @@ class _MemoryGenerationSettingsSheetState
               bottom: MediaQuery.paddingOf(bodyContext).bottom + 24,
             ),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
+                child: Text(
+                  'memory_settings_scope'.tr(),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: context.cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
               ...capture.build(context),
               MenuCollapsibleSection(
                 label: 'memory_section_writing'.tr(),

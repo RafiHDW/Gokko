@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/memory_catalog_repo.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
@@ -147,7 +149,6 @@ void main() {
       const book = MemoryBook(
         id: 'book1',
         sessionId: 'session1',
-        settings: MemoryBookSettings(memoryMode: 'balanced'),
         entries: [
           MemoryEntry(
             id: 'mem1',
@@ -166,6 +167,10 @@ void main() {
           ),
         ],
       );
+      SharedPreferences.setMockInitialValues({});
+      await container
+          .read(memoryGlobalSettingsProvider.notifier)
+          .save(const MemoryGlobalSettings(memoryMode: 'balanced'));
       await container.read(memoryBookRepoProvider).put(book);
       await container
           .read(memoryCatalogRepoProvider)

@@ -690,6 +690,26 @@ void main() {
         isEmpty,
       );
     });
+
+    test('flags image generation the same way, and never asks for it', () {
+      for (final call in [
+        'await tavo.image.generate("cat");',
+        'await glaze.images.generate("cat");',
+        'await gokko.images.generate("cat");',
+      ]) {
+        final package = readPluginPackage(zip(packageFiles(main: call)));
+        expect(unsupportedPluginFeatures(package), {
+          UnsupportedPluginFeature.images,
+        }, reason: call);
+      }
+      // Shown as "Not supported", without a switch, like text-to-speech.
+      expect(PluginPermission.all, isNot(contains(PluginPermission.images)));
+      expect(PluginPermission.asking, isNot(contains(PluginPermission.images)));
+      final en =
+          jsonDecode(File('assets/translations/en.json').readAsStringSync())
+              as Map;
+      expect(en['plugins_permission_images'], en['plugins_permission_tts']);
+    });
   });
 
   group('PluginLocalizer', () {

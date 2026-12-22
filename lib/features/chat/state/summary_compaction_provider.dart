@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/summary_block.dart';
+import '../../memory/state/auto_run_backoff_provider.dart';
+import '../services/summary_error_text.dart';
 import '../services/summary_generation_service.dart';
 
 /// A manual run that found nothing to retell: everything not yet in the
@@ -113,36 +115,43 @@ class SummaryCompactionNotifier extends Notifier<SummaryCompactionState> {
   /// block, until nothing is left. Returns when the run has settled; the
   /// state carries everything a reader needs meanwhile. A second call for a
   /// session already running is ignored. [newestOnly] retells everything
-  /// but the newest messages, whatever the manual tail is set to.
+  /// but the newest messages, whatever the manual tail is set to. [automatic]
+  /// does what the run after a reply would do: the reader repeats one that
+  /// failed.
   Future<void> compact({
     required String charId,
     required ChatSession session,
     bool newestOnly = false,
+    bool automatic = false,
   }) async {
     final sessionId = session.id;
     if (_tokens.containsKey(sessionId)) return;
     final token = CancelToken();
     _tokens[sessionId] = token;
     _put(sessionId, SummaryCompactionRun(startedAt: DateTime.now()));
+    final generator = ref.read(summaryGenerationServiceProvider);
+    final backoff = ref.read(autoRunBackoffProvider.notifier);
     try {
-      final result = await ref
-          .read(summaryGenerationServiceProvider)
-          .compact(
-            charId: charId,
-            session: session,
-            force: true,
-            newestOnly: newestOnly,
-            cancelToken: token,
-            onProgress: (progress) {
-              // A progress call from a run that has been replaced is stale.
-              if (!identical(_tokens[sessionId], token)) return;
-              final run = state.run(sessionId);
-              if (run != null) {
-                _put(sessionId, run.copyWith(progress: progress));
-              }
-            },
-          );
-      if (!result.changed && !token.isCancelled) {
+      final result = await generator.compact(
+        charId: charId,
+        session: session,
+        force: !automatic,
+        newestOnly: newestOnly,
+        cancelToken: token,
+        onProgress: (progress) {
+          // A progress call from a run that has been replaced is stale.
+          if (!identical(_tokens[sessionId], token)) return;
+          final run = state.run(sessionId);
+          if (run != null) {
+            _put(sessionId, run.copyWith(progress: progress));
+          }
+        },
+      );
+      if (result.discarded > 0 && !result.changed) {
+        throw const SummaryChainException('changed');
+      }
+      await backoff.clear(AutoRunKind.summary, sessionId);
+      if (!result.changed && !token.isCancelled && !automatic) {
         throw SummaryNothingToCompact(
           historyTokens: result.historyTokens,
           tailTokens: result.tailTokens,
@@ -159,6 +168,19 @@ class SummaryCompactionNotifier extends Notifier<SummaryCompactionState> {
           error: e,
           seq: ++_failureSeq,
         ),
+      );
+      if (e is SummaryNothingToCompact ||
+          (e is SummaryChainException && e.reason == 'busy')) {
+        return;
+      }
+      // Automatic runs start over after the reader's own, and this one failed.
+      await backoff.failed(
+        AutoRunKind.summary,
+        sessionId,
+        messageCount: session.messages.length,
+        setup: await generator.setupId(sessionId),
+        reason: summaryErrorText(e),
+        startOver: true,
       );
     } finally {
       if (identical(_tokens[sessionId], token)) {
