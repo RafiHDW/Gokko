@@ -255,13 +255,50 @@ class _QuietBlock extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: _kQuietGutter),
     child: Material(
-      color: Color.alphaBlend(
-        context.cs.primary.withValues(alpha: 0.07),
-        context.cs.surfaceContainer,
-      ),
+      color: _quietFill(context),
       borderRadius: context.glazeBorderRadius(kGlazeCardRadius),
       clipBehavior: Clip.antiAlias,
       child: child,
+    ),
+  );
+}
+
+Color _quietFill(BuildContext context) => Color.alphaBlend(
+  context.cs.primary.withValues(alpha: 0.07),
+  context.cs.surfaceContainer,
+);
+
+/// The rows of one quiet group as a sliver, for a list too long to build whole.
+/// Give it its title with an item-less [MenuGroup] above.
+class SliverQuietRows extends StatelessWidget {
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  const SliverQuietRows({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: const EdgeInsets.symmetric(horizontal: _kQuietGutter),
+    sliver: DecoratedSliver(
+      decoration: BoxDecoration(
+        color: _quietFill(context),
+        borderRadius: context.glazeBorderRadius(kGlazeCardRadius),
+      ),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        sliver: SliverList.builder(
+          itemCount: itemCount,
+          // The ripple needs a surface above the fill, which is no Material.
+          itemBuilder: (context, i) => Material(
+            type: MaterialType.transparency,
+            child: itemBuilder(context, i),
+          ),
+        ),
+      ),
     ),
   );
 }

@@ -391,11 +391,10 @@ void main() {
     final next = read(activeApiConfigProvider)!.name == 'Local model'
         ? 'Second model'
         : 'Local model';
+    await f.library.tap(find.text(read(activeApiConfigProvider)!.name).first);
     await f.library.tap(find.text(next));
     expect(read(activeApiConfigProvider)!.name, next);
-    if (find.text('API Configs').evaluate().isNotEmpty) {
-      await f.library.back();
-    }
+    await f.library.back();
     await openFromMenu(ChatMenuAction.preset);
     await f.library.tap(find.text('Vivid prose'));
     expect(read(activePresetIdProvider), 'Vivid prose');

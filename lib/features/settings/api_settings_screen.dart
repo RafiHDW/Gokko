@@ -46,6 +46,10 @@ class ApiSettingsScreen extends ConsumerStatefulWidget {
   final bool startExpanded;
   final bool inSetup;
 
+  /// Which half Setup's own tabs ask for, and how a swipe asks them back.
+  final bool showAgents;
+  final ValueChanged<bool>? onShowAgents;
+
   /// Scrolls to this section once the first frame is laid out. The Prompt
   /// Inspector's cutoff notice uses it to land on the context window rather
   /// than at the top of a long form.
@@ -55,6 +59,8 @@ class ApiSettingsScreen extends ConsumerStatefulWidget {
     super.key,
     this.startExpanded = false,
     this.inSetup = false,
+    this.showAgents = false,
+    this.onShowAgents,
     this.focusSection,
   });
 
@@ -63,9 +69,12 @@ class ApiSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
-  /// 0 = LLM, 1 = agents. A deep link at the MemoryBook slot opens straight on
+  /// 0 = connection, 1 = agents. A deep link at the MemoryBook slot opens straight on
   /// the tab that holds it.
-  late int _tab = widget.focusSection == ApiSettingsSection.memoryBook ? 1 : 0;
+  late int _tab =
+      widget.showAgents || widget.focusSection == ApiSettingsSection.memoryBook
+      ? 1
+      : 0;
 
   late final ApiSettingsForm _form;
   late final ApiConnectionProbe _probe;
@@ -97,6 +106,17 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     _probe = ApiConnectionProbe(_form, ref.read(apiTransportPickerProvider));
     _form.addListener(_rebuild);
     _probe.addListener(_rebuild);
+  }
+
+  @override
+  void didUpdateWidget(ApiSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.inSetup) _tab = widget.showAgents ? 1 : 0;
+  }
+
+  void _setTab(int tab) {
+    if (widget.onShowAgents case final show?) return show(tab == 1);
+    setState(() => _tab = tab);
   }
 
   void _rebuild() {
@@ -189,7 +209,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       onBack: _goBack,
       scrollController: _tab == 0 ? _llmScroll : _agentsScroll,
       actions: [
-        if (hasConfigs)
+        if (hasConfigs && _tab == 0)
           SheetViewAction(
             icon: const Icon(Icons.add_rounded),
             color: context.cs.onSurface,
@@ -211,21 +231,18 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     );
   }
 
-  /// Height of the band the LLM / Agents pill sits in: the pill strip's own
+  /// Height of the band the Connection / Agents pill sits in: the pill strip's own
   /// height (it grows with the text scale) plus its vertical margins.
   static double _tabBandHeight(BuildContext context) =>
       math.max(44.0, MediaQuery.textScalerOf(context).scale(14) + 28) + 16;
 
   Widget _buildTabs() => GlazeTabBar(
     tabs: [
-      GlazeTabItem(
-        label: 'tab_llm'.tr(),
-        icon: Icons.chat_bubble_outline_rounded,
-      ),
+      GlazeTabItem(label: 'tab_api'.tr(), icon: Icons.cloud_outlined),
       GlazeTabItem(label: 'studio_agents'.tr(), icon: Icons.smart_toy_outlined),
     ],
     activeIndex: _tab,
-    onChanged: (i) => setState(() => _tab = i),
+    onChanged: _setTab,
   );
 
   Widget _buildError(Object error) => Center(
@@ -267,7 +284,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     final tabs = SwipeTabSwitcher(
       index: _tab,
       length: 2,
-      onChanged: (i) => setState(() => _tab = i),
+      onChanged: _setTab,
       child: TabSlideSwitcher(
         index: _tab,
         child: _tab == 0
@@ -278,7 +295,9 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
               ),
       ),
     );
-    // The LLM / Agents pill heads the content and scrolls away with it: the
+    // Setup has these two in its own tabs.
+    if (widget.inSetup) return tabs;
+    // The Connection / Agents pill heads the content and scrolls away with it: the
     // bodies get extra top padding for it, and it slides up by however far
     // the active body has scrolled, clipped to its own band so it never
     // drifts over the header.

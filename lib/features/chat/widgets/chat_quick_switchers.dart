@@ -18,6 +18,7 @@ import '../../presets/preset_list_screen.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/api_settings_screen.dart';
 import '../services/drawer_item_launcher.dart';
+import 'chat_model_sheet.dart';
 
 /// Opens a 1-tap switcher sheet for writing presets from chat.
 Future<void> showChatPresetSwitcher(
@@ -121,8 +122,8 @@ void _openPresetManager(BuildContext context, WidgetRef ref, String charId) {
   );
 }
 
-/// Opens a 1-tap switcher sheet for API connections from chat.
-Future<void> showChatApiSwitcher(
+/// Opens the model sheet, or the API screen while there is no connection.
+Future<void> showChatModelPicker(
   BuildContext context,
   WidgetRef ref, {
   required String charId,
@@ -132,48 +133,16 @@ Future<void> showChatApiSwitcher(
     await DrawerItemLauncher(ref: ref, charId: charId).open(context, 'api');
     return;
   }
-
-  await PresetSwitcher.show(
+  await showChatModelSheet(
     context,
-    title: 'settings_api_configs_title'.tr(),
-    addAction: PresetSwitcherAction(
-      icon: Icons.tune_rounded,
-      label: 'tab_api'.tr(),
-      closesSwitcher: true,
-      onTap: () => _openApiManager(context, ref),
-    ),
-    entriesBuilder: (_, sheetRef) {
-      final list = sheetRef.watch(apiListProvider).value ?? const <ApiConfig>[];
-      final active = sheetRef.watch(activeApiConfigProvider);
-
-      return [
-        for (final config in list)
-          PresetSwitcherEntry(
-            id: config.id,
-            label: config.name.isNotEmpty
-                ? config.name
-                : config.model.isNotEmpty
-                ? config.model
-                : 'unnamed_entry'.tr(),
-            sublabel: _apiSublabel(config),
-            isActive: active?.id == config.id,
-            onSelect: () => unawaited(setActiveApiConfig(sheetRef, config.id)),
-          ),
-      ];
+    onEditConnection: () {
+      if (context.mounted) openConnectionSettings(context, ref);
     },
   );
 }
 
-String? _apiSublabel(ApiConfig config) {
-  final parts = <String>[
-    if (config.model.isNotEmpty) config.model,
-    if (config.endpoint.isNotEmpty)
-      config.endpoint.replaceAll(RegExp(r'https?://'), '').split('/').first,
-  ];
-  return parts.isEmpty ? null : parts.join(' • ');
-}
-
-void _openApiManager(BuildContext context, WidgetRef ref) {
+/// Opens the connection form over the chat, or beside it on desktop.
+void openConnectionSettings(BuildContext context, WidgetRef ref) {
   if (isDesktopLayout(context)) {
     togglePanelInRightSidebar(
       ref,

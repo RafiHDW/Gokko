@@ -247,6 +247,7 @@ export class InteractionDispatch {
       'inject-click': (e, el) => bridge._sendToFlutter('onInjectClick', [el.dataset.messageId]),
       'output-limit-click': (e, el) => bridge._sendToFlutter('onOutputLimitClick', [el.dataset.messageId]),
       'macro-limit-click': (e, el) => bridge._sendToFlutter('onMacroLimitClick', [el.dataset.messageId]),
+      'error-fix-click': (e, el) => bridge._sendToFlutter('onErrorFixClick', [el.dataset.messageId]),
       // Copies through Flutter, the same way the selection bar does: the page
       // clipboard API is not available on every WebView the chat runs in.
       'copy-code': (e, el) => {

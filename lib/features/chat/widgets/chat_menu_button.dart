@@ -28,16 +28,11 @@ enum ChatMenuAction {
   final String labelKey;
 }
 
-/// What belongs to this chat, what drives it, and how it looks.
+/// What answers and as whom, what it knows, and how to look at it.
 const _groups = [
-  [ChatMenuAction.inspector, ChatMenuAction.memory],
-  [
-    ChatMenuAction.api,
-    ChatMenuAction.preset,
-    ChatMenuAction.lorebooks,
-    ChatMenuAction.personas,
-  ],
-  [ChatMenuAction.customize],
+  [ChatMenuAction.api, ChatMenuAction.preset, ChatMenuAction.personas],
+  [ChatMenuAction.lorebooks, ChatMenuAction.memory],
+  [ChatMenuAction.customize, ChatMenuAction.inspector],
 ];
 
 typedef _PluginItem = ({PluginActionKind kind, PluginActionEntry entry});
@@ -137,7 +132,7 @@ class ChatMenuButton extends ConsumerWidget {
     return switch (action) {
       ChatMenuAction.inspector => tool('inspector'),
       ChatMenuAction.memory => tool('memory'),
-      ChatMenuAction.api => showChatApiSwitcher(context, ref, charId: charId),
+      ChatMenuAction.api => showChatModelPicker(context, ref, charId: charId),
       ChatMenuAction.preset => showChatPresetSwitcher(
         context,
         ref,
@@ -169,7 +164,7 @@ class _MenuRow extends ConsumerWidget {
       case ChatMenuAction.api:
         final api = ref.watch(activeApiConfigProvider);
         if (api == null) return null;
-        return api.name.isNotEmpty ? api.name : api.model;
+        return api.model.isNotEmpty ? api.model : api.name;
       case ChatMenuAction.preset:
         return ref.watch(effectivePresetForChatProvider(chat))?.name;
       case ChatMenuAction.personas:

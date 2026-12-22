@@ -1364,6 +1364,20 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.error-fix-btn {
+  cursor: pointer;
+  display: block;
+  margin: 0 12px 12px 38px;
+  padding: 9px 16px;
+  border: none;
+  border-radius: 999px;
+  background-color: rgba(var(--error-rgb, 255, 69, 58), 0.16);
+  color: var(--text-color, #e0e0e0);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.error-fix-btn:active { background-color: rgba(var(--error-rgb, 255, 69, 58), 0.28); }
 .error-provider-chip {
   display: inline-flex;
   align-items: center;

@@ -439,6 +439,7 @@ void main() {
         'onInjectClick',
         'onOutputLimitClick',
         'onMacroLimitClick',
+        'onErrorFixClick',
         'onImgRetry',
         'onImgEnableRetry',
         'onImgFind',

@@ -155,6 +155,7 @@ export class Renderer {
       section.dataset.sourceText = messageData.sourceText;
     }
     if (reasoning) section.dataset.reasoning = reasoning;
+    if (messageData.errorFix) section.dataset.errorFix = messageData.errorFix;
     if (isLast && this._roleKey(role) === 'char') section.dataset.isLast = 'true';
     if (messageData.personaName) section.dataset.personaName = messageData.personaName;
     if (messageData.messageIndex != null) section.dataset.messageIndex = String(messageData.messageIndex);
@@ -556,6 +557,17 @@ if (messageData.isEditing) classes.push('editing');
       messageId: m.id,
     });
     win.appendChild(content);
+
+    // Flutter names what would fix this failure, if it knows.
+    if (m.errorFix) {
+      const fix = document.createElement('button');
+      fix.type = 'button';
+      fix.className = 'error-fix-btn';
+      makeControl(fix, 'error-fix-click');
+      fix.dataset.messageId = m.id;
+      fix.textContent = m.errorFix;
+      win.appendChild(fix);
+    }
     return win;
   }
 
@@ -1146,6 +1158,7 @@ if (messageData.isEditing) classes.push('editing');
         id: sectionEl.dataset.messageId,
         text: text,
         role: sectionEl.classList.contains('user') ? 'user' : 'char',
+        errorFix: sectionEl.dataset.errorFix,
       }));
     } else {
       const host = this._createContentContainer();

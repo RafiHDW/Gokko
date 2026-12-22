@@ -136,6 +136,10 @@ class ChatWebViewCallbacks {
     messageActions.onOutputLimitClick?.call(id);
   }
 
+  void onErrorFixClick(String id) {
+    messageActions.onErrorFixClick?.call(id);
+  }
+
   void onMacroLimitClick(String id) {
     messageActions.onMacroLimitClick?.call(id);
   }

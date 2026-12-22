@@ -326,6 +326,7 @@ class ChatBridgeController {
   /// The "Macro limit reached" chip under a reply whose prompt had a macro
   /// clamped by `MacroLimits`. Carries the message id.
   void Function(String id)? onMacroLimitClick;
+  void Function(String id)? onErrorFixClick;
   // `blockIndex` addresses one image block of the message; null when the tap
   // did not come from an image gen block.
   void Function(String instruction, String messageId, int? blockIndex)?
@@ -599,6 +600,8 @@ class ChatBridgeController {
         onOutputLimitClick?.call(s);
       case 'onMacroLimitClick':
         onMacroLimitClick?.call(s);
+      case 'onErrorFixClick':
+        onErrorFixClick?.call(s);
       case 'onRerunCleaner':
         onRerunCleaner?.call(s);
     }
