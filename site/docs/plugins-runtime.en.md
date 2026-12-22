@@ -36,7 +36,7 @@ gokko.plugin.on('generation:prepare', async (event) => {
 });
 ```
 
-A handler may be `async`. Handlers run one after another, each one sees the text after the previous ones. If a handler throws, its changes are dropped. `send:before` and `generation:success` handlers have 5 seconds; `generation:prepare` handlers have no limit of their own, but keep them quick: the reply waits for them.
+A handler may be `async`. Handlers run one after another, each one sees the text after the previous ones. If a handler throws, its changes are dropped. `send:before` and `generation:success` handlers have 5 seconds, and all plugins together at most 10 before a message is sent: a plugin that takes longer is skipped and the user is told; `generation:prepare` handlers have no limit of their own, but keep them quick: the reply waits for them.
 
 Every event also has `type`, `chatId`, `source` (what started it) and `at` (the time, ISO 8601); the generation hooks have `generationId`.
 

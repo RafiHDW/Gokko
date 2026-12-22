@@ -1815,7 +1815,7 @@ referenced file exists and that no path escapes the package.
 **Permissions** (`PluginPermission`): `composer`, `messages`, `variables`
 (the plugin's own: chat, message and global scopes), `variables.shared` (the
 `shared` scope; the variables methods check the scope they are given),
-`files`, `generate`, `images`, `network`, and the library and chats split by
+`files`, `generate`, `network`, and the library and chats split by
 what is done. Reading the library is one permission per kind,
 and so is changing it: `library.<read|create|update|delete>.<kind>` with
 kind `characters|personas|presets|lorebooks|regex|themes`; other chats are
@@ -1828,8 +1828,8 @@ asks for; the user can take any of them away on the plugin's detail screen
 (`InstalledPlugin.revoked`), and `InstalledPlugin.allows` is the one check the
 bridge, the frame policy and the events use. The SDK still builds methods
 whose permission was taken away, so a call reaches the app and is refused
-there. Creating, changing and deleting (`PluginPermission.asking`) and image
-generation also ask through a consent sheet: allow once, always allow
+there. Creating, changing and deleting (`PluginPermission.asking`) also ask
+through a consent sheet: allow once, always allow
 (`InstalledPlugin.grants`) or deny, which switches the permission off; on the
 detail screen each is Ask, Always or Off. Every permission check goes
 through `PluginBridgeService._require` and is counted in the plugin's request
@@ -1855,9 +1855,14 @@ first (version, new permissions); a package from another author
 (`isSamePluginAuthor`) is installed as a new plugin: the old record, data
 folder and chat variables are dropped. The import flow then shows the
 permission sheet (`showPluginPermissionsSheet`). Grants and revocations live in
-`registry.json`. Permissions that ask are read live; revoking another one
-restarts the chat's frames. `images.generate` uses the app's own
-`ImageGenService`.
+`registry.json`. Permissions that ask are read live. Revoking another one, or
+changing a plugin's hosts or settings, restarts that plugin's frames and no
+others: `PluginChatHost` compares plugin by plugin, takes the changed ones down
+at once (`removePlugins`) and adds them back when their documents are made
+(`addPlugins`). Settings never pass through the page, which is why a change
+restarts the plugin instead of being sent to it. `images` (and Tavo's `tts`)
+is not offered: a plugin may ask for it, the Permissions tab says it is not
+supported, and `images.generate` always fails.
 
 **Network.** Internet access has three modes, set in the permissions' own
 Internet group: off (`network` revoked), listed hosts and any host
@@ -1937,6 +1942,9 @@ pause after a no.
 in that folder holds install order, the enabled flag, saved settings and
 grants. Plugin-owned data (the `localStorage` shim, `glaze.files.*` with
 `chat`, `global` and `tmp` scopes) lives in `<data>/plugin_data/<id>/`;
+changes to the shim that come close together are written once
+(`PluginStorageBuffer`, 250 ms; flushed when the chat closes, the app goes to
+the background, or the folder is read or moved);
 `files/tmp` is cleared on start, a chat's `files/chat/<session>` goes with the
 chat (session ids are reused), scopes other than those three are refused, and
 all files of one plugin together are capped at 256 MB. The `localStorage`
@@ -2085,7 +2093,9 @@ floating-window rescue walk from `<html>`, so boxes a script hangs next to
 **Hooks.** `PluginChatHost` (wraps the chat screen) starts the runtime once the
 chat bridge is published and registers a `PluginHookRunner` in
 `pluginHookRegistryProvider`; core chat code only sees that port.
-- `send:before` — `ChatNotifier._sendMessage`, before auto-translation; may
+- `send:before` — `ChatNotifier._sendMessage`, before auto-translation; a
+  plugin gets six seconds and all of them ten, then the text goes without it
+  and the user is told once (`onSlowPlugin`); may
   rewrite or cancel.
 - `generation:prepare` — `StreamGenerationService.run`, on a copy of the
   session passed to prompt collection only; never persisted. A handler may

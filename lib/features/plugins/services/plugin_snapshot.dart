@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/plugin_manifest.dart';
+import '../runtime/plugin_storage_buffer.dart';
 import 'kept_plugin_data.dart';
 import 'plugin_manifest_parser.dart';
 import 'plugin_package_reader.dart';
@@ -72,6 +73,7 @@ class PluginSnapshot {
       if (_keepPackageFile(rel)) out['$backupPackages/$rel'] = file;
     }
     if (!withData) return out;
+    await PluginStorageBuffer.flushAll();
     for (final (rel, file) in await _list(store.dataRoot)) {
       if (_keepDataFile(rel, logs: true)) out['$backupData/$rel'] = file;
     }
@@ -104,6 +106,7 @@ class PluginSnapshot {
   Future<void> restoreBackup(Future<void> Function() write) async {
     final settler = PluginPermissionSettler(store);
     final before = await settler.capture();
+    await PluginStorageBuffer.flushAll();
     for (final path in [store.root, store.dataRoot]) {
       final dir = Directory(path);
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -431,10 +434,13 @@ class PluginSnapshot {
       if (!rel.endsWith('.tmp')) ('package', rel, file),
   ];
 
-  Future<List<(String, String, File)>> _dataFiles(String id) async => [
-    for (final (rel, file) in await _list(store.dataDir(id)))
-      if (_keepDataFile('$id/$rel', logs: false)) ('data', rel, file),
-  ];
+  Future<List<(String, String, File)>> _dataFiles(String id) async {
+    await PluginStorageBuffer.flush(store.dataDir(id));
+    return [
+      for (final (rel, file) in await _list(store.dataDir(id)))
+        if (_keepDataFile('$id/$rel', logs: false)) ('data', rel, file),
+    ];
+  }
 
   Map<String, List<int>> _unpack(Uint8List bytes) {
     final out = <String, List<int>>{};
@@ -487,6 +493,7 @@ class PluginSnapshot {
   }
 
   Future<void> _clearData(String id) async {
+    await PluginStorageBuffer.flush(store.dataDir(id));
     final data = Directory(store.dataDir(id));
     if (!await data.exists()) return;
     await for (final e in data.list(followLinks: false)) {

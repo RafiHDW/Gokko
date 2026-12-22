@@ -106,6 +106,7 @@ Future<Map<String, Object?>> savePluginFile(
   }
   await target.file.parent.create(recursive: true);
   await target.file.writeAsBytes(bytes, flush: true);
+  c.host.filesChanged(c.plugin.id, [target.virtualPath]);
   return _describe(target.file, target.virtualPath);
 }
 
@@ -366,6 +367,7 @@ Future<Object?> _remove(PluginCall c) async {
     scope: _scopeOption(c, 1),
   );
   if (await target.file.exists()) await target.file.delete();
+  c.host.filesChanged(c.plugin.id, [target.virtualPath]);
   return null;
 }
 

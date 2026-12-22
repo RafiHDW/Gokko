@@ -40,6 +40,9 @@
   var messageList = []; // [{id, role}] in chat order
   var busy = false;
   var currentChatId = null;
+  // The app's runtime the frames belong to; a runtime that was replaced may
+  // not take them down (`teardown`).
+  var owner = null;
   // 'all': every frame here. 'chat': all but chat panels, which are in the
   // plugin layer. 'panels': this is the plugin layer, chat panels only.
   var layer = 'all';
@@ -183,7 +186,7 @@
       queue: [],
       win: null,
     };
-    (opts.parent || document.body).appendChild(iframe);
+    (opts.parent || document.body).insertBefore(iframe, opts.before || null);
     // The plugin's own window is known once the wrapper has parsed; it is
     // bound when it first posts (see frameOf).
     state.wrapper = iframe.contentWindow;
@@ -206,7 +209,8 @@
     return state;
   }
 
-  // The app made no document for [state]: nothing it is asked is answered.
+  // The app made no document for [state], or it was taken down: nothing it is
+  // asked is answered, so nobody waits for it.
   function failFrame(state) {
     state.failed = true;
     pendingReplies.forEach(function (pending, id) {
@@ -242,6 +246,7 @@
     if (fitted === state) fitted = null;
     try { state.iframe.remove(); } catch (e) { /* already detached */ }
     if (state.holes) { refreshClips(); scheduleHoles(); }
+    failFrame(state);
   }
 
   function send(state, msg) {
@@ -432,12 +437,15 @@
     return Array.prototype.map.call(bytes, function (b) { return (b + 256).toString(16).slice(1); }).join('');
   }
 
-  function ask(state, msg, capMs) {
+  // Resolves null when the frame does not answer; [onLate] is told when that
+  // was for want of time.
+  function ask(state, msg, capMs, onLate) {
     if (state.failed) return Promise.resolve(null);
     return new Promise(function (resolve) {
       var id = 'r' + (++replySeq) + '-' + randomId();
       var timer = capMs ? setTimeout(function () {
         pendingReplies.delete(id);
+        if (onLate) onLate();
         resolve(null);
       }, capMs) : null;
       pendingReplies.set(id, {
@@ -657,6 +665,7 @@
           if (existing) removeFrame(existing);
           messageFrames.set(key, mountFrame(plugin, 'message', {
             panelId: panel.id, messageId: messageId, parent: host,
+            before: laterPanel(host, plugin, panel),
           }));
         });
       });
@@ -665,6 +674,23 @@
     messageFrames.forEach(function (state, key) {
       if (!seen.has(key)) { removeFrame(state); messageFrames.delete(key); }
     });
+  }
+
+  // The panel in [host] that [panel] goes before: a plugin started again
+  // keeps its place among the others.
+  function laterPanel(host, plugin, panel) {
+    var ids = Array.from(plugins.keys());
+    var place = function (p, panelId) {
+      var at = (p.panels || []).findIndex(function (x) { return x.id === panelId; });
+      return ids.indexOf(p.pluginId) * 1000 + at;
+    };
+    var mine = place(plugin, panel.id), found = null;
+    wrappers.forEach(function (f) {
+      if (f.iframe.parentNode !== host) return;
+      var at = place(f.plugin, f.panelId);
+      if (at > mine && (!found || at < found.at)) found = { at: at, el: f.iframe };
+    });
+    return found && found.el;
   }
 
   function lastMessage() {
@@ -762,8 +788,11 @@
   }
 
   /* ---------- Public API (called from Dart) ---------- */
-  function teardown() {
-    wrappers.forEach(removeFrame);
+  // [by]: the runtime asking; another one's frames stay.
+  function teardown(by) {
+    if (by != null && by !== owner) return;
+    owner = null;
+    Array.from(wrappers.values()).forEach(function (f) { removeFrame(f); });
     frames.clear();
     wrappers.clear();
     messageFrames.clear();
@@ -776,38 +805,76 @@
   function setup(payload) {
     payload = payload || {};
     teardown();
+    owner = payload.owner == null ? null : payload.owner;
     P = 'p' + randomId() + ':';
     layer = payload.layer === 'chat' || payload.layer === 'panels' ? payload.layer : 'all';
     refreshInsets();
     // The plugin layer is set up first and waits for these.
     if (layer === 'chat') callHandler('pluginInsets', insets);
-    var mainHere = layer !== 'panels';
-    var panelsHere = layer !== 'chat';
-    (payload.plugins || []).forEach(function (p) {
-      var plugin = Object.assign({}, p, {
-        subscriptions: new Set(),
-        prepareHandlers: 0,
-        // Kinds of hooks and notifications its permissions cover.
-        events: new Set(Array.isArray(p.events) ? p.events : []),
-      });
-      plugins.set(plugin.pluginId, plugin);
-      var chat = (plugin.panels || []).filter(function (panel) { return panel.placement === 'chat'; });
-      if (plugin.onePage) {
-        // Where the chat panels are.
-        if (!panelsHere) return;
-        var shared = mountFrame(plugin, 'panel', { panelId: chat[0].id, order: chat[0].order });
-        shared.hostsMain = true;
-        return;
-      }
-      if (mainHere && plugin.hasMain) mountFrame(plugin, 'main');
-      if (!panelsHere) return;
-      chat.forEach(function (panel) {
-        mountFrame(plugin, 'panel', { panelId: panel.id, order: panel.order });
-      });
-    });
+    (payload.plugins || []).forEach(startPlugin);
     raisePanels();
     scheduleReconcile();
     return plugins.size;
+  }
+
+  // Lays out the frames of one plugin; its message panels come with the next
+  // reconcile.
+  function startPlugin(p) {
+    var mainHere = layer !== 'panels';
+    var panelsHere = layer !== 'chat';
+    var plugin = Object.assign({}, p, {
+      subscriptions: new Set(),
+      prepareHandlers: 0,
+      // Kinds of hooks and notifications its permissions cover.
+      events: new Set(Array.isArray(p.events) ? p.events : []),
+    });
+    plugins.set(plugin.pluginId, plugin);
+    var chat = (plugin.panels || []).filter(function (panel) { return panel.placement === 'chat'; });
+    if (plugin.onePage) {
+      // Where the chat panels are.
+      if (!panelsHere) return;
+      var shared = mountFrame(plugin, 'panel', { panelId: chat[0].id, order: chat[0].order });
+      shared.hostsMain = true;
+      return;
+    }
+    if (mainHere && plugin.hasMain) mountFrame(plugin, 'main');
+    if (!panelsHere) return;
+    chat.forEach(function (panel) {
+      mountFrame(plugin, 'panel', { panelId: panel.id, order: panel.order });
+    });
+  }
+
+  // Takes down the plugins [ids]; the others keep running.
+  function removePlugins(ids) {
+    (ids || []).forEach(function (id) {
+      framesOf(id).forEach(function (f) { removeFrame(f); });
+      messageFrames.forEach(function (f, key) { if (f.plugin.pluginId === id) messageFrames.delete(key); });
+      plugins.delete(id);
+    });
+    scheduleReconcile();
+  }
+
+  // Starts plugins next to the running ones; `order` says where each goes.
+  function addPlugins(payload) {
+    payload = payload || {};
+    var list = payload.plugins || [];
+    removePlugins(list.map(function (p) { return p.pluginId; }));
+    list.forEach(startPlugin);
+    var all = new Map(plugins);
+    plugins.clear();
+    (payload.order || []).forEach(function (id) {
+      if (all.has(id)) { plugins.set(id, all.get(id)); all.delete(id); }
+    });
+    all.forEach(function (p, id) { plugins.set(id, p); });
+    raisePanels();
+    scheduleReconcile();
+  }
+
+  // Files of a plugin (null: of every plugin) were written or deleted.
+  function filesChanged(pluginId, paths) {
+    wrappers.forEach(function (f) {
+      if (pluginId == null || f.plugin.pluginId === pluginId) send(f, { type: P + 'files', paths: paths || [] });
+    });
   }
 
   function dispatchEvent(type, payload, onlyPluginId) {
@@ -846,8 +913,17 @@
   var MAX_CONTEXT_CHARS = 20000;
   var CONTEXT_ROLES = { system: true, user: true, assistant: true };
 
-  async function intercept(type, payload, only) {
+  // [limits]: `{ each, total }` in ms, how long one plugin and all of them
+  // may take. The ids of those given up on come back as `slow`, and what they
+  // did to the text is dropped.
+  async function intercept(type, payload, only, limits) {
     payload = Object.assign({}, payload || {});
+    var slow = [];
+    var until = limits ? performance.now() + limits.total : 0;
+    var done = function (result) {
+      if (slow.length) result.slow = slow;
+      return result;
+    };
     var text = typeof payload.text === 'string' ? payload.text : '';
     var contexts = [];
     var order = Array.from(plugins.values());
@@ -858,7 +934,12 @@
       var main = mainFrame(plugin.pluginId);
       if (!main) continue;
       var cap = type === 'generation:prepare' ? INTERCEPT_CAP_MS : 30000;
-      var result = await ask(main, { type: P + 'intercept', event: type, payload: Object.assign({}, payload, { text: text }) }, cap);
+      if (limits) cap = Math.max(1, Math.min(limits.each, until - performance.now()));
+      var late = false;
+      var result = await ask(main, { type: P + 'intercept', event: type, payload: Object.assign({}, payload, { text: text }) }, cap,
+        function () { late = true; });
+      // A handler the SDK gave up on, or a frame that said nothing at all.
+      if (late || (result && result.slow === true)) slow.push(plugin.pluginId);
       if (!result || typeof result.text !== 'string') continue;
       text = result.text;
       if (type === 'generation:prepare' && Array.isArray(result.contexts)) {
@@ -880,10 +961,10 @@
         });
       }
       if (result.cancelled) {
-        return { text: text, cancelled: true, cancelledBy: plugin.pluginId, message: result.message || null };
+        return done({ text: text, cancelled: true, cancelledBy: plugin.pluginId, message: result.message || null });
       }
     }
-    return contexts.length ? { text: text, cancelled: false, contexts: contexts } : { text: text, cancelled: false };
+    return done(contexts.length ? { text: text, cancelled: false, contexts: contexts } : { text: text, cancelled: false });
   }
 
   function hasSubscribers(type) {
@@ -930,6 +1011,9 @@
   var api = Object.freeze({
     setup: setup,
     teardown: teardown,
+    addPlugins: addPlugins,
+    removePlugins: removePlugins,
+    filesChanged: filesChanged,
     dispatchEvent: dispatchEvent,
     pushVars: pushVars,
     relayEmit: relayEmit,

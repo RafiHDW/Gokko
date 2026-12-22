@@ -31,19 +31,19 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | 3 | Two chat changes at once: one never reaches the screen | M | Fixed |
 | 4 | API keys and account tokens are stored in plain text | L | Fixed on Windows and Android |
 | 5 | Android backup may include those keys | S | Fixed |
-| 6 | A plugin restart race can disconnect every plugin | S | Confirmed by test, frequency unknown |
-| 7 | One plugin's setting change restarts all plugins | M | Confirmed by reading |
-| 8 | A new plugin panel starts with old data | S | Confirmed by test |
+| 6 | A plugin restart race can disconnect every plugin | S | Fixed |
+| 7 | One plugin's setting change restarts all plugins | M | Fixed |
+| 8 | A new plugin panel starts with old data | S | Fixed |
 | 9 | Date separators land in the wrong place | S | Fixed |
 | 10 | "Check for updates" cannot work on Gokko Dev | S | Confirmed by reading |
 | 11 | The Windows in-app update is never offered | S | Confirmed by reading |
 | 12 | A failed update download can end with no message | S | Confirmed by reading |
-| 13 | Plugin images do not refresh after being saved again | S | Confirmed by test |
-| 14 | Reasoning edited by a plugin comes back after a swipe | S | Confirmed by reading |
-| 15 | Plugins ask for an image permission that never works | S | Confirmed by reading |
-| 16 | A stuck plugin can hold up sending | M | Suspected |
+| 13 | Plugin images do not refresh after being saved again | S | Fixed |
+| 14 | Reasoning edited by a plugin comes back after a swipe | S | Fixed |
+| 15 | Plugins ask for an image permission that never works | S | Fixed |
+| 16 | A stuck plugin can hold up sending | M | Fixed |
 | 17 | An interrupted plugin update can lose the plugin | S | Suspected |
-| 18 | Plugins with much stored data slow the chat | M | Confirmed by reading, not measured |
+| 18 | Plugins with much stored data slow the chat | M | Fixed |
 | 19 | The chat page is inspectable in release builds | S | Fixed |
 | 20 | ExtBlocks leftovers and `bridge.legacy.js` still ship | M | Confirmed by reading |
 | 21 | Docs describe code that is gone | S | Confirmed by reading |
@@ -160,9 +160,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** give each runtime an owner token; clear callbacks and tear down only
   while it is still the owner. Compare tear-offs with `==`.
 - **Size:** S.
-- **Status:** the takedown is confirmed by a Dart test: disposing the older
-  runtime cleared the newer one's callbacks and tore down its page while it still
-  reported ready. How often the overlap happens is unknown.
+- **Status:** fixed. A runtime names itself in the page it sets up, and only that one can clear it; callbacks are let go only while they are still its own. A runtime that was outdated before it started touches nothing.
 
 ### 7. One plugin's setting change restarts all plugins
 
@@ -175,7 +173,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** compare per plugin and rebuild only that plugin's frames; push a config
   change as an event when the frame is already running.
 - **Size:** M.
-- **Status:** confirmed by reading.
+- **Status:** fixed. Plugins are compared one by one, and only the frames of a changed one are made again. A permission or address taken away is out of reach at once. Settings are not sent to a running frame: they would have to pass through the chat page, which never sees them.
 
 ### 8. A new plugin panel starts with old data
 
@@ -188,8 +186,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   taken at setup.
 - **Fix:** update the stored copy in `pushVars` and after each storage write.
 - **Size:** S.
-- **Status:** confirmed by test: after moving to chat B and saving a new value, the
-  new panel still read chat A's variable and the old stored value.
+- **Status:** fixed. Variables were already kept in step; the copy new frames start with now follows storage writes as well.
 
 ### 9. Date separators land in the wrong place
 
@@ -251,8 +248,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
   life of the frame, including lookups that found nothing.
 - **Fix:** forget the entry on save and delete, and do not remember misses.
 - **Size:** S.
-- **Status:** confirmed by test: the file was looked up once although it was saved
-  again and a second image asked for it.
+- **Status:** fixed. Saving, deleting or picking a file has every frame of the plugin look it up again, a chat switch does so for chat files, and a lookup that found nothing is forgotten after a second.
 
 ### 14. Reasoning edited by a plugin comes back after a swipe
 
@@ -265,7 +261,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** write the reasoning to the current variant as well, as editing a variant
   already does.
 - **Size:** S.
-- **Status:** confirmed by reading.
+- **Status:** fixed. An edit goes to the variant shown now as well, text and reasoning.
 
 ### 15. Plugins ask for an image permission that never works
 
@@ -277,7 +273,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** label it "Not supported in Gokko", as text-to-speech already is, and do
   not ask for it.
 - **Size:** S.
-- **Status:** confirmed by reading.
+- **Status:** fixed. The permission is shown as not supported, without a switch or a question, and the install sheet names it.
 
 ### 16. A stuck plugin can hold up sending
 
@@ -291,7 +287,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** settle pending answers when a frame goes away; after a few seconds, name
   the plugin on screen and offer to skip it.
 - **Size:** M.
-- **Status:** suspected; the limits are in the code, the wait was not reproduced.
+- **Status:** confirmed by test and fixed. A frame that went away left the hook waiting for the full limit; it is settled at once now. A plugin may hold up a message for six seconds and all of them for ten; then it goes without the slow one, and the user is told once. `generation:prepare` keeps its two minutes, since plugins may ask a model there.
 
 ### 17. An interrupted plugin update can lose the plugin
 
@@ -317,7 +313,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** send storage once per plugin or on request; combine writes that arrive
   close together, and flush when the chat closes.
 - **Size:** M.
-- **Status:** confirmed by reading; the cost was not measured.
+- **Status:** fixed. Writes that come close together are one write, and saved values are encoded once per change instead of once per frame. Each frame still gets the plugin's storage, because `localStorage` has to answer at once.
 
 ### 19. The chat page is inspectable in release builds
 

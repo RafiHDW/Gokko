@@ -15,7 +15,6 @@ import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/image_viewer.dart';
 import '../../chat/chat_provider.dart';
 import '../../chat/composer_text_bridge.dart';
-import '../models/plugin_manifest.dart';
 import '../providers/plugin_history_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import '../services/plugin_store.dart';
@@ -35,6 +34,8 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
     required this.variables,
     required this.contextResolver,
     required this.onVariablesChanged,
+    required this.onFilesChanged,
+    required this.onStorageChanged,
   });
 
   @override
@@ -47,6 +48,9 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
   final BuildContext? Function() contextResolver;
   final void Function(String pluginId, String scope, Map<String, dynamic> root)
   onVariablesChanged;
+  final void Function(String pluginId, List<String> paths) onFilesChanged;
+  final void Function(String pluginId, Map<String, String> values)
+  onStorageChanged;
 
   final Map<String, PluginFileStore> _files = {};
 
@@ -62,8 +66,15 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
   @override
   PluginFileStore files(String pluginId) => _files.putIfAbsent(
     pluginId,
-    () => PluginFileStore(dataDir: store.dataDir(pluginId)),
+    () => PluginFileStore(
+      dataDir: store.dataDir(pluginId),
+      onStorageChanged: (values) => onStorageChanged(pluginId, values),
+    ),
   );
+
+  /// Writes what the plugins saved a moment ago: the chat is closing.
+  Future<void> flushStorage() =>
+      Future.wait([for (final files in _files.values) files.flushStorage()]);
 
   @override
   void variablesChanged(
@@ -71,6 +82,10 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
     String scope,
     Map<String, dynamic> root,
   ) => onVariablesChanged(pluginId, scope, root);
+
+  @override
+  void filesChanged(String pluginId, List<String> paths) =>
+      onFilesChanged(pluginId, paths);
 
   @override
   void networkUsed(String pluginId, String host, {required bool blocked}) =>
@@ -240,9 +255,7 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
       context,
       title: 'plugins_consent_title'.tr(namedArgs: {'name': pluginName}),
       bigInfo: BottomSheetBigInfo(
-        icon: permission == PluginPermission.images
-            ? Icons.image_outlined
-            : Icons.edit_note_rounded,
+        icon: Icons.edit_note_rounded,
         description: summary,
       ),
       items: [
