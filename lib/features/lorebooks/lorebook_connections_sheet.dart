@@ -9,13 +9,11 @@ import '../../../core/models/lorebook.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/chat_session_ops_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
-import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/connection_sheet_widgets.dart';
-import '../../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../../shared/widgets/used_by_sheet.dart';
+import '../../../shared/widgets/glaze_sheet.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
-import '../../../shared/widgets/help_tip.dart';
 
 class LorebookConnectionsSheet extends ConsumerStatefulWidget {
   final String lorebookId;
@@ -55,132 +53,30 @@ class _LorebookConnectionsSheetState
         .map((e) => e.key)
         .toList();
 
-    final globalColor = context.semanticSuccess;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '${'header_connections'.tr()}: ${lb.name}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    const HelpTip(term: 'connections'),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
+    return UsedBySheet(
+      name: lb.name,
+      oneAtATime: false,
+      everywhere: lb.enabled,
+      onEverywhere: (v) =>
+          ref.read(lorebooksProvider.notifier).setEnabled(lb.id, v),
+      characters: [
+        for (final id in characterTargetIds)
+          UsedByItem(
+            id: id,
+            label: _charName(id),
+            onRemove: () => _setCharacterActivation(lb.id, id, enabled: false),
           ),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'lorebook_scope_label'.tr(),
-                style: TextStyle(color: context.cs.onSurfaceVariant),
-              ),
-              ConnectionScopeChip(
-                label: 'level_global'.tr(),
-                selected: lb.enabled,
-                color: globalColor,
-              ),
-              ConnectionScopeChip(
-                label: 'level_character'.tr(),
-                selected: characterTargetIds.isNotEmpty,
-                color: context.cs.primary,
-              ),
-              ConnectionScopeChip(
-                label: 'level_chat'.tr(),
-                selected: chatIds.isNotEmpty,
-                color: context.cs.tertiary,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-
-        ConnectionSection(
-          icon: Icons.public,
-          title: 'label_global'.tr(),
-          child: ConnectionToggleRow(
-            label: 'label_global_enabled'.tr(),
-            value: lb.enabled,
-            onChanged: (v) =>
-                ref.read(lorebooksProvider.notifier).setEnabled(lb.id, v),
-          ),
-        ),
-
-        ConnectionSection(
-          icon: Icons.person,
-          title: 'lbc_section_characters'.tr(),
-          onAdd: () => _addCharacterConnection(lb),
-          child: characterTargetIds.isEmpty
-              ? ConnectionEmptyHint('no_char_connections'.tr())
-              : Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: characterTargetIds
-                      .map(
-                        (id) => ConnectionChip(
-                          id: id,
-                          futureLabel: _charName(id),
-                          onRemove: () => _setCharacterActivation(
-                            lb.id,
-                            id,
-                            enabled: false,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-        ),
-
-        ConnectionSection(
-          icon: Icons.chat,
-          title: 'lbc_section_chats'.tr(),
-          onAdd: () => _addChatConnection(lb),
-          child: chatIds.isEmpty
-              ? ConnectionEmptyHint('no_chat_connections'.tr())
-              : Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: chatIds
-                      .map(
-                        (id) => ConnectionChip(
-                          id: id,
-                          futureLabel: _chatLabel(id),
-                          onRemove: () => _toggleActivation(lb.id, 'chat', id),
-                        ),
-                      )
-                      .toList(),
-                ),
-        ),
-
-        const SizedBox(height: 24),
       ],
+      onAddCharacter: () => _addCharacterConnection(lb),
+      chats: [
+        for (final id in chatIds)
+          UsedByItem(
+            id: id,
+            label: _chatLabel(id),
+            onRemove: () => _toggleActivation(lb.id, 'chat', id),
+          ),
+      ],
+      onAddChat: () => _addChatConnection(lb),
     );
   }
 
@@ -343,8 +239,11 @@ class _LorebookConnectionsSheetState
 }
 
 void showLorebookConnections(BuildContext context, String lorebookId) {
-  GlazeBottomSheet.show<void>(
-    context,
-    child: LorebookConnectionsSheet(lorebookId: lorebookId),
+  showGlazeSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => LorebookConnectionsSheet(lorebookId: lorebookId),
   );
 }

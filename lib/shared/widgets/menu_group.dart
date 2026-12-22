@@ -336,6 +336,15 @@ class MenuGroup extends StatelessWidget {
     final flat = style == MenuGroupStyle.quiet || menuGroupsFlat(context);
     // The title stands above the block, so the fill holds rows only.
     if (quiet && !MenuGroupNesting.of(context)) {
+      final block = _QuietBlock(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: items,
+          ),
+        ),
+      );
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Column(
@@ -346,16 +355,11 @@ class MenuGroup extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: _kQuietGutter),
                 child: _buildHeader(context, hasItems: hasItems),
               ),
+            // An item that stretches needs the block to stretch with it.
             if (hasItems)
-              _QuietBlock(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: items,
-                  ),
-                ),
-              ),
+              items.any((item) => item is Expanded)
+                  ? Expanded(child: block)
+                  : block,
           ],
         ),
       );
@@ -903,8 +907,11 @@ class MenuFieldItem extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          color: context.cs.onSurfaceVariant,
+                          color: quiet
+                              ? context.cs.onSurface
+                              : context.cs.onSurfaceVariant,
                           fontSize: 13,
+                          fontWeight: quiet ? FontWeight.w500 : null,
                         ),
                       ),
                     ),

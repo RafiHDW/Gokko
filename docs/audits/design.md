@@ -325,6 +325,9 @@ with batch 8.
 **6. Prompt editors**
 Preset editor and its parts, lorebook list, entries, entry and settings, regex
 list and editor. One shared editor pattern with name first and Advanced last.
+The preset editor, its parts and "Where it's used" (presets, personas and
+lorebooks share one sheet) are done. The shared form is quiet now, so the
+character and persona editors follow it.
 
 **7. Finding and importing** · F2
 Catalog and library filters, link import, logins, refused card, extraction.

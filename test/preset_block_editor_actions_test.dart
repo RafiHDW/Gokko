@@ -5,7 +5,6 @@ import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/features/presets/preset_editor_screen.dart';
 import 'package:glaze_flutter/features/presets/preset_list_provider.dart';
 import 'package:glaze_flutter/features/presets/widgets/preset_block_row.dart';
-import 'package:glaze_flutter/features/presets/widgets/preset_dashboard_card.dart';
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 
 /// Settings that never touch SharedPreferences — the editor only reads
@@ -94,7 +93,7 @@ void main() {
   }
 
   Future<void> openBlock(WidgetTester tester, {int at = 0}) async {
-    await tester.tap(inRows(Icons.edit_outlined).at(at));
+    await tester.tap(find.byType(PresetBlockRow).at(at));
     await tester.pumpAndSettle();
   }
 
@@ -195,7 +194,7 @@ void main() {
 
     // Open the stashed block the way the reader does: through the stash drawer
     // on the dashboard card. Only "a" has a row, so "b" is unambiguous.
-    await tester.tap(find.byType(PresetUtilButton).first);
+    await tester.tap(find.byKey(const Key('preset_put_away')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('b'));
     await tester.pumpAndSettle();
@@ -215,36 +214,93 @@ void main() {
     );
   });
 
-  testWidgets(
-    'production preset utility buttons and stash sheet actions expose accessible labels',
-    (tester) async {
-      final handle = tester.ensureSemantics();
-      try {
-        await pumpEditor(
-          tester,
-          presetWith([block('a'), block('b', stashed: true)]),
-        );
+  testWidgets('what the preset carries is a labelled row, not a bare icon', (
+    tester,
+  ) async {
+    await pumpEditor(tester, presetWith([block('a')]));
+    // Nothing is put away, so nothing says so.
+    expect(find.byKey(const Key('preset_put_away')), findsNothing);
+    expect(find.text('preset_regex_rules'), findsOneWidget);
+  });
 
-        final utilButtons = find.byType(PresetUtilButton);
-        expect(utilButtons, findsNWidgets(2));
-        final stashSem = tester.getSemantics(utilButtons.at(0));
-        final regexSem = tester.getSemantics(utilButtons.at(1));
-        expect(stashSem.label, isNotEmpty);
-        expect(stashSem.label, contains('(1)'));
-        expect(regexSem.label, isNotEmpty);
+  testWidgets('a part put away can be brought back or deleted by name', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    try {
+      await pumpEditor(
+        tester,
+        presetWith([block('a'), block('b', stashed: true)]),
+      );
+      await tester.tap(find.byKey(const Key('preset_put_away')));
+      await tester.pumpAndSettle();
 
-        await tester.tap(utilButtons.first);
-        await tester.pumpAndSettle();
-
-        final restoreIcon = find.byIcon(Icons.unarchive_outlined);
-        final deleteIcon = find.byIcon(Icons.delete_outline);
-        expect(restoreIcon, findsOneWidget);
-        expect(deleteIcon, findsOneWidget);
-        expect(tester.getSemantics(restoreIcon).label, isNotEmpty);
-        expect(tester.getSemantics(deleteIcon).label, isNotEmpty);
-      } finally {
-        handle.dispose();
+      for (final icon in [Icons.unarchive_outlined, Icons.delete_outline]) {
+        expect(find.byIcon(icon), findsOneWidget);
+        expect(tester.getSemantics(find.byIcon(icon)).label, isNotEmpty);
       }
-    },
-  );
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets('Advanced starts folded and holds every rare setting', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      presetWith([block('a')]).copyWith(noAssistant: true),
+    );
+    expect(find.text('label_no_assistant'), findsNothing);
+
+    await tester.tap(find.text('section_advanced'));
+    await tester.pumpAndSettle();
+    for (final label in const [
+      'label_parse_inline_reasoning',
+      'section_impersonation',
+      'label_no_assistant',
+      'label_merge_role',
+      'label_squash_role',
+      'label_user_prefix',
+      'label_char_prefix',
+      'label_stop_string',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+  });
+
+  testWidgets('a part Gokko fills in opens nothing', (tester) async {
+    await pumpEditor(
+      tester,
+      presetWith([
+        const PresetBlock(
+          id: 'chat_history',
+          name: 'History',
+          role: 'system',
+          content: '',
+          isStatic: true,
+        ),
+      ]),
+    );
+    await openBlock(tester);
+    expect(find.byType(PresetBlockRow), findsOneWidget);
+  });
+
+  testWidgets('the guided reply part opens its two prompts', (tester) async {
+    await pumpEditor(
+      tester,
+      presetWith([
+        const PresetBlock(
+          id: 'guided_generation',
+          name: 'Guided',
+          role: 'system',
+          content: '',
+          isStatic: true,
+        ),
+      ]),
+    );
+    await openBlock(tester);
+    expect(find.text('label_guided_generation_prompt'), findsOneWidget);
+    expect(find.text('label_guided_impersonation_prompt'), findsOneWidget);
+  });
 }

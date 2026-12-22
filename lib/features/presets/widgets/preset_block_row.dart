@@ -10,20 +10,55 @@ IconData presetBlockRoleIcon(String role) {
   return switch (role) {
     'user' => Icons.person_outline,
     'assistant' => Icons.smart_toy_outlined,
-    _ => Icons.storage_outlined,
+    _ => Icons.notes_rounded,
   };
 }
 
+/// Whether a tap on the part opens an editor. The parts Gokko fills in have
+/// nothing to edit, except the note and the summary, whose place is the
+/// preset's, and the guided reply, whose prompts are.
+bool presetPartOpens(PresetBlock block) =>
+    !block.isStatic ||
+    const {'authors_note', 'summary', 'guided_generation'}.contains(block.id);
+
+/// The grip a row is dragged by.
+class PresetDragHandle extends StatelessWidget {
+  /// Null leaves the room without a grip.
+  final int? index;
+
+  const PresetDragHandle({super.key, required this.index});
+
+  @override
+  Widget build(BuildContext context) {
+    final box = SizedBox(
+      width: 40,
+      height: 52,
+      child: index == null
+          ? null
+          : Icon(
+              Icons.drag_indicator_rounded,
+              size: 20,
+              color: context.cs.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+    );
+    final at = index;
+    return at == null
+        ? box
+        : ReorderableDragStartListener(
+            index: at,
+            child: MouseRegion(cursor: SystemMouseCursors.grab, child: box),
+          );
+  }
+}
+
+/// One prompt part in the preset editor: its grip, its name over a line that
+/// says what it is, and its switch. A tap opens it.
 class PresetBlockRow extends StatelessWidget {
   final PresetBlock block;
   final int index;
-  final bool isLast;
   final VoidCallback onEdit;
 
-  /// Null renders a spacer instead of the switch — used by the folder's own
-  /// header prompt row, whose enabled state is the folder's switch.
   final ValueChanged<bool>? onToggle;
-  final VoidCallback? onStash;
   final bool draggable;
 
   /// Extra left inset for rows nested inside a folder.
@@ -40,156 +75,108 @@ class PresetBlockRow extends StatelessWidget {
     super.key,
     required this.block,
     required this.index,
-    required this.isLast,
     required this.onEdit,
     this.onToggle,
-    this.onStash,
     this.draggable = true,
     this.indent = 0,
     this.moveDragData,
     this.trailing,
   });
 
+  String _subtitle() {
+    final preview = block.content
+        .split('\n')
+        .map((line) => line.trim())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    return [
+      if (block.id == 'guided_generation')
+        'part_guided'.tr()
+      else if (block.isStatic)
+        'part_filled_in'.tr()
+      else if (block.appendToLastMessage)
+        'part_in_last_message'.tr(),
+      if (block.insertionMode == 'depth' && !block.appendToLastMessage)
+        'part_at_depth'.tr(args: ['${block.depth ?? 0}']),
+      if (block.content.contains('{{setvar::')) 'part_sets_variable'.tr(),
+      if (block.content.contains('{{getvar::')) 'part_reads_variable'.tr(),
+      if (!block.isStatic)
+        if (preview.isNotEmpty) preview else 'part_empty'.tr(),
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: const Color(0x33808080),
-            width: isLast ? 0 : 1,
-          ),
-        ),
-      ),
-      child: Opacity(
-        opacity: block.enabled ? 1.0 : 0.5,
-        child: Row(
-          children: [
-            if (draggable)
-              ReorderableDragStartListener(
-                index: index,
-                child: SizedBox(
-                  width: 30,
-                  height: 44,
-                  child: Center(
-                    child: Text(
-                      '≡',
-                      style: TextStyle(
-                        fontSize: 20,
-                        color: context.cs.onSurfaceVariant.withValues(
-                          alpha: 0.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              )
-            else
-              SizedBox(width: 30.0 + indent, height: 44),
-            _moveHandle(
-              context,
-              Icon(
-                presetBlockRoleIcon(block.role),
-                size: 16,
-                color: context.cs.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (block.isStatic) ...[
-              _systemBadge(context),
-              const SizedBox(width: 8),
-            ] else if (block.appendToLastMessage) ...[
-              _appendBadge(context),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: block.name,
-                          children: [
-                            if (block.content.contains('{{setvar::'))
-                              _macroBadge('set', context.cs.primary),
-                            if (block.content.contains('{{getvar::'))
-                              _macroBadge('get', _kGetvarGreen),
-                          ],
-                        ),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: context.cs.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (block.content.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.cs.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${estimateTokens(block.content)}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: context.cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            // Author's Note and Summary are static blocks but stay editable:
-            // tapping opens an editor for their per-preset settings, with the
-            // session-scoped content shown/linked.
-            if (!block.isStatic ||
-                block.id == 'authors_note' ||
-                block.id == 'summary')
-              SizedBox(
-                width: 36,
-                height: 44,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: onEdit,
-                    child: Icon(
-                      Icons.edit_outlined,
-                      size: 20,
+    final muted = TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant);
+    return InkWell(
+      mouseCursor: presetPartOpens(block) ? SystemMouseCursors.click : null,
+      onTap: presetPartOpens(block) ? onEdit : null,
+      child: Row(
+        children: [
+          SizedBox(width: indent),
+          PresetDragHandle(index: draggable ? index : null),
+          Expanded(
+            child: Opacity(
+              opacity: block.enabled ? 1.0 : 0.55,
+              child: Row(
+                children: [
+                  _moveHandle(
+                    context,
+                    Icon(
+                      presetBlockRoleIcon(block.role),
+                      size: 18,
                       color: context.cs.onSurfaceVariant,
                     ),
                   ),
-                ),
-              )
-            else
-              const SizedBox(width: 36),
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child:
-                  trailing ??
-                  (onToggle == null
-                      ? const SizedBox(width: 40, height: 44)
-                      : Transform.scale(
-                          scale: 0.8,
-                          alignment: Alignment.centerRight,
-                          child: GlazeSwitch(
-                            value: block.enabled,
-                            onChanged: onToggle,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            block.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: context.cs.onSurface,
+                            ),
                           ),
-                        )),
+                          const SizedBox(height: 1),
+                          Text(
+                            _subtitle(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (block.content.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Tooltip(
+                        message: 'part_tokens'.tr(),
+                        child: Text(
+                          '${estimateTokens(block.content)}',
+                          style: muted,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 12, right: 16),
+            child:
+                trailing ??
+                GlazeSwitch(value: block.enabled, onChanged: onToggle),
+          ),
+        ],
       ),
     );
   }
@@ -220,78 +207,4 @@ class PresetBlockRow extends StatelessWidget {
       child: Tooltip(message: 'studio_move_block'.tr(), child: child),
     );
   }
-}
-
-const Color _kGetvarGreen = Color(0xFF4CAF50);
-
-/// Inline SET/GET chip after the block name, flagging blocks that write or
-/// read session variables via `{{setvar::}}` / `{{getvar::}}`.
-InlineSpan _macroBadge(String label, Color color) {
-  return WidgetSpan(
-    alignment: PlaceholderAlignment.middle,
-    child: Container(
-      margin: const EdgeInsets.only(left: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w500,
-          color: ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-              ? Colors.white
-              : Colors.black,
-          height: 1,
-        ),
-      ),
-    ),
-  );
-}
-
-Widget _systemBadge(BuildContext context) {
-  final cs = context.cs;
-  return Tooltip(
-    message: 'preset_block_system_tooltip'.tr(),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        'block_role_system'.tr(),
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
-          color: cs.onSurfaceVariant,
-          letterSpacing: 0.2,
-        ),
-      ),
-    ),
-  );
-}
-
-Widget _appendBadge(BuildContext context) {
-  return Tooltip(
-    message: 'block_append_to_last_user'.tr(),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: context.cs.primary.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        'block_append_badge'.tr(),
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
-          color: context.cs.primary,
-          letterSpacing: 0.2,
-        ),
-      ),
-    ),
-  );
 }
