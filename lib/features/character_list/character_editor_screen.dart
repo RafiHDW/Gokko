@@ -28,8 +28,6 @@ import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_spinner.dart';
-import '../../shared/widgets/glaze_tab_bar.dart';
-import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/sheet_view.dart';
 
@@ -72,39 +70,10 @@ class CharacterEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
-  static const _basicKeys = {
-    'name',
-    'display_name',
-    'creator',
-    'tags',
-    'world',
-  };
-  static const _characterKeys = {
-    'description',
-    'personality',
-    'scenario',
-    'appearance',
-  };
-  static const _greetingKeys = {
-    'first_mes',
-    'alternate_greetings',
-    'mes_example',
-  };
-  static const _promptKeys = {
-    'system_prompt',
-    'post_history_instructions',
-    'creator_notes',
-    'depth_prompt',
-    'depth_prompt_role',
-    'depth_prompt_depth',
-  };
-
   ImageStorageService? _draftStorage;
   Future<void>? _picking;
   bool _loading = true;
   bool _notFound = false;
-  bool _saving = false;
-  int _tabIndex = 0;
   Map<String, dynamic> _item = {};
   BannerCrop _bannerCrop = BannerCrop.initial;
   List<String> _lorebookNames = [];
@@ -217,11 +186,14 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     'world': null,
   };
 
+  /// Whether the card is in the library. A new one is once it has a name.
+  bool get _exists => _session?.stored != null;
+
+  /// A new card without a name has nowhere to go, so closing asks first.
   bool get _hasUnsavedNewDraft {
-    if (!widget.isNew) return false;
+    if (_exists || _trimOrNull(_item['name']) != null) return false;
     if (_bannerCrop != BannerCrop.initial) return true;
     for (final key in const [
-      'name',
       'display_name',
       'description',
       'personality',
@@ -311,7 +283,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   }
 
   Future<bool> _confirmDiscardIfNeeded() async {
-    if (_saving) return false;
     if (!_hasUnsavedNewDraft) return true;
     final draftId = _effectiveId;
     final discard = await confirmEditorDiscard(context);
@@ -322,22 +293,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   Future<void> _handleBack() async {
     if (!await _confirmDiscardIfNeeded()) return;
     if (mounted) _goBack();
-  }
-
-  Future<void> _saveAndClose() async {
-    if (_picking != null) await _picking;
-    if (!mounted || _saving) return;
-    if ((_item['name'] as String?)?.trim().isEmpty ?? true) {
-      GlazeToast.show(context, 'error_name_required'.tr());
-      if (_tabIndex != 0) setState(() => _tabIndex = 0);
-      return;
-    }
-    setState(() => _saving = true);
-    final snapshot = _item;
-    final ok = await _save();
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (ok && identical(snapshot, _item)) _goBack();
   }
 
   @override
@@ -360,7 +315,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   }
 
   Future<void> _pickAvatar() async {
-    if (_saving || _picking != null) return;
+    if (_picking != null) return;
     try {
       await (_picking = _importAvatar());
     } finally {
@@ -396,10 +351,8 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
         setState(() {
           _item = {..._item, 'avatarPath': savedPath};
         });
-        if (!widget.isNew) {
-          // The new picture usually has the old one's file name.
-          unawaited(_save(force: true));
-        }
+        // The new picture usually has the old one's file name.
+        unawaited(_save(force: true));
       }
     } catch (e) {
       if (mounted) {
@@ -425,9 +378,12 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     final session = _session;
     if (session == null) return false;
     // A new card without a name is not saved; an existing one keeps its name.
-    if (widget.isNew && _trimOrNull(_item['name']) == null) return false;
+    if (!_exists && _trimOrNull(_item['name']) == null) return false;
     try {
-      return await session.save(force: force);
+      final existed = _exists;
+      final saved = await session.save(force: force);
+      if (mounted && existed != _exists) setState(() {});
+      return saved;
     } catch (e) {
       if (mounted) {
         GlazeErrorDialog.show(
@@ -474,18 +430,12 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     );
   }
 
-  bool get _showNameError =>
-      !widget.isNew && _trimOrNull(_item['name']) == null;
+  bool get _showNameError => _exists && _trimOrNull(_item['name']) == null;
 
-  void _mergeTabValues(Set<String> keys, Map<String, dynamic> values) {
+  void _onChanged(Map<String, dynamic> values) {
     final wasDirty = _hasUnsavedNewDraft;
     final hadNameError = _showNameError;
-    _item = {..._item};
-    for (final key in keys) {
-      if (values.containsKey(key)) {
-        _item[key] = values[key];
-      }
-    }
+    _item = {...values};
     if (mounted &&
         (wasDirty != _hasUnsavedNewDraft || hadNameError != _showNameError)) {
       setState(() {});
@@ -501,19 +451,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       if (current is int && current > 20) current,
     ];
   }
-
-  String _getFieldLabel(String field) => switch (field) {
-    'system_prompt' => 'label_char_prompt'.tr().replaceAll(
-      RegExp(r'Character|персонажа', caseSensitive: false),
-      'role_system'.tr(),
-    ),
-    'post_history_instructions' =>
-      "${'block_chat_history'.tr()} ${'guidance_placeholder'.tr().replaceAll('...', '')}",
-    'creator_notes' => 'label_creator_notes'.tr(),
-    'depth_prompt' =>
-      '${'label_depth'.tr()} ${'placeholder_prompt_text'.tr().replaceAll('...', '')}',
-    _ => field,
-  };
 
   Future<void> _openBannerCrop() async {
     final rawPath = _item['avatarPath'] as String?;
@@ -535,30 +472,39 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     );
     if (saved == null || !mounted) return;
     setState(() => _bannerCrop = saved);
-    if (!widget.isNew) await _save();
+    await _save();
   }
 
-  List<GenericEditorSection> _basicSections() => [
+  static GenericEditorField _area(
+    String key,
+    String labelKey, {
+    String? hintKey,
+    int rows = 4,
+  }) => GenericEditorField(
+    key: key,
+    label: labelKey.tr(),
+    description: hintKey?.tr(),
+    type: 'textarea',
+    rows: rows,
+    expandable: true,
+  );
+
+  List<GenericEditorSection> _sections() => [
     GenericEditorSection(
-      title: null,
       fields: [
-        GenericEditorField(key: 'name', label: 'label_name'.tr(), type: 'text'),
-        if (_showNameError)
+        GenericEditorField(key: 'name', label: 'label_name'.tr()),
+        if (_showNameError || !_exists)
           GenericEditorField(
             key: 'name_required',
             label: '',
             type: 'info',
-            text: 'error_name_required'.tr(),
+            text: (_exists ? 'error_name_required' : 'char_needs_name').tr(),
           ),
-        GenericEditorField(
-          key: 'display_name',
-          label: 'label_display_name'.tr(),
-          type: 'text',
-        ),
-        GenericEditorField(
-          key: 'creator',
-          label: 'placeholder_author_name'.tr(),
-          type: 'text',
+        _area(
+          'description',
+          'label_description',
+          hintKey: 'char_description_hint',
+          rows: 6,
         ),
         GenericEditorField(
           key: 'tags',
@@ -569,11 +515,33 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       ],
     ),
     GenericEditorSection(
+      title: 'label_first_messages'.tr(),
+      description: 'char_first_messages_hint'.tr(),
+      fields: [
+        GenericEditorField(
+          key: 'first_mes',
+          label: 'label_first_mes'.tr(),
+          type: 'greeting_list',
+        ),
+      ],
+    ),
+    GenericEditorSection(
+      title: 'char_personality_section'.tr(),
+      fields: [
+        _area('personality', 'label_personality'),
+        _area('scenario', 'label_scenario', hintKey: 'char_scenario_hint'),
+      ],
+    ),
+    GenericEditorSection(
+      title: 'char_examples_section'.tr(),
+      fields: [_area('mes_example', 'char_examples_hint', rows: 6)],
+    ),
+    GenericEditorSection(
       title: 'menu_lorebooks'.tr(),
       fields: [
         GenericEditorField(
           key: 'world',
-          label: 'menu_lorebooks'.tr(),
+          label: 'char_lorebook_hint'.tr(),
           type: 'select',
           options: [
             {'label': 'label_none'.tr(), 'value': null},
@@ -582,117 +550,60 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
         ),
       ],
     ),
-  ];
-
-  List<GenericEditorSection> _characterSections() => [
     GenericEditorSection(
-      title: 'sheet_title_char_options'.tr(),
+      advanced: true,
       fields: [
         GenericEditorField(
-          key: 'description',
-          label: 'label_description'.tr(),
-          type: 'textarea',
+          key: 'display_name',
+          label: 'label_display_name'.tr(),
+          description: 'char_display_name_hint'.tr(),
+        ),
+        GenericEditorField(key: 'creator', label: 'char_creator_label'.tr()),
+        _area(
+          'appearance',
+          'label_appearance',
+          hintKey: 'char_appearance_hint',
+          rows: 3,
+        ),
+        _area(
+          'creator_notes',
+          'label_creator_notes',
+          hintKey: 'char_creator_notes_hint',
+          rows: 3,
+        ),
+        _area(
+          'system_prompt',
+          'char_system_prompt_label',
+          hintKey: 'char_system_prompt_hint',
           rows: 5,
-          expandable: true,
+        ),
+        _area(
+          'post_history_instructions',
+          'char_post_history_label',
+          hintKey: 'char_post_history_hint',
+        ),
+        _area(
+          'depth_prompt',
+          'char_depth_prompt_label',
+          hintKey: 'char_depth_prompt_hint',
         ),
         GenericEditorField(
-          key: 'personality',
-          label: 'label_personality'.tr(),
-          type: 'textarea',
-          rows: 4,
-          expandable: true,
-        ),
-        GenericEditorField(
-          key: 'scenario',
-          label: 'label_scenario'.tr(),
-          type: 'textarea',
-          rows: 4,
-          expandable: true,
-        ),
-        GenericEditorField(
-          key: 'appearance',
-          label: 'label_appearance'.tr(),
-          type: 'textarea',
-          rows: 3,
-          expandable: true,
-        ),
-      ],
-    ),
-  ];
-
-  List<GenericEditorSection> _greetingSections() => [
-    GenericEditorSection(
-      title: "${'label_first_mes'.tr()} & ${'block_example_dialogue'.tr()}",
-      fields: [
-        GenericEditorField(
-          key: 'first_mes',
-          label: 'label_first_mes'.tr(),
-          type: 'greeting_list',
-        ),
-        GenericEditorField(
-          key: 'mes_example',
-          label: 'label_mes_example'.tr(),
-          type: 'textarea',
-          rows: 6,
-          expandable: true,
-        ),
-      ],
-    ),
-  ];
-
-  List<GenericEditorSection> _promptSections() => [
-    GenericEditorSection(
-      title: 'section_prompt_blocks'.tr(),
-      fields: [
-        GenericEditorField(
-          key: 'system_prompt',
-          label: _getFieldLabel('system_prompt'),
-          type: 'textarea',
-          rows: 6,
-          expandable: true,
-        ),
-        GenericEditorField(
-          key: 'post_history_instructions',
-          label: _getFieldLabel('post_history_instructions'),
-          type: 'textarea',
-          rows: 4,
-          expandable: true,
-        ),
-        GenericEditorField(
-          key: 'creator_notes',
-          label: _getFieldLabel('creator_notes'),
-          type: 'textarea',
-          rows: 3,
-        ),
-      ],
-    ),
-    GenericEditorSection(
-      title: 'section_advanced_settings'.tr(),
-      fields: [
-        GenericEditorField(
-          key: 'depth_prompt',
-          label: _getFieldLabel('depth_prompt'),
-          type: 'textarea',
-          rows: 4,
-          expandable: true,
+          key: 'depth_prompt_depth',
+          label: 'char_depth_label'.tr(),
+          type: 'select',
+          options: [
+            for (final depth in _depthOptions())
+              {'label': '$depth', 'value': depth},
+          ],
         ),
         GenericEditorField(
           key: 'depth_prompt_role',
-          label: "${'label_depth'.tr()} ${'label_role'.tr()}",
+          label: 'char_depth_role_label'.tr(),
           type: 'select',
           options: [
             {'label': 'role_system'.tr(), 'value': 'system'},
             {'label': 'role_user'.tr(), 'value': 'user'},
             {'label': 'role_assistant'.tr(), 'value': 'assistant'},
-          ],
-        ),
-        GenericEditorField(
-          key: 'depth_prompt_depth',
-          label: 'label_depth'.tr(),
-          type: 'select',
-          options: [
-            for (final depth in _depthOptions())
-              {'label': '$depth', 'value': depth},
           ],
         ),
       ],
@@ -706,14 +617,14 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     });
     if (_loading) {
       return SheetView(
-        title: "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
+        title: 'char_edit_title'.tr(),
         body: const Center(child: GlazeSpinner()),
       );
     }
 
     if (_notFound) {
       return SheetView(
-        title: "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
+        title: 'char_edit_title'.tr(),
         showBack: true,
         onBack: _goBack,
         body: GlazeListEmptyNote(
@@ -722,13 +633,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
         ),
       );
     }
-
-    final tabs = [
-      GlazeTabItem(label: 'section_basic_info'.tr()),
-      GlazeTabItem(label: 'sheet_title_char_options'.tr()),
-      GlazeTabItem(label: 'label_first_messages'.tr()),
-      GlazeTabItem(label: 'section_prompt_blocks'.tr()),
-    ];
 
     final hasAvatar = (_item['avatarPath'] as String?)?.isNotEmpty ?? false;
     final rawName = _item['name']?.toString() ?? '';
@@ -743,9 +647,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       child: SheetView(
         maxBodyWidth: double.infinity,
         titleWidget: HeaderTitle(
-          widget.isNew
-              ? "${'create_new'.tr()} ${'sheet_title_char_options'.tr()}"
-              : "${'action_edit'.tr()} ${'sheet_title_char_options'.tr()}",
+          (widget.isNew ? 'char_new_title' : 'char_edit_title').tr(),
           help: 'character',
         ),
         showBack: true,
@@ -760,51 +662,15 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
               tooltip: 'banner_crop_title'.tr(),
               onPressed: _openBannerCrop,
             ),
-          if (widget.isNew) editorSaveAction(_saveAndClose),
         ],
-        headerBottom: Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: GlazeTabBar(
-            tabs: tabs,
-            activeIndex: _tabIndex,
-            style: GlazeTabBarStyle.underline,
-            scrollable: true,
-            onChanged: (index) => setState(() => _tabIndex = index),
-          ),
-        ),
-        body: IndexedStack(
-          index: _tabIndex,
-          children: [
-            GenericEditor(
-              item: _item,
-              config: _basicSections(),
-              showAvatar: true,
-              avatarField: 'avatarPath',
-              avatarHint: 'hint_change_avatar'.tr(),
-              avatarPlaceholder: avatarPlaceholder,
-              onAvatarTap: _pickAvatar,
-              onChanged: (values) => _mergeTabValues(_basicKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save()),
-            ),
-            GenericEditor(
-              item: _item,
-              config: _characterSections(),
-              onChanged: (values) => _mergeTabValues(_characterKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save()),
-            ),
-            GenericEditor(
-              item: _item,
-              config: _greetingSections(),
-              onChanged: (values) => _mergeTabValues(_greetingKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save()),
-            ),
-            GenericEditor(
-              item: _item,
-              config: _promptSections(),
-              onChanged: (values) => _mergeTabValues(_promptKeys, values),
-              onSave: widget.isNew ? null : (_) => unawaited(_save()),
-            ),
-          ],
+        body: GenericEditor(
+          item: _item,
+          config: _sections(),
+          showAvatar: true,
+          avatarPlaceholder: avatarPlaceholder,
+          onAvatarTap: _pickAvatar,
+          onChanged: _onChanged,
+          onSave: (_) => unawaited(_save()),
         ),
       ),
     );

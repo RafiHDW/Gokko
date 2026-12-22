@@ -97,7 +97,6 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
 
   List<GenericEditorSection> get _config => [
     GenericEditorSection(
-      title: 'section_basic_info'.tr(),
       fields: [
         GenericEditorField(
           key: 'name',
@@ -105,18 +104,22 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
           placeholder: 'placeholder_enter_name'.tr(),
         ),
         GenericEditorField(
+          key: 'prompt',
+          label: 'persona_about_label'.tr(),
+          description: 'persona_about_hint'.tr(),
+          type: 'textarea',
+          rows: 10,
+          expandable: true,
+        ),
+      ],
+    ),
+    GenericEditorSection(
+      advanced: true,
+      fields: [
+        GenericEditorField(
           key: 'display_name',
           label: 'label_display_name'.tr(),
-          placeholder: 'placeholder_display_name'.tr(),
-        ),
-        GenericEditorField(
-          key: 'prompt',
-          label:
-              "${'tab_personas'.tr()} ${'label_char_prompt'.tr().replaceAll(RegExp(r'Character |Персонажа ', caseSensitive: false), '')}",
-          type: 'textarea',
-          rows: 12,
-          expandable: true,
-          placeholder: 'placeholder_prompt_text'.tr(),
+          description: 'char_display_name_hint'.tr(),
         ),
       ],
     ),
@@ -267,7 +270,6 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
       item: _item,
       config: _config,
       showAvatar: true,
-      avatarHint: 'hint_change_avatar'.tr(),
       avatarPlaceholder: name.isNotEmpty ? name[0].toUpperCase() : '?',
       onAvatarTap: _pickAvatar,
       onChanged: (values) {
@@ -282,9 +284,8 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
 }
 
 /// The title of the persona editor for [existing], or for a new persona.
-String personaEditorTitle(Persona? existing) => existing != null
-    ? "${'action_edit'.tr()} ${'tab_personas'.tr()}"
-    : "${'create_new'.tr()} ${'tab_personas'.tr()}";
+String personaEditorTitle(Persona? existing) =>
+    (existing != null ? 'persona_edit_title' : 'persona_new_title').tr();
 
 class _PersonaEditorPage extends StatelessWidget {
   final Persona? existing;

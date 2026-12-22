@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/gallery_entry.dart';
-import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../../character_gallery/gallery_provider.dart';
 import '../../character_gallery/widgets/character_gallery_view.dart';
@@ -76,36 +76,16 @@ class DetailGallery extends ConsumerWidget {
   }
 
   Widget _buildEmpty(BuildContext context, WidgetRef ref) {
-    return Semantics(
-      button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: () => addGalleryImage(context, ref, charId),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.add_photo_alternate_outlined,
-                  color: context.cs.primary,
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    'gallery_empty_desc'.tr(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: context.cs.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return QuietMenuGroups(
+      child: MenuGroup(
+        items: [
+          MenuItem(
+            icon: Icons.add_photo_alternate_outlined,
+            label: 'gallery_add'.tr(),
+            subtitle: 'gallery_empty_desc'.tr(),
+            onTap: () => addGalleryImage(context, ref, charId),
           ),
-        ),
+        ],
       ),
     );
   }

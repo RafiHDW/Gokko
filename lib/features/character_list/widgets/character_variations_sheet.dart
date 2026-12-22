@@ -5,14 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/character.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../../shared/widgets/glaze_fab.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
-import '../../../shared/widgets/responsive_grid.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
-import 'character_card.dart';
+import '../../chat_history/chat_history_provider.dart';
+import '../character_actions.dart';
+import '../character_detail_launcher.dart';
 import 'library_message.dart';
+import 'variation_row.dart';
 
-/// Opens the variations grid for [groupId] as a modal sheet.
+/// Opens the variations of [groupId] as a modal sheet.
 ///
 /// Shared by the library card and the character sheet so the presentation
 /// options (root navigator, transparent background, safe area) stay in one
@@ -34,15 +36,15 @@ Future<String?> showCharacterVariationsSheet(
   );
 }
 
-/// The variations of one character group, as a grid of cards in the library's
-/// visual language.
+/// The variations of one character group, as a list that says how each differs
+/// from the original.
 ///
 /// Each variation is a full character row sharing a [Character.variantGroupId];
 /// the row at order 0 is the original the group grew out of. Order is creation
 /// order and the user cannot change it — a reassignable "main" variation is the
 /// confusion this screen exists to avoid.
 ///
-/// Tapping a card opens that variation's own character sheet, which is where
+/// Tapping one opens that variation's own character sheet, which is where
 /// editing, chats and the gallery live.
 class CharacterVariationsSheet extends ConsumerWidget {
   final String groupId;
@@ -56,7 +58,7 @@ class CharacterVariationsSheet extends ConsumerWidget {
   /// instead of opening its character sheet. "Add variation" is hidden.
   final bool picking;
 
-  /// Variations already taken in picker mode — they are left out of the grid.
+  /// Variations already taken in picker mode — they are left out of the list.
   final Set<String> excludedIds;
 
   const CharacterVariationsSheet({
@@ -79,63 +81,93 @@ class CharacterVariationsSheet extends ConsumerWidget {
     return SheetView(
       title: 'variations_title'.tr(),
       showHandle: true,
-      bodyPadding: const EdgeInsets.symmetric(horizontal: 16),
-      floatingActionButton: variants.isEmpty || picking
-          ? null
-          : _AddVariationFab(
-              onTap: () => _promptAdd(context, ref, _source(variants), variants),
-            ),
-      // Builder so the padding read below is the one SheetView injects for its
-      // header and the nav bar. A ListView would consume that automatically;
-      // a CustomScrollView does not, and without this the first row of cards
-      // scrolls under the header instead of below it.
-      body: Builder(
-        builder: (context) {
-          final inset = MediaQuery.paddingOf(context);
-          if (variants.isEmpty) {
-            return Padding(
-              padding: EdgeInsets.only(top: inset.top, bottom: inset.bottom),
-              child: LibraryMessage(
-                icon: Icons.dynamic_feed_outlined,
-                title: 'no_results'.tr(),
-              ),
-            );
-          }
-          return LayoutBuilder(
-            builder: (context, constraints) => CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(child: SizedBox(height: inset.top + 8)),
-                SliverGrid(
-                  gridDelegate: ResponsiveGridDelegate(
-                    availableWidth: constraints.maxWidth,
-                    minCellExtent: 170,
-                    minColumns: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 2 / 3,
-                  ),
-                  delegate: SliverChildBuilderDelegate((context, i) {
-                    final variant = variants[i];
-                    return CharacterCard(
-                      key: ValueKey(variant.id),
-                      character: variant,
-                      inVariationsGrid: true,
-                      onPick: picking
-                          ? (c) => Navigator.of(context, rootNavigator: true).pop(c)
-                          : null,
-                    );
-                  }, childCount: variants.length),
+      bodyPadding: EdgeInsets.zero,
+      body: QuietMenuGroups(
+        child: Builder(
+          builder: (context) {
+            final inset = MediaQuery.paddingOf(context);
+            if (variants.isEmpty) {
+              return Padding(
+                padding: EdgeInsets.only(top: inset.top, bottom: inset.bottom),
+                child: LibraryMessage(
+                  icon: Icons.dynamic_feed_outlined,
+                  title: 'no_results'.tr(),
                 ),
-                // Trailing room so the last row can scroll clear of the FAB.
-                SliverToBoxAdapter(
-                  child: SizedBox(height: inset.bottom + kVariationsFabClearance),
+              );
+            }
+            final lastUsed = _lastUsed(ref, allVariants);
+            return ListView(
+              padding: EdgeInsets.only(
+                top: inset.top + 8,
+                bottom: inset.bottom + 24,
+              ),
+              children: [
+                if (!picking)
+                  MenuGroup(
+                    items: [
+                      MenuItem(
+                        icon: Icons.add_rounded,
+                        label: 'variation_add'.tr(),
+                        subtitle: 'variation_add_hint'.tr(),
+                        onTap: () => _promptAdd(
+                          context,
+                          ref,
+                          _source(variants),
+                          variants,
+                        ),
+                      ),
+                    ],
+                  ),
+                MenuGroup(
+                  items: [
+                    for (final variant in variants)
+                      VariationRow(
+                        key: ValueKey(variant.id),
+                        variation: variant,
+                        original: allVariants.first,
+                        lastUsed: variant.id == lastUsed,
+                        onTap: picking
+                            ? () => Navigator.of(
+                                context,
+                                rootNavigator: true,
+                              ).pop(variant)
+                            : () => openCharacterDetail(context, variant.id),
+                        onMenu: picking
+                            ? null
+                            : () => showVariationActions(
+                                context,
+                                ref,
+                                variant,
+                                isFavorite: variantGroupStatsOf(
+                                  ref,
+                                  groupId,
+                                ).anyFav,
+                              ),
+                      ),
+                  ],
                 ),
               ],
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
+  }
+
+  /// The variation with the group's latest chat. Null with one variation or
+  /// no chats, where there is nothing to tell apart.
+  String? _lastUsed(WidgetRef ref, List<Character> variants) {
+    if (variants.length < 2) return null;
+    String? id;
+    var latest = -1;
+    for (final variant in variants) {
+      for (final chat in ref.watch(characterSessionInfosProvider(variant.id))) {
+        if (chat.lastMessageTime <= latest) continue;
+        latest = chat.lastMessageTime;
+        id = variant.id;
+      }
+    }
+    return id;
   }
 
   /// The variation new copies are cloned from: the one this sheet was opened
@@ -180,27 +212,5 @@ class CharacterVariationsSheet extends ConsumerWidget {
       if (!taken.contains(candidate)) return candidate;
     }
     return '';
-  }
-}
-
-/// Height reserved below the last row so it can scroll clear of the FAB
-/// (48pt button + the 16pt margin SheetView positions it with, plus air).
-const double kVariationsFabClearance = 80;
-
-/// "Add variation" as a floating pill, mirroring the character sheet's chat
-/// FAB. It used to be the first row of the list, where the sheet header sat on
-/// top of it and it read as part of the content rather than the primary action.
-class _AddVariationFab extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _AddVariationFab({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GlazeFab(
-      label: 'variation_add'.tr(),
-      tooltip: 'variation_add'.tr(),
-      onTap: onTap,
-    );
   }
 }

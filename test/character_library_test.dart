@@ -16,6 +16,7 @@ import 'package:glaze_flutter/features/character_list/widgets/character_card.dar
 import 'package:glaze_flutter/features/character_list/widgets/character_cover.dart';
 import 'package:glaze_flutter/features/character_list/widgets/character_picker_sheet.dart';
 import 'package:glaze_flutter/features/character_list/widgets/character_variations_sheet.dart';
+import 'package:glaze_flutter/features/character_list/widgets/variation_row.dart';
 import 'package:glaze_flutter/features/character_list/widgets/library_tab_bar.dart';
 
 import 'helpers/character_library_fixture.dart';
@@ -321,8 +322,12 @@ void main() {
 
     await l.tap(_card('Ada'));
     expect(find.byType(CharacterVariationsSheet), findsOneWidget);
-    expect(find.byType(CoverMenuButton), findsNWidgets(2));
-    await l.tap(find.byType(CoverMenuButton).first);
+    final menus = find.descendant(
+      of: find.byType(VariationRow),
+      matching: find.byIcon(Icons.more_vert_rounded),
+    );
+    expect(menus, findsNWidgets(2));
+    await l.tap(menus.first);
     expect(find.text('Rename'), findsOneWidget);
     await l.finish();
   });

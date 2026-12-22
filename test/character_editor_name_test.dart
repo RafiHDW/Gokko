@@ -28,7 +28,7 @@ void main() {
       await library.settle();
       final cards = await tester.runAsync(repo.getAll);
       expect(cards!.single.name, 'Ada');
-      expect(cards.single.displayName, 'Countess');
+      expect(cards.single.description, 'Countess');
 
       await tester.enterText(fields.first, 'Ada Lovelace');
       await library.settle();

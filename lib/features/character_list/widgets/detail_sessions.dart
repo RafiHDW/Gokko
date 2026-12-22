@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/utils/time_formatter.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../../chat/generating_sessions_provider.dart';
 import '../../chat/unread_sessions_provider.dart';
 import '../../chat/widgets/session_actions.dart';
@@ -55,17 +56,23 @@ class DetailSessions extends ConsumerWidget {
               ),
             ),
           ),
-        for (final session in sessions.take(kDetailSessionLimit))
-          _SessionRow(
-            key: ValueKey(session.sessionId),
-            session: session,
-            generating: generating.contains(session.sessionId),
-            unread: unread.contains(session.sessionId),
-            onTap: () => onOpen(session),
-            // This widget's ref, which outlives the row being deleted.
-            onMenu: () => showSessionActions(context, ref, session),
+        if (sessions.isNotEmpty)
+          QuietMenuGroups(
+            child: MenuGroup(
+              items: [
+                for (final session in sessions.take(kDetailSessionLimit))
+                  _SessionRow(
+                    key: ValueKey(session.sessionId),
+                    session: session,
+                    generating: generating.contains(session.sessionId),
+                    unread: unread.contains(session.sessionId),
+                    onTap: () => onOpen(session),
+                    // This widget's ref, which outlives the row being deleted.
+                    onMenu: () => showSessionActions(context, ref, session),
+                  ),
+              ],
+            ),
           ),
-        const SizedBox(height: 8),
       ],
     );
   }
@@ -95,6 +102,11 @@ class _SessionRow extends StatelessWidget {
       color: context.cs.onSurfaceVariant,
     );
     final time = session.lastMessageTime;
+    final timeText = time == 0
+        ? null
+        : Text(formatSessionTimeAgo(time), style: muted);
+    // Beside large text it would leave the title no room.
+    final timeBelow = MediaQuery.textScalerOf(context).scale(10) > 15;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -124,12 +136,13 @@ class _SessionRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: muted,
                       ),
+                      if (timeBelow) ?timeText,
                     ],
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              if (time != 0) Text(formatSessionTimeAgo(time), style: muted),
+              if (!timeBelow) ?timeText,
               IconButton(
                 tooltip: MaterialLocalizations.of(context).showMenuTooltip,
                 onPressed: onMenu,

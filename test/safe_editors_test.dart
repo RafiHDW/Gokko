@@ -87,7 +87,7 @@ void main() {
   group('character', () {
     Future<LibraryFixture> open(WidgetTester tester) async {
       final app = LibraryFixture.create(tester);
-      await run(app, () => app.character('Ada', displayName: 'Lady'));
+      await run(app, () => app.character('Ada', description: 'Lady'));
       await app.open(
         size: const Size(540, 920),
         location: '/character/Ada/edit',
@@ -106,16 +106,25 @@ void main() {
         () => characters.mutate(
           'Ada',
           (c) =>
-              c.copyWith(fav: true, creator: 'Byron', currentSessionIndex: 3),
+              c.copyWith(fav: true, personality: 'Stubborn', currentSessionIndex: 3),
         ),
       );
       await app.settle();
-      expect(field('Byron'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        field('Stubborn'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        field('Lady'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await type(app, field('Lady'), 'Countess');
       final card = (await cards(app)).single;
-      expect(card.displayName, 'Countess');
+      expect(card.description, 'Countess');
       expect(card.fav, isTrue);
-      expect(card.creator, 'Byron');
+      expect(card.personality, 'Stubborn');
       expect(card.currentSessionIndex, 3);
       await app.finish();
     });
@@ -144,7 +153,7 @@ void main() {
       expect(card.id, isNot('Ada'));
       expect(card.variantGroupId, card.id);
       expect(card.name, 'Ada');
-      expect(card.displayName, 'Duchess');
+      expect(card.description, 'Duchess');
       await app.finish();
     });
 
@@ -158,7 +167,7 @@ void main() {
       await app.settle();
       expect(find.text(_deleted), findsOneWidget);
       await app.tap(find.text(_keep));
-      expect((await cards(app)).single.displayName, 'Countess');
+      expect((await cards(app)).single.description, 'Countess');
       await app.finish();
     });
   });

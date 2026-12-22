@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
 
-/// The title row of one section of a character's profile, under a hairline.
+/// The title row of one section of a character's profile.
 ///
 /// [onTap] makes the whole row the way to the rest of the section, with an
 /// arrow to say so; [expanded] turns that arrow into a disclosure chevron.
@@ -28,7 +28,6 @@ class DetailSectionHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: 1, thickness: 1, color: context.cs.outlineVariant),
         if (onTap == null)
           Semantics(header: true, child: _buildRow(context))
         else

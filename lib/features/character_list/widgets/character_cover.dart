@@ -216,27 +216,3 @@ class CoverSelectionCheck extends StatelessWidget {
     );
   }
 }
-
-/// The menu of a card in the variations sheet.
-class CoverMenuButton extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const CoverMenuButton({super.key, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: IconButton(
-        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-        onPressed: onPressed,
-        icon: const Icon(
-          Icons.more_vert_rounded,
-          size: 20,
-          color: Colors.white,
-          shadows: _artShadow,
-        ),
-      ),
-    );
-  }
-}
