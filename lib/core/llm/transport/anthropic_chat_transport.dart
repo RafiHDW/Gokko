@@ -8,11 +8,13 @@ import '../../utils/error_format.dart';
 import '../converters/claude_messages.dart';
 import '../converters/cache_breakpoint_marker.dart';
 import '../converters/thinking_budget.dart';
+import '../output_limit.dart';
 import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'endpoint_resolution_cache.dart';
 import 'extra_request_parameters.dart';
+import 'provider_stream_error.dart';
 
 /// Result of [AnthropicChatTransport.buildRequest] — body + headers + the
 /// detected prefill text (null when no trailing assistant turn was used).
@@ -135,6 +137,7 @@ class AnthropicChatTransport implements ChatTransport {
         return;
       } on DioException catch (e) {
         if (attempt < _maxRetries &&
+            e is! ProviderStreamError &&
             e.response?.statusCode == 408 &&
             cancelToken?.isCancelled != true) {
           debugPrint(
@@ -399,6 +402,14 @@ class AnthropicChatTransport implements ChatTransport {
 
           try {
             final json = jsonDecode(payload) as Map<String, dynamic>;
+            final failure = ProviderStreamError.fromPayload(
+              json,
+              response.requestOptions,
+            );
+            if (failure != null) {
+              unawaited(finishAfterCancel(failure, StackTrace.current));
+              return;
+            }
             final type = json['type'] as String?;
 
             if (type == 'content_block_start') {
@@ -446,16 +457,8 @@ class AnthropicChatTransport implements ChatTransport {
               }
               unawaited(finishAfterCancel());
               return;
-            } else if (type == 'error') {
-              throw DioException(
-                requestOptions: response.requestOptions,
-                response: response,
-                type: DioExceptionType.badResponse,
-                message: 'Anthropic stream error: ${json['error']}',
-              );
             }
-          } catch (e) {
-            if (e is DioException) rethrow;
+          } catch (_) {
             // Swallow JSON parse errors on individual chunks — Anthropic
             // sometimes interleaves `event:` lines that aren't data.
           }
@@ -479,6 +482,14 @@ class AnthropicChatTransport implements ChatTransport {
 
     if (cancelToken?.isCancelled == true) return;
 
+    if (!doneReceived) {
+      final failure = ProviderStreamError.fromTail(
+        buffer,
+        response.requestOptions,
+      );
+      if (failure != null) throw failure;
+    }
+
     if (!doneReceived &&
         (fullText.isNotEmpty ||
             fullReasoning.isNotEmpty ||
@@ -493,6 +504,7 @@ class AnthropicChatTransport implements ChatTransport {
           stopReason: stopReason,
           fallbackPayload: lastRawJsonPayload,
           blocks: blocks,
+          endedEarly: stopReason == null,
         ),
       );
     } else if (!doneReceived) {
@@ -557,6 +569,11 @@ class AnthropicChatTransport implements ChatTransport {
         type: DioExceptionType.badResponse,
       );
     }
+    final failure = ProviderStreamError.fromPayload(
+      data,
+      response.requestOptions,
+    );
+    if (failure != null) throw failure;
 
     final content = data['content'];
     final textBuf = StringBuffer(prefill ?? '');
@@ -678,6 +695,7 @@ class AnthropicChatTransport implements ChatTransport {
     String? stopReason,
     String? fallbackPayload,
     _AnthropicStreamBlocks? blocks,
+    bool endedEarly = false,
   }) {
     // The streamed thinking blocks carry the signatures a tool-use follow-up
     // has to replay; the merged text alone would be rejected.
@@ -697,6 +715,7 @@ class AnthropicChatTransport implements ChatTransport {
       'stop_reason': ?stopReason,
       if (usage.isNotEmpty) 'usage': usage,
       'last_event': ?fallbackPayload,
+      if (endedEarly) streamEndedEarlyKey: true,
     });
   }
 }

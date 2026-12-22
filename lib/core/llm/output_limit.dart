@@ -7,6 +7,36 @@ import 'tokenizer.dart';
 /// `MAX_TOKENS`, Responses `max_output_tokens`.
 const _limitReasons = {'length', 'max_tokens', 'max_output_tokens'};
 
+/// Finish reasons, across providers, that mean a content filter stopped the
+/// reply.
+const _blockedReasons = {
+  'safety',
+  'recitation',
+  'blocklist',
+  'prohibited_content',
+  'spii',
+  'image_safety',
+  'content_filter',
+  'refusal',
+};
+
+/// Set by the transports on the raw response of a stream that closed without
+/// the provider saying the reply was finished.
+const streamEndedEarlyKey = 'stream_ended_early';
+
+/// The provider's own word for why the reply ended, or null when it gave none.
+String? replyFinishReason(String? rawResponse) {
+  final body = _decode(rawResponse);
+  return body == null ? null : _finishReason(body);
+}
+
+bool isBlockedFinishReason(String? reason) =>
+    reason != null && _blockedReasons.contains(reason.toLowerCase());
+
+/// Whether the stream closed before the provider said the reply was finished.
+bool streamEndedEarly(String? rawResponse) =>
+    _decode(rawResponse)?[streamEndedEarlyKey] == true;
+
 /// Share of the cap our own count has to reach before a reply counts as cut
 /// off, when the provider reported neither a finish reason nor usage.
 ///

@@ -119,6 +119,26 @@ Covered by `specs/placeholder_lifecycle.spec.js` (page side),
 `chat_webview_sync_dispatcher_test.dart` (the reconcile) and
 `chat_webview_initializer_placeholder_test.dart` (the call order at init).
 
+### INV-C9: A failure never costs the text that already arrived
+
+When a request fails after part of the reply came in, that part is saved as the
+reply (new message, new variation, or merged continuation) and the failure goes
+on it as a notice. Only a failure with no text is an error bubble.
+
+The notice is `ReplyIssue`, stored per variation in
+`swipesMeta[i]['replyIssue']` like `outputLimitHit`: `interrupted` (with the
+error), `blocked` (content filter) or `incomplete` (the stream closed without a
+finish signal). `isError` stays false, so the message is sent to the model,
+continued and regenerated like any other. An `interrupted` reply skips the
+post-generation stages (INV-EG4) and commits no session variables (INV-C5).
+
+Transports report an error the provider sends inside a stream that began with
+status 200 through `onError`, as a `ProviderStreamError`. They must not retry
+it: text has already been shown.
+
+Covered by `interrupted_reply_test.dart`, `provider_stream_error_test.dart` and
+`specs/reply_issue_notice.spec.js`.
+
 ---
 
 ## 2. Image Generation Invariants
@@ -1443,15 +1463,18 @@ reply. Continue therefore never relies on provider prefill — no Anthropic
 prefill echo prepended to the streamed text, and no dropped trailing assistant
 turn when extended thinking is on.
 
-### INV-CM4: A failed continuation writes nothing to the message
+### INV-CM4: A continuation that failed with no text writes nothing
 
-A continuation that fails — transport error, first-chunk timeout, thrown
-pipeline exception, or a completion carrying no usable text — must leave the
-message it was extending byte-for-byte as the user saw it. No error swipe, no
-appended error bubble, no partial merge.
+A continuation that fails before any text arrived — transport error,
+first-chunk timeout, thrown pipeline exception, or a completion carrying no
+usable text — must leave the message it was extending byte-for-byte as the user
+saw it. No error swipe, no appended error bubble.
 
-`StreamGenerationService` routes every error site through `_continueFailure()`
-when `continueTargetId` is set: it returns a settled `ChatState` carrying
+One that fails *after* text arrived is a cut-off reply (INV-C9): the text is
+merged like a finished continuation and the notice goes on the message.
+
+`StreamGenerationService._failure()` routes every such failure through
+`_continueFailure()` when `continueTargetId` is set: it returns a settled `ChatState` carrying
 `error`, and never calls `SavedMessageWriter.writeError` /
 `writeRegenError`. `GenerationPipeline._settleContinuationFailure()` (and the
 continue branch of `_handlePipelineError`) then clears the streaming flags and
@@ -1557,7 +1580,8 @@ Processing is a no-op when `extensionsSettings.enabled` is false or
 An aborted generation never reaches this dispatch. `ExtBlocksStage` and
 `ExtensionPostGenService.processAfterGeneration()` reject a trailing user or
 errored message, so the block chain cannot start for an error result either.
-The regen path additionally requires a non-error regenerated message.
+The regen path additionally requires a non-error regenerated message. A reply
+an error cut off (INV-C9) counts as errored on every path.
 
 ### INV-EG5: Extension cancel token is independent of the chat generation cancel token
 
@@ -2010,7 +2034,8 @@ Before merging any structural PR:
 - [ ] Image generation completes after text generation (continue included — INV-CM2)
   - [ ] Extensions post-gen runs after normal/regen/continue (INV-EG1, INV-CM2)
   - [ ] Continue injects one system turn after the extended reply (INV-CM3)
-  - [ ] A failed continue leaves the message untouched and toasts (INV-CM4)
+  - [ ] A continue that failed with no text leaves the message untouched and toasts (INV-CM4)
+  - [ ] A reply cut off by an error keeps its text and shows the notice (INV-C9)
   - [ ] Continue reasoning lands in the reasoning block, not the reply (INV-CM5)
   - [ ] After Continue the token/time badge is back and counts both runs (INV-CM7)
   - [ ] The notification and chat-list row quote the continuation (INV-CM7)

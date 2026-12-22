@@ -840,6 +840,7 @@
    the body, above the footer, in the same chip shape as the game clock. The
    macro cap warning (a macro in the prompt was clamped) looks the same. */
 .msg-output-limit,
+.msg-reply-issue,
 .msg-macro-limit {
   display: inline-flex;
   align-items: center;
@@ -862,12 +863,14 @@
 .msg-output-limit:active,
 .msg-macro-limit:active { background-color: rgba(255, 159, 10, 0.24); }
 .msg-output-limit svg,
+.msg-reply-issue svg,
 .msg-macro-limit svg {
   width: 13px;
   height: 13px;
   fill: currentColor;
   flex-shrink: 0;
 }
+.msg-reply-issue { cursor: default; user-select: text; }
 .message-section.user .msg-output-limit,
 .message-section.user .msg-macro-limit { align-self: flex-end; }
 

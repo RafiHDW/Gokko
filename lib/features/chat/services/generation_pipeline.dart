@@ -22,6 +22,7 @@ import 'stages/post_gen_coordinator.dart';
 import 'stages/regen_resolver.dart';
 import 'stages/stage_context.dart';
 import 'continuation_message_merger.dart';
+import 'reply_issue.dart';
 import '../state/continue_failure_provider.dart';
 
 // Re-export for backward compatibility (tracker_memory_recovery_service,
@@ -215,11 +216,11 @@ class GenerationPipeline {
 
       final generationErrored =
           regenTargetId == null &&
-          result.session!.messages.lastOrNull?.isError == true;
+          _replyFailed(result.session!.messages.lastOrNull);
       if (generationErrored) {
         _notifyPluginError(
           genId,
-          result.session!.messages.lastOrNull?.content ?? '',
+          _failureText(result.session!.messages.last),
         );
         ctx.abortHandler.clearStreaming();
         ctx.abortHandler.restorationMessage = null;
@@ -240,10 +241,10 @@ class GenerationPipeline {
       final regenSucceeded =
           regenTargetId != null &&
           regenMsg != null &&
-          !regenMsg.isError &&
+          !_replyFailed(regenMsg) &&
           !regenMsg.isTyping;
-      if (regenMsg != null && regenMsg.isError) {
-        _notifyPluginError(genId, regenMsg.content);
+      if (regenMsg != null && _replyFailed(regenMsg)) {
+        _notifyPluginError(genId, _failureText(regenMsg));
       }
       final regenOutcome = await _regenResolver.resolve(
         result: result,
@@ -391,6 +392,16 @@ class GenerationPipeline {
     }
   }
 
+  /// An error bubble, or a reply a failure cut off: neither runs the
+  /// post-generation stages (INV-EG4).
+  static bool _replyFailed(ChatMessage? message) =>
+      message != null &&
+      (message.isError ||
+          ReplyIssue.of(message)?.kind == ReplyIssueKind.interrupted);
+
+  static String _failureText(ChatMessage message) =>
+      ReplyIssue.of(message)?.error ?? message.content;
+
   PluginHookRunner? get _pluginHooks =>
       ctx.ref.read(pluginHookRegistryProvider).forChat(ctx.charId);
 
@@ -503,6 +514,10 @@ class GenerationPipeline {
       continuationTargetId: null,
     );
     ctx.setState(AsyncData(continued));
+    if (_replyFailed(generated)) {
+      _notifyPluginError(genId, _failureText(generated!));
+      return GenerationOutcome(state: continued, clearRestorationMessage: null);
+    }
 
     await _postGenCoordinator.run(
       result: continued,

@@ -62,5 +62,30 @@ class FakeModelServer {
     await reply.close();
   }
 
+  /// Reports [message] the way providers do after a 200: as a stream event.
+  Future<void> fail(String message) async {
+    final reply = _reply!;
+    _reply = null;
+    reply.write(
+      'data: ${jsonEncode({
+        'error': {'message': message, 'code': 'server_error'},
+      })}\n\n',
+    );
+    await reply.close();
+  }
+
+  /// Takes the connection, and the server, down in the middle of the reply.
+  Future<void> drop() {
+    _reply = null;
+    return stop();
+  }
+
+  /// Ends the reply without the provider saying it is done.
+  Future<void> closeEarly() async {
+    final reply = _reply!;
+    _reply = null;
+    await reply.close();
+  }
+
   Future<void> stop() => _server.close(force: true);
 }
