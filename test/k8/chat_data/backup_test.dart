@@ -153,7 +153,7 @@ void main() {
       ApiConfig(id: 'b', name: 'Work'),
     ];
     await pump(tester);
-    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Import backup');
     await tapText(tester, 'Replace and restore');
     backups.import.complete(const []);
     await settle(tester);
@@ -165,7 +165,7 @@ void main() {
 
   testWidgets('a restore names the file and waits for a yes', (tester) async {
     await pump(tester);
-    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Import backup');
     expect(find.text('my copy.glz'), findsOneWidget);
     await preview('backup-review-412');
     await tapText(tester, 'Cancel');
@@ -173,7 +173,7 @@ void main() {
     expect(backups.released, 1);
 
     // Saving first leads back to the same question.
-    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Import backup');
     await tapText(tester, 'Back up the current data first');
     // The copy that undoes the restore keeps the keys.
     expect(backups.exports, [true]);
@@ -208,7 +208,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Import backup');
     await tapText(tester, 'Replace and restore');
     await tapText(tester, 'Cancel');
     expect(find.text('Nothing in the app was changed.'), findsOneWidget);
@@ -249,7 +249,7 @@ void main() {
       ],
     );
     await pump(tester);
-    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Import backup');
     expect(find.textContaining('Tavo 9.9'), findsOneWidget);
     expect(find.textContaining('The caravan'), findsOneWidget);
     expect(find.textContaining('message attachments: 4'), findsOneWidget);

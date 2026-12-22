@@ -153,9 +153,9 @@
                 },
                 {
                     "id": "connections",
-                    "name": "Connections",
-                    "alt": "Bindings",
-                    "desc": "Links a [[lorebook]], [[preset]], or [[persona]] to a specific scope. Scopes: globally (all chats), per character, or per individual chat session. Priority: chat > character > global. Lets different characters or conversations automatically use different settings without manual switching."
+                    "name": "Used by",
+                    "alt": "Connections, Bindings",
+                    "desc": "Links a [[lorebook]], [[preset]], or [[persona]] to a specific scope. Scopes: globally (all chats), per character, or per chat. Priority: chat > character > global. Lets different characters or conversations automatically use different settings without manual switching."
                 },
                 {
                     "id": "character-hiding",
@@ -202,9 +202,9 @@
                 },
                 {
                     "id": "connections",
-                    "name": "Connections",
-                    "alt": "Bindings",
-                    "desc": "Links a [[lorebook]], [[preset]], or [[persona]] to a specific scope. Scopes: globally (all chats), per character, or per individual chat session. Priority: chat > character > global. Lets different characters or conversations automatically use different settings without manual switching."
+                    "name": "Used by",
+                    "alt": "Connections, Bindings",
+                    "desc": "Links a [[lorebook]], [[preset]], or [[persona]] to a specific scope. Scopes: globally (all chats), per character, or per chat. Priority: chat > character > global. Lets different characters or conversations automatically use different settings without manual switching."
                 },
                 {
                     "id": "magic-drawer",
@@ -213,7 +213,8 @@
                 },
                 {
                     "id": "triggered-items",
-                    "name": "Triggered Items",
+                    "name": "What was added to a message",
+                    "alt": "Triggered items",
                     "desc": "An icon [icon:triggered-items] that appears on a message when at least one [[lorebook]] entry or [[regex]] script was activated during its generation. Tap it to see exactly which lorebook entries were injected and which regex scripts were applied to that message."
                 },
                 {
@@ -420,14 +421,14 @@
                 },
                 {
                     "id": "embeddings",
-                    "name": "Embeddings",
-                    "alt": "Vectors, Vector search",
-                    "desc": "A way to search by meaning rather than by exact words. A separate small model (an embedding model) turns text into a list of numbers — a vector. Texts with similar meaning get vectors close to each other, so “she burst into tears” is found by the query “crying” even though they share no words.\n\nIn Gokko, embeddings power search by meaning in [[memorybook|Memory Books]], in [[lorebook|lorebooks]] with vector entries, and search through old chat messages. Without them, all of these work by keywords only.\n\nThe embeddings connection is set up separately from the chat: the address, key and model of a provider that serves vectors. It is usually cheap, and one model serves every chat. After changing the model, always [[memorybook-reindex|reindex]] — vectors from different models are not compatible."
+                    "name": "Smart search",
+                    "alt": "Embeddings, vectors, vector search",
+                    "desc": "A way to search by meaning rather than by exact words. A separate small model (an embedding model) turns text into a list of numbers — a vector. Texts with similar meaning get vectors close to each other, so “she burst into tears” is found by the query “crying” even though they share no words.\n\nIn Gokko, smart search works in [[memorybook|Memory Books]], in [[lorebook|lorebooks]] with smart search entries, and in old chat messages. Without them, all of these find exact words only.\n\nThe embeddings connection is set up separately from the chat: the address, key and model of a provider that serves vectors. It is usually cheap, and one model serves every chat. After changing the model, always [[memorybook-reindex|reindex]] — vectors from different models are not compatible."
                 },
                 {
                     "id": "memorybook-embedding-model",
-                    "name": "MemoryBook Embedding Model",
-                    "alt": "Embedding model, Vector model",
+                    "name": "Smart search model for memories",
+                    "alt": "Embedding model, vector model",
                     "desc": "The model that converts MemoryBook entries and the retrieval query into numerical vectors for semantic search. Different embedding models create different, incompatible vector spaces. After changing the embedding model, you MUST run [[memorybook-reindex|Reindex]]."
                 },
                 {
@@ -494,11 +495,12 @@
         },
         {
             "id": "regex",
-            "label": "Regex scripts",
+            "label": "Text rules (regex)",
             "terms": [
                 {
                     "id": "regex",
-                    "name": "Regex scripts",
+                    "name": "Text rules (regex)",
+                    "alt": "Regex scripts",
                     "desc": "A script finds text by a pattern and puts something else in its place. Where it applies is set in [[regex-placement]], and whether you or the model see the change in [[regex-ephemerality]]. Which scripts changed a message is shown in [[triggered-items]]."
                 },
                 {

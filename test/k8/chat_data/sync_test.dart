@@ -396,7 +396,7 @@ void main() {
     expect(sync.log, isEmpty);
     await tapText(tester, 'Disconnect');
     expect(sync.log, ['disconnect']);
-    expect(find.text('Connect a Cloud Provider'), findsOneWidget);
+    expect(find.text('Connect a cloud'), findsOneWidget);
     await closeK8(tester);
   });
 

@@ -46,7 +46,7 @@ Future<void> showCatalogOnboarding(BuildContext context) {
   );
 }
 
-/// Re-opens the explainer on demand (Content providers → Quick catalog guide).
+/// Re-opens the explainer on demand (Browse sources → Quick catalog guide).
 Future<void> replayCatalogOnboarding(BuildContext context) =>
     showCatalogOnboarding(context);
 

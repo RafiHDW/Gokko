@@ -724,12 +724,12 @@ compatibility backfill into `messageRange`.
 
 `MemoryDraftPlanner` scans stable user/assistant messages, leaves a configurable
 recent-message lag, and creates only complete fixed-size ranges. The post-turn
-`MemoryDraftStage` and manual **Scan Chat** create drafts from complete ranges.
+`MemoryDraftStage` and manual **Scan chat** create drafts from complete ranges.
 When `autoGenerateEnabled` is enabled, the post-turn stage immediately fills
 newly created drafts through the configured Memory Book LLM. Generated drafts
 remain `pending_approval` until the user accepts them. Approval copies content,
 keys, message provenance, and range into an active `MemoryEntry`; vector indexing
-is best-effort when enabled. Manual **Scan Chat** keeps its explicit review and
+is best-effort when enabled. Manual **Scan chat** keeps its explicit review and
 generation workflow.
 
 ### Retrieval and injection rule
