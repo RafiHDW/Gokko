@@ -3,18 +3,27 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/models/api_config.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/memory_book.dart';
+import '../../../core/services/credentials/connection_keys.dart';
+import '../../../core/services/credentials/credential_filter.dart';
 import '../../../core/utils/image_tag_markup.dart';
 import '../../chat/composer_empty_action_provider.dart';
 import '../../chat/hidden_composer_actions_provider.dart';
 import '../../chat/quick_replies_provider.dart';
 import '../../chat/services/magic_drawer_layout_service.dart';
+import '../../settings/app_settings_provider.dart';
 import '../cloud_adapter.dart';
 import '../sync_models.dart';
 
 class SyncSerialization {
   static const pipelineSettingsKey = 'pipelineSettings';
+
+  /// Pipeline settings sent without their keys. A name of their own, because
+  /// versions before it write [pipelineSettingsKey] as it is and would blank
+  /// the keys of the device.
+  static const keylessPipelineSettingsKey = 'pipelineSettingsKeyless';
   static const activeStudioPresetKey = 'activeStudioPresetId';
   static const globalRegexScriptsKey = 'gz_global_regex_scripts';
   static const studioRegexScriptsKey = 'gz_studio_regex_scripts';
@@ -153,15 +162,48 @@ class SyncSerialization {
     }
   }
 
-  static String computeApiPresetsHash(Iterable<Map<String, dynamic>> items) {
-    return computeSyncHash(
-      items.map((item) {
-        final copy = Map<String, dynamic>.from(item);
-        copy['apiKey'] = '';
-        copy['embeddingApiKey'] = '';
-        return copy;
-      }).toList(),
-    );
+  static String computeApiPresetsHash(Iterable<Map<String, dynamic>> items) =>
+      computeSyncHash(
+        apiPresetItems([
+          // Through text: `toJson` leaves nested models as objects.
+          for (final item in jsonDecode(jsonEncode(items.toList())) as List)
+            ApiConfig.fromJson(item as Map<String, dynamic>),
+        ], includeKeys: false),
+      );
+
+  /// The connections as they are uploaded, and hashed. Keys count towards the
+  /// hash only when they are synced: a changed key, or turning the switch on,
+  /// must reach the cloud, and a stripped copy must equal another device's.
+  static List<Map<String, dynamic>> apiPresetItems(
+    Iterable<ApiConfig> configs, {
+    required bool includeKeys,
+  }) => [
+    for (final c in configs)
+      (includeKeys ? c : ConnectionKeys.strip(c)).toJson(),
+  ];
+
+  /// [json] of a settings entity as it is uploaded: without credentials
+  /// unless [includeKeys].
+  static Map<String, dynamic> settingsPayload(
+    Map<String, dynamic> json, {
+    required bool includeKeys,
+  }) {
+    if (includeKeys) return json;
+    // `toJson` of a model leaves nested models as objects; go through text so
+    // the filter sees all of it.
+    final plain = jsonDecode(jsonEncode(json));
+    return CredentialFilter.strip('', plain)! as Map<String, dynamic>;
+  }
+
+  /// A pulled settings entity with this device's credentials put back where
+  /// it arrived without any.
+  static Map<String, dynamic> refillSettings(
+    Map<String, dynamic> cloud,
+    Map<String, dynamic>? local,
+  ) {
+    if (local == null) return cloud;
+    final mine = jsonDecode(jsonEncode(local));
+    return CredentialFilter.refill('', cloud, mine)! as Map<String, dynamic>;
   }
 
   /// Replaces [IMG:RESULT:/abs/path|json] → [IMG:GEN:json]
@@ -184,8 +226,28 @@ class SyncSerialization {
     return computeBinaryHash(bytes);
   }
 
+  /// The `local_storage` singleton as this device would upload it.
+  static Map<String, dynamic> readLocalStorage(
+    SharedPreferences prefs, {
+    required bool includeKeys,
+  }) {
+    final pipeline = prefs.getString(pipelineSettingsKey);
+    return localStoragePayload(
+      pipelineSettings: includeKeys ? pipeline : null,
+      keylessPipelineSettings: includeKeys || pipeline == null
+          ? null
+          : CredentialFilter.strip(pipelineSettingsKey, pipeline)! as String,
+      activeStudioPresetId: prefs.getString(activeStudioPresetKey),
+      globalRegexScripts: prefs.getString(globalRegexScriptsKey),
+      studioRegexScripts: prefs.getString(studioRegexScriptsKey),
+      appSettings: AppSettingsPreferences.encodeForSync(prefs),
+      chatLayout: readChatLayout(prefs),
+    );
+  }
+
   static Map<String, dynamic> localStoragePayload({
     String? pipelineSettings,
+    String? keylessPipelineSettings,
     String? activeStudioPresetId,
     String? globalRegexScripts,
     String? studioRegexScripts,
@@ -195,6 +257,7 @@ class SyncSerialization {
     return {
       '__localStorage': true,
       pipelineSettingsKey: ?pipelineSettings,
+      keylessPipelineSettingsKey: ?keylessPipelineSettings,
       activeStudioPresetKey: ?activeStudioPresetId,
       globalRegexScriptsKey: ?globalRegexScripts,
       studioRegexScriptsKey: ?studioRegexScripts,

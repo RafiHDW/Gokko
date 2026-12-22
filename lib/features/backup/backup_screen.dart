@@ -8,12 +8,10 @@ import 'package:path/path.dart' as p;
 
 import '../../app.dart';
 import '../../core/services/backup/backup_cancel.dart';
-import '../../core/services/backup/backup_secrets.dart';
 import '../../core/services/backup/library_replacement.dart';
 import '../../core/services/backup/tavo_backup_importer.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/services/onboarding_service.dart';
-import '../../core/state/shared_prefs_provider.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
@@ -41,8 +39,9 @@ class BackupScreen extends ConsumerStatefulWidget {
 class _BackupScreenState extends ConsumerState<BackupScreen> {
   static const int _totalStages = 5;
 
-  bool _isExporting = false;
-  bool _includeApiKeys = false;
+  /// The backup being written now.
+  BackupPurpose? _exporting;
+  bool get _isExporting => _exporting != null;
   bool _isImporting = false;
   late bool _importComplete = widget.initialImportComplete;
 
@@ -58,6 +57,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   /// What the last restore could not bring over.
   List<String> _skipped = const [];
 
+  /// Names of the connections it left without the key they need.
+  List<String> _missingKeys = const [];
+
   /// How far the current stage is, as `done/total`; empty when the importer
   /// does not say.
   String _importCountText = '';
@@ -70,26 +72,6 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _isExporting || _isInspecting || (_isImporting && !_importComplete);
 
   bool get _canCancel => _isImporting && !_hasReplaced;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadIncludeApiKeys();
-  }
-
-  Future<void> _loadIncludeApiKeys() async {
-    final prefs = await ref.read(sharedPreferencesProvider.future);
-    if (!mounted) return;
-    setState(() {
-      _includeApiKeys = prefs.get(BackupSecrets.includeApiKeysPrefKey) == true;
-    });
-  }
-
-  Future<void> _setIncludeApiKeys(bool value) async {
-    setState(() => _includeApiKeys = value);
-    final prefs = await ref.read(sharedPreferencesProvider.future);
-    await prefs.setBool(BackupSecrets.includeApiKeysPrefKey, value);
-  }
 
   void _blockClose() {
     GlazeToast.show(
@@ -166,6 +148,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         skippedCount: _skipped.length,
         onShowSkipped: () =>
             GlazeErrorDialog.show(context, _skipped.join('\n')),
+        missingKeys: _missingKeys,
+        onAddKeys: () => _reloadApp(location: '/setup?section=api'),
         onReload: _reloadApp,
       );
     }
@@ -192,20 +176,20 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
     return BackupHomeView(
       key: const ValueKey('normal'),
-      isExporting: _isExporting,
-      includeApiKeys: _includeApiKeys,
-      onIncludeApiKeysChanged: _setIncludeApiKeys,
+      exporting: _exporting,
       onExport: _performExport,
       onImport: _triggerImport,
       showExport: !widget.fromOnboarding,
     );
   }
 
-  Future<void> _performExport() async {
-    setState(() => _isExporting = true);
+  Future<void> _performExport(BackupPurpose purpose) async {
+    setState(() => _exporting = purpose);
     try {
       final service = await ref.read(backupServiceProvider.future);
-      final path = await service.exportBackup(includeApiKeys: _includeApiKeys);
+      final path = await service.exportBackup(
+        includeApiKeys: purpose == BackupPurpose.personal,
+      );
 
       if (path.isEmpty) return; // user cancelled the save dialog
       if (mounted) {
@@ -216,7 +200,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         GlazeErrorDialog.show(context, e, prefix: 'settings_err_failed'.tr());
       }
     } finally {
-      if (mounted) setState(() => _isExporting = false);
+      if (mounted) setState(() => _exporting = null);
     }
   }
 
@@ -269,8 +253,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         return;
       }
       // Saved or not, the question comes back: the restore is still theirs
-      // to start.
-      await _performExport();
+      // to start. This copy is for undoing the restore, so it keeps the keys.
+      await _performExport(BackupPurpose.personal);
     }
     if (!mounted) return;
 
@@ -313,6 +297,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (!mounted) return;
         setState(() {
           _skipped = skipped;
+          _missingKeys = [
+            for (final c in service.missingKeys)
+              c.name.trim().isEmpty ? c.model : c.name.trim(),
+          ];
           _importStage = _totalStages;
           _importComplete = true;
         });
@@ -374,14 +362,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     service.cancelImport();
   }
 
-  Future<void> _reloadApp() async {
+  Future<void> _reloadApp({String? location}) async {
     if (widget.fromOnboarding) {
       await markOnboardingComplete();
     }
-    await _restartApp();
+    await _restartApp(location: location);
   }
 
-  Future<void> _restartApp() async {
+  Future<void> _restartApp({String? location}) async {
     if (!mounted) return;
     // On desktop Tools -> Backups, BackupScreen lives in a floating
     // DesktopWindow rather than a Navigator route; popping rootNav there
@@ -393,7 +381,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       }
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      GlazeApp.restartApp();
+      GlazeApp.restartApp(location: location);
     });
   }
 }

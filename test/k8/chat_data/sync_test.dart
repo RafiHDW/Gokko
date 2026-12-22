@@ -294,8 +294,8 @@ void main() {
     final sync = _FakeSync();
     await pump(tester, sync);
     expect(find.textContaining('stay on this device'), findsOneWidget);
-    await tapText(tester, 'Include API Keys in Sync');
-    expect(find.textContaining('stored unencrypted'), findsOneWidget);
+    await tapText(tester, 'Include API keys and plugin data');
+    expect(find.textContaining('without extra encryption'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(SyncSerialization.includeApiKeysPrefKey), isTrue);
     await tapText(tester, 'Upload');

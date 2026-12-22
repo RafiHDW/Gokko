@@ -451,6 +451,13 @@ so a damaged file or a cancel leaves the old library, and it drops the sync
 history with the library it describes. Preferences and image files cannot be
 rolled back: write them after it returns, or restore them on failure.
 
+An import that brings no keys must not remove the ones on the device: write the
+connections inside `keepingLocalConnections` (same file).
+
+A new table that holds settings needs nothing: "To share" backups filter every
+table by default. Add a table to `BackupSecrets.contentTables` only when it holds
+what the user wrote or generated.
+
 ## Lorebook entries this build cannot read
 
 `LorebookRepo` parses entries one by one and keeps the unreadable ones as raw

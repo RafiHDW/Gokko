@@ -12,10 +12,13 @@ import '../../../features/plugins/services/plugin_store.dart';
 import '../../../shared/theme/theme_preset_storage.dart';
 import '../../db/app_db.dart';
 import '../../db/repositories/session_lorebook_embedding_job_repo.dart';
+import '../../db/repositories/api_config_repo.dart';
 import '../../llm/transport/endpoint_normalizer.dart';
 import '../../llm/vector_math.dart';
+import '../../models/api_config.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_codec.dart';
+import '../credentials/connection_keys.dart';
 import '../image_storage_service.dart';
 import '../swipe_regeneration_default.dart';
 import '../usage_stats_ledger.dart';
@@ -40,6 +43,10 @@ class FlutterBackupImporter extends BackupHelpers {
   final ImageStorageService imageStorage;
   final ImportCancellationToken _cancel;
   final List<Map<String, dynamic>> _legacyStudioRuntimeRows = [];
+
+  /// After restoring a backup without keys: the connections that had one and
+  /// have none here either.
+  List<ApiConfig> missingKeys = const [];
 
   FlutterBackupImporter(this.db, this.imageStorage, [this._cancel = noCancel]);
 
@@ -154,7 +161,9 @@ class FlutterBackupImporter extends BackupHelpers {
     final galleryFiles = archive.files
         .where((f) => f.isFile && f.name.startsWith('gallery/'))
         .toList();
-    final hasPlugins = manifestJson[BackupExporter.pluginsFlag] == true;
+    final hasPlugins =
+        manifestJson[BackupExporter.pluginsFlag] == true ||
+        manifestJson[BackupExporter.pluginPackagesFlag] == true;
 
     // Pre-fetch existing columns.
     final existingColumns = <String, Set<String>>{};
@@ -220,8 +229,8 @@ class FlutterBackupImporter extends BackupHelpers {
       return byRank != 0 ? byRank : a.name.compareTo(b.name);
     });
 
-    final localSecrets = keysStripped
-        ? await _readLocalTableSecrets()
+    final localRows = keysStripped
+        ? await _readLocalCredentials()
         : const <String, List<Map<String, Object?>>>{};
 
     onProgress?.call('Importing tables...');
@@ -241,12 +250,19 @@ class FlutterBackupImporter extends BackupHelpers {
         final knownCols = existingColumns[tableName];
         if (knownCols == null) continue;
         onProgress?.call('Importing $tableName...');
+        if (keysStripped && tableName == 'api_configs') {
+          await keepingLocalConnections(
+            db,
+            () => _importTableFromJsonl(f, tableName, knownCols),
+          );
+          continue;
+        }
         await _importTableFromJsonl(f, tableName, knownCols);
       }
       if (schemaVersion < 13) {
         await _clearLegacyCollectorCadence();
       }
-      await _refillTableSecrets(localSecrets);
+      await _refillCredentials(localRows);
       await db.applyLegacyStudioRuntimePayloads(_legacyStudioRuntimeRows);
       if (schemaVersion >= 11) await _rebuildSessionLorebookEmbeddingQueue();
       // A cancel during the last table still undoes them all.
@@ -267,23 +283,35 @@ class FlutterBackupImporter extends BackupHelpers {
     if (hasPlugins) {
       onProgress?.call('Restoring plugins...');
       _cancel.check();
-      await _restorePlugins(archive);
+      await _restorePlugins(archive, additive: keysStripped);
     }
 
     onProgress?.call('Restoring settings...');
     await _restorePreferences(archive, keysStripped: keysStripped);
+
+    if (keysStripped) {
+      final ids = manifestJson[BackupSecrets.connectionsField];
+      missingKeys = ConnectionKeys.missingKeys(
+        await ApiConfigRepo(db).getAll(),
+        ids: ids is List ? {for (final id in ids) '$id'} : null,
+      );
+    }
   }
 
-  /// Replaces the installed plugins with the archive's. Permissions stay
+  /// Replaces the installed plugins with the archive's, or with [additive]
+  /// only adds them (see [PluginSnapshot.restoreAdditive]). Permissions stay
   /// with this device (see `PluginPermissionSettler`).
-  Future<void> _restorePlugins(Archive archive) async {
+  Future<void> _restorePlugins(
+    Archive archive, {
+    required bool additive,
+  }) async {
     final snapshot = PluginSnapshot(
       PluginStore.inAppData(imageStorage.baseDir),
     );
-    await snapshot.restoreBackup(() async {
+    Future<void> write(PluginSnapshot to) async {
       for (final f in archive.files) {
         if (!f.isFile) continue;
-        final target = snapshot.backupTarget(f.name);
+        final target = to.backupTarget(f.name);
         if (target == null) continue;
         final bytes = f.readBytes();
         f.clear();
@@ -292,43 +320,62 @@ class FlutterBackupImporter extends BackupHelpers {
         await file.parent.create(recursive: true);
         await file.writeAsBytes(bytes, flush: true);
       }
-    });
-  }
-
-  /// The device's credentials, keyed by table, captured before a keyless
-  /// backup replaces the tables that hold them.
-  Future<Map<String, List<Map<String, Object?>>>>
-  _readLocalTableSecrets() async {
-    final out = <String, List<Map<String, Object?>>>{};
-    for (final entry in BackupSecrets.tableColumns.entries) {
-      final rows = await db
-          .customSelect(
-            'SELECT config_id, ${entry.value.join(', ')} '
-            'FROM ${entry.key}',
-          )
-          .get();
-      out[entry.key] = rows.map((r) => r.data).toList();
     }
-    return out;
+
+    if (additive) {
+      await snapshot.restoreAdditive(write);
+    } else {
+      await snapshot.restoreBackup(() => write(snapshot));
+    }
   }
 
-  /// Puts the device's credentials back into restored rows the backup left
-  /// without them. Rows are matched by `config_id`; a key the backup does
-  /// carry is never overwritten.
-  Future<void> _refillTableSecrets(
+  /// This device's settings rows that hold a credential, by table, read
+  /// before a keyless backup replaces them. Connections are not among them;
+  /// see [keepingLocalConnections].
+  Future<Map<String, List<Map<String, Object?>>>>
+  _readLocalCredentials() async => {
+    for (final table in BackupExporter.tableNames)
+      if (!BackupSecrets.contentTables.contains(table) &&
+          table != 'embeddings' &&
+          table != 'api_configs')
+        table: [
+          for (final row in await db.customSelect('SELECT * FROM $table').get())
+            if (BackupSecrets.holdsCredentials(table, row.data)) row.data,
+        ],
+  };
+
+  /// Puts the credentials of [local] back into the restored rows with the
+  /// same primary key, and rows the backup does not have back whole.
+  Future<void> _refillCredentials(
     Map<String, List<Map<String, Object?>>> local,
   ) async {
-    for (final entry in local.entries) {
-      for (final row in entry.value) {
-        for (final column in BackupSecrets.tableColumns[entry.key]!) {
-          final value = row[column];
-          if (value is! String || value.isEmpty) continue;
-          await db.customStatement(
-            'UPDATE ${entry.key} SET $column = ? '
-            "WHERE config_id = ? AND ($column IS NULL OR $column = '')",
-            [value, row['config_id']],
-          );
-        }
+    for (final MapEntry(key: table, value: rows) in local.entries) {
+      if (rows.isEmpty) continue;
+      final info = await db.customSelect("PRAGMA table_info('$table')").get();
+      final keys = [
+        for (final c in info)
+          if (c.read<int>('pk') > 0) c.read<String>('name'),
+      ];
+      if (keys.isEmpty) continue;
+      final where = keys.map((k) => '"$k" = ?').join(' AND ');
+      for (final row in rows) {
+        final id = [for (final k in keys) row[k]];
+        final restored = await db
+            .customSelect(
+              'SELECT * FROM $table WHERE $where',
+              variables: [for (final v in id) Variable(v)],
+            )
+            .getSingleOrNull();
+        final next = restored == null
+            ? row
+            : BackupSecrets.refillRow(restored.data, row);
+        final columns = next.keys.toList();
+        await db.customStatement(
+          'INSERT OR REPLACE INTO $table '
+          '(${columns.map((c) => '"$c"').join(', ')}) '
+          'VALUES (${columns.map((_) => '?').join(', ')})',
+          [for (final c in columns) next[c]],
+        );
       }
     }
   }
@@ -401,8 +448,9 @@ class FlutterBackupImporter extends BackupHelpers {
       final key = entry.key;
       if (BackupSyncHistory.deviceLocal(key)) continue;
       if (UsageStatsLedger.ownsKey(key)) continue;
-      final value = keysStripped
-          ? BackupSecrets.refillPref(entry.value, prefs.get(key))
+      if (keysStripped && BackupSecrets.dropsPref(key)) continue;
+      final Object? value = keysStripped
+          ? BackupSecrets.refillPref(key, entry.value, prefs.get(key))
           : entry.value;
       try {
         if (value is bool) {
@@ -680,7 +728,11 @@ class FlutterBackupImporter extends BackupHelpers {
               final source = Map<String, dynamic>.from(row as Map);
               _stageLegacyStudioRuntimeRow(tableName, source);
               final canonical = _canonicalizeRow(tableName, source);
-              final statement = _insertStatement(tableName, knownCols, canonical);
+              final statement = _insertStatement(
+                tableName,
+                knownCols,
+                canonical,
+              );
               if (statement == null) continue;
               batch.customStatement(statement.$1, statement.$2);
             }

@@ -12,12 +12,21 @@ EdgeInsets _pagePadding(BuildContext context) => EdgeInsets.only(
   bottom: 24 + MediaQuery.paddingOf(context).bottom,
 );
 
+/// Who a backup is for, asked every time one is made: a remembered answer
+/// would one day be the wrong one.
+enum BackupPurpose {
+  /// Everything, keys and logins included.
+  personal,
+
+  /// No keys, logins or saved plugin data.
+  share,
+}
+
 /// Making a backup, then restoring one. The safe half comes first.
 class BackupHomeView extends StatelessWidget {
-  final bool isExporting;
-  final bool includeApiKeys;
-  final ValueChanged<bool> onIncludeApiKeysChanged;
-  final VoidCallback onExport;
+  /// The backup being written now, if any.
+  final BackupPurpose? exporting;
+  final ValueChanged<BackupPurpose> onExport;
   final VoidCallback onImport;
 
   /// False during onboarding: the sheet is reached from "Restore from backup"
@@ -27,9 +36,7 @@ class BackupHomeView extends StatelessWidget {
 
   const BackupHomeView({
     super.key,
-    required this.isExporting,
-    required this.includeApiKeys,
-    required this.onIncludeApiKeysChanged,
+    required this.exporting,
     required this.onExport,
     required this.onImport,
     required this.showExport,
@@ -48,34 +55,23 @@ class BackupHomeView extends StatelessWidget {
               title: 'backup_create_title'.tr(),
               hint: 'backup_create_hint'.tr(),
             ),
-            MenuGroup(
-              items: [
-                MenuSwitchItem(
-                  label: 'label_backup_include_keys'.tr(),
-                  description: includeApiKeys
-                      ? 'backup_keys_on_hint'.tr()
-                      : 'backup_keys_off_hint'.tr(),
-                  value: includeApiKeys,
-                  // The choice belongs to the file being written by now.
-                  onChanged: (value) {
-                    if (!isExporting) onIncludeApiKeysChanged(value);
-                  },
-                ),
-              ],
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-              child: GlazeActionButton(
-                icon: Icons.save_alt_rounded,
-                label: isExporting
-                    // Not `backup_progress_preparing`: that one says
-                    // "Preparing import...", and it was on this button too.
-                    ? 'backup_progress_preparing_export'.tr()
-                    : 'menu_export'.tr(),
-                tone: GlazeActionTone.primary,
-                expand: true,
-                busy: isExporting,
-                onTap: onExport,
+              padding: const EdgeInsets.only(bottom: 24),
+              child: MenuGroup(
+                items: [
+                  _purpose(
+                    BackupPurpose.personal,
+                    icon: Icons.lock_outline_rounded,
+                    label: 'backup_for_me'.tr(),
+                    hint: 'backup_for_me_hint'.tr(),
+                  ),
+                  _purpose(
+                    BackupPurpose.share,
+                    icon: Icons.ios_share_rounded,
+                    label: 'backup_to_share'.tr(),
+                    hint: 'backup_to_share_hint'.tr(),
+                  ),
+                ],
               ),
             ),
           ],
@@ -98,13 +94,34 @@ class BackupHomeView extends StatelessWidget {
                   ? GlazeActionTone.neutral
                   : GlazeActionTone.primary,
               expand: true,
-              onTap: isExporting ? null : onImport,
+              onTap: exporting != null ? null : onImport,
             ),
           ),
         ],
       ),
     ),
   );
+
+  Widget _purpose(
+    BackupPurpose purpose, {
+    required IconData icon,
+    required String label,
+    required String hint,
+  }) {
+    final busy = exporting == purpose;
+    return MenuItem(
+      icon: icon,
+      label: label,
+      subtitle: busy ? 'backup_progress_preparing_export'.tr() : hint,
+      trailing: busy
+          ? const Padding(
+              padding: EdgeInsetsDirectional.only(start: 12),
+              child: SizedBox.square(dimension: 20, child: GlazeSpinner()),
+            )
+          : null,
+      onTap: exporting == null ? () => onExport(purpose) : null,
+    );
+  }
 }
 
 class _Heading extends StatelessWidget {
@@ -238,12 +255,26 @@ class BackupDoneView extends StatelessWidget {
   final int skippedCount;
   final VoidCallback onShowSkipped;
 
+  /// Connections that came without their key, by name.
+  final List<String> missingKeys;
+
+  /// Reloads into the connection settings.
+  final VoidCallback onAddKeys;
+
   const BackupDoneView({
     super.key,
     required this.onReload,
     required this.skippedCount,
     required this.onShowSkipped,
+    this.missingKeys = const [],
+    required this.onAddKeys,
   });
+
+  String get _missingNames {
+    final names = missingKeys.take(3).join(', ');
+    final more = missingKeys.length - 3;
+    return more > 0 ? '$names +$more' : names;
+  }
 
   @override
   Widget build(BuildContext context) => _StatusPage(
@@ -256,6 +287,14 @@ class BackupDoneView extends StatelessWidget {
     body: 'backup_success_desc'.tr(),
     live: true,
     extra: [
+      if (missingKeys.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(bottom: skippedCount > 0 ? 12 : 0),
+          child: Text(
+            'backup_missing_keys'.tr(args: [_missingNames]),
+            style: _noteStyle(context).copyWith(color: context.cs.onSurface),
+          ),
+        ),
       if (skippedCount > 0)
         Text(
           'backup_success_skipped'.plural(skippedCount),
@@ -263,10 +302,19 @@ class BackupDoneView extends StatelessWidget {
         ),
     ],
     actions: [
+      if (missingKeys.isNotEmpty)
+        GlazeActionButton(
+          icon: Icons.key_rounded,
+          label: 'backup_add_keys'.tr(),
+          tone: GlazeActionTone.primary,
+          onTap: onAddKeys,
+        ),
       GlazeActionButton(
         icon: Icons.refresh_rounded,
         label: 'btn_reload'.tr(),
-        tone: GlazeActionTone.primary,
+        tone: missingKeys.isEmpty
+            ? GlazeActionTone.primary
+            : GlazeActionTone.neutral,
         onTap: onReload,
       ),
       if (skippedCount > 0)

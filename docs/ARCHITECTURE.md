@@ -1358,6 +1358,17 @@ gets an Overall / per-device picker above its hero; a device narrows time
 spent and Top Models, while message-derived figures stay shared (messages
 carry no device).
 
+**Keys.** `CredentialFilter` (`core/services/credentials/`) decides what a
+credential is, for "To share" backups and for sync with keys off. In a backup,
+every table that `BackupSecrets.contentTables` does not list is filtered, so a
+new settings table is covered by default; the device's own keys are also taken
+out of chat text. Payloads and hashes use the filtered form while keys are off,
+and entries carry a `keyless` marker: an entry without it may hold keys from an
+older version, so the next push with keys off replaces it. On the way in,
+`ConnectionKeys.merge` and `CredentialFilter.refill` put this device's keys
+back, paired by id and host, never by position; a connection whose key has no
+place is kept next to the arriving one.
+
 Core repositories implement the neutral ports and must not import
 `features/cloud_sync`; `sync_provider.dart` supplies those repositories and the
 feature-local adapters to `SyncService`.
@@ -1888,13 +1899,18 @@ are separate from block variables.
 the registry, and every plugin's data (`localStorage`, global and shared
 variables, `global` and `chat` files, settings). Chat and message variables
 live in the chat rows and travel with the chats. `files/tmp` and installs in
-progress never travel. A `.glz` backup (schema 15, manifest flag `plugins`)
-holds `plugins/...` and `plugin_data/...` as they are on disk, request and
+progress never travel. A plugin may keep a key in any of its data, so without
+keys only the packages and a registry without settings travel. A `.glz` backup
+made "For me" (schema 15, manifest flag `plugins`) holds `plugins/...` and `plugin_data/...` as they are on disk, request and
 network logs included; restoring it replaces the device's plugins, and an
-older backup leaves them alone. Cloud sync has one `plugins` singleton
-(records without permissions, each with a hash of the plugin's files, plus
-the shared variables) and one zip per plugin at `plugins/<id>.zip`, pushed
-before the singleton and fetched only when the hash differs. A pull downloads
+older backup leaves them alone. One made "To share" (flag `pluginPackages`)
+only adds packages and never touches data. Cloud sync has a `plugins` singleton
+(records without permissions and settings, each with a hash of the package) and
+one zip per plugin at `plugins/<id>.zip`; a second singleton, `plugin_data`,
+with its own zips holds data, settings and shared variables, and is skipped in
+both directions while keys are off. Zips are pushed before their singleton and
+fetched only when the hash differs. Data of a plugin that a pull removes is set
+aside (`KeptPluginData`) and returns with the plugin. A pull downloads
 everything first, then replaces changed plugins, removes those the cloud no
 longer lists and keeps this device's logs. Permissions never travel
 (`PluginPermissionSettler`): a plugin the device already had from the same

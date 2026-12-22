@@ -30,7 +30,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | 2 | A message update closes sections the reader opened | S/M | Confirmed by test |
 | 3 | Two chat changes at once: one never reaches the screen | M | Confirmed by test, frequency unknown |
 | 4 | API keys and account tokens are stored in plain text | L | Confirmed by reading |
-| 5 | Android backup may include those keys | S | Confirmed by reading |
+| 5 | Android backup may include those keys | S | Fixed |
 | 6 | A plugin restart race can disconnect every plugin | S | Confirmed by test, frequency unknown |
 | 7 | One plugin's setting change restarts all plugins | M | Confirmed by reading |
 | 8 | A new plugin panel starts with old data | S | Confirmed by test |
@@ -142,8 +142,8 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** set `allowBackup="false"`, or exclude the database and preferences for
   both cloud backup and device transfer.
 - **Size:** S.
-- **Status:** confirmed by reading; no backup was made on a device. Android caps
-  the size of an app's cloud backup, so large databases may be skipped.
+- **Status:** fixed: nothing goes to Android's cloud backup. A direct transfer to
+  a new phone still copies the app. Not tried on a device.
 
 ### 6. A plugin restart race can disconnect every plugin
 

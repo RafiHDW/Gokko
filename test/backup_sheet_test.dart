@@ -42,20 +42,20 @@ void main() {
       expect(find.text('menu_import'), findsWidgets);
       // Both the section title and the button label ask for this key, so
       // zero of them is the whole section gone, hint and separator included.
-      expect(find.text('menu_export'), findsNothing);
+      expect(find.text('backup_for_me'), findsNothing);
     });
 
     testWidgets('the settings sheet still offers both', (tester) async {
       await pumpSheet(tester, fromOnboarding: false);
       expect(find.text('menu_import'), findsWidgets);
-      expect(find.text('menu_export'), findsWidgets);
+      expect(find.text('backup_for_me'), findsWidgets);
     });
   });
 
   group('#24 — the export button announced an import', () {
     testWidgets('exporting says it is preparing an export', (tester) async {
       await pumpSheet(tester, fromOnboarding: false);
-      await tester.tap(find.text('menu_export').last);
+      await tester.tap(find.text('backup_for_me'));
       await tester.pump();
 
       expect(find.text('backup_progress_preparing_export'), findsOneWidget);

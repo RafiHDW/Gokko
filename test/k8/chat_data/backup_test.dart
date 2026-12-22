@@ -6,11 +6,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_picker/src/platform/file_picker_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/services/backup/backup_cancel.dart';
-import 'package:glaze_flutter/core/services/backup/backup_secrets.dart';
 import 'package:glaze_flutter/core/services/backup/library_replacement.dart';
 import 'package:glaze_flutter/core/services/backup/tavo_backup_importer.dart';
 import 'package:glaze_flutter/core/services/backup_service.dart';
@@ -46,6 +46,8 @@ class _Picker extends FilePickerPlatform {
 /// Records what the screen asks for; touches no data.
 class _FakeBackups implements BackupService {
   final exports = <bool>[];
+  @override
+  List<ApiConfig> missingKeys = const [];
   var imports = 0;
   var released = 0;
   TavoBackupInspection? tavo;
@@ -56,7 +58,7 @@ class _FakeBackups implements BackupService {
   Completer<List<String>> import = Completer();
 
   @override
-  Future<String> exportBackup({bool includeApiKeys = true}) async {
+  Future<String> exportBackup({required bool includeApiKeys}) async {
     exports.add(includeApiKeys);
     return 'C:/copies/glaze.glz';
   }
@@ -127,22 +129,37 @@ void main() {
     locale: locale,
   );
 
-  testWidgets('keys stay out of a backup until they are asked for', (
+  testWidgets('every backup asks who it is for', (tester) async {
+    await pump(tester);
+    final before = (await SharedPreferences.getInstance()).getKeys();
+    // The words that make each choice an informed one.
+    expect(find.textContaining('Do not share it'), findsOneWidget);
+    expect(find.textContaining('Leaves out your API keys'), findsOneWidget);
+    await preview('backup-home-412');
+    await tapText(tester, 'To share');
+    expect(backups.exports, [false]);
+    await tapText(tester, 'For me');
+    expect(backups.exports, [false, true]);
+    // Nothing is remembered between backups.
+    expect((await SharedPreferences.getInstance()).getKeys(), before);
+    await closeK8(tester);
+  });
+
+  testWidgets('a restore says which connections need their key', (
     tester,
   ) async {
+    backups.missingKeys = const [
+      ApiConfig(id: 'a', name: 'My OpenRouter'),
+      ApiConfig(id: 'b', name: 'Work'),
+    ];
     await pump(tester);
-    expect(find.textContaining('will hold no keys'), findsOneWidget);
-    await preview('backup-home-412');
-    await tapText(tester, 'Export Backup');
-    expect(backups.exports, [false]);
-
-    await tapText(tester, 'Include API keys');
-    expect(find.textContaining('Do not share it'), findsOneWidget);
-    await preview('backup-home-keys-412');
-    await tapText(tester, 'Export Backup');
-    expect(backups.exports, [false, true]);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool(BackupSecrets.includeApiKeysPrefKey), isTrue);
+    await tapText(tester, 'Import Backup');
+    await tapText(tester, 'Replace and restore');
+    backups.import.complete(const []);
+    await settle(tester);
+    expect(find.textContaining('My OpenRouter, Work'), findsOneWidget);
+    expect(find.text('Add API keys'), findsOneWidget);
+    await preview('backup-missing-keys-412');
     await closeK8(tester);
   });
 
@@ -158,7 +175,8 @@ void main() {
     // Saving first leads back to the same question.
     await tapText(tester, 'Import Backup');
     await tapText(tester, 'Back up the current data first');
-    expect(backups.exports, [false]);
+    // The copy that undoes the restore keeps the keys.
+    expect(backups.exports, [true]);
     expect(backups.imports, 0);
     expect(find.text('my copy.glz'), findsOneWidget);
     // The "backup saved" toast sits over the sheet's buttons; close it.

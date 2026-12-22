@@ -57,7 +57,7 @@ class JsBackupImporter extends BackupHelpers {
     // Several steps write preferences next to their rows, so those are put
     // back when the rows are.
     await restoringPreferencesOnError(
-      () => replaceLibrary(db, () async {
+      () => replaceLibrary(db, () => keepingLocalConnections(db, () async {
         await clearLibraryTables(db);
         await step('importCharacters', 'Importing characters...', () => characterImporter.importCharacters(data['characters']));
         await step('importPersonas', 'Importing personas...', () => characterImporter.importPersonas(data['personas']));
@@ -73,7 +73,7 @@ class JsBackupImporter extends BackupHelpers {
         if (await _libraryIsEmpty()) {
           throw NothingToImportException(presetImporter.skipped);
         }
-      }, onReplaced: onReplaced),
+      }, foreign: true), onReplaced: onReplaced),
     );
 
     // Image files keep the ids of the backup, so writing one can replace a

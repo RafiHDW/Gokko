@@ -64,7 +64,7 @@ void main() {
     tester,
   ) async {
     final windows = await pumpBackup(tester);
-    await tester.tap(find.text('menu_export').last);
+    await tester.tap(find.text('backup_for_me'));
     await tester.pump();
     expect(find.text('backup_progress_preparing_export'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).first);
