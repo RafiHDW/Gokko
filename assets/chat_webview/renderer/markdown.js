@@ -9,7 +9,7 @@ import {
   hoistStyleImports,
   installMessageDocument,
 } from './message_document.js';
-import { retryFailedLocalImages } from './local_image_retry.js';
+import { isLocalServedImage, retryFailedLocalImages } from './local_image_retry.js';
 
 /** Cheap pre-sanitize probe for an embedded `<script>` in formatted HTML. */
 const SCRIPT_TAG = /<script\b/i;
@@ -117,6 +117,57 @@ function writeStreamed(root, tree) {
   streamedFrom.set(root, tree);
 }
 
+/** What each message body on screen was last written from. */
+const writtenFrom = new WeakMap();
+
+/** CSS reports held back because the reply was still being written. */
+const heldCssReports = new WeakMap();
+
+const sameWrite = (a, b) => Object.keys(b).every((key) => a[key] === b[key]);
+
+function writeKey(o) {
+  return {
+    text: o.text || '',
+    isUser: !!o.isUser,
+    isReasoning: !!o.isReasoning,
+    allowMessageScripts: !!o.allowMessageScripts,
+    allowExternalMedia: o.allowExternalMedia !== false,
+  };
+}
+
+/** A picture the app serves that failed to load: a rewrite asks for it again. */
+function hasBrokenImage(root) {
+  return [...root.querySelectorAll('img')].some(
+    (img) => img.complete && img.naturalWidth === 0 && isLocalServedImage(img),
+  );
+}
+
+/**
+ * Whether [host] already shows exactly what this write would put there.
+ *
+ * Most updates to a settled message change a badge and carry the same body.
+ * Writing it again closes what the reader opened in a card and runs the card's
+ * scripts a second time.
+ */
+export function showsAlready(host, request) {
+  const root = host?.shadowRoot?.querySelector('.glaze-message');
+  const written = root && writtenFrom.get(root);
+  if (!written || request.isTyping || request.searchQuery) return false;
+  if (!sameWrite(written, writeKey(request)) || hasBrokenImage(root)) return false;
+  const notes = heldCssReports.get(root);
+  if (notes && !window.bridge?.isGenerating) {
+    heldCssReports.delete(root);
+    reportCssErrors(root, notes);
+  }
+  return true;
+}
+
+/** Something else rewrote [root]: the next update has to write it again. */
+export function forgetWritten(root) {
+  writtenFrom.delete(root);
+  heldCssReports.delete(root);
+}
+
 export function writeShadowContent({
   host,
   text,
@@ -133,6 +184,7 @@ export function writeShadowContent({
   if (!host || !host.shadowRoot) return;
   const root = host.shadowRoot.querySelector('.glaze-message');
   if (!root) return;
+  forgetWritten(root);
   try {
     if (isTyping && (!text || !text.trim())) {
       root.innerHTML = '';
@@ -183,12 +235,21 @@ export function writeShadowContent({
     const refusedFontFaces = hoistStyleFontFaces(styles, { allowExternalMedia });
     if (!isTyping && !window.bridge?.isGenerating) {
       reportCssErrors(root, cssPolicyNotes(styles, refusedImports, refusedFontFaces));
+    } else if (!isTyping) {
+      heldCssReports.set(root, cssPolicyNotes(styles, refusedImports, refusedFontFaces));
     }
     // The message's document: `:target` re-keyed, the scoped `document.*`
     // lookups installed for later events, and the card's own scripts run.
     // See renderer/message_document.js and INV-MR1…INV-MR9.
     installMessageDocument(root, { allowMessageScripts });
     retryFailedLocalImages(root);
+    // A search marks matches in the body, so that write is not the message as
+    // it stands.
+    if (!isTyping && !searchQuery) {
+      writtenFrom.set(root, writeKey({
+        text, isUser, isReasoning, allowMessageScripts, allowExternalMedia,
+      }));
+    }
   } catch (e) {
     streamedFrom.delete(root);
     root.textContent = text || '';

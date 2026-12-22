@@ -26,15 +26,15 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 | P5 | Private security item (chat view) | S | Fixed |
 | P6 | Private security item (plugins) | S | Fixed |
 | P7 | Private security item (chat view) | M | Fixed |
-| 1 | Reading old messages during a reply mounts the whole chat | S | Confirmed by test |
-| 2 | A message update closes sections the reader opened | S/M | Confirmed by test |
-| 3 | Two chat changes at once: one never reaches the screen | M | Confirmed by test, frequency unknown |
+| 1 | Reading old messages during a reply mounts the whole chat | S | Fixed |
+| 2 | A message update closes sections the reader opened | S/M | Fixed |
+| 3 | Two chat changes at once: one never reaches the screen | M | Fixed |
 | 4 | API keys and account tokens are stored in plain text | L | Fixed on Windows and Android |
 | 5 | Android backup may include those keys | S | Fixed |
 | 6 | A plugin restart race can disconnect every plugin | S | Confirmed by test, frequency unknown |
 | 7 | One plugin's setting change restarts all plugins | M | Confirmed by reading |
 | 8 | A new plugin panel starts with old data | S | Confirmed by test |
-| 9 | Date separators land in the wrong place | S | Confirmed by test |
+| 9 | Date separators land in the wrong place | S | Fixed |
 | 10 | "Check for updates" cannot work on Gokko Dev | S | Confirmed by reading |
 | 11 | The Windows in-app update is never offered | S | Confirmed by reading |
 | 12 | A failed update download can end with no message | S | Confirmed by reading |
@@ -72,8 +72,8 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** when not following, leave the window alone and update only the
   spacers.
 - **Size:** S.
-- **Status:** confirmed by test. With 400 short messages, 34 mounted rows became
-  396 and the page was blocked for 96 ms on a desktop; it later fell back to 34.
+- **Status:** fixed. Rows added below the reader stay unmounted until they come near the
+  screen (`append_while_reading.spec.js`).
 
 ### 2. A message update closes sections the reader opened
 
@@ -88,9 +88,8 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** skip the body rewrite when text, reasoning, typing state and render
   settings are unchanged; update only the badges.
 - **Size:** S/M.
-- **Status:** confirmed by test for `<details>` with a memory-status update.
-  Suspected: with message scripts on, the same rewrite also runs a card's
-  scripts again and resets its state.
+- **Status:** fixed. A body, reasoning panel or error is written again only when it would
+  come out different (`settled_body_is_kept.spec.js`).
 
 ### 3. Two chat changes at once: one never reaches the screen
 
@@ -106,9 +105,9 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** handle prefix, suffix and changed messages in one pass; fall back to a
   full reset when the old ids are not one unbroken run in the new list.
 - **Size:** M.
-- **Status:** confirmed by a Dart test on `ChatMessageSync`: with a prepend plus
-  an append, the appended message was never sent; with an edit plus an append,
-  the edit was never sent. How often both land in one rebuild is unknown.
+- **Status:** fixed. One pass handles older messages, removals, new messages and edits
+  (`chat_message_sync_combined_test.dart`). An edit with a delete was lost the same
+  way, and a change to the reasoning alone was never sent; both are fixed too.
 
 ### 4. API keys and account tokens are stored in plain text
 
@@ -204,8 +203,7 @@ Paths under `assets/chat_webview/` are shortened to `webview/`.
 - **Fix:** render the page in reading order, insert it as one block, then drop the
   old separator at the join when both sides share a date.
 - **Size:** S.
-- **Status:** confirmed by test: after two older pages, the 31 December line sat
-  between two messages that were both from 31 December.
+- **Status:** fixed (`date_separators.spec.js`).
 
 ### 10. "Check for updates" cannot work on Gokko Dev
 

@@ -165,6 +165,27 @@ already formatted (`FormattedElements`). Three rules keep that sound:
 
 ---
 
+## A settled body is written once
+
+Most updates to a settled message change a badge and carry the same text. So
+`updateMessageContent` writes a body (or the reasoning, or an error) only when
+`showsAlready` (`renderer/markdown.js`) says it would come out different: the
+text, or the script and external-media settings it was written under. Writing it
+again closes the sections the reader opened and runs a card's scripts twice.
+Anything that rewrites a message root by itself calls `forgetWritten`, as the
+search pass does. `specs/settled_body_is_kept.spec.js` holds this.
+
+---
+
+## An append below the reader stays spacer
+
+A new row is mounted only as far down as `updateWindow` would reach from the
+rows in view. The end of the window moves to the end of the list only when the
+list is following the bottom; anything else mounts every row in between.
+`specs/append_while_reading.spec.js` holds this.
+
+---
+
 ## The render window is never allowed to leave the viewport
 
 The list is virtualised (`useVirtualScroll.js`): only a window of rows is
@@ -292,6 +313,14 @@ heights. Two things follow:
   long replies, not before the reader has scrolled into the spacer, seen an
   empty chat and had the blank-viewport recovery rebuild the window from the
   estimates.
+
+The page is rendered in reading order with a date tracker of its own
+(`renderOlderPage`) and goes in as one block, so each day's line sits above that
+day's first message. When the page ends on the day the list began with, the
+list's old line is a repeat. It is dropped a moment later (`removeInPlace`), not
+at once: a reader at the very top has it as the first row on screen, and that
+row is what holds their place while the new ones take their real heights.
+`specs/date_separators.spec.js` holds this.
 
 The header tracker reads this growth too: content added above the reader moves
 `scrollTop` without moving the reader, so its baseline follows the row at the

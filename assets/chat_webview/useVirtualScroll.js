@@ -364,21 +364,30 @@ class UseVirtualScroll {
         this._onItemsChanged('append');
     }
 
-    prepend(id, el) {
-        if (this.itemMap.has(id)) {
-            this.update(id, el);
-            return;
+    /* Puts a block of rows, given in reading order, above everything else. */
+    prependBatch(ids, elements) {
+        const added = [];
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i];
+            if (this.itemMap.has(id)) {
+                this.update(id, elements[i]);
+                continue;
+            }
+            const item = { id, el: elements[i], index: 0 };
+            item.el.dataset.vlId = id;
+            this.itemMap.set(id, item);
+            added.push(item);
         }
-        this.items.unshift({ id, el, index: 0 });
-        this.itemMap.set(id, this.items[0]);
-        for(let i = 0; i < this.items.length; i++) {
+        if (added.length === 0) return;
+        this.items = added.concat(this.items);
+        for (let i = 0; i < this.items.length; i++) {
             this.items[i].index = i;
             this.items[i].el.dataset.index = i;
         }
-        this.cache.shiftKeys(1);
-        this._shiftVisibleIndices(1, 0);
-        this.cache.setHeight(0, this._estimateHeight(el));
-        this._onItemsChanged('prepend');
+        this.cache.shiftKeys(added.length);
+        this._shiftVisibleIndices(added.length, 0);
+        added.forEach((item, i) => this.cache.setHeight(i, this._estimateHeight(item.el)));
+        this._onItemsChanged('prepend', added.length);
     }
 
     update(id, el) {
@@ -815,7 +824,7 @@ class UseVirtualScroll {
         this.realVisibleIndices.clear();
     }
 
-    _onItemsChanged(type) {
+    _onItemsChanged(type, count = 1) {
         const newLen = this.items.length;
         this.cache.invalidate();
         this.cache.pruneStale();
@@ -835,11 +844,11 @@ class UseVirtualScroll {
                 const estInView = Math.max(20, Math.ceil(vh / this.estimateHeight) + this.getBuffer());
                 this.renderStart = Math.max(0, newLen - estInView);
             } else {
-                if (newLen > this.renderEnd) this.renderEnd = newLen;
+                this._growWindowForAppend(newLen);
             }
         } else if (type === 'prepend') {
-            this.renderStart += 1;
-            this.renderEnd += 1;
+            this.renderStart += count;
+            this.renderEnd += count;
         }
         this._clampWindow();
         
@@ -858,10 +867,9 @@ class UseVirtualScroll {
         // that did not move with it. A delete out of a long chat can push the
         // mounted rows clean off the viewport, and nothing scrolls afterwards
         // to notice — so check here rather than waiting for a scroll event.
-        // Not on a prepend: `prependMessages` grows the head one row at a time
-        // and only restores the reading position once the whole page is in, so
-        // mid-loop the viewport is *meant* to be off the band. The scroll it
-        // then applies runs this check anyway.
+        // Not on a prepend: `prependMessages` restores the reading position
+        // only once the page is in, so until then the viewport is *meant* to
+        // be off the band. The scroll it then applies runs this check anyway.
         if (type !== 'prepend') this._recoverIfViewportIsBlank();
         
         if (this._scrollToBottomPending) {
@@ -874,6 +882,23 @@ class UseVirtualScroll {
             const item = this.itemMap.get(id);
             if (item) this.scrollToIndex(item.index);
         }
+    }
+
+    /* An append the reader is not following adds rows below them. The window
+     * takes a new row in only as far as it would have reached had the row been
+     * there all along (`updateWindow`); past that the row is spacer until the
+     * reader comes down to it. Moving the end of the window to the end of the
+     * list instead mounted every row in between: hundreds, in a long chat. */
+    _growWindowForAppend(newLen) {
+        if (this._pinnedToBottom) {
+            this.renderEnd = newLen;
+            return;
+        }
+        let reach = -1;
+        for (const idx of this.visibleIndices) if (idx > reach) reach = idx;
+        // Nothing reported yet: the list was only just filled.
+        if (reach < 0) reach = this.renderStart + 20;
+        this.renderEnd = Math.max(this.renderEnd, Math.min(newLen, reach + this.getBuffer() + 1));
     }
 
     refresh({ startAtBottom = true } = {}) {
@@ -894,6 +919,22 @@ class UseVirtualScroll {
         this.updateSpacers();
         this.renderDOM();
         setTimeout(() => this.updateSpacers(), 100);
+    }
+
+    /* Drops a row that is not a message without moving the message in view.
+     * Measured rather than offset by the row's height: the browser's own
+     * anchoring may already have made up for it. */
+    removeInPlace(id) {
+        const topOf = (el) => el.getBoundingClientRect().top;
+        const edge = topOf(this.container);
+        const inView = this.items.slice(this.renderStart, this.renderEnd).find((item) =>
+            item.id !== id && item.el.dataset.messageId &&
+            item.el.getBoundingClientRect().bottom > edge + 1);
+        const before = inView && topOf(inView.el);
+        this.remove(id);
+        if (!inView || inView.el.parentNode !== this.container) return;
+        const moved = topOf(inView.el) - before;
+        if (Math.abs(moved) > 1) this.container.scrollTop += moved;
     }
 
     updateSpacers() {
