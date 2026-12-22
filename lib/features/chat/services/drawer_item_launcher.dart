@@ -261,7 +261,9 @@ Future<void> _importChat(
     }
     GlazeToast.show(
       context,
-      count == 0 ? 'No messages found in file' : 'Imported $count messages',
+      saveResult.withSkipped(
+        count == 0 ? 'No messages found in file' : 'Imported $count messages',
+      ),
     );
   } catch (e) {
     if (context.mounted) {

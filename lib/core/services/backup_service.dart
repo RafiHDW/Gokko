@@ -126,6 +126,7 @@ class BackupService {
           onReplaced: replaced,
         );
         _missingKeys = importer.missingKeys;
+        skipped = importer.skipped;
         break;
       case BackupFormat.legacyJsonGlaze:
         skipped = await _importLegacyJsonGlaze(
