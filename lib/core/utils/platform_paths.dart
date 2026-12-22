@@ -1,4 +1,6 @@
 import 'dart:io';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 // Pinned via dependency_overrides to keep Windows builds green; see docs/BUILD_NOTES.md.
 // ignore: depend_on_referenced_packages
@@ -164,10 +166,16 @@ String _desktopDataDir() {
   return current;
 }
 
+/// Set for every test by `test/flutter_test_config.dart`, so that none reaches
+/// the data folder of an installed app.
+@visibleForTesting
+String? debugDesktopDataRoot;
+
 /// The folder desktop data folders sit in: `%APPDATA%` on Windows,
 /// `$XDG_DATA_HOME` (or `~/.local/share`) on Linux, `~/Library/Application
 /// Support` on macOS.
 String desktopDataRoot() {
+  if (debugDesktopDataRoot case final root?) return root;
   if (Platform.isWindows) {
     return Platform.environment['APPDATA']!;
   } else if (Platform.isLinux) {

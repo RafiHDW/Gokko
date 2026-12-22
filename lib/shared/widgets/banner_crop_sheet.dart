@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/utils/stored_picture.dart';
 import '../theme/app_colors.dart';
 import '../theme/banner_crop.dart';
 import '../theme/theme_preset.dart';
@@ -62,7 +62,7 @@ class BannerCropSheet extends StatefulWidget {
 
 class _BannerCropSheetState extends State<BannerCropSheet> {
   late BannerCrop _crop = widget.initialCrop;
-  late final FileImage _imageProvider = FileImage(File(widget.imagePath));
+  late final FileImage _imageProvider = StoredPicture(widget.imagePath);
   bool _dragging = false;
   double _scaleStartZoom = BannerCrop.defaultZoom;
 

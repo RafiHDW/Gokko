@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/models/character.dart';
 import '../../../core/utils/platform_paths.dart';
+import '../../../core/utils/stored_picture.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/ui_scale.dart';
 import 'fitted_card_name.dart';
@@ -47,7 +47,7 @@ class CharacterCoverImage extends StatelessWidget {
     final width = math.min(media.size.width / 2, _maxCoverWidth);
     return Image(
       image: ResizeImage(
-        FileImage(File(resolved)),
+        StoredPicture(resolved),
         width: (width * media.devicePixelRatio).ceil(),
         allowUpscaling: false,
       ),

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import '../../../core/utils/html_to_markdown.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/utils/external_link.dart';
+import '../../../shared/utils/sized_picture.dart';
 import '../../../shared/widgets/colored_markdown.dart';
 import '../../../shared/widgets/nsfw_blur.dart';
 
@@ -138,8 +140,12 @@ Widget _bioImageBuilder(
       borderRadius: BorderRadius.circular(8),
       child: NsfwBlur(
         enabled: blur,
-        child: Image.file(
-          file,
+        child: Image(
+          image: sizedPicture(
+            context,
+            file.path,
+            math.min(width ?? double.infinity, MediaQuery.sizeOf(context).width),
+          ),
           width: width,
           height: height,
           fit: BoxFit.contain,

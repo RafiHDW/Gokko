@@ -205,9 +205,6 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
         'persona_${_personaId}_${DateTime.now().microsecondsSinceEpoch}',
         bytes,
       );
-      await FileImage(File(savedPath)).evict();
-      final thumbPath = imageStorage.thumbnailPath(savedPath);
-      if (thumbPath != null) await FileImage(File(thumbPath)).evict();
 
       if (!mounted) return;
       setState(() {

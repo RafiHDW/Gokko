@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@ import '../../core/utils/platform_paths.dart';
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../shared/state/preset_sort.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/utils/sized_picture.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
@@ -708,7 +708,7 @@ class _PersonaRow extends StatelessWidget {
     final displayName = personaListName(persona);
     final rawAvatarPath = persona.avatarPath?.trim();
     final avatarPath = (rawAvatarPath != null && rawAvatarPath.isNotEmpty)
-        ? resolveGlazeFilePath(rawAvatarPath)
+        ? resolveGlazeThumbnailPath(rawAvatarPath)
         : null;
     final hasAvatar = avatarPath != null && avatarPath.isNotEmpty;
     final prompt = persona.prompt;
@@ -719,7 +719,9 @@ class _PersonaRow extends StatelessWidget {
         CircleAvatar(
           radius: 22,
           backgroundColor: context.cs.surfaceContainerHighest,
-          backgroundImage: hasAvatar ? FileImage(File(avatarPath)) : null,
+          backgroundImage: hasAvatar
+              ? sizedPicture(context, avatarPath, 88)
+              : null,
           child: hasAvatar
               ? null
               : Text(

@@ -78,6 +78,17 @@ Tests: `test/safe_editors_test.dart`, `test/edit_session_test.dart`,
 
 ---
 
+## Picture files of the library
+
+- Save pictures through `ImageStorageService`. Show them with `StoredPicture`
+  (`lib/core/utils/stored_picture.dart`), or `sizedPicture` in lists and grids:
+  a plain `FileImage` keeps showing a file that was replaced under its name.
+- Deleting a character, persona or preset deletes its files through
+  `LibraryPictureCleanup`, after the row is gone. It touches only the app's own
+  picture folders and keeps what another item shows.
+
+---
+
 ## A chat is one blob: keep it off the UI isolate
 
 `chat_sessions.messages_json` holds the whole chat as one JSON array. A long

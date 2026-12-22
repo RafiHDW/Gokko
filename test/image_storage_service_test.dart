@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
+import 'package:glaze_flutter/core/utils/platform_paths.dart';
 
 Uint8List makePng(int width, int height) {
   final image = img.Image(width: width, height: height);
@@ -32,6 +33,17 @@ Uint8List makeTransparentPng(int width, int height) {
 }
 
 void main() {
+  test('opening it on a first start makes the data folder', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final before = debugDesktopDataRoot;
+    addTearDown(() => debugDesktopDataRoot = before);
+    debugDesktopDataRoot = p.join(before!, 'first-start');
+
+    final images = await ImageStorageService.create();
+    expect(await Directory(images.baseDir).exists(), isTrue);
+  });
+
   late Directory tmpDir;
   late ImageStorageService service;
 
@@ -208,28 +220,45 @@ void main() {
     expect(landscape.height, 410);
   });
 
-  test('incomplete backfill retries skipped avatars', () async {
-    final avatarDir = Directory(p.join(tmpDir.path, 'avatars'));
-    await avatarDir.create(recursive: true);
-    final valid = File(p.join(avatarDir.path, 'valid.png'));
-    final retry = File(p.join(avatarDir.path, 'retry.png'));
-    await valid.writeAsBytes(makePng(100, 100));
-    await retry.writeAsBytes([1, 2, 3]);
+  group('thumbnail backfill', () {
+    late File valid;
+    late File refreshMarker;
 
-    expect(
-      await service.backfillMissingThumbnails([valid.path, retry.path]),
-      1,
-    );
-    var prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('gz_thumb_v7_backfilled'), isNot(true));
+    setUp(() async {
+      final avatars = Directory(p.join(tmpDir.path, 'avatars'));
+      await avatars.create(recursive: true);
+      valid = File(p.join(avatars.path, 'valid.png'));
+      await valid.writeAsBytes(makePng(100, 100));
+      refreshMarker = File(
+        p.join(tmpDir.path, '.thumbnails-v7-refresh-required'),
+      );
+      await refreshMarker.create();
+    });
 
-    await retry.writeAsBytes(makePng(100, 100));
-    expect(
-      await service.backfillMissingThumbnails([valid.path, retry.path]),
-      1,
-    );
-    prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('gz_thumb_v7_backfilled'), isTrue);
+    test('a missing or broken avatar does not repeat it at every start', () async {
+      final broken = File(p.join(valid.parent.path, 'broken.png'));
+      await broken.writeAsBytes([1, 2, 3]);
+      final paths = [
+        broken.path,
+        p.join(valid.parent.path, 'missing.png'),
+        valid.path,
+      ];
+      expect(await service.backfillMissingThumbnails(paths), 1);
+      expect(await refreshMarker.exists(), isFalse);
+      expect(await service.backfillMissingThumbnails(paths), 0);
+    });
+
+    test('a thumbnail that could not be written is tried again', () async {
+      final inTheWay = Directory(
+        p.join(tmpDir.path, 'thumbnails', 'valid.jpg'),
+      );
+      await Directory(p.join(inTheWay.path, 'x')).create(recursive: true);
+      expect(await service.backfillMissingThumbnails([valid.path]), 0);
+      expect(await refreshMarker.exists(), isTrue);
+      await inTheWay.delete(recursive: true);
+      expect(await service.backfillMissingThumbnails([valid.path]), 1);
+      expect(await refreshMarker.exists(), isFalse);
+    });
   });
 
   test(

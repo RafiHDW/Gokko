@@ -33,14 +33,14 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 | 10 | Quick toggles are lost | Lost edits | S/M | Fixed |
 | 11 | A lorebook connection comes back after removal | Wrong prompts | S | Fixed |
 | 12 | Android back during setup leaves setup | Broken navigation | S | Fixed |
-| 13 | A replaced avatar keeps showing the old picture | Stale display | S/M | Test |
-| 14 | Deleting a card leaves its gallery on disk | Wasted space, privacy | S | Test |
+| 13 | A replaced avatar keeps showing the old picture | Stale display | S/M | Fixed |
+| 14 | Deleting a card leaves its gallery on disk | Wasted space, privacy | S | Fixed |
 | 15 | Presets and connections are deleted without asking | Data loss | S | Fixed |
 | 16 | Unreadable lorebook or regex data turns into an empty list | Data loss | S/M | Fixed |
 | 17 | Catalog import drops card fields | Lost data | M | Fixed |
-| 18 | Thumbnails are rebuilt on every launch | Slow startup | S | Test |
-| 19 | Pictures are decoded at full size | Jank, memory | S | Reading |
-| 20 | Every save re-reads the whole library | Jank | M | Reading |
+| 18 | Thumbnails are rebuilt on every launch | Slow startup | S | Fixed |
+| 19 | Pictures are decoded at full size | Jank, memory | S | Fixed |
+| 20 | Every save re-reads the whole library | Jank | M | Fixed |
 | 21-31 | Smaller findings | Mixed | S/M | Mixed |
 
 ## Findings
@@ -290,6 +290,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   personas (`persona_editor.dart:154`) and sync (`sync_controller.dart:424`).
 - **Size:** S/M. **Status:** confirmed (test) for the cache key; the full screen
   flow was not run.
+- **Fixed** on 2026-12-22: saving a picture file now replaces its cached
+  copies, at every size and wherever it was saved from, sync included.
 
 ### 14. Deleting a card leaves its gallery on disk
 
@@ -303,6 +305,8 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   Consider a one-time clean-up of folders without a character. Check persona
   avatars and preset covers too (suspected).
 - **Size:** S. **Status:** confirmed (test), with and without an avatar.
+- **Fixed** on 2026-12-22, for persona avatars and preset covers too. Folders
+  that earlier deletions left behind are not cleaned up.
 
 ### 15. Presets and connections are deleted without asking
 
@@ -357,6 +361,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   thumbnails, not only the missing ones.
 - **Fix:** treat a missing or broken file as handled, and mark the pass as done.
 - **Size:** S. **Status:** confirmed (test): the second run redid the work.
+- **Fixed** on 2026-12-22.
 
 ### 19. Pictures are decoded at full size
 
@@ -371,6 +376,7 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
 - **Fix:** set `cacheWidth` or `ResizeImage`, as the library cover does. Do it with
   or after finding 13, because it creates more resized cache keys.
 - **Size:** S. **Status:** confirmed (reading), not measured.
+- **Fixed** on 2026-12-22.
 
 ### 20. Every save re-reads the whole library
 
@@ -384,6 +390,10 @@ navigation, the app shell and `lib/shared/`. No app code was changed.
   the full table again.
 - **Fix:** replace the one changed item in memory, or watch the table.
 - **Size:** M. **Status:** confirmed (reading). Measure before starting.
+- **Fixed** on 2026-12-22. Measured with 500 characters and 100 lorebooks on a
+  desktop: the longest freeze per save went from about 25 to 6-9 ms for a
+  character and from 31 to 0-2 ms for a lorebook. Presets and personas took
+  under 2 ms and were left as they are.
 
 ### Smaller findings
 
@@ -456,6 +466,8 @@ app reach the image storage under `%APPDATA%\Gokko-dev` and can leave a
 `.thumbnails-v7-refresh-required` file there, which makes the dev app rebuild its
 thumbnails. Fix: override `imageStorageProvider` or the data folder in
 `test/helpers/`. S. Confirmed in a throwaway `APPDATA` folder.
+**Fixed** on 2026-12-22 in `test/flutter_test_config.dart`: every test file gets
+a data folder of its own.
 
 **31. Narrow or unproven cases** (all suspected, S):
 

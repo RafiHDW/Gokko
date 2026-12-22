@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import '../../core/utils/platform_paths.dart';
 import '../shell/desktop/desktop_layout_provider.dart';
 import '../shell/shell_header_provider.dart';
 import '../theme/app_colors.dart';
+import '../utils/sized_picture.dart';
 import 'fullscreen_editor.dart';
 import 'glaze_bottom_sheet.dart';
 import 'glass_surface.dart';
@@ -789,9 +789,15 @@ class _GenericEditorState extends State<GenericEditor> {
               child: Container(
                 color: context.cs.surfaceContainerHighest,
                 child: avatarPath != null && avatarPath.isNotEmpty
-                    ? Image.file(
-                        File(resolveGlazeThumbnailPath(avatarPath)!),
-                        fit: BoxFit.cover,
+                    ? LayoutBuilder(
+                        builder: (context, box) => Image(
+                          image: sizedPicture(
+                            context,
+                            resolveGlazeThumbnailPath(avatarPath)!,
+                            box.maxWidth,
+                          ),
+                          fit: BoxFit.cover,
+                        ),
                       )
                     : Container(
                         decoration: BoxDecoration(

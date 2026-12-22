@@ -129,20 +129,38 @@ class CharacterRepo implements SyncCharacterStore {
     return rows.map(_toModel).toList();
   }
 
-  /// Every avatar path in use, without reading the characters themselves.
-  Future<Set<String>> getAvatarPaths() async {
-    final path = _db.characters.avatarPath;
-    final query = _db.selectOnly(_db.characters, distinct: true)
-      ..addColumns([path])
-      ..where(path.isNotNull());
-    return {for (final row in await query.get()) row.read(path)!};
+  /// Every avatar and gallery picture in use, as stored, without reading the
+  /// characters themselves.
+  Future<Set<String>> getPicturePaths() async {
+    final avatar = _db.characters.avatarPath;
+    final gallery = _db.characters.galleryJson;
+    final query = _db.selectOnly(_db.characters)
+      ..addColumns([avatar, gallery]);
+    return {
+      for (final row in await query.get()) ...[
+        ?row.read(avatar),
+        for (final entry in _galleryOf(row.read(gallery))) entry.imagePath,
+      ],
+    };
   }
 
+  /// Emits after every change to the table. A card whose row did not change is
+  /// the same object as before, so one save does not decode the whole library.
   Stream<List<Character>> watchAll() {
+    var known = const <String, (CharacterRow, Character)>{};
     return (_db.select(_db.characters)
           ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
         .watch()
-        .map((rows) => rows.map(_toModel).toList());
+        .map((rows) {
+          known = {
+            for (final row in rows)
+              row.charId: switch (known[row.charId]) {
+                (final before, final card) when before == row => (before, card),
+                _ => (row, _toModel(row)),
+              },
+          };
+          return [for (final row in rows) known[row.charId]!.$2];
+        });
   }
 
   /// Representative-row predicate for the My Characters list: only the cover
@@ -583,6 +601,12 @@ class CharacterRepo implements SyncCharacterStore {
         );
   }
 
+  static List<GalleryEntry> _galleryOf(String? json) => json == null
+      ? []
+      : (jsonDecode(json) as List)
+            .map((e) => GalleryEntry.fromJson(e as Map<String, dynamic>))
+            .toList();
+
   Character _toModel(CharacterRow c) {
     final extensions = c.extensionsJson != null
         ? Map<String, dynamic>.from(jsonDecode(c.extensionsJson!) as Map)
@@ -617,11 +641,7 @@ class CharacterRepo implements SyncCharacterStore {
               jsonDecode(c.alternateGreetingsJson!) as List<dynamic>,
             )
           : [],
-      gallery: c.galleryJson != null
-          ? (jsonDecode(c.galleryJson!) as List)
-                .map((e) => GalleryEntry.fromJson(e as Map<String, dynamic>))
-                .toList()
-          : [],
+      gallery: _galleryOf(c.galleryJson),
       currentSessionIndex: c.currentSessionIndex,
       fav: c.fav,
       extensions: extensions,

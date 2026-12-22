@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/character.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/utils/platform_paths.dart';
+import '../../../core/utils/stored_picture.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/ui_scale.dart';
 import '../../../shared/widgets/image_viewer.dart';
@@ -144,7 +143,7 @@ class DetailHeader extends ConsumerWidget {
   ImageProvider? _fullImage() {
     if (_isRemote) return CachedNetworkImageProvider(avatarUrl!);
     final path = resolveGlazeFilePath(character.avatarPath);
-    return path == null || path.isEmpty ? null : FileImage(File(path));
+    return path == null || path.isEmpty ? null : StoredPicture(path);
   }
 
   Widget _buildFacts(BuildContext context) {
