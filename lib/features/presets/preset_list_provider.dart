@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/preset.dart';
 import '../../core/services/preset_image_paths.dart';
 import '../../core/state/db_provider.dart';
+import '../../core/state/library_picture_cleanup_provider.dart';
 import '../../core/state/preset_resolution.dart';
 import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/id_generator.dart';
@@ -88,8 +89,11 @@ class PresetListNotifier extends AsyncNotifier<List<Preset>> {
   }
 
   Future<void> remove(String id) async {
-    await ref.read(presetRepoProvider).delete(id);
+    final repo = ref.read(presetRepoProvider);
+    final cover = (await repo.getById(id))?.imagePath;
+    await repo.delete(id);
     await SyncDeletionTracker.record('theme_presets', id);
     ref.invalidateSelf();
+    await cleanUpDeletedPicture(ref, cover);
   }
 }

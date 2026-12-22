@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/gallery_entry.dart';
 import '../../core/utils/platform_paths.dart';
+import '../../shared/utils/sized_picture.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import 'gallery_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -87,12 +86,20 @@ class _GalleryImagePicker extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(8),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.file(
-                          File(path),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const ColoredBox(
-                            color: Colors.black12,
-                            child: Icon(Icons.broken_image_outlined),
+                        child: LayoutBuilder(
+                          builder: (context, tile) => Image(
+                            // Twice the tile, for wide pictures cropped to
+                            // fill it.
+                            image: sizedPicture(
+                              context,
+                              path,
+                              tile.maxWidth * 2,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: Colors.black12,
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
                           ),
                         ),
                       ),

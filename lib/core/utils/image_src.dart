@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 
 import 'platform_paths.dart';
+import 'stored_picture.dart';
 
 const Map<String, String> _baseImageFetchHeaders = {
   'User-Agent': 'Mozilla/5.0 (compatible) AppleWebKit/537.36 (KHTML, like Gecko)'
@@ -111,5 +112,5 @@ FileImage? _fileProvider(String path) {
   // valid stored image resolves to a file that does not exist.
   final resolved = resolveGlazeFilePath(path);
   if (resolved == null || resolved.isEmpty) return null;
-  return FileImage(File(resolved));
+  return StoredPicture(resolved);
 }

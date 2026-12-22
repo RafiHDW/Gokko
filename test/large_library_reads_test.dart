@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/core/state/character_provider.dart';
 import 'package:glaze_flutter/core/state/chat_session_ops_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
@@ -42,7 +43,12 @@ void main() {
     reads = _Reads();
     db = AppDatabase.forTesting(NativeDatabase.memory().interceptWith(reads));
     container = ProviderContainer(
-      overrides: [appDbProvider.overrideWithValue(db)],
+      overrides: [
+        appDbProvider.overrideWithValue(db),
+        imageStorageProvider.overrideWith(
+          (ref) async => ImageStorageService(temp.path),
+        ),
+      ],
     );
   });
   tearDown(() async {

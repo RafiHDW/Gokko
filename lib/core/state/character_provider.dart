@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:path/path.dart' as p;
 import '../db/repositories/character_repo.dart';
 import '../models/character.dart';
 import '../models/lorebook.dart';
@@ -12,7 +12,9 @@ import '../utils/sync_deletion_tracker.dart';
 import '../utils/platform_paths.dart';
 import '../utils/time_helpers.dart';
 import 'db_provider.dart';
+import 'library_picture_cleanup_provider.dart';
 import 'lorebook_provider.dart';
+import 'shows_changed_item.dart';
 
 const int kCharactersPageSize = 25;
 
@@ -241,7 +243,8 @@ class InfiniteCharactersNotifier
   }
 }
 
-class CharactersNotifier extends AsyncNotifier<List<Character>> {
+class CharactersNotifier extends AsyncNotifier<List<Character>>
+    with ShowsChangedItem<Character> {
   StreamSubscription<List<Character>>? _sub;
 
   @override
@@ -318,7 +321,7 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
     Character Function(Character latest) mutate,
   ) async {
     final updated = await ref.read(characterRepoProvider).mutate(id, mutate);
-    if (updated != null) ref.invalidateSelf();
+    if (updated != null) showChanged(updated, (card) => card.id == id);
     return updated;
   }
 
@@ -456,9 +459,14 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
       ref.invalidate(lorebooksProvider);
     }
 
-    final avatarsInUse = await repo.getAvatarPaths();
-    for (final character in characters) {
-      await _cleanupFiles(character, avatarsInUse);
+    try {
+      final pictures = await ref.read(libraryPictureCleanupProvider.future);
+      await pictures.afterDeletion(
+        avatars: [for (final character in characters) character.avatarPath],
+        characterIds: ids,
+      );
+    } catch (error) {
+      debugPrint('[characters] pictures were not cleaned up: $error');
     }
   }
 
@@ -493,41 +501,5 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
         ),
       );
     }
-  }
-
-  Future<void> _cleanupFiles(
-    Character character,
-    Set<String> avatarsInUse,
-  ) async {
-    try {
-      if (character.avatarPath != null && character.avatarPath!.isNotEmpty) {
-        if (!avatarsInUse.contains(character.avatarPath)) {
-          final resolved =
-              resolveGlazeFilePath(character.avatarPath!) ??
-              character.avatarPath!;
-          final avatar = File(resolved);
-          if (await avatar.exists()) await avatar.delete();
-          final name = p.basenameWithoutExtension(resolved);
-          final dir = p.dirname(p.dirname(resolved));
-          for (final ext in kThumbnailExtensions) {
-            final thumb = File(p.join(dir, 'thumbnails', '$name.$ext'));
-            if (await thumb.exists()) await thumb.delete();
-          }
-        }
-      }
-      if (character.gallery.isNotEmpty) {
-        final avatarDir = character.avatarPath != null
-            ? p.dirname(character.avatarPath!)
-            : null;
-        if (avatarDir != null) {
-          final galleryDir = Directory(
-            p.join(p.dirname(avatarDir), 'gallery', character.id),
-          );
-          if (await galleryDir.exists()) {
-            await galleryDir.delete(recursive: true);
-          }
-        }
-      }
-    } catch (_) {}
   }
 }

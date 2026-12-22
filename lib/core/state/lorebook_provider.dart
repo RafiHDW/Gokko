@@ -10,6 +10,7 @@ import '../models/lorebook.dart';
 import 'db_provider.dart';
 import 'folder_provider.dart';
 import 'shared_prefs_provider.dart';
+import 'shows_changed_item.dart';
 
 final lorebooksProvider =
     AsyncNotifierProvider<LorebooksNotifier, List<Lorebook>>(
@@ -93,7 +94,8 @@ Future<void> saveLorebookSettings(
   await prefs.setString('lorebookSettings', jsonEncode(settings.toJson()));
 }
 
-class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
+class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
+    with ShowsChangedItem<Lorebook> {
   @override
   Future<List<Lorebook>> build() async {
     final repo = ref.read(lorebookRepoProvider);
@@ -144,7 +146,9 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
     Lorebook Function(Lorebook latest) change,
   ) async {
     final changed = await ref.read(lorebookRepoProvider).mutate(id, change);
-    ref.invalidateSelf();
+    changed == null
+        ? ref.invalidateSelf()
+        : showChanged(changed, (book) => book.id == id);
     return changed;
   }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import '../../core/utils/platform_paths.dart';
+import '../../core/utils/stored_picture.dart';
 
 /// Memoized `avatarPath -> thumbnail path` results. [resolveGlazeThumbnailPath]
 /// does a synchronous `File.existsSync()`; without this cache that stat runs
@@ -29,10 +30,7 @@ String? _resolveAvatarThumb(String? avatarPath) {
 
 /// [ImageProvider] for a stored avatar path, preferring the 512px thumbnail.
 ///
-/// Returns a plain [FileImage] (no [ResizeImage] wrapper) on purpose: avatar
-/// cache invalidation across the app evicts via `FileImage(File(path)).evict()`,
-/// which only matches the bare-[FileImage] cache key. Wrapping in [ResizeImage]
-/// would use a different key and leave edited avatars stale.
+/// A [StoredPicture], so a replaced avatar shows at the next rebuild.
 ///
 /// [glazeAvatarImage] and [precacheGlazeAvatar] build the same provider (hence
 /// the same cache key) for a given avatar, so an avatar warmed via
@@ -41,7 +39,7 @@ String? _resolveAvatarThumb(String? avatarPath) {
 ImageProvider? glazeAvatarImage(String? avatarPath) {
   final path = _resolveAvatarThumb(avatarPath);
   if (path == null) return null;
-  return FileImage(File(path));
+  return StoredPicture(path);
 }
 
 /// Warms the image cache for [avatarPath] so its row renders without a decode

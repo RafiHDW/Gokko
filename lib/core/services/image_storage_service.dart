@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/cast_helpers.dart';
 import '../utils/platform_paths.dart';
 import '../utils/atomic_file.dart';
+import '../utils/stored_picture.dart';
 import '../application/sync_repo_interfaces.dart';
 import 'png_text_extractor.dart';
 
@@ -199,6 +200,10 @@ class ImageStorageService implements SyncImageStore {
     if (!await dir.exists()) await dir.create(recursive: true);
 
     var made = 0;
+    // A missing or broken avatar counts as handled: no later start can do more
+    // for it, and trying again would redo every other thumbnail too. Only a
+    // thumbnail that could not be written, as on a full disk, leaves the pass
+    // open.
     var complete = true;
     for (final avatarPath in avatarPaths) {
       if (avatarPath == null || avatarPath.isEmpty) continue;
@@ -206,20 +211,16 @@ class ImageStorageService implements SyncImageStore {
 
       final resolvedPath = absolutePath(avatarPath) ?? avatarPath;
       final avatarFile = File(resolvedPath);
-      if (!await avatarFile.exists()) {
-        complete = false;
-        continue;
-      }
-
+      final EncodedThumbnail? thumbnail;
       try {
         final bytes = await avatarFile.readAsBytes();
-        final thumbnail = await Isolate.run(
-          () => resizeAvatarBytes(bytes, kThumbnailShortSide),
-        );
-        if (thumbnail == null) {
-          complete = false;
-          continue;
-        }
+        thumbnail = await _resizeImage(bytes, kThumbnailShortSide);
+      } on FileSystemException {
+        continue;
+      }
+      if (thumbnail == null) continue;
+
+      try {
         final name = p.basenameWithoutExtension(resolvedPath);
         await _writeThumbnail(dir.path, name, thumbnail);
         made++;
@@ -243,6 +244,7 @@ class ImageStorageService implements SyncImageStore {
     final cleanBytes = _stripPngTextChunks(imageBytes);
     final path = p.join(dir.path, '$characterId.png');
     await writeFileAtomically(path, cleanBytes);
+    storedPictureReplaced(path);
     await saveThumbnail(characterId, cleanBytes);
     return path;
   }
@@ -301,6 +303,7 @@ class ImageStorageService implements SyncImageStore {
   ) async {
     final path = p.join(dirPath, '$name.${thumbnail.extension}');
     await writeFileAtomically(path, thumbnail.bytes);
+    storedPictureReplaced(path);
     for (final ext in kThumbnailExtensions) {
       if (ext == thumbnail.extension) continue;
       final stale = File(p.join(dirPath, '$name.$ext'));
@@ -342,6 +345,7 @@ class ImageStorageService implements SyncImageStore {
     }
     final path = p.join(dir.path, '$filename.$ext');
     await writeFileAtomically(path, bytes);
+    storedPictureReplaced(path);
     return path;
   }
 

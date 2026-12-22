@@ -9,6 +9,7 @@ import '../../../shared/widgets/responsive_grid.dart';
 import '../../../core/models/gallery_entry.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/utils/platform_paths.dart';
+import '../../../shared/utils/sized_picture.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
@@ -297,14 +298,21 @@ class GalleryTile extends ConsumerWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.file(
-                  File(resolveGlazeFilePath(entry.imagePath) ?? entry.imagePath),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    color: cs.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.broken_image_outlined,
-                      color: cs.onSurfaceVariant,
+                LayoutBuilder(
+                  builder: (context, tile) => Image(
+                    // Twice the tile, for wide pictures cropped to fill it.
+                    image: sizedPicture(
+                      context,
+                      resolveGlazeFilePath(entry.imagePath) ?? entry.imagePath,
+                      tile.maxWidth * 2,
+                    ),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      color: cs.surfaceContainerHighest,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),

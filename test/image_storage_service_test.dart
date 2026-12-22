@@ -208,28 +208,45 @@ void main() {
     expect(landscape.height, 410);
   });
 
-  test('incomplete backfill retries skipped avatars', () async {
-    final avatarDir = Directory(p.join(tmpDir.path, 'avatars'));
-    await avatarDir.create(recursive: true);
-    final valid = File(p.join(avatarDir.path, 'valid.png'));
-    final retry = File(p.join(avatarDir.path, 'retry.png'));
-    await valid.writeAsBytes(makePng(100, 100));
-    await retry.writeAsBytes([1, 2, 3]);
+  group('thumbnail backfill', () {
+    late File valid;
+    late File refreshMarker;
 
-    expect(
-      await service.backfillMissingThumbnails([valid.path, retry.path]),
-      1,
-    );
-    var prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('gz_thumb_v7_backfilled'), isNot(true));
+    setUp(() async {
+      final avatars = Directory(p.join(tmpDir.path, 'avatars'));
+      await avatars.create(recursive: true);
+      valid = File(p.join(avatars.path, 'valid.png'));
+      await valid.writeAsBytes(makePng(100, 100));
+      refreshMarker = File(
+        p.join(tmpDir.path, '.thumbnails-v7-refresh-required'),
+      );
+      await refreshMarker.create();
+    });
 
-    await retry.writeAsBytes(makePng(100, 100));
-    expect(
-      await service.backfillMissingThumbnails([valid.path, retry.path]),
-      1,
-    );
-    prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('gz_thumb_v7_backfilled'), isTrue);
+    test('a missing or broken avatar does not repeat it at every start', () async {
+      final broken = File(p.join(valid.parent.path, 'broken.png'));
+      await broken.writeAsBytes([1, 2, 3]);
+      final paths = [
+        broken.path,
+        p.join(valid.parent.path, 'missing.png'),
+        valid.path,
+      ];
+      expect(await service.backfillMissingThumbnails(paths), 1);
+      expect(await refreshMarker.exists(), isFalse);
+      expect(await service.backfillMissingThumbnails(paths), 0);
+    });
+
+    test('a thumbnail that could not be written is tried again', () async {
+      final inTheWay = Directory(
+        p.join(tmpDir.path, 'thumbnails', 'valid.jpg'),
+      );
+      await Directory(p.join(inTheWay.path, 'x')).create(recursive: true);
+      expect(await service.backfillMissingThumbnails([valid.path]), 0);
+      expect(await refreshMarker.exists(), isTrue);
+      await inTheWay.delete(recursive: true);
+      expect(await service.backfillMissingThumbnails([valid.path]), 1);
+      expect(await refreshMarker.exists(), isFalse);
+    });
   });
 
   test(
