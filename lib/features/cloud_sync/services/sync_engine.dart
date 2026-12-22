@@ -9,6 +9,7 @@ import '../sync_models.dart';
 import 'folder_sync_scope.dart';
 import 'sync_binary_asset_syncer.dart';
 import 'sync_chat_pictures.dart';
+import 'sync_deleted_pictures.dart';
 import 'sync_conflict.dart';
 import 'sync_queue.dart';
 import 'sync_gallery_merge.dart';
@@ -112,6 +113,13 @@ class SyncEngine {
   late final _chatPictures = SyncChatPictures(
     _adapter,
     _chatRepo,
+    _imageStorage,
+  );
+  late final _deletedPictures = SyncDeletedPictures(
+    _adapter,
+    _characterRepo,
+    _personaRepo,
+    _presetRepo,
     _imageStorage,
   );
   late final _partsUpgrade = SyncPartsUpgrade(_adapter, _memoryBookRepo);
@@ -627,6 +635,7 @@ class SyncEngine {
       }
     }
 
+    await _deletedPictures.announce(announced);
     List<Object>? taskErrors;
     if (tasks.isNotEmpty) {
       final result = await _queue.enqueueAll(
@@ -743,6 +752,11 @@ class SyncEngine {
   /// Removes cloud files nothing refers to any more. The push is complete
   /// without it, so a failure only leaves the rest for the next one.
   Future<void> _cleanUp(SyncManifest cloud, SyncManifest local) async {
+    try {
+      await _deletedPictures.trashAnnounced(_publications.read);
+    } catch (e) {
+      debugPrint('[sync] deleted pictures clean-up: ${e.runtimeType}');
+    }
     if (!_chatPictures.wantsSweep) return;
     try {
       await _chatPictures.sweep(
@@ -2325,10 +2339,18 @@ class SyncEngine {
   Future<void> _deleteLocalEntity(String type, String id) async {
     switch (type) {
       case 'character':
-        await _characterDeletionStore.deleteCharacters({id});
+        await _deletedPictures.deleteHere(
+          type,
+          id,
+          () => _characterDeletionStore.deleteCharacters({id}),
+        );
         break;
       case 'persona':
-        await _personaRepo.delete(id);
+        await _deletedPictures.deleteHere(
+          type,
+          id,
+          () => _personaRepo.delete(id),
+        );
         break;
       case 'chat':
         await _sessionDeletionStore.deleteSession(id);
