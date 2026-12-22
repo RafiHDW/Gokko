@@ -63,13 +63,12 @@ class _JanitorBlockedContentSectionState
     super.dispose();
   }
 
-  String _tagName(int id) =>
-      widget.allTags
-          .firstWhere(
-            (t) => t.id == id,
-            orElse: () => CatalogTag(id: id, name: '#$id'),
-          )
-          .name;
+  String _tagName(int id) => widget.allTags
+      .firstWhere(
+        (t) => t.id == id,
+        orElse: () => CatalogTag(id: id, name: '#$id'),
+      )
+      .name;
 
   int get _selectedCount =>
       widget.blockedTagIds.length + widget.blockedKeywords.length;
@@ -124,10 +123,12 @@ class _JanitorBlockedContentSectionState
     if (_query.isEmpty) return const [];
     final q = _query.toLowerCase();
     return widget.allTags
-        .where((t) =>
-            t.id != null &&
-            !widget.blockedTagIds.contains(t.id) &&
-            t.name.toLowerCase().contains(q))
+        .where(
+          (t) =>
+              t.id != null &&
+              !widget.blockedTagIds.contains(t.id) &&
+              t.name.toLowerCase().contains(q),
+        )
         .take(8)
         .toList();
   }
@@ -141,7 +142,6 @@ class _JanitorBlockedContentSectionState
   Widget build(BuildContext context) {
     return MenuGroup(
       header: 'catalog_blocked_tags'.tr(),
-      headerVariant: MenuGroupHeaderVariant.accentCaps,
       headerTrailing: _selectedCount > 0
           ? FilterClearButton(count: _selectedCount, onTap: widget.onClear)
           : null,

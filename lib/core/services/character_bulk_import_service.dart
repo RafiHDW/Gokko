@@ -62,6 +62,9 @@ class CharacterBulkImportReport {
   final int imported;
   final int failed;
 
+  /// The last character that was added: *the* character of an import of one.
+  final String? lastImportedId;
+
   /// Last failure, already prefixed with the file it came from.
   final String? lastError;
 
@@ -71,6 +74,7 @@ class CharacterBulkImportReport {
   const CharacterBulkImportReport({
     required this.imported,
     required this.failed,
+    this.lastImportedId,
     this.lastError,
     this.cancelled = false,
   });
@@ -110,6 +114,7 @@ class CharacterBulkImportService {
     var imported = 0;
     var failed = 0;
     var cancelled = false;
+    String? lastImportedId;
     String? lastError;
 
     void emit(int completed, String currentName) {
@@ -139,6 +144,7 @@ class CharacterBulkImportService {
           persisted.rethrowError();
         }
         imported++;
+        lastImportedId = result.character.id;
       } catch (error) {
         failed++;
         lastError = 'Failed to import ${source.name}: $error';
@@ -165,6 +171,7 @@ class CharacterBulkImportService {
     return CharacterBulkImportReport(
       imported: imported,
       failed: failed,
+      lastImportedId: lastImportedId,
       lastError: lastError,
       cancelled: cancelled,
     );

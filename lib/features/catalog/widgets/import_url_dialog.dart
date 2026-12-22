@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +15,7 @@ import '../../../core/utils/error_format.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
+import '../../../shared/widgets/glaze_expansion_tile.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
@@ -62,19 +64,30 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 12),
-            child: Text(
-              'placeholder_janitor_url'.tr(),
-              style: TextStyle(color: context.cs.onSurfaceVariant, fontSize: 14),
-            ),
-          ),
           GlazeTextField(
             controller: _controller,
             autofocus: true,
             hint: 'https://...',
+            keyboardType: TextInputType.url,
+            autocorrect: false,
             enabled: !_loading,
             onSubmitted: (_) => _startExtraction(),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.content_paste_rounded),
+              tooltip: 'action_paste'.tr(),
+              onPressed: _loading ? null : _paste,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Text(
+              'import_link_hint'.tr(),
+              style: TextStyle(
+                color: context.cs.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
           ),
           if (_loading) ...[
             const SizedBox(height: 16),
@@ -88,11 +101,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    _phase != null
-                        ? 'catalog_phase_label'.tr(
-                            namedArgs: {'phase': _phase!},
-                          )
-                        : 'catalog_extracting'.tr(),
+                    _phase ?? 'catalog_extracting'.tr(),
                     style: TextStyle(
                       color: context.cs.onSurfaceVariant,
                       fontSize: 13,
@@ -117,9 +126,29 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
             busy: _loading,
             onTap: _startExtraction,
           ),
+          const SizedBox(height: 4),
+          GlazeExpansionTile(
+            title: Text('import_link_sites'.tr()),
+            children: [
+              Text(
+                'placeholder_janitor_url'.tr(),
+                style: TextStyle(
+                  color: context.cs.onSurfaceVariant,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    _controller.text = text;
   }
 
   Future<void> _startExtraction() async {
@@ -261,8 +290,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       host == 'perchance.org' || host.endsWith('.perchance.org');
 
   bool _isAiccHost(String host) =>
-      host == 'aicharactercards.com' ||
-      host.endsWith('.aicharactercards.com');
+      host == 'aicharactercards.com' || host.endsWith('.aicharactercards.com');
 
   bool _isSaucepanCompanionUrl(String url) {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
@@ -280,8 +308,9 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       _phase = 'catalog_extracting_locally'.tr();
     });
     try {
-      final result =
-          await ref.read(saucepanExtractorProvider).extractCompanion(url);
+      final result = await ref
+          .read(saucepanExtractorProvider)
+          .extractCompanion(url);
       if (!mounted) return;
       final id = await ref
           .read(catalogProvider.notifier)
@@ -462,7 +491,12 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
         .read(catalogProvider.notifier)
         .cameWithoutPicture(characterId);
     Navigator.pop(context);
-    showCatalogImported(context, name: name, withoutPicture: withoutPicture);
+    showCatalogImported(
+      context,
+      name: name,
+      withoutPicture: withoutPicture,
+      startChatWith: widget.openImported ? characterId : null,
+    );
   }
 
   /// Imports structured card data (a source whose JSON we normalize ourselves)
@@ -472,7 +506,9 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     String? avatarUrl,
     List<int>? avatarBytes,
   }) async {
-    final id = await ref.read(catalogProvider.notifier).importCharacter(
+    final id = await ref
+        .read(catalogProvider.notifier)
+        .importCharacter(
           DownloadedCharacter(
             charData: data,
             avatarUrl: avatarUrl,
@@ -551,7 +587,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
   String? _risuId(String url) {
     final segments =
         Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList() ??
-            const [];
+        const [];
     final i = segments.indexOf('character');
     if (i < 0 || i + 1 >= segments.length) return null;
     final id = segments[i + 1];
@@ -562,7 +598,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
   String? _aiccPath(String url) {
     final segments =
         Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList() ??
-            const [];
+        const [];
     if (segments.length < 2) return null;
     return '${segments[segments.length - 2]}/${segments.last}';
   }
@@ -623,10 +659,12 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
 
     Uint8List bytes;
     try {
-      final dio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 20),
-      ));
+      final dio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
+        ),
+      );
       final res = await dio.get<List<int>>(
         url,
         options: Options(
@@ -752,8 +790,9 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     final withoutPicture = ref
         .read(catalogProvider.notifier)
         .cameWithoutPicture;
+    final inSetup = !widget.openImported;
     final openCard =
-        widget.openImported &&
+        !inSetup &&
         (ref.read(appSettingsProvider).value?.openCardAfterImport ?? true);
     Navigator.pop(context);
 
@@ -769,7 +808,11 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
         importedCharId.isEmpty) {
       return;
     }
-    showCatalogImported(rootContext, withoutPicture: withoutPicture(importedCharId));
+    showCatalogImported(
+      rootContext,
+      withoutPicture: withoutPicture(importedCharId),
+      startChatWith: inSetup ? null : importedCharId,
+    );
     if (!openCard) return;
     rootContext.go(
       '/characters?open=${Uri.encodeQueryComponent(importedCharId)}',
@@ -781,7 +824,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
   (String, String?)? _jannyRef(String url) {
     final segments =
         Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList() ??
-            const [];
+        const [];
     final ci = segments.indexOf('characters');
     if (ci < 0 || ci + 1 >= segments.length) return null;
     final last = segments[ci + 1];
@@ -798,7 +841,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
   String? _chubFullPath(String url) {
     final segments =
         Uri.tryParse(url)?.pathSegments.where((s) => s.isNotEmpty).toList() ??
-            const [];
+        const [];
     if (segments.isEmpty) return null;
     final ci = segments.indexOf('characters');
     if (ci < 0) {

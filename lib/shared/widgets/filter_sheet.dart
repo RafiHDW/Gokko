@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../theme/app_colors.dart';
 import 'filter_tag_picker.dart';
+import 'glaze_action_button.dart';
 import 'menu_group.dart';
 import 'sheet_view.dart';
 
@@ -108,6 +109,24 @@ class FilterNumberSection extends FilterRowSection {
   bool get isActive => value > 0;
 }
 
+/// A few named choices as chips, of which one or none is picked: tapping the
+/// picked one lets go of it.
+class FilterChoiceSection extends FilterSection {
+  final String title;
+  final String? description;
+  final List<String> options;
+  final int? selected;
+  final ValueChanged<int?> onSelect;
+
+  const FilterChoiceSection({
+    required this.title,
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+    this.description,
+  });
+}
+
 /// A titled card of rows. [collapsible] folds it behind a disclosure header
 /// that shows how many of its rows are in use; it opens by itself when any is.
 class FilterGroupSection extends FilterSection {
@@ -119,7 +138,10 @@ class FilterGroupSection extends FilterSection {
     this.title,
     required this.rows,
     this.collapsible = false,
-  }) : assert(!collapsible || title != null, 'a collapsible group needs a title');
+  }) : assert(
+         !collapsible || title != null,
+         'a collapsible group needs a title',
+       );
 }
 
 /// A titled, searchable, multi-select tag picker row.
@@ -200,12 +222,20 @@ class FilterSheet extends StatelessWidget {
   /// default height is mostly empty space.
   final bool fitContent;
 
+  /// Takes every filter off. Set, the sheet ends in a bar that stays in view:
+  /// Clear, and a button that closes it to show the results. A null [onClear]
+  /// with [hasBar] leaves Clear greyed out, for a sheet with nothing set.
+  final VoidCallback? onClear;
+  final bool hasBar;
+
   const FilterSheet({
     super.key,
     required this.title,
     required this.sections,
     this.fitContent = false,
-  });
+    this.hasBar = false,
+    this.onClear,
+  }) : assert(!hasBar || !fitContent, 'the bar needs a sheet of full height');
 
   @override
   Widget build(BuildContext context) {
@@ -219,15 +249,45 @@ class FilterSheet extends StatelessWidget {
       body: Builder(
         builder: (context) {
           final insets = MediaQuery.paddingOf(context);
-          return ListView(
-            shrinkWrap: fitContent,
-            padding: EdgeInsets.fromLTRB(
-              0,
-              insets.top + 8,
-              0,
-              insets.bottom + (fitContent ? 8 : 32),
+          final list = QuietMenuGroups(
+            child: ListView(
+              shrinkWrap: fitContent,
+              padding: EdgeInsets.fromLTRB(
+                0,
+                insets.top + 8,
+                0,
+                hasBar ? 24 : insets.bottom + (fitContent ? 8 : 32),
+              ),
+              children: _buildSections(),
             ),
-            children: _buildSections(),
+          );
+          if (!hasBar) return list;
+          return Column(
+            children: [
+              Expanded(child: list),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, insets.bottom + 4),
+                child: Row(
+                  children: [
+                    GlazeActionButton(
+                      icon: Icons.filter_alt_off_outlined,
+                      label: 'filter_clear'.tr(),
+                      onTap: onClear,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GlazeActionButton(
+                        icon: Icons.check_rounded,
+                        label: 'filter_show_results'.tr(),
+                        tone: GlazeActionTone.primary,
+                        expand: true,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -253,6 +313,7 @@ class FilterSheet extends StatelessWidget {
       out.add(switch (section) {
         FilterGroupSection() => _FilterGroup(group: section),
         FilterTagsSection() => FilterTagPicker(section: section),
+        FilterChoiceSection() => _FilterChoice(section: section),
         FilterCustomSection(padded: false) => section.child,
         FilterCustomSection() => Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -274,11 +335,7 @@ class _FilterGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = [for (final r in group.rows) filterRow(r)];
     if (!group.collapsible) {
-      return MenuGroup(
-        header: group.title,
-        headerVariant: MenuGroupHeaderVariant.accentCaps,
-        items: rows,
-      );
+      return MenuGroup(header: group.title, items: rows);
     }
     final active = group.rows.where((r) => r.isActive).length;
     return MenuCollapsibleSection(
@@ -287,6 +344,34 @@ class _FilterGroup extends StatelessWidget {
       children: [MenuGroup(items: rows)],
     );
   }
+}
+
+class _FilterChoice extends StatelessWidget {
+  final FilterChoiceSection section;
+  const _FilterChoice({required this.section});
+
+  @override
+  Widget build(BuildContext context) => MenuGroup(
+    header: section.title,
+    description: section.description,
+    items: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, option) in section.options.indexed)
+              FilterTagChip(
+                label: option,
+                selected: i == section.selected,
+                onTap: () => section.onSelect(i == section.selected ? null : i),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 /// The menu row for one [FilterRowSection]. Shared with the tags card, which
@@ -508,7 +593,11 @@ class FilterClearButton extends StatelessWidget {
   final int count;
   final VoidCallback onTap;
 
-  const FilterClearButton({super.key, required this.count, required this.onTap});
+  const FilterClearButton({
+    super.key,
+    required this.count,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {

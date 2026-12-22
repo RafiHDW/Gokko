@@ -334,8 +334,12 @@ moved from cards to the header, one form per entry and script with the rare
 options under Advanced, and a box to try each on real text. Both boxes run the
 same code as a chat, so what they show is what happens.
 
-**7. Finding and importing** · F2
+**7. Finding and importing** · F2 · done
 Catalog and library filters, link import, logins, refused card, extraction.
+
+Two departures. The sort order stayed out of the filter sheet: its own button
+sits right beside Filters, and a second place for it is one more thing to read.
+JanitorAI shows no card size, because its search cannot filter by one.
 
 **8. Words and leftovers** · U5–U7, U12
 The word list from DESIGN.md across all strings, Statistics, Triggered items,

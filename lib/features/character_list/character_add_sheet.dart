@@ -4,19 +4,22 @@ import 'dart:typed_data';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 
 import '../../core/services/character_bulk_import_service.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../catalog/third_party_providers_provider.dart';
 import '../catalog/widgets/import_url_dialog.dart';
 import 'character_editor_screen.dart';
 import 'character_file_import_helper.dart';
 
 enum _ImportSource { gallery, files }
 
-/// Opens the Add menu: create, import from files or a link, new folder.
+/// Opens the Add menu: from a file, a link or the catalog, a new character, a
+/// new folder.
 Future<void> showAddCharacterSheet(
   BuildContext context,
   WidgetRef ref, {
@@ -27,16 +30,8 @@ Future<void> showAddCharacterSheet(
     title: 'library_add_title'.tr(),
     items: [
       BottomSheetItem(
-        icon: Icons.add_rounded,
-        label: 'action_create_new'.tr(),
-        onTap: () {
-          Navigator.of(context, rootNavigator: true).pop();
-          openCharacterCreator(context);
-        },
-      ),
-      BottomSheetItem(
         icon: Icons.file_open_outlined,
-        label: 'action_import'.tr(),
+        label: 'library_add_file'.tr(),
         onTap: () {
           Navigator.of(context, rootNavigator: true).pop();
           _importCharacter(context, ref);
@@ -44,14 +39,31 @@ Future<void> showAddCharacterSheet(
       ),
       BottomSheetItem(
         icon: Icons.link_rounded,
-        label: 'action_import_janitor'.tr(),
+        label: 'library_add_link'.tr(),
         onTap: () {
           Navigator.of(context, rootNavigator: true).pop();
           GlazeBottomSheet.show<void>(
             context,
-            title: 'action_import_janitor'.tr(),
+            title: 'library_add_link'.tr(),
             child: const ImportUrlDialog(),
           );
+        },
+      ),
+      if (ref.read(catalogVisibleProvider))
+        BottomSheetItem(
+          icon: Icons.explore_outlined,
+          label: 'library_add_browse'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            context.go('/browse');
+          },
+        ),
+      BottomSheetItem(
+        icon: Icons.add_rounded,
+        label: 'action_create_new'.tr(),
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          openCharacterCreator(context);
         },
       ),
       BottomSheetItem(

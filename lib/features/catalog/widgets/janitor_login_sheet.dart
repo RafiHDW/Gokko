@@ -1,19 +1,14 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../../shared/widgets/glaze_spinner.dart';
-import '../../chat/bridge/chat_webview_environment.dart';
 import '../catalog_provider.dart';
 import '../janitor_account_provider.dart';
 import '../services/janitor_webview_proxy.dart';
-import '../../../shared/widgets/glaze_sheet.dart';
+import 'web_login_frame.dart';
 
 /// Entry point for the menu's "JanitorAI Account" item. When a session already
 /// exists, shows a small log-out / cancel sheet instead of the login WebView;
@@ -58,13 +53,14 @@ Future<void> openJanitorAccountSheet(
 /// Opens the JanitorAI login WebView as a modal sheet. After it closes the
 /// account session (if any) is active for catalog requests. On a successful
 /// sign-in the sheet refreshes the catalog itself, so callers don't need to.
-Future<void> showJanitorLoginSheet(BuildContext context) {
-  return showGlazeSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => const JanitorLoginSheet(),
+///
+/// [stale] says the last session ended on JanitorAI's side. The page can still
+/// believe in it, so the sheet then offers a way to a clean login page.
+Future<void> showJanitorLoginSheet(BuildContext context, {bool stale = false}) {
+  return showWebLogin(
+    context,
+    title: 'janitor_auth_title'.tr(),
+    sheet: JanitorLoginSheet(stale: stale),
   );
 }
 
@@ -74,7 +70,9 @@ Future<void> showJanitorLoginSheet(BuildContext context) {
 /// user signs in here the account session is automatically used for catalog
 /// requests. No cookies are wiped — unlike the CF challenge WebView.
 class JanitorLoginSheet extends ConsumerStatefulWidget {
-  const JanitorLoginSheet({super.key});
+  final bool stale;
+
+  const JanitorLoginSheet({super.key, this.stale = false});
 
   static const _loginUrl = 'https://janitorai.com/login';
 
@@ -90,7 +88,7 @@ class _JanitorLoginSheetState extends ConsumerState<JanitorLoginSheet> {
   /// pop exactly once, even if several navigation callbacks fire in a row.
   bool _closing = false;
 
-  Future<void> _logout() async {
+  Future<void> _startOver() async {
     setState(() => _busy = true);
     await ref.read(janitorAccountProvider.notifier).setUserName(null);
     await JanitorWebViewProxy.instance.logout();
@@ -135,120 +133,23 @@ class _JanitorLoginSheetState extends ConsumerState<JanitorLoginSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final inWindow = GlazeSheetWindowScope.of(context);
-    final height = inWindow
-        ? double.infinity
-        : MediaQuery.of(context).size.height * 0.92;
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: context.cs.surface,
-        borderRadius: inWindow
-            ? BorderRadius.circular(16)
-            : const BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _Header(
+  Widget build(BuildContext context) => WebLoginFrame(
+    title: 'janitor_auth_title'.tr(),
+    why: 'janitor_login_why'.tr(),
+    action: widget.stale
+        ? GlazeActionButton(
+            icon: Icons.refresh_rounded,
+            label: 'login_start_over'.tr(),
             busy: _busy,
-            onClose: () => Navigator.of(context).pop(),
-            onLogout: _busy ? null : _logout,
-          ),
-          Expanded(
-            child: InAppWebView(
-              initialUrlRequest: URLRequest(
-                url: WebUri(JanitorLoginSheet._loginUrl),
-              ),
-              initialSettings: InAppWebViewSettings(
-                javaScriptEnabled: true,
-                domStorageEnabled: true,
-                cacheEnabled: true,
-                thirdPartyCookiesEnabled: true,
-                isInspectable: false,
-                useHybridComposition: true,
-                // Drop WebView2's native `Edg/…` token (rejected by Google
-                // sign-in) while keeping the Chrome version aligned with the
-                // client hints CF validates. Null on mobile → native UA kept.
-                // See [janitorWebViewUserAgent].
-                userAgent: janitorWebViewUserAgent,
-              ),
-              webViewEnvironment:
-                  defaultTargetPlatform == TargetPlatform.windows
-                  ? chatWebViewEnvironment
-                  : null,
-              // Claim vertical (and horizontal) drags so the WebView scrolls
-              // instead of the enclosing modal sheet eating the gesture.
-              gestureRecognizers: {
-                Factory<VerticalDragGestureRecognizer>(
-                  () => VerticalDragGestureRecognizer(),
-                ),
-                Factory<HorizontalDragGestureRecognizer>(
-                  () => HorizontalDragGestureRecognizer(),
-                ),
-              },
-              onWebViewCreated: (c) => _controller = c,
-              // Full page loads / redirects (e.g. the post-login bounce to the
-              // site root) — confirm the session and close on success.
-              onLoadStop: (_, url) => _maybeFinishLogin(url),
-              // JanitorAI is a SPA: a successful login can route client-side
-              // without a full reload, so watch history pushes too.
-              onUpdateVisitedHistory: (_, url, _) => _maybeFinishLogin(url),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  final bool busy;
-  final VoidCallback onClose;
-  final VoidCallback? onLogout;
-
-  const _Header({
-    required this.busy,
-    required this.onClose,
-    required this.onLogout,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: onClose,
-            color: context.cs.onSurface,
-          ),
-          Expanded(
-            child: Text(
-              'janitor_auth_title'.tr(),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: context.cs.onSurface,
-              ),
-            ),
-          ),
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: SizedBox(width: 18, height: 18, child: GlazeSpinner()),
-            )
-          else
-            GlazeActionButton(
-              icon: Icons.logout_rounded,
-              label: 'janitor_auth_logout'.tr(),
-              tone: GlazeActionTone.destructive,
-              onTap: onLogout,
-            ),
-        ],
-      ),
-    );
-  }
+            onTap: _startOver,
+          )
+        : null,
+    child: WebLoginPage(
+      url: JanitorLoginSheet._loginUrl,
+      onCreated: (c) => _controller = c,
+      // The page leaves /login once signing in worked, by loading another page
+      // or, JanitorAI being a single-page app, without loading one.
+      onMoved: _maybeFinishLogin,
+    ),
+  );
 }

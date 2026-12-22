@@ -14,6 +14,14 @@ import 'janitor_blocked_content_section.dart';
 import 'chub_login_sheet.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+/// Card sizes in tokens, from the shortest. Between the bounds a source
+/// accepts when nothing is set.
+final List<(int, int)> kCatalogCardSizes = [
+  (const CatalogFilters().minTokens, 1000),
+  (1000, 3000),
+  (3000, const CatalogFilters().maxTokens),
+];
+
 class CatalogFilterSheet extends ConsumerStatefulWidget {
   final CatalogFilters filters;
   final CatalogProvider provider;
@@ -82,23 +90,7 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
   @override
   void initState() {
     super.initState();
-    _nsfw = widget.filters.nsfw;
-    _nsfl = widget.filters.nsfl;
-    _minTokens = widget.filters.minTokens;
-    _maxTokens = widget.filters.maxTokens;
-    _nsfwOnly = widget.filters.nsfwOnly;
-    _requireImages = widget.filters.requireImages;
-    _requireLore = widget.filters.requireLore;
-    _requireCustomPrompt = widget.filters.requireCustomPrompt;
-    _requireExampleDialogues = widget.filters.requireExampleDialogues;
-    _requireAlternateGreetings = widget.filters.requireAlternateGreetings;
-    _recommendedVerified = widget.filters.recommendedVerified;
-    _excludeMine = widget.filters.excludeMine;
-    _inclusiveOr = widget.filters.inclusiveOr;
-    _minAiRating = widget.filters.minAiRating;
-    _minTags = widget.filters.minTags;
-    _selectedTagIds = Set.from(widget.filters.tagIds);
-    _selectedTagNames = Set.from(widget.filters.tagNames);
+    _show(widget.filters);
 
     if (!widget.timelineMode) _loadTags();
     if (_janitorBlockTagsEnabled) _loadBlockedTags();
@@ -107,9 +99,7 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
   Future<void> _loadTags() async {
     List<CatalogTag> tags = [];
     if (widget.provider == CatalogProvider.chub) {
-      tags = await fetchChubTags(
-        apiKey: ref.read(chubAccountProvider).apiKey,
-      );
+      tags = await fetchChubTags(apiKey: ref.read(chubAccountProvider).apiKey);
     } else if (widget.provider == CatalogProvider.datacat) {
       tags = await fetchDatacatTags();
     } else {
@@ -171,32 +161,61 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
     });
   }
 
+  /// What the sheet shows, as filters. Everything it does not show keeps its
+  /// value, the time window among them.
+  CatalogFilters get _filters => widget.filters.copyWith(
+    nsfw: _nsfw,
+    nsfl: _nsfl,
+    tagIds: _selectedTagIds.toList()..sort(),
+    tagNames: _selectedTagNames.toList()..sort(),
+    minTokens: _minTokens,
+    maxTokens: _maxTokens,
+    nsfwOnly: _nsfwOnly,
+    requireImages: _requireImages,
+    requireLore: _requireLore,
+    requireCustomPrompt: _requireCustomPrompt,
+    requireExampleDialogues: _requireExampleDialogues,
+    requireAlternateGreetings: _requireAlternateGreetings,
+    recommendedVerified: _recommendedVerified,
+    excludeMine: _excludeMine,
+    inclusiveOr: _inclusiveOr,
+    minAiRating: _minAiRating,
+    minTags: _minTags,
+  );
+
+  void _show(CatalogFilters f) {
+    _nsfw = f.nsfw;
+    _nsfl = f.nsfl;
+    _minTokens = f.minTokens;
+    _maxTokens = f.maxTokens;
+    _nsfwOnly = f.nsfwOnly;
+    _requireImages = f.requireImages;
+    _requireLore = f.requireLore;
+    _requireCustomPrompt = f.requireCustomPrompt;
+    _requireExampleDialogues = f.requireExampleDialogues;
+    _requireAlternateGreetings = f.requireAlternateGreetings;
+    _recommendedVerified = f.recommendedVerified;
+    _excludeMine = f.excludeMine;
+    _inclusiveOr = f.inclusiveOr;
+    _minAiRating = f.minAiRating;
+    _minTags = f.minTags;
+    _selectedTagIds = Set.from(f.tagIds);
+    _selectedTagNames = Set.from(f.tagNames);
+  }
+
+  /// Every filter off. The order of the results is not a filter, and the tags
+  /// blocked on a JanitorAI account are the account's, not this search's.
+  CatalogFilters get _none => CatalogFilters(
+    sort: widget.filters.sort,
+    window: widget.filters.window,
+    excludeTagNames: widget.filters.excludeTagNames,
+  );
+
   @override
   void dispose() {
-    // Build the candidate up front and let freezed's deep equality decide
-    // whether anything actually changed — the sheet edits a lot of fields now,
-    // and hand-rolling the comparison is how a new one silently stops applying.
-    // Everything the sheet does not show keeps its value, the time window
-    // among them.
-    final newFilters = widget.filters.copyWith(
-      nsfw: _nsfw,
-      nsfl: _nsfl,
-      tagIds: _selectedTagIds.toList()..sort(),
-      tagNames: _selectedTagNames.toList()..sort(),
-      minTokens: _minTokens,
-      maxTokens: _maxTokens,
-      nsfwOnly: _nsfwOnly,
-      requireImages: _requireImages,
-      requireLore: _requireLore,
-      requireCustomPrompt: _requireCustomPrompt,
-      requireExampleDialogues: _requireExampleDialogues,
-      requireAlternateGreetings: _requireAlternateGreetings,
-      recommendedVerified: _recommendedVerified,
-      excludeMine: _excludeMine,
-      inclusiveOr: _inclusiveOr,
-      minAiRating: _minAiRating,
-      minTags: _minTags,
-    );
+    // Freezed's deep equality decides whether anything changed: comparing the
+    // many fields by hand is how a new one silently stops applying.
+    final newFilters = _filters;
 
     if (newFilters != widget.filters) {
       final apply = widget.onApply;
@@ -215,11 +234,12 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
     if (original == null) return;
     final originalTags = original.tags.toSet();
     final originalKeywords = original.keywords.toSet();
-    final tagsUnchanged = originalTags.length == _blockedTagIds.length &&
+    final tagsUnchanged =
+        originalTags.length == _blockedTagIds.length &&
         originalTags.containsAll(_blockedTagIds);
     final keywordsUnchanged =
         originalKeywords.length == _blockedKeywords.length &&
-            originalKeywords.containsAll(_blockedKeywords);
+        originalKeywords.containsAll(_blockedKeywords);
     if (tagsUnchanged && keywordsUnchanged) return;
     final updated = original.copyWith(
       tags: _blockedTagIds.toList()..sort(),
@@ -238,7 +258,8 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
       if (tag.id != null) {
         if (!_selectedTagIds.remove(tag.id)) _selectedTagIds.add(tag.id!);
       } else {
-        if (!_selectedTagNames.remove(tag.name)) _selectedTagNames.add(tag.name);
+        if (!_selectedTagNames.remove(tag.name))
+          _selectedTagNames.add(tag.name);
       }
     });
   }
@@ -252,40 +273,112 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
 
   bool get _isChub => widget.provider == CatalogProvider.chub;
 
-  /// NSFW, plus Chub's NSFL (account-gated, see [_onNsflToggle]) and "NSFW
-  /// only".
+  /// The chosen card size, null when the range is none of them.
+  int? get _size {
+    final i = kCatalogCardSizes.indexOf((_minTokens, _maxTokens));
+    return i < 0 ? null : i;
+  }
+
+  void _setSize(int? size) {
+    const none = CatalogFilters();
+    final (min, max) = size == null
+        ? (none.minTokens, none.maxTokens)
+        : kCatalogCardSizes[size];
+    setState(() {
+      _minTokens = min;
+      _maxTokens = max;
+    });
+  }
+
+  FilterToggleSection _toggle(
+    String label,
+    bool value,
+    void Function(bool) set, {
+    String? description,
+  }) => FilterToggleSection(
+    label: label.tr(),
+    description: description?.tr(),
+    value: value,
+    onChanged: (v) => setState(() => set(v)),
+  );
+
+  /// NSFW, plus what only Chub can show or leave out. NSFL is tied to an
+  /// account, see [_onNsflToggle].
   FilterGroupSection _contentGroup() {
     return FilterGroupSection(
       title: 'catalog_filter_group_content'.tr(),
       rows: [
-        FilterToggleSection(
-          label: 'catalog_filter_nsfw'.tr(),
-          value: _nsfw,
-          onChanged: (v) => setState(() => _nsfw = v),
-        ),
+        _toggle('catalog_filter_nsfw', _nsfw, (v) => _nsfw = v),
         if (_isChub) ...[
           FilterToggleSection(
             label: 'catalog_filter_nsfl'.tr(),
+            description: 'catalog_filter_nsfl_desc'.tr(),
             value: _nsfl,
             onChanged: _onNsflToggle,
             isDanger: true,
           ),
-          if (!widget.timelineMode)
-            FilterToggleSection(
-              label: 'catalog_filter_nsfw_only'.tr(),
-              value: _nsfwOnly,
-              onChanged: (v) => setState(() => _nsfwOnly = v),
+          if (!widget.timelineMode) ...[
+            _toggle(
+              'catalog_filter_nsfw_only',
+              _nsfwOnly,
+              (v) => _nsfwOnly = v,
             ),
+            _toggle(
+              'catalog_filter_recommended_verified',
+              _recommendedVerified,
+              (v) => _recommendedVerified = v,
+            ),
+            _toggle(
+              'catalog_filter_exclude_mine',
+              _excludeMine,
+              (v) => _excludeMine = v,
+            ),
+          ],
         ],
       ],
     );
   }
 
-  /// Size and quality bounds. Chub's refinements map 1:1 onto the parameters
-  /// chub.ai's site sends, so their labels mirror what the site calls them.
-  FilterGroupSection _cardGroup() {
+  /// Chub's "card must have …" switches: five of them, rarely all wanted.
+  FilterGroupSection _requireGroup() => FilterGroupSection(
+    title: 'catalog_filter_group_require'.tr(),
+    collapsible: true,
+    rows: [
+      _toggle(
+        'catalog_filter_require_images',
+        _requireImages,
+        (v) => _requireImages = v,
+      ),
+      _toggle(
+        'catalog_filter_require_lore',
+        _requireLore,
+        (v) => _requireLore = v,
+      ),
+      _toggle(
+        'catalog_filter_require_custom_prompt',
+        _requireCustomPrompt,
+        (v) => _requireCustomPrompt = v,
+      ),
+      _toggle(
+        'catalog_filter_require_example_dialogues',
+        _requireExampleDialogues,
+        (v) => _requireExampleDialogues = v,
+      ),
+      _toggle(
+        'catalog_filter_require_alternate_greetings',
+        _requireAlternateGreetings,
+        (v) => _requireAlternateGreetings = v,
+      ),
+    ],
+  );
+
+  /// Exact numbers. A size picked above is in use there, not here.
+  FilterGroupSection _advancedGroup() {
+    const none = CatalogFilters();
+    final sized = _size != null;
     return FilterGroupSection(
-      title: 'catalog_filter_group_card'.tr(),
+      title: 'section_advanced'.tr(),
+      collapsible: true,
       rows: [
         FilterRangeSection(
           title: 'catalog_token_range'.tr(),
@@ -293,8 +386,8 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
           maxLabel: 'catalog_max'.tr(),
           min: _minTokens,
           max: _maxTokens,
-          defaultMin: const CatalogFilters().minTokens,
-          defaultMax: const CatalogFilters().maxTokens,
+          defaultMin: sized ? _minTokens : none.minTokens,
+          defaultMax: sized ? _maxTokens : none.maxTokens,
           onMinChanged: (v) => setState(() => _minTokens = v),
           onMaxChanged: (v) => setState(() => _maxTokens = v),
         ),
@@ -314,59 +407,6 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
         ],
       ],
     );
-  }
-
-  /// Chub's "card must have …" switches — five of them, rarely all wanted, so
-  /// they fold away until one is on.
-  List<FilterSection> _chubSections() {
-    return [
-      FilterGroupSection(
-        title: 'catalog_filter_group_require'.tr(),
-        collapsible: true,
-        rows: [
-          FilterToggleSection(
-            label: 'catalog_filter_require_images'.tr(),
-            value: _requireImages,
-            onChanged: (v) => setState(() => _requireImages = v),
-          ),
-          FilterToggleSection(
-            label: 'catalog_filter_require_lore'.tr(),
-            value: _requireLore,
-            onChanged: (v) => setState(() => _requireLore = v),
-          ),
-          FilterToggleSection(
-            label: 'catalog_filter_require_custom_prompt'.tr(),
-            value: _requireCustomPrompt,
-            onChanged: (v) => setState(() => _requireCustomPrompt = v),
-          ),
-          FilterToggleSection(
-            label: 'catalog_filter_require_example_dialogues'.tr(),
-            value: _requireExampleDialogues,
-            onChanged: (v) => setState(() => _requireExampleDialogues = v),
-          ),
-          FilterToggleSection(
-            label: 'catalog_filter_require_alternate_greetings'.tr(),
-            value: _requireAlternateGreetings,
-            onChanged: (v) => setState(() => _requireAlternateGreetings = v),
-          ),
-        ],
-      ),
-      FilterGroupSection(
-        title: 'catalog_filter_group_other'.tr(),
-        rows: [
-          FilterToggleSection(
-            label: 'catalog_filter_recommended_verified'.tr(),
-            value: _recommendedVerified,
-            onChanged: (v) => setState(() => _recommendedVerified = v),
-          ),
-          FilterToggleSection(
-            label: 'catalog_filter_exclude_mine'.tr(),
-            value: _excludeMine,
-            onChanged: (v) => setState(() => _excludeMine = v),
-          ),
-        ],
-      ),
-    ];
   }
 
   /// Free-text tag search for the active source: JanitorAI's custom-tag
@@ -456,43 +496,17 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
   Widget build(BuildContext context) {
     return FilterSheet(
       title: 'catalog_filters'.tr(),
+      hasBar: true,
+      onClear: _filters == _none ? null : () => setState(() => _show(_none)),
       sections: [
-        _contentGroup(),
-        // Timeline's endpoint consumes only `nsfw`/`nsfl`; every other control
-        // would silently do nothing, so it is replaced by a hint.
-        if (widget.timelineMode)
-          const FilterCustomSection(child: _TimelineFiltersHint())
-        else ...[
-          // DataCat's Client API filters by text, tags, sort and paging only —
-          // there are no token bounds to send. Showing the range anyway would
-          // be a control that silently does nothing.
-          if (catalogSupportsTokenRange(widget.provider)) _cardGroup(),
-          if (_isChub) ..._chubSections(),
-          FilterTagsSection(
-            title: 'catalog_tags'.tr(),
-            searchHint: 'catalog_search_tags'.tr(),
-            tags: [for (final t in _allTags) FilterTag(id: t.id, name: t.name)],
-            loading: _tagsLoading,
-            selectedIds: _selectedTagIds,
-            selectedNames: _selectedTagNames,
-            onToggle: _toggleTag,
-            onClear: _clearTags,
-            options: [
-              if (_isChub)
-                FilterToggleSection(
-                  label: 'catalog_filter_inclusive_or'.tr(),
-                  value: _inclusiveOr,
-                  onChanged: (v) => setState(() => _inclusiveOr = v),
-                ),
-            ],
-            // JanitorAI: `/hampter/tags` only covers the curated tags searched
-            // by id; custom tags are free text (`custom_tags[]`) from the
-            // `/tags/suggest` autocomplete. Chub: topics are free text too, and
-            // the grid holds only the most-used ones. Either way the raw query
-            // can be searched verbatim.
-            fetchSuggestions: _tagSuggestions,
-            allowCustomTags: _isJanitor || _isChub,
-          ),
+        // Timeline's endpoint reads only `nsfw`/`nsfl`; every other control
+        // would silently do nothing, so a hint stands in for them.
+        if (widget.timelineMode) ...[
+          _contentGroup(),
+          const FilterCustomSection(child: _TimelineFiltersHint()),
+        ] else ...[
+          _tagsSection(),
+          _contentGroup(),
           if (_blockList != null)
             FilterCustomSection(
               padded: false,
@@ -506,10 +520,55 @@ class _CatalogFilterSheetState extends ConsumerState<CatalogFilterSheet> {
                 onClear: _clearBlockedContent,
               ),
             ),
+          // DataCat's Client API has no token bounds to send, and a control
+          // that silently does nothing is worse than none.
+          if (catalogSupportsTokenRange(widget.provider))
+            FilterChoiceSection(
+              title: 'catalog_filter_group_card'.tr(),
+              description: 'catalog_filter_size_desc'.tr(),
+              options: [
+                'catalog_filter_size_short'.tr(),
+                'catalog_filter_size_medium'.tr(),
+                'catalog_filter_size_long'.tr(),
+              ],
+              selected: _size,
+              onSelect: _setSize,
+            ),
+          if (_isChub) _requireGroup(),
+          if (catalogSupportsTokenRange(widget.provider)) _advancedGroup(),
         ],
       ],
     );
   }
+
+  FilterTagsSection _tagsSection() => FilterTagsSection(
+    title: 'catalog_tags'.tr(),
+    searchHint: 'catalog_search_tags'.tr(),
+    tags: [for (final t in _allTags) FilterTag(id: t.id, name: t.name)],
+    loading: _tagsLoading,
+    collapsedCount: 16,
+    selectedIds: _selectedTagIds,
+    selectedNames: _selectedTagNames,
+    onToggle: _toggleTag,
+    onClear: _clearTags,
+    options: [
+      // "Any" only means something once there are two.
+      if (_isChub &&
+          (_inclusiveOr ||
+              _selectedTagIds.length + _selectedTagNames.length > 1))
+        _toggle(
+          'catalog_filter_inclusive_or',
+          _inclusiveOr,
+          (v) => _inclusiveOr = v,
+        ),
+    ],
+    // JanitorAI: `/hampter/tags` only covers the curated tags searched by id;
+    // custom tags are free text (`custom_tags[]`) from the `/tags/suggest`
+    // autocomplete. Chub: topics are free text too, and the grid holds only
+    // the most-used ones. Either way the raw query can be searched verbatim.
+    fetchSuggestions: _tagSuggestions,
+    allowCustomTags: _isJanitor || _isChub,
+  );
 }
 
 /// Explains why the filter sheet is nearly empty while Chub's Timeline feed is

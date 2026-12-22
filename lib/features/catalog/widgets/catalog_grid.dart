@@ -273,16 +273,18 @@ class _CatalogGridState extends ConsumerState<CatalogGrid> {
     );
     if (!mounted || importedCharId == null || importedCharId.isEmpty) return;
 
+    final embedded = CatalogEmbedScope.of(context);
     showCatalogImported(
       context,
       name: item.name,
       withoutPicture: ref
           .read(catalogProvider.notifier)
           .cameWithoutPicture(importedCharId),
+      startChatWith: embedded ? null : importedCharId,
     );
 
     // Opened from onboarding: stay on the catalog; Back returns to setup.
-    if (CatalogEmbedScope.of(context)) return;
+    if (embedded) return;
 
     // Only navigate to the freshly imported character card when the user has
     // opted in (default on). Otherwise stay on the catalog so they can keep

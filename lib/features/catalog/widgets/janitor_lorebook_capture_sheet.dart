@@ -21,6 +21,7 @@ import '../../../shared/widgets/header_title.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../../shared/theme/ui_scale.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/app_settings_provider.dart';
@@ -1033,7 +1034,10 @@ class _JanitorLorebookCaptureState
               )
             : _loadingPublic
             ? const _SheetLoading(key: ValueKey('loading'))
-            : KeyedSubtree(key: const ValueKey('list'), child: _list()),
+            : KeyedSubtree(
+                key: const ValueKey('list'),
+                child: QuietMenuGroups(child: _list()),
+              ),
       ),
     );
   }
@@ -2287,9 +2291,9 @@ class _GroupNote extends StatelessWidget {
     padding: EdgeInsets.fromLTRB(16, top, 16, 4),
     child: Text(
       text,
-      style: const TextStyle(
-        color: Color(0xFF99A2AD),
-        fontSize: 12,
+      style: TextStyle(
+        color: context.cs.onSurfaceVariant,
+        fontSize: 13,
         height: 1.35,
       ),
     ),
@@ -2374,11 +2378,11 @@ class _Hint extends StatelessWidget {
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: cs.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: context.glazeBorderRadius(12),
     ),
     child: Text(
       text,
-      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+      style: TextStyle(fontSize: 13, height: 1.35, color: cs.onSurfaceVariant),
     ),
   );
 }
