@@ -15,6 +15,7 @@ import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../core/llm/regex_passes.dart';
 import '../../core/models/folder.dart';
+import '../../core/models/item_edits.dart';
 import '../../core/models/preset.dart';
 import '../../core/models/studio_regex.dart';
 import '../../core/services/file_export_service.dart';
@@ -22,11 +23,13 @@ import '../../core/state/active_selection_provider.dart';
 import '../../core/state/folder_provider.dart';
 import '../../core/state/global_regex_provider.dart';
 import '../../core/state/studio_regex_provider.dart';
+import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../presets/preset_list_provider.dart';
 import '../settings/setup_screen.dart';
 import 'regex_list_controls.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
@@ -71,7 +74,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   bool _isPresetScript = false;
   bool _isStudioScript = false;
   Set<String> _activeStudioStages = const {};
-  Timer? _saveTimer;
+  GlobalKey<_RegexScriptEditorState> _editorKey = GlobalKey();
 
   /// The level on screen: null at the top, or the scripts of one scope — the
   /// preset's (a folder of its own), the agents', or a global folder.
@@ -99,24 +102,9 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   }
 
   @override
-  void deactivate() {
-    // When shown as a modal bottom sheet (magic-drawer / preset editor) a
-    // swipe- or barrier-dismiss never routes through _goBack, so a pending
-    // debounced script edit would be lost — dispose() only cancels the timer,
-    // and by then the captured ref is unmounted. Flush here while the widget is
-    // still mounted (ref valid).
-    if ((_saveTimer?.isActive ?? false) && _activeScript != null) {
-      _saveTimer!.cancel();
-      _saveActiveScript(_activeScript!);
-    }
-    super.deactivate();
-  }
-
-  @override
   void dispose() {
     _searchCtrl.dispose();
     _searchFocus.dispose();
-    _saveTimer?.cancel();
     super.dispose();
   }
 
@@ -149,15 +137,14 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
       _isPresetScript = isPreset;
       _isStudioScript = isStudio;
       _activeStudioStages = studioStages;
+      _editorKey = GlobalKey();
       _view = 'edit';
     });
   }
 
   void _goBack() {
     if (_view == 'edit') {
-      _saveTimer?.cancel();
-      final s = _activeScript;
-      if (s != null) _saveActiveScript(s);
+      _editorKey.currentState?.flush();
       setState(() {
         _isForward = false;
         _view = 'list';
@@ -252,35 +239,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
   // ── Script changes ───────────────────────────────────────────────────────────
 
-  void _onScriptChanged(PresetRegex updated) {
-    setState(() => _activeScript = updated);
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 500), () {
-      if (mounted) _saveActiveScript(updated);
-    });
-  }
-
-  Future<void> _saveActiveScript(PresetRegex script) => _writeRegexScript(
-    ref,
-    script,
-    _isStudioScript
-        ? RegexScope.studio
-        : _isPresetScript
-        ? RegexScope.preset
-        : RegexScope.global,
-    presetId: _effectivePresetId,
-    studioStages: _activeStudioStages,
-  );
-
-  Future<void> _setStudioStages(Set<String> stages) async {
-    final script = _activeScript;
-    if (script == null) return;
-    setState(() => _activeStudioStages = stages);
-    await ref
-        .read(studioRegexProvider.notifier)
-        .updateRegex(StudioRegex(script: script, stages: stages));
-  }
-
   Future<void> _toggleScript(
     PresetRegex script,
     bool enabled, {
@@ -288,22 +246,27 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     bool isStudio = false,
     Set<String> studioStages = const {},
   }) async {
-    final updated = script.copyWith(disabled: !enabled);
+    PresetRegex toggled(PresetRegex r) => r.copyWith(disabled: !enabled);
     if (isStudio) {
       await ref
           .read(studioRegexProvider.notifier)
-          .updateRegex(StudioRegex(script: updated, stages: studioStages));
+          .changeRegex(
+            script.id,
+            (entry) => entry.copyWith(script: toggled(entry.script)),
+          );
     } else if (isPreset) {
       await _updatePreset(
         (p) => p.copyWith(
           regexes: [
             for (final r in p.regexes)
-              r.id == script.id ? r.copyWith(disabled: !enabled) : r,
+              r.id == script.id ? toggled(r) : r,
           ],
         ),
       );
     } else {
-      await ref.read(globalRegexProvider.notifier).updateRegex(updated);
+      await ref
+          .read(globalRegexProvider.notifier)
+          .changeRegex(script.id, toggled);
     }
   }
 
@@ -943,14 +906,18 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
             : const Duration(milliseconds: 280),
         transitionBuilder: _buildTransition,
         child: isEdit && _activeScript != null
-            ? _RegexEditView(
-                key: ValueKey(_activeScript!.id),
-                script: _activeScript!,
-                onChanged: _onScriptChanged,
-                studioStages: _isStudioScript ? _activeStudioStages : null,
-                onStudioStagesChanged: _isStudioScript
-                    ? _setStudioStages
-                    : null,
+            ? _RegexScriptEditor(
+                key: _editorKey,
+                opened: StudioRegex(
+                  script: _activeScript!,
+                  stages: _activeStudioStages,
+                ),
+                scope: _isStudioScript
+                    ? RegexScope.studio
+                    : _isPresetScript
+                    ? RegexScope.preset
+                    : RegexScope.global,
+                presetId: _effectivePresetId,
               )
             : _buildListView(
                 context,
@@ -1902,34 +1869,221 @@ class _ListHint extends StatelessWidget {
 /// Where a regex script lives, which decides where its edits are written.
 enum RegexScope { global, preset, studio }
 
-/// Writes [script] back where it lives: the global list, preset [presetId]'s
-/// scripts, or Studio's (with its [studioStages]).
-Future<void> _writeRegexScript(
-  WidgetRef ref,
-  PresetRegex script,
-  RegexScope scope, {
-  String? presetId,
-  Set<String> studioStages = const {},
-}) async {
-  switch (scope) {
-    case RegexScope.studio:
-      await ref
-          .read(studioRegexProvider.notifier)
-          .updateRegex(StudioRegex(script: script, stages: studioStages));
-    case RegexScope.preset:
-      if (presetId == null) return;
-      await ref
-          .read(presetListProvider.notifier)
-          .changePreset(
-            presetId,
-            (p) => p.copyWith(
-              regexes: [
-                for (final r in p.regexes) r.id == script.id ? script : r,
-              ],
-            ),
-          );
-    case RegexScope.global:
-      await ref.read(globalRegexProvider.notifier).updateRegex(script);
+/// Edits one script, which lives in [scope] (in preset [presetId]'s scripts
+/// for [RegexScope.preset]), and saves it there as the user types. The stages
+/// of [opened] only matter for Studio's scripts.
+class _RegexScriptEditor extends ConsumerStatefulWidget {
+  final StudioRegex opened;
+  final RegexScope scope;
+  final String? presetId;
+
+  const _RegexScriptEditor({
+    super.key,
+    required this.opened,
+    required this.scope,
+    this.presetId,
+  });
+
+  @override
+  ConsumerState<_RegexScriptEditor> createState() => _RegexScriptEditorState();
+}
+
+class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
+  late StudioRegex _shown = widget.opened;
+
+  /// Changes when a deleted script is kept as a new copy.
+  late String _scriptId = widget.opened.script.id;
+
+  /// Rebuilds the fields when the script was changed elsewhere.
+  int _revision = 0;
+  Timer? _saveTimer;
+  late final EditSession<StudioRegex> _session;
+
+  // Used by a save that finishes after the editor closed.
+  late final GlobalRegexNotifier _global;
+  late final StudioRegexNotifier _studio;
+  late final PresetListNotifier _presets;
+  late BuildContext _rootContext;
+
+  @override
+  void initState() {
+    super.initState();
+    _global = ref.read(globalRegexProvider.notifier);
+    _studio = ref.read(studioRegexProvider.notifier);
+    _presets = ref.read(presetListProvider.notifier);
+    _session = EditSession<StudioRegex>(
+      stored: widget.opened,
+      current: () => _viewOf(_shown),
+      viewOf: _viewOf,
+      show: (entry) => setState(() {
+        _shown = entry;
+        _revision++;
+      }),
+      isOpen: () => mounted,
+      apply: (stored, {required before, required after}) => StudioRegex(
+        script: applyRegexEdits(
+          stored.script,
+          before: before.script,
+          after: after.script,
+        ),
+        stages: before.stages.length == after.stages.length &&
+                before.stages.containsAll(after.stages)
+            ? stored.stages
+            : after.stages,
+      ),
+      create: (entry) async => entry,
+      change: _change,
+      onDeleted: _keepDeleted,
+    );
+  }
+
+  /// The id is not compared: a script kept as a new copy gets another one.
+  static StudioRegex _viewOf(StudioRegex entry) =>
+      entry.copyWith(script: entry.script.copyWith(id: ''));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rootContext = Navigator.of(context, rootNavigator: true).context;
+  }
+
+  @override
+  void deactivate() {
+    // A sheet or window can close by a swipe or its frame, past any back
+    // handler, with the last edit still waiting on the debounce.
+    flush();
+    super.deactivate();
+  }
+
+  void flush() {
+    if (!(_saveTimer?.isActive ?? false)) return;
+    _saveTimer!.cancel();
+    unawaited(_save());
+  }
+
+  void _edit(StudioRegex entry) {
+    setState(() => _shown = entry);
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 500), _save);
+  }
+
+  Future<void> _save() async {
+    try {
+      await _session.save();
+    } catch (e) {
+      if (mounted) {
+        GlazeErrorDialog.show(
+          context,
+          e,
+          prefix: 'error_save_failed_prefix'.tr(),
+        );
+      }
+    }
+  }
+
+  Future<StudioRegex?> _change(
+    StudioRegex Function(StudioRegex latest) change,
+  ) async {
+    final id = _scriptId;
+    PresetRegex changed(PresetRegex script) => change(
+      StudioRegex(script: script, stages: widget.opened.stages),
+    ).script;
+    switch (widget.scope) {
+      case RegexScope.studio:
+        return _studio.changeRegex(id, change);
+      case RegexScope.global:
+        return _entry(await _global.changeRegex(id, changed));
+      case RegexScope.preset:
+        final presetId = widget.presetId;
+        if (presetId == null) return null;
+        final preset = await _presets.changePreset(
+          presetId,
+          (p) => p.copyWith(
+            regexes: [for (final r in p.regexes) r.id == id ? changed(r) : r],
+          ),
+        );
+        return _entry(
+          preset?.regexes.where((r) => r.id == id).firstOrNull,
+        );
+    }
+  }
+
+  StudioRegex? _entry(PresetRegex? script) => script == null
+      ? null
+      : StudioRegex(script: script, stages: widget.opened.stages);
+
+  Future<StudioRegex?> _load() async {
+    final id = _scriptId;
+    switch (widget.scope) {
+      case RegexScope.studio:
+        final all = await ref.read(studioRegexProvider.future);
+        return all.where((e) => e.script.id == id).firstOrNull;
+      case RegexScope.global:
+        final all = await ref.read(globalRegexProvider.future);
+        return _entry(all.where((r) => r.id == id).firstOrNull);
+      case RegexScope.preset:
+        final presetId = widget.presetId;
+        final preset = presetId == null
+            ? null
+            : await _presets.getPresetById(presetId);
+        return _entry(preset?.regexes.where((r) => r.id == id).firstOrNull);
+    }
+  }
+
+  /// The script was deleted while it was being edited: its text can still be
+  /// kept, in the same place, or as a global script when its preset is gone.
+  Future<StudioRegex?> _keepDeleted(StudioRegex edited) async {
+    final keep = await askKeepDeletedItem(
+      _rootContext,
+      name: edited.script.name,
+    );
+    if (!keep) return null;
+    final copy = edited.copyWith(
+      script: edited.script.copyWith(id: generateId()),
+    );
+    switch (widget.scope) {
+      case RegexScope.studio:
+        await _studio.addRegex(copy);
+      case RegexScope.global:
+        await _global.addRegex(copy.script);
+      case RegexScope.preset:
+        final preset = await _presets.changePreset(
+          widget.presetId!,
+          (p) => p.copyWith(regexes: [...p.regexes, copy.script]),
+        );
+        if (preset == null) {
+          await _global.addRegex(copy.script.copyWith(folderId: null));
+          return null;
+        }
+    }
+    _scriptId = copy.script.id;
+    return copy;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void refresh(Object? _, Object? _) => unawaited(_session.refresh(_load));
+    final studio = widget.scope == RegexScope.studio;
+    switch (widget.scope) {
+      case RegexScope.studio:
+        ref.listen(studioRegexProvider, refresh);
+      case RegexScope.global:
+        ref.listen(globalRegexProvider, refresh);
+      case RegexScope.preset:
+        ref.listen(presetListProvider, refresh);
+    }
+    return _RegexEditView(
+      key: ValueKey(_revision),
+      script: _shown.script,
+      onChanged: (script) => _edit(_shown.copyWith(script: script)),
+      studioStages: studio ? _shown.stages : null,
+      onStudioStagesChanged: studio
+          ? (stages) {
+              _edit(_shown.copyWith(stages: stages));
+              flush();
+            }
+          : null,
+    );
   }
 }
 
@@ -1976,14 +2130,12 @@ class RegexEditorWindow extends ConsumerStatefulWidget {
 }
 
 class _RegexEditorWindowState extends ConsumerState<RegexEditorWindow> {
-  /// The script as last edited here; null until it has been found.
-  PresetRegex? _script;
-  Set<String> _stages = const {};
-  Timer? _saveTimer;
+  /// The script as it was found when the window opened; null until then.
+  StudioRegex? _opened;
 
   /// The script where it lives, watched until it shows up — a script created a
   /// moment ago may not be in its list yet when the window opens.
-  ({PresetRegex script, Set<String> stages})? _find() {
+  StudioRegex? _find() {
     final id = widget.scriptId;
     switch (widget.scope) {
       case RegexScope.global:
@@ -1992,7 +2144,7 @@ class _RegexEditorWindowState extends ConsumerState<RegexEditorWindow> {
             .value
             ?.where((r) => r.id == id)
             .firstOrNull;
-        return script == null ? null : (script: script, stages: const {});
+        return script == null ? null : StudioRegex(script: script);
       case RegexScope.preset:
         final preset = ref
             .watch(presetListProvider)
@@ -2000,81 +2152,27 @@ class _RegexEditorWindowState extends ConsumerState<RegexEditorWindow> {
             ?.where((p) => p.id == widget.presetId)
             .firstOrNull;
         final script = preset?.regexes.where((r) => r.id == id).firstOrNull;
-        return script == null ? null : (script: script, stages: const {});
+        return script == null ? null : StudioRegex(script: script);
       case RegexScope.studio:
-        final entry = ref
+        return ref
             .watch(studioRegexProvider)
             .value
             ?.where((r) => r.script.id == id)
             .firstOrNull;
-        return entry == null
-            ? null
-            : (script: entry.script, stages: entry.stages);
     }
-  }
-
-  void _onChanged(PresetRegex updated) {
-    _script = updated;
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 500), _save);
-  }
-
-  void _save() {
-    final script = _script;
-    if (script == null || !mounted) return;
-    _writeRegexScript(
-      ref,
-      script,
-      widget.scope,
-      presetId: widget.presetId,
-      studioStages: _stages,
-    );
-  }
-
-  Future<void> _setStages(Set<String> stages) async {
-    setState(() => _stages = stages);
-    final script = _script;
-    if (script == null) return;
-    await ref
-        .read(studioRegexProvider.notifier)
-        .updateRegex(StudioRegex(script: script, stages: stages));
-  }
-
-  @override
-  void deactivate() {
-    // Closing the window must not drop the last edit still waiting on the
-    // debounce; ref is still usable here, unlike in dispose().
-    if (_saveTimer?.isActive ?? false) {
-      _saveTimer!.cancel();
-      _save();
-    }
-    super.deactivate();
-  }
-
-  @override
-  void dispose() {
-    _saveTimer?.cancel();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_script == null) {
-      final found = _find();
-      if (found == null) return const Center(child: GlazeSpinner());
-      _script = found.script;
-      _stages = found.stages;
-    }
-    final studio = widget.scope == RegexScope.studio;
+    final opened = _opened ??= _find();
+    if (opened == null) return const Center(child: GlazeSpinner());
     return SheetView(
       title: 'regex_editor'.tr(),
       showRouteBackground: false,
-      body: _RegexEditView(
-        key: ValueKey(widget.scriptId),
-        script: _script!,
-        onChanged: _onChanged,
-        studioStages: studio ? _stages : null,
-        onStudioStagesChanged: studio ? _setStages : null,
+      body: _RegexScriptEditor(
+        opened: opened,
+        scope: widget.scope,
+        presetId: widget.presetId,
       ),
     );
   }

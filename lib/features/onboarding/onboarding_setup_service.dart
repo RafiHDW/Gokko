@@ -71,7 +71,6 @@ class OnboardingSetupService {
     if (personas.isEmpty) return _putPersona(null, name, '');
     final active = _ref.read(activePersonaIdProvider);
     if (personas.any((p) => p.id == active)) return;
-    // The one chats already fall back to.
     await _selectPersona(personas.first.id);
   });
 

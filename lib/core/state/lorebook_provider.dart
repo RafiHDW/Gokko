@@ -137,6 +137,17 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
     ref.invalidateSelf();
   }
 
+  /// Changes the latest stored book [id] in one step. Null, with nothing
+  /// written, when it is gone. Leaves the connections alone.
+  Future<Lorebook?> changeLorebook(
+    String id,
+    Lorebook Function(Lorebook latest) change,
+  ) async {
+    final changed = await ref.read(lorebookRepoProvider).mutate(id, change);
+    ref.invalidateSelf();
+    return changed;
+  }
+
   /// Turns book [id] on or off for every chat.
   Future<void> setEnabled(String id, bool enabled) async {
     await ref.read(lorebookRepoProvider).setEnabled(id, enabled);

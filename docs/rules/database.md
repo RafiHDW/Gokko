@@ -57,6 +57,27 @@ include `appendSwipeToMessage`,
 
 ---
 
+## Editors write only what the user changed
+
+A character, lorebook, preset, persona or regex script can change or disappear
+while its editor is open: sync, a plugin or another window did it. An editor must
+not `put` the copy it opened.
+
+- Save through `EditSession` (`lib/core/utils/edit_session.dart`). It compares
+  what the editor shows with the last save, and writes the difference over the
+  latest row with the repository's `mutate`. The merges are in
+  `lib/core/models/item_edits.dart`; lists of items merge by id.
+- `mutate` returns null when the row is gone. Never insert it again on your own:
+  `askKeepDeletedItem` tells the user, and offers to keep the text as a new item
+  with a new id.
+- Listen to the item's provider and call `EditSession.refresh`, so the editor
+  shows outside changes while nothing is unsaved.
+
+Tests: `test/safe_editors_test.dart`, `test/edit_session_test.dart`,
+`test/item_edits_test.dart`.
+
+---
+
 ## A chat is one blob: keep it off the UI isolate
 
 `chat_sessions.messages_json` holds the whole chat as one JSON array. A long

@@ -307,6 +307,10 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
     ref.invalidateSelf();
   }
 
+  /// The card as it is stored now.
+  Future<Character?> getById(String id) =>
+      ref.read(characterRepoProvider).getById(id);
+
   /// Changes the stored card through [CharacterRepo.mutate]; null when it no
   /// longer exists.
   Future<Character?> mutate(
@@ -480,10 +484,9 @@ class CharactersNotifier extends AsyncNotifier<List<Character>> {
         }
       }
       if (survivor == null) continue;
-      final lorebook = await repo.getById(lorebookId);
-      if (lorebook == null) continue;
-      await repo.put(
-        lorebook.copyWith(
+      await repo.mutate(
+        lorebookId,
+        (book) => book.copyWith(
           activationScope: 'character',
           activationTargetId: survivor,
           updatedAt: currentTimestampSeconds(),

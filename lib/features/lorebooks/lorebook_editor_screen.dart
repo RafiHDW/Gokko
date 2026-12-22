@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/llm/glaze_matcher.dart';
+import '../../core/models/item_edits.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/lorebook_provider.dart';
+import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
@@ -17,7 +19,9 @@ import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_fab.dart';
 import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
@@ -136,11 +140,18 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     return false;
   }
 
-  // Persisted lorebook state (local source of truth once loaded).
+  /// The book being edited. Changes when a deleted one is kept as a new copy.
+  late String _bookId = widget.lorebookId;
+  EditSession<Lorebook>? _session;
+
+  // Both are used by a save that finishes after the editor closed.
+  late final LorebooksNotifier _books;
+  late BuildContext _rootContext;
+
+  // What the editor shows.
   String _name = '';
   List<LorebookEntry> _entries = [];
   LorebookSettings? _settings;
-  bool _loaded = false;
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -179,6 +190,18 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   String _ePosition = 'matchGlobal';
 
   @override
+  void initState() {
+    super.initState();
+    _books = ref.read(lorebooksProvider.notifier);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rootContext = Navigator.of(context, rootNavigator: true).context;
+  }
+
+  @override
   void deactivate() {
     // A sheet dismissed by a swipe never routes through a back handler, so a
     // debounced edit would be lost to dispose(); flush while ref is valid.
@@ -199,35 +222,95 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
 
   Lorebook? _findLorebook(List<Lorebook> list) {
     for (final lb in list) {
-      if (lb.id == widget.lorebookId) return lb;
+      if (lb.id == _bookId) return lb;
     }
     return null;
   }
 
   void _loadFrom(Lorebook lb) {
-    _loaded = true;
     _name = lb.name;
     _entries = List.from(lb.entries);
     _settings = lb.settings;
+    _session = EditSession<Lorebook>(
+      stored: lb,
+      current: () => _snapshot(_name, _entries, _settings),
+      viewOf: (book) => _snapshot(book.name, book.entries, book.settings),
+      show: _show,
+      isOpen: () => mounted,
+      apply: applyLorebookEdits,
+      create: (book) async => book,
+      change: (change) => _books.changeLorebook(
+        _bookId,
+        (latest) =>
+            change(latest).copyWith(updatedAt: currentTimestampSeconds()),
+      ),
+      onDeleted: _keepDeleted,
+    );
+  }
+
+  /// The fields this editor shows, as a book. The id is not compared: a book
+  /// kept as a new copy gets another one.
+  static Lorebook _snapshot(
+    String name,
+    List<LorebookEntry> entries,
+    LorebookSettings? settings,
+  ) => Lorebook(
+    id: '',
+    name: name.trim().isEmpty ? 'new_lorebook'.tr() : name.trim(),
+    entries: List.of(entries),
+    settings: settings,
+  );
+
+  /// Shows [book] after it was changed elsewhere, staying in the entry that is
+  /// open unless that one is gone.
+  void _show(Lorebook book) {
+    final open = _view == _View.editEntry ? _entries[_editIndex] : null;
+    setState(() {
+      _name = book.name;
+      _entries = List.of(book.entries);
+      _settings = book.settings;
+      _selectedIds.retainAll({for (final e in _entries) e.id});
+      if (open == null) return;
+      _editIndex = _entries.indexWhere((e) => e.id == open.id);
+      if (_editIndex == -1) _view = _View.entries;
+    });
+    if (open != null && _editIndex != -1 && _entries[_editIndex] != open) {
+      _openEntry(_editIndex);
+    }
+  }
+
+  Future<void> _refresh() async => _session?.refresh(
+    () => ref.read(lorebookRepoProvider).getById(_bookId),
+  );
+
+  /// The book was deleted while it was being edited: its text can still be
+  /// kept, as a new book for every chat.
+  Future<Lorebook?> _keepDeleted(Lorebook edited) async {
+    final keep = await askKeepDeletedItem(_rootContext, name: edited.name);
+    if (!keep) return null;
+    final copy = edited.copyWith(
+      id: generateId(),
+      activationScope: 'global',
+      activationTargetId: null,
+      updatedAt: currentTimestampSeconds(),
+    );
+    await _books.addLorebook(copy);
+    _bookId = copy.id;
+    return copy;
   }
 
   Future<void> _save() async {
-    final existing = ref
-        .read(lorebooksProvider)
-        .value
-        ?.where((l) => l.id == widget.lorebookId)
-        .firstOrNull;
-    final lb = Lorebook(
-      id: widget.lorebookId,
-      name: _name.trim().isEmpty ? 'new_lorebook'.tr() : _name.trim(),
-      enabled: existing?.enabled ?? true,
-      activationScope: existing?.activationScope ?? 'global',
-      activationTargetId: existing?.activationTargetId,
-      entries: _entries,
-      settings: _settings,
-      updatedAt: currentTimestampSeconds(),
-    );
-    await ref.read(lorebooksProvider.notifier).updateLorebook(lb);
+    try {
+      await _session?.save();
+    } catch (e) {
+      if (mounted) {
+        GlazeErrorDialog.show(
+          context,
+          e,
+          prefix: 'error_save_failed_prefix'.tr(),
+        );
+      }
+    }
   }
 
   void _scheduleSave() {
@@ -238,7 +321,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   void _flushSave() {
     if (_saveDebounce?.isActive ?? false) {
       _saveDebounce!.cancel();
-      _save();
+      unawaited(_save());
     }
   }
 
@@ -260,7 +343,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
         enabled: !_entries[index].enabled,
       );
     });
-    _save();
+    unawaited(_save());
   }
 
   void _addEntryMenu() {
@@ -291,14 +374,14 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   void _addEntry() {
     final entry = LorebookEntry(id: generateId(), selectiveLogic: 4);
     setState(() => _entries.add(entry));
-    _save();
+    unawaited(_save());
     _openEntry(_entries.length - 1);
   }
 
   /// Live entries for [lb] — use the in-memory list for the lorebook currently
   /// being edited so unsaved edits are reflected.
   List<LorebookEntry> _entriesOf(Lorebook lb) =>
-      lb.id == widget.lorebookId ? _entries : lb.entries;
+      lb.id == _bookId ? _entries : lb.entries;
 
   /// Step 1 of "Copy from Lorebook": pick which lorebook to copy an entry from.
   void _openCopyEntryLorebookPicker() {
@@ -369,7 +452,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           : '${source.comment} (copy)',
     );
     setState(() => _entries.add(clone));
-    _save();
+    unawaited(_save());
     _openEntry(_entries.length - 1);
   }
 
@@ -422,7 +505,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       }
       _selectedIds.clear();
     });
-    _save();
+    unawaited(_save());
   }
 
   void _resetEntriesMatchingToGlobal(Set<String> ids) {
@@ -438,7 +521,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       }
       _selectedIds.clear();
     });
-    _save();
+    unawaited(_save());
     GlazeToast.show(context, 'action_reset'.tr());
   }
 
@@ -449,10 +532,10 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       _entries.removeWhere((e) => ids.contains(e.id));
       _selectedIds.removeAll(ids);
     });
-    _save();
+    unawaited(_save());
     final embedRepo = ref.read(embeddingRepoProvider);
     for (final entry in removed) {
-      unawaited(embedRepo.deleteByEntryId('${widget.lorebookId}_${entry.id}'));
+      unawaited(embedRepo.deleteByEntryId('${_bookId}_${entry.id}'));
     }
   }
 
@@ -604,7 +687,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     setState(() => _entries[_editIndex] = _buildEditEntry());
     if (immediate) {
       _saveDebounce?.cancel();
-      _save();
+      unawaited(_save());
     } else {
       _scheduleSave();
     }
@@ -631,7 +714,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
         onConfirm: (name) {
           Navigator.of(context, rootNavigator: true).pop();
           setState(() => _name = name.trim());
-          _save();
+          unawaited(_save());
         },
       ),
     );
@@ -647,36 +730,11 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
 
   Future<void> _updateFromFile() async {
     _flushSave();
-    final existing = ref
-        .read(lorebooksProvider)
-        .value
-        ?.where((l) => l.id == widget.lorebookId)
-        .firstOrNull;
-    final trimmedName = _name.trim();
-    final effectiveName = trimmedName.isEmpty
-        ? 'new_lorebook'.tr()
-        : trimmedName;
-    final entriesSnapshot = List<LorebookEntry>.of(_entries);
-    final current = existing != null
-        ? existing.copyWith(
-            name: effectiveName,
-            entries: entriesSnapshot,
-            settings: _settings,
-          )
-        : Lorebook(
-            id: widget.lorebookId,
-            name: effectiveName,
-            entries: entriesSnapshot,
-            settings: _settings,
-            updatedAt: currentTimestampSeconds(),
-          );
+    await _session?.settled;
+    final current = _session?.edited;
+    if (current == null || !mounted) return;
     final updated = await updateLorebookFromFile(context, ref, current);
-    if (updated == null || !mounted) return;
-    setState(() {
-      _name = updated.name;
-      _entries = List<LorebookEntry>.from(updated.entries);
-      _settings = updated.settings;
-    });
+    if (updated != null && mounted) await _refresh();
   }
 
   void _showTestDialog() {
@@ -717,7 +775,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) {
+    if (_session == null) {
       final list = ref.watch(lorebooksProvider).value;
       if (list == null) {
         if (_hosted) return const Center(child: GlazeSpinner());
@@ -735,6 +793,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       }
       _loadFrom(lb);
     }
+    ref.listen(lorebooksProvider, (_, _) => unawaited(_refresh()));
 
     final isEntries = _view == _View.entries;
     final isSettings = _view == _View.settings;
@@ -974,7 +1033,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
                 icon: Icons.link,
                 label: 'header_connections'.tr(),
                 onTap: () =>
-                    showLorebookConnections(context, widget.lorebookId),
+                    showLorebookConnections(context, _bookId),
               ),
               MenuItem(
                 icon: Icons.science_outlined,

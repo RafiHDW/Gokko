@@ -29,6 +29,17 @@ class PersonaListNotifier extends AsyncNotifier<List<Persona>> {
     ref.invalidateSelf();
   }
 
+  /// Changes the latest stored persona [id] in one step. Null, with nothing
+  /// written, when it is gone.
+  Future<Persona?> changePersona(
+    String id,
+    Persona Function(Persona latest) change,
+  ) async {
+    final changed = await ref.read(personaRepoProvider).mutate(id, change);
+    ref.invalidateSelf();
+    return changed;
+  }
+
   /// Creates an independent copy of [persona] with a fresh id and a
   /// "(copy)" suffixed name. The avatar image path is shared with the source
   /// (personas reference the same avatar file). Returns the new persona.
