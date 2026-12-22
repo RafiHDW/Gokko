@@ -14,6 +14,7 @@ import 'core/platform/screen_orientation.dart';
 import 'core/services/backup/backup_sync_history.dart';
 import 'core/services/data_folder_migration.dart';
 import 'core/services/dev_mode_flag_migration.dart';
+import 'core/services/swipe_regeneration_default.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
 
@@ -35,6 +36,19 @@ Future<void> main() async {
         stack: stackTrace,
         library: 'startup',
         context: ErrorDescription('legacy data folder migration failed'),
+      ),
+    );
+  }
+  // Before anything below stores a preference: it has to see an empty install.
+  try {
+    await SwipeRegenerationDefault.markNewInstall();
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'startup',
+        context: ErrorDescription('new install check failed'),
       ),
     );
   }

@@ -70,20 +70,6 @@ export class InteractionDispatch {
       return;
     }
 
-    const regenBtn = e.target.closest('.msg-regenerate');
-    if (regenBtn) {
-      const id = regenBtn.dataset.messageId;
-      const mode = regenBtn.dataset.mode || 'magic';
-      bridge._sendToFlutter('onRegenerate', [id, mode]);
-      return;
-    }
-
-    const guidedBtn = e.target.closest('.msg-guided-swipe-btn');
-    if (guidedBtn) {
-      bridge._swipeHandler.toggleGuidedSwipe(guidedBtn.dataset.messageId);
-      return;
-    }
-
     const actionsBtn = e.target.closest('.msg-actions-btn');
     if (actionsBtn) {
       const id = actionsBtn.dataset.messageId;
@@ -132,6 +118,24 @@ export class InteractionDispatch {
     }
 
     bridge._selectionManager.hideSelectionBar();
+  }
+
+  /* Whether [el] is a control the app or the theme drew and a person pressed.
+   *
+   * Message text is written by a card or by the model and may carry any
+   * `data-action` it likes, and a script inside it can call `click()` on the
+   * app's own buttons. Neither may write, change or delete a reply: those
+   * actions take a real press on an element of the page itself, outside
+   * everything a message can fill. */
+  isAppControl(e, el) {
+    return e.isTrusted
+      && el.getRootNode() === document
+      && !el.closest('.msg-body, .msg-reasoning, .msg-guidance-block, .ext-blocks-panel');
+  }
+
+  openGuided(messageId) {
+    if (this._swipeState(messageId).busy) return;
+    this.bridge._swipeHandler.openGuidedSwipe(messageId);
   }
 
   // Returns the first element with a [data-action] attribute along the
@@ -199,8 +203,8 @@ export class InteractionDispatch {
    * `animateVariantSwap` is driven by Flutter pushing an `updateMessage` back,
    * so firing it for a request Dart will refuse (edge of the list, or a
    * generation in flight) leaves the bubble faded out until the fallback timer
-   * expires. `busy` covers the generation window, where every swipe/agent-swipe
-   * handler in ChatSwipeController bails out. */
+   * expires. `busy` covers the send, generation and follow-up window, where
+   * every swipe/agent-swipe handler in ChatSwipeController bails out. */
   _swipeState(messageId) {
     const section = document.querySelector(`[data-message-id="${messageId}"]`);
     const num = (value, fallback) => {
@@ -216,7 +220,11 @@ export class InteractionDispatch {
       greetingId: section ? num(section.dataset.greetingId, 0) : 0,
       greetingTotal: section ? num(section.dataset.greetingTotal, 1) : 1,
       isLast: section ? section.dataset.isLast === 'true' : false,
-      busy: !!(this.bridge.isGenerating || this.bridge.isPostGenRunning || this.bridge.isGeneratingImage),
+      isGreeting: section
+        ? section.dataset.messageIndex === '0' && !section.classList.contains('error')
+        : false,
+      busy: !!(this.bridge.isGenerating || this.bridge.isSendPending
+        || this.bridge.isPostGenRunning || this.bridge.isGeneratingImage),
     };
   }
 
@@ -370,14 +378,15 @@ export class InteractionDispatch {
       },
       'swipe-right': (e, el) => {
         const id = el.dataset.messageId;
-        // Mirror the touch-swipe gesture (swipe_gesture_handler.onEnd): when the
-        // next arrow is pressed while already on the last variation of the last
-        // message, kick off a regeneration into a fresh swipe instead of a no-op
-        // — unless swipe-regeneration is disabled in settings.
-        const { swipeId, swipeTotal, isLast, busy } = this._swipeState(id);
+        // Past the last version of the newest reply the arrow writes a new one.
+        // "Swipe to Regenerate" does not matter here: that setting is about
+        // the touch gesture, which is easy to make by accident.
+        const { section, swipeId, swipeTotal, isLast, isGreeting, busy } = this._swipeState(id);
         if (busy) return;
         if (swipeId >= swipeTotal - 1) {
-          if (isLast && !bridge.disableSwipeRegeneration) {
+          // `_variantSwap`: the last version is still sliding in, so this tap
+          // belongs to a quick run through the versions and overshot it.
+          if (isLast && !isGreeting && !section._variantSwap && this.isAppControl(e, el)) {
             bridge._sendToFlutter('onRegenerate', [id, 'new_variant']);
           }
           return;
@@ -422,12 +431,20 @@ export class InteractionDispatch {
       // variation of that switcher so the reader can jump straight to one.
       'open-variants': (e, el) => {
         const id = el.dataset.messageId;
-        if (!id || this._swipeState(id).busy) return;
+        if (!id || el.dataset.edge || this._swipeState(id).busy) return;
         bridge._sendToFlutter('onOpenVariants', [id, el.dataset.kind || 'swipe']);
       },
       'stop': (e, el) => bridge._sendToFlutter('onStop', []),
-      'regenerate': (e, el) => bridge._sendToFlutter('onRegenerate', [el.dataset.messageId, el.dataset.mode || 'magic']),
-      'toggle-guided': (e, el) => bridge._swipeHandler.toggleGuidedSwipe(el.dataset.messageId),
+      'regenerate': (e, el) => {
+        const id = el.dataset.messageId;
+        if (!this.isAppControl(e, el) || this._swipeState(id).busy) return;
+        bridge._sendToFlutter('onRegenerate', [id, el.dataset.mode || 'magic']);
+      },
+      'toggle-guided': (e, el) => {
+        const id = el.dataset.messageId;
+        if (!this.isAppControl(e, el) || this._swipeState(id).busy) return;
+        bridge._swipeHandler.toggleGuidedSwipe(id);
+      },
       'copy-message': (e, el) => {
         const section = el.closest('.message-section');
         if (!section) return;
@@ -437,8 +454,12 @@ export class InteractionDispatch {
         el.dataset.copied = '1';
         el._copiedTimer = setTimeout(() => { delete el.dataset.copied; }, 1200);
       },
-      'edit-message': (e, el) => bridge._sendToFlutter('onEditMessage', [el.dataset.messageId]),
-      'delete-message': (e, el) => bridge._sendToFlutter('onDeleteMessage', [el.dataset.messageId]),
+      'edit-message': (e, el) => {
+        if (this.isAppControl(e, el)) bridge._sendToFlutter('onEditMessage', [el.dataset.messageId]);
+      },
+      'delete-message': (e, el) => {
+        if (this.isAppControl(e, el)) bridge._sendToFlutter('onDeleteMessage', [el.dataset.messageId]);
+      },
       'edit-save': (e, el) => bridge._editController.handleSave(el),
       'edit-cancel': (e, el) => bridge._editController.handleCancel(el),
       'open-actions': (e, el) => {

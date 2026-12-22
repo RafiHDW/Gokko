@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'chat_bridge_controller.dart';
 import 'chat_overlay_blur_region.dart';
+import 'message_control_labels.dart';
 
 /// Outgoing layout/UX commands: padding, search, edit, selection,
 /// message settings. These are WebView-level controls that don't
@@ -63,6 +64,12 @@ class LayoutBridgeCommands {
     return _host.evalJs('window.bridge?.setOverlayBlurRegions($json)');
   }
 
+  Future<void> openGuidedRegenerate(String messageId) {
+    return _host.evalJs(
+      'window.bridge?.openGuidedRegenerate("${_host.escape(messageId)}")',
+    );
+  }
+
   Future<void> startEdit(String messageId) {
     return _host.evalJs(
       'window.bridge?.startEdit("${_host.escape(messageId)}")',
@@ -94,6 +101,7 @@ class LayoutBridgeCommands {
       'disableSwipeRegeneration': disableSwipeRegeneration,
       'disableStreamAutoScroll': disableStreamAutoScroll,
       'studioEnabled': studioEnabled,
+      'controlLabels': messageControlLabels(),
     });
     return _host.callJs('setMessageSettings', json);
   }

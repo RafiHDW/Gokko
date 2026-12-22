@@ -96,7 +96,7 @@ void main() {
   ) async {
     final fx = await _seedVersions(tester);
     await _open(tester, fx, _menu);
-    expect(find.text('Branch from here'), findsOneWidget);
+    expect(find.text('New chat from here'), findsOneWidget);
     await preview('tools-message-menu-412');
 
     await tapText(tester, 'Delete this version');

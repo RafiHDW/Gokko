@@ -1582,6 +1582,10 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
   /// notification tap) should gate on this.
   bool get isReady => _ready;
 
+  /// Opens the "Regenerate with instructions" box under [messageId].
+  Future<void> openGuidedRegenerate(String messageId) =>
+      _bridge?.openGuidedRegenerate(messageId) ?? Future<void>.value();
+
   List<TriggeredEntry> triggeredRegexesFor(String messageId) =>
       _bridge?.triggeredRegexesFor(messageId) ?? const [];
 

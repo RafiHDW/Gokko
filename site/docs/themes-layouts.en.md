@@ -5,7 +5,7 @@ it chooses where the parts of a message go, what surrounds them, and what the
 chat header, composer and drawer look like.
 
 The app still builds the parts. The template decides where they appear, so
-live updates keep working: a new swipe, a token count or a name change reaches
+live updates keep working: a new version, a token count or a name change reaches
 the element the template placed.
 
 There is no HTML editor inside the app. Layouts are written in a theme file and
@@ -92,7 +92,7 @@ The message layout can place these pieces:
 | `time` | The time and the hidden-message eye. |
 | `guidance` | The guidance block, when the message has one. |
 | `content` | Reasoning, message body, images and footer. |
-| `footer` | Swipe arrows, regenerate and the menu. |
+| `footer` | Version arrows, regenerate, edit and the menu. |
 
 A message template receives these fields:
 
@@ -103,7 +103,7 @@ A message template receives these fields:
 | `text`, `reasoning` | The message as the app formatted it. |
 | `timestamp`, `time`, `date` | Timestamp and ready-made labels. |
 | `index` | 1-based message number, or empty when unknown. |
-| `swipe.index`, `swipe.total` | Current variation and how many there are. |
+| `swipe.index`, `swipe.total` | Current version and how many there are. |
 | `tokens`, `genTime`, `model` | Generation stats; empty when absent. |
 | `isLast`, `isError`, `isHidden`, `isTyping` | State flags. |
 
@@ -116,6 +116,12 @@ greeting-prev, greeting-next, agent-swipe-left, agent-swipe-right,
 memory-click, inject-click, toggle-hidden, output-limit-click,
 rerun-cleaner, toggle-guided, edit-save, edit-cancel, stop
 ```
+
+`swipe-right` moves to the next version. Past the last version of the newest
+reply it writes a new one, whatever the reader's "Swipe to Regenerate" setting
+says: that covers only the touch gesture. On older messages, greetings and
+while a reply is on its way it does nothing there. Holding a `regenerate`
+element opens the "Regenerate with instructions" box, like `toggle-guided`.
 
 ## Header, composer and drawer
 

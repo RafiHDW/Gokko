@@ -1771,7 +1771,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                   isTyping:
                                       widget.state.isGenerating &&
                                       index == widget.state.messages.length - 1,
-                                  isError: false,
+                                  isError: widget.state.messages[index].isError,
+                                  beforeContinue: _beforeQuickReply,
+                                  onRegenerateWithInstructions: () => unawaited(
+                                    _webViewStateKey.currentState
+                                            ?.openGuidedRegenerate(messageId) ??
+                                        Future<void>.value(),
+                                  ),
                                   isLast:
                                       index == widget.state.messages.length - 1,
                                   isGenerating: widget.state.isGenerating,
@@ -1856,7 +1862,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           onRegenerate: (id, mode) async {
                             await ref
                                 .read(chatProvider(widget.charId).notifier)
-                                .regenerateLastAssistant();
+                                .writeNewVersion(
+                                  id,
+                                  pastLastVersion: mode == 'new_variant',
+                                );
                           },
                           onToggleHidden: (id) {
                             final idx = widget.state.messages.indexWhere(
@@ -1892,21 +1901,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                             }
                           },
                           onGuidedSwipe: (id, guidanceText) async {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            final isLastAssistant =
-                                msg.role == 'assistant' &&
-                                idx == widget.state.messages.length - 1;
-                            if (isLastAssistant) {
-                              await ref
-                                  .read(chatProvider(widget.charId).notifier)
-                                  .regenerateLastAssistant(
-                                    guidanceText: guidanceText,
-                                  );
-                            }
+                            await ref
+                                .read(chatProvider(widget.charId).notifier)
+                                .writeNewVersion(
+                                  id,
+                                  guidanceText: guidanceText,
+                                );
                           },
                           onInjectClick: (id) {
                             final idx = widget.state.messages.indexWhere(

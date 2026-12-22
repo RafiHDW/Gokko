@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../constants/build_channel.dart';
+import '../swipe_regeneration_default.dart';
 
 /// A restore replaces local data, not the cloud versions this installation
 /// has acknowledged. Reusing either history can authorize a silent overwrite.
@@ -24,6 +25,7 @@ abstract final class BackupSyncHistory {
   static bool deviceLocal(String key) =>
       key == 'gz_sync_device_id' ||
       key == ownerKey ||
+      key == SwipeRegenerationDefault.markerKey ||
       _history.contains(key);
 
   // Run before the restored rows are committed, so an interrupted restore is

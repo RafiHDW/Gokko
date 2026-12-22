@@ -3073,7 +3073,7 @@ void main() {
 
   group('Regenerate button (renderer/message_renderer.js)', () {
     test('the send window withholds Regenerate at render time', () {
-      final idx = rendererMessageJs.indexOf('const showRegen =');
+      final idx = rendererMessageJs.indexOf('const idle =');
       expect(idx, isNot(-1));
       final line = rendererMessageJs.substring(idx, idx + 200);
       expect(
@@ -3086,6 +3086,7 @@ void main() {
       );
       expect(line, contains('!m.isGenerating'));
       expect(line, contains('!m.isEditing'));
+      expect(line, contains('const showRegen = !isChar && m.isLast && idle'));
     });
   });
 

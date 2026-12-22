@@ -12,6 +12,7 @@ import '../../../features/plugins/services/plugin_store.dart';
 import '../../db/app_db.dart';
 import '../file_export_service.dart';
 import '../image_storage_service.dart';
+import '../swipe_regeneration_default.dart';
 import '../usage_stats_ledger.dart';
 import 'backup_secrets.dart';
 import 'backup_sync_history.dart';
@@ -205,6 +206,7 @@ class BackupExporter {
       final value = prefs.get(key);
       if (value != null) prefsMap[key] = value;
     }
+    SwipeRegenerationDefault.addToBackup(prefs, prefsMap);
     final prefsBytes = utf8.encode(
       jsonEncode(
         includeApiKeys ? prefsMap : BackupSecrets.stripPrefs(prefsMap),

@@ -56,7 +56,8 @@ void main() {
     expect(f.state.messages, hasLength(3));
     expect(f.state.messages.last.content, 'The lamp is lit.');
 
-    await f.page.emit('onRegenerate', ['', 'normal']);
+    await until(() => !f.state.isPostGenRunning);
+    await f.page.emit('onRegenerate', [f.state.messages.last.id, 'magic']);
     await until(() => model.requests.length == 2);
     model.write('A second ');
     await f.library.settle();

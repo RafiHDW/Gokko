@@ -1005,6 +1005,55 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     }
     await _sessionWrites.settle();
     await _abortHandler.settled;
+    await _regenerateNow(guidanceText: guidanceText);
+  }
+
+  /// One more version of [messageId], asked for by a control on it. Unlike
+  /// [regenerateLastAssistant] it never takes the place of work in progress:
+  /// a second tap, or one during a reply, its follow-up work or a send, is
+  /// refused. True when a reply was started.
+  ///
+  /// [pastLastVersion] is the arrow (or swipe) past the last version. It also
+  /// has to be on that version still, and a greeting has nothing past its last.
+  Future<bool> writeNewVersion(
+    String messageId, {
+    String? guidanceText,
+    bool pastLastVersion = false,
+  }) async {
+    bool allowed() => _mayWriteVersion(messageId, pastLastVersion);
+    if (!allowed()) return false;
+    await _sessionWrites.settle();
+    await _abortHandler.settled;
+    // Nothing is awaited between this check and the claim in [_regenerateNow],
+    // so of two taps that waited here together only the first gets through.
+    if (!allowed()) return false;
+    await _regenerateNow(guidanceText: guidanceText);
+    return true;
+  }
+
+  bool _mayWriteVersion(String messageId, bool pastLastVersion) {
+    if (!ref.mounted || _sendInFlight || _sessionChangesInFlight > 0) {
+      return false;
+    }
+    if (ref.read(editingMessageIdProvider(arg)) != null) return false;
+    final current = state.value;
+    if (current == null ||
+        current.session == null ||
+        current.isGenerating ||
+        current.isGeneratingImage ||
+        current.isPostGenRunning ||
+        current.isSendPending) {
+      return false;
+    }
+    final last = current.messages.lastOrNull;
+    if (last == null || last.id != messageId) return false;
+    if (!pastLastVersion) return true;
+    if (last.role == 'user') return false;
+    if (current.messages.length == 1 && !last.isError) return false;
+    return last.swipes.isEmpty || last.swipeId >= last.swipes.length - 1;
+  }
+
+  Future<void> _regenerateNow({String? guidanceText}) async {
     if (!ref.mounted) return;
     if (ref.read(editingMessageIdProvider(arg)) != null) return;
     final current = state.value;

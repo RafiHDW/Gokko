@@ -282,6 +282,72 @@ void main() {
     await f.library.finish();
   });
 
+  testWidgets('the menu of the newest reply starts with writing it again', (
+    t,
+  ) async {
+    final f = await LiveChatFixture.create(t);
+    await f.open();
+    final last = f.state.messages.last;
+    await f.show(
+      (s) => s.copyWith(
+        session: s.session!.copyWith(
+          messages: [
+            ...s.messages.take(s.messages.length - 1),
+            last.copyWith(
+              role: 'assistant',
+              content: 'Two',
+              swipes: const ['One', 'Two'],
+              swipeId: 1,
+            ),
+          ],
+        ),
+      ),
+    );
+    Future<List<String>> menu() async {
+      await f.page.emit('onMessageContext', [
+        jsonEncode({'id': last.id, 'isUser': false, 'content': ''}),
+      ]);
+      await f.library.settle();
+      const keys = [
+        'action_regenerate_guided',
+        'action_continue_reply',
+        'action_copy',
+        'action_branch_here',
+        'action_delete',
+        'action_regenerate',
+        'action_edit',
+        'action_delete_version',
+      ];
+      final shown = [
+        for (final key in keys)
+          if (find.text(key.tr()).evaluate().isNotEmpty) key,
+      ];
+      final tops = [
+        for (final key in shown) t.getTopLeft(find.text(key.tr()).last).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      return shown;
+    }
+
+    expect(await menu(), hasLength(8));
+    await f.library.tap(find.text('action_regenerate_guided'.tr()));
+    expect(f.page.count('openGuidedRegenerate'), 1);
+
+    // Follow-up work is running: nothing that writes is on offer.
+    await f.show((s) => s.copyWith(isPostGenRunning: true));
+    final busy = await menu();
+    for (final key in [
+      'action_regenerate_guided',
+      'action_continue_reply',
+      'action_regenerate',
+    ]) {
+      expect(busy, isNot(contains(key)));
+    }
+    await f.library.back();
+    await f.show((s) => s.copyWith(isPostGenRunning: false));
+    await f.library.finish();
+  });
+
   testWidgets('attachments are added, shown and removed', (t) async {
     final f = await LiveChatFixture.create(t);
     await f.open();

@@ -3,6 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/platform/haptics.dart';
+import '../../core/services/swipe_regeneration_default.dart';
 import '../../core/state/shared_prefs_provider.dart';
 
 part 'app_settings_provider.freezed.dart';
@@ -300,7 +301,7 @@ abstract final class AppSettingsPreferences {
           _coerceBool(prefs.get('hideTooltips')) ?? defaults.hideTooltips,
       disableSwipeRegeneration:
           _coerceBool(prefs.get('disableSwipeRegeneration')) ??
-          defaults.disableSwipeRegeneration,
+          SwipeRegenerationDefault.disabledByDefault(prefs),
       disableStreamAutoScroll:
           _coerceBool(prefs.get('disableStreamAutoScroll')) ??
           defaults.disableStreamAutoScroll,
@@ -410,6 +411,17 @@ abstract final class AppSettingsPreferences {
     };
   }
 
+  /// The settings as they go to other devices. A value nobody chose, only
+  /// this new install starts with, stays here: another device would store it
+  /// as its user's own.
+  static Map<String, dynamic> encodeForSync(SharedPreferences prefs) {
+    final values = encode(read(prefs));
+    if (SwipeRegenerationDefault.isUnchosenNewDefault(prefs)) {
+      values.remove(SwipeRegenerationDefault.settingKey);
+    }
+    return values;
+  }
+
   static Future<void> write(SharedPreferences prefs, AppSettings settings) =>
       _writeValues(prefs, encode(settings));
 
@@ -481,7 +493,13 @@ abstract final class AppSettingsPreferences {
         }
       }
     }
-    await write(prefs, _fromMap(merged));
+    final result = encode(_fromMap(merged));
+    // Still only this install's own start value (see [encodeForSync]).
+    if (SwipeRegenerationDefault.isUnchosenNewDefault(prefs) &&
+        _coerceBool(values[SwipeRegenerationDefault.settingKey]) == null) {
+      result.remove(SwipeRegenerationDefault.settingKey);
+    }
+    await _writeValues(prefs, result);
   }
 
   /// Keys whose value is an [ExtractionSource] name rather than free text.

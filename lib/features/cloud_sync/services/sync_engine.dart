@@ -2366,9 +2366,7 @@ class SyncEngine {
     final studioRegexScripts = prefs.getString(
       SyncSerialization.studioRegexScriptsKey,
     );
-    final appSettings = AppSettingsPreferences.encode(
-      AppSettingsPreferences.read(prefs),
-    );
+    final appSettings = AppSettingsPreferences.encodeForSync(prefs);
     return SyncSerialization.localStoragePayload(
       pipelineSettings: pipelineSettings,
       activeStudioPresetId: activeStudioPresetId,

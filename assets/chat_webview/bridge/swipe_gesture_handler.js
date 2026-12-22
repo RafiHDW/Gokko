@@ -1,5 +1,8 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
 
+import { applyControlLabel, controlLabel } from '../renderer/control_labels.js';
+import { ICON } from '../renderer/icon_library.js';
+
 /* Everything inside `.msg-content-stack` that belongs to the variation being
  * switched, in DOM order. The reasoning box and the in-game clock are siblings
  * of the body, not children of it, so a transform applied to `.msg-body` alone
@@ -18,16 +21,20 @@ function swipeTargets(section) {
   return targets;
 }
 
+function isGreeting(section) {
+  return section.dataset.messageIndex === '0' && !section.classList.contains('error');
+}
+
 /* Apply the same inline styles to every element the gesture is moving. */
 function styleAll(targets, styles) {
   for (const el of targets) Object.assign(el.style, styles);
 }
 
 export class SwipeGestureHandler {
-  constructor(sendToFlutter, getContainer, isGeneratingFn, disableRegenFn) {
+  constructor(sendToFlutter, getContainer, isBusyFn, disableRegenFn) {
     this._sendToFlutter = sendToFlutter;
     this._getContainer = getContainer;
-    this._isGenerating = isGeneratingFn;
+    this._isBusy = isBusyFn;
     this._disableRegen = disableRegenFn || (() => false);
   }
 
@@ -80,7 +87,7 @@ export class SwipeGestureHandler {
     };
 
     const onStart = (e) => {
-      if (self._isGenerating()) return;
+      if (self._isBusy()) return;
 
       const path = e.composedPath ? e.composedPath() : (e.path || []);
       const isScrollableX = path.some(el => {
@@ -144,7 +151,8 @@ export class SwipeGestureHandler {
       const isFirstMsg = activeSection.dataset.messageIndex === '0';
       const canSwitchGreeting = isFirstMsg && greetingTotal > 1;
 
-      const blockLastRegen = isLast && self._disableRegen();
+      // A greeting is not a reply: past the last one there is nothing to write.
+      const blockLastRegen = isLast && (self._disableRegen() || isGreeting(activeSection));
       // Greetings navigate their own list and no longer wrap, so they get the
       // same hard edges as the swipes: nothing to switch to → no drag.
       if (canSwitchGreeting) {
@@ -201,7 +209,7 @@ export class SwipeGestureHandler {
       if (goNext) {
         if (swipeId < swipeTotal - 1) {
           self.animateVariantSwap(msgId, 'next', () => self._sendToFlutter('onSwipe', [JSON.stringify({ id: msgId, direction: 'right' })]), dx);
-        } else if (isLast && !self._disableRegen()) {
+        } else if (isLast && !isGreeting(section) && !self._disableRegen() && !self._isBusy() && !section._variantSwap && e.isTrusted && e.type === 'touchend') {
           styleAll(targets, { transition: 'transform 0.1s', transform: 'translateX(-20px)' });
           setTimeout(() => {
             styleAll(targets, { transform: '', transition: '' });
@@ -377,14 +385,23 @@ export class SwipeGestureHandler {
   }
 
   toggleGuidedSwipe(messageId) {
-    const section = document.querySelector(`[data-message-id="${messageId}"]`);
-    if (!section) return;
+    const section = document.querySelector(`.message-section[data-message-id="${messageId}"]`);
+    const existing = section?.querySelector('.guided-swipe-container');
+    if (existing) existing.remove();
+    else this.openGuidedSwipe(messageId);
+  }
 
-    const btn = section.querySelector('.msg-guided-swipe-btn');
+  /* The box "Regenerate with instructions" writes into, under the message.
+   * Opening it again puts the cursor back rather than dropping the text. */
+  openGuidedSwipe(messageId) {
+    const section = document.querySelector(`.message-section[data-message-id="${messageId}"]`);
+    if (!section || section.classList.contains('editing')) return;
+
     const existing = section.querySelector('.guided-swipe-container');
     if (existing) {
-      existing.remove();
-      btn?.classList.remove('active');
+      const field = existing.querySelector('textarea');
+      field?.blur();
+      field?.focus();
       return;
     }
 
@@ -393,39 +410,67 @@ export class SwipeGestureHandler {
 
     const main = document.createElement('div');
     main.className = 'guidance-main';
-    main.innerHTML = `<div class="guidance-header">GUIDED SWIPE</div>`;
+    const header = document.createElement('div');
+    header.className = 'guidance-header';
+    header.dataset.labelText = 'guidedTitle';
+    header.textContent = controlLabel('guidedTitle');
+    main.appendChild(header);
     const textarea = document.createElement('textarea');
     textarea.className = 'guided-swipe-textarea';
-    textarea.placeholder = 'Enter OOC instruction for swipe...';
+    textarea.placeholder = controlLabel('guidedPlaceholder');
+    textarea.setAttribute('aria-label', controlLabel('guidedTitle'));
     textarea.rows = 1;
     main.appendChild(textarea);
     container.appendChild(main);
 
-    const self = this;
+    const button = (kind, labelKey, iconHtml, onClick) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `guided-btn ${kind}`;
+      applyControlLabel(btn, labelKey);
+      btn.innerHTML = iconHtml;
+      btn.addEventListener('click', onClick);
+      return btn;
+    };
+
+    const close = () => {
+      const hadFocus = container.contains(document.activeElement);
+      container.remove();
+      if (hadFocus) {
+        section.querySelector('.msg-footer [data-action="regenerate"]')?.focus({ preventScroll: true });
+      }
+    };
+    const submit = (e) => {
+      if (!e.isTrusted) return;
+      const guidance = textarea.value.trim();
+      if (!guidance) { textarea.focus(); return; }
+      // Refused while something else runs; the text stays for when it is done.
+      if (this._isBusy()) return;
+      this._sendToFlutter('onGuidedSwipe', [messageId, guidance]);
+      container.remove();
+    };
+
     const actions = document.createElement('div');
     actions.className = 'guided-swipe-actions';
-
-    const cancel = document.createElement('div');
-    cancel.className = 'guided-btn cancel';
-    cancel.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
-    cancel.addEventListener('click', () => {
-      container.remove();
-      btn?.classList.remove('active');
-    });
-    actions.appendChild(cancel);
-
-    const confirm = document.createElement('div');
-    confirm.className = 'guided-btn confirm';
-    confirm.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
-    confirm.addEventListener('click', () => {
-      const guidance = textarea.value.trim();
-      if (guidance) self._sendToFlutter('onGuidedSwipe', [messageId, guidance]);
-      container.remove();
-      btn?.classList.remove('active');
-    });
-    actions.appendChild(confirm);
-
+    actions.appendChild(button('cancel', 'guidedCancel', ICON.cancel, close));
+    actions.appendChild(button('confirm', 'guidedConfirm', ICON.save, submit));
     container.appendChild(actions);
+
+    textarea.addEventListener('input', () => {
+      textarea.style.height = 'auto';
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    });
+    textarea.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submit(e);
+      }
+    });
 
     const stack = section.querySelector('.msg-content-stack');
     if (stack && stack.parentNode === section) {
@@ -434,7 +479,12 @@ export class SwipeGestureHandler {
       section.appendChild(container);
     }
 
-    btn?.classList.add('active');
     textarea.focus();
+    // The composer floats over the end of the list, where this box usually is.
+    const list = this._getContainer();
+    const covered = parseFloat(getComputedStyle(list).paddingBottom) || 0;
+    const hidden = container.getBoundingClientRect().bottom + 8
+      - (list.getBoundingClientRect().bottom - covered);
+    if (hidden > 0) list.scrollTop += hidden;
   }
 }
