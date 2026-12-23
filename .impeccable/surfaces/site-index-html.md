@@ -11,16 +11,17 @@ Scope: one-page landing (Persuade) plus a docs reader (Read) for the plugin and 
 
 ## Direction contract
 
-THESIS: The landing page is one visual-novel scene: Gokko itself speaks in a dialogue box and the page's actions are the reply choices. It turns down the dark app page with a headline, a phone mockup and three feature cards.
+THESIS: The landing page is a manga chapter. Every feature is a panel, and the characters act it out. It replaced the visual-novel scene, which read as odd and machine-written.
 
-OWN-WORLD: Ink ground #141218 with a lifted panel ink #1E1B24. A Yamabuki #F2B544 nameplate with #1A1300 text. Dialogue boxes are rounded panels with a thin Yamabuki rule. Choice buttons are full-width VN choice bars, and the ▼ advance marker is the only motion cue. Mochiy Pop One for names and headings, Inter for dialogue and body text. No cards and no icons-in-tiles.
+OWN-WORLD: White paper, #111 ink, and one spot colour, Yamabuki #F2B544. Thick square panels with thin gutters, screentone dots and speed lines. Reggae One for headings and shouting, Comic Neue for everything else, both self-hosted. No rounded cards, no icons-in-tiles, no gradients.
 
-STORY: A JanitorAI person learns that Gokko is a simple roleplay app for their own phone or PC that takes the cards they already have. They see that setup is three steps, then tap Download. Docs are one tap away for tinkerers.
+STORY: A JanitorAI person sees what Gokko is, that setup is 3 steps, that their characters can come along, and then everything else it does. The last panel is the download. Docs are one tap away for tinkerers.
 
-FIRST VIEWPORT: Full ink stage. The ご mark stands large as the speaking character, above a dialogue box anchored to the bottom third. Nameplate "Gokko", a typed line of introduction, and ▼. Three choice bars sit stacked above the box: Download (Yamabuki fill, primary), "I have JanitorAI cards", "Read the docs". The quick-menu (Log / Skip) sits in the box corner and jumps to sections.
+FIRST VIEWPORT: 3 slanted panels: the headline in a burst with a growing ご sound effect, a real Gokko chat on a phone, and a yellow panel with Download. On a phone they become 3 plain panels, headline first.
 
-FORM: Visual-novel dialogue screen, position 1 on the ordered list (Impeccable's pick over the rolled playbill). seed:22b075dc9c38f3be
-
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
-
-Signature interaction: click, Space or Enter in the opening box advances Gokko's lines with a typewriter reveal (text visible without JS; reduced motion shows whole lines). The rest of the page is the "Log", a backlog of the conversation with speaker names.
+RULES:
+- A speech bubble with a tail needs a character in the panel. `home.js` aims the tail at the mouth given in `data-mouth`. A line nobody in the panel says is a plain box.
+- Text-only panels are fine. A small panel beats a big empty one.
+- Copy is short, plain and a bit silly, in Rafi's voice. No feature the released app does not have (cloud sync and built-in presets are out).
+- One motion moment: the big ご slams in. Still under reduced motion.
+- Docs share the logo, fonts and colours, but stay calm: no panels, no characters.

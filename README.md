@@ -22,7 +22,7 @@ I'm still actively simplifying the codebase and reworking the UI, so expect thin
 - **SillyTavern compatibility**: Import and export SillyTavern V2 character cards (PNG and JSON), use JSON writing presets, lorebooks, regex scripts, basic macros, and import SillyTavern `.zip` backups.
 - **Long-context tools**: Lorebooks, personas, auto-memory (MemoryBook), character galleries, and a built-in roleplay glossary.
 - **Plugins and catalogs**: Installable `.glzp` / Tavo `.tpg` plugins, plus built-in browsing and import from supported character catalogs.
-- **Backup and sync**: Local backup and restore, plus optional Google Drive and Dropbox sync for moving between Android and Windows.
+- **Backup**: Put everything in one file and restore it on another device to move between Android and Windows. SillyTavern `.zip` and Tavo `.tbk` backups can be imported too.
 - **Background generation**: Keep generating replies in the background and get a notification when they finish.
 
 ## How it differs from original Glaze

@@ -4,135 +4,206 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Gokko: roleplay with AI characters on your phone or PC</title>
-  <meta name="description" content="Gokko is a simple app for roleplaying with AI characters on Android and Windows. Bring your SillyTavern and JanitorAI characters, add an API key, and start chatting.">
+  <meta name="description" content="Gokko is a free app for roleplaying with AI characters on Android and Windows. Bring your characters from JanitorAI, Chub or SillyTavern, add an API key, and start chatting.">
   <link rel="canonical" href="https://rafihdw.github.io/Gokko/">
-  <meta name="theme-color" content="#141218">
+  <meta name="theme-color" content="#ffffff">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Gokko">
   <meta property="og:title" content="Gokko">
-  <meta property="og:description" content="A simple app for roleplaying with AI characters on your phone or PC.">
+  <meta property="og:description" content="Roleplay with AI characters on your phone or PC.">
   <meta property="og:url" content="https://rafihdw.github.io/Gokko/">
-  <meta property="og:image" content="https://rafihdw.github.io/Gokko/assets/gokko.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://rafihdw.github.io/Gokko/assets/img/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="An angry lighthouse keeper pointing at you, next to the Gokko logo.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/gokko.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/fonts/InterVariable.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap">
+  <link rel="preload" href="assets/fonts/ReggaeOne.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/ComicNeue-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/home.css">
 </head>
 <body>
-  <a class="skip" href="#faq">Skip to common questions</a>
+  <a class="skip" href="#main">Skip to the page</a>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="./" aria-label="Gokko home"><img src="assets/gokko_logo.svg" alt="Gokko" width="98" height="34"></a>
-      <nav class="topnav" aria-label="Site">
-        <a href="docs.html">Docs</a>
-        <a href="https://github.com/RafiHDW/Gokko">GitHub</a>
-      </nav>
-    </div>
+  <header class="page top">
+    <a href="./" aria-label="Gokko home"><img src="assets/gokko_logo.svg" alt="Gokko" width="128" height="44"></a>
+    <nav aria-label="Site">
+      <a href="#questions">Questions</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/RafiHDW/Gokko">GitHub</a>
+    </nav>
   </header>
 
-  <main>
-    <section class="stage" aria-label="Meet Gokko">
-      <div class="speaker" aria-hidden="true">
-        <svg viewBox="0 0 200 200" fill="currentColor"><g transform="translate(20.47 13.84) scale(0.787)"><path d="M30 58 C60 58 92 58 122 56 C130 56 138 58 140 64 L142 86 C112 88 76 90 34 94 Z"/><path d="M24 114 L66 114 C60 136 66 150 92 152 C120 152 146 152 172 152 L174 190 C150 190 118 190 90 190 C38 190 16 160 24 114 Z"/><path d="M152.51 12.23 C159.31 8.82 167.81 8.82 169.51 13.93 L172.91 42.83 C169.51 46.23 162.71 46.23 159.31 42.83 Z"/><path d="M180.01 5.43 C186.81 2.03 195.31 2.03 197.01 7.13 L200.41 36.03 C197.01 39.43 190.21 39.43 186.81 36.03 Z"/></g></svg>
+  <main class="page" id="main">
+    <section class="splash" aria-label="Gokko">
+      <div class="cell cell-main"><div><img class="art" src="assets/img/lines-hero.svg" alt=""></div></div>
+      <div class="cell cell-phone"><div class="tone-dark"></div></div>
+      <div class="cell cell-action"><div></div></div>
+      <div class="phone-clip tone-dark"><img src="assets/img/chat.webp" width="860" height="1863" alt="A Gokko chat. A lighthouse keeper named Mirelle is annoyed that you came late and forgot the oil."></div>
+
+      <!-- ご, three times and louder each time, as the panel's sound effect. -->
+      <svg class="sound" viewBox="0 0 1000 800" aria-hidden="true">
+        <symbol id="go" overflow="visible">
+          <path d="M30 58 C60 58 92 58 122 56 C130 56 138 58 140 64 L142 86 C112 88 76 90 34 94 Z"/>
+          <path d="M24 114 L66 114 C60 136 66 150 92 152 C120 152 146 152 172 152 L174 190 C150 190 118 190 90 190 C38 190 16 160 24 114 Z"/>
+          <path d="M152.51 12.23 C159.31 8.82 167.81 8.82 169.51 13.93 L172.91 42.83 C169.51 46.23 162.71 46.23 159.31 42.83 Z"/>
+          <path d="M180.01 5.43 C186.81 2.03 195.31 2.03 197.01 7.13 L200.41 36.03 C197.01 39.43 190.21 39.43 186.81 36.03 Z"/>
+        </symbol>
+        <g stroke-linejoin="round" paint-order="stroke">
+          <g transform="translate(60 585) rotate(-16 66 66) scale(0.66)">
+            <use href="#go" fill="#fff" stroke="#fff" stroke-width="20"/>
+            <use href="#go" fill="#fff" stroke="#111" stroke-width="11"/>
+          </g>
+          <g transform="translate(235 535) rotate(-12 98 98) scale(0.98)">
+            <use href="#go" fill="#fff" stroke="#fff" stroke-width="20"/>
+            <use href="#go" fill="#fff" stroke="#111" stroke-width="10"/>
+          </g>
+          <g class="big"><g transform="translate(470 372) rotate(-7 180 180) scale(1.8)">
+            <use href="#go" fill="#fff" stroke="#fff" stroke-width="20"/>
+            <use href="#go" fill="#f2b544" stroke="#111" stroke-width="9"/>
+          </g></g>
+        </g>
+      </svg>
+
+      <div class="headline">
+        <svg viewBox="0 0 600 340" aria-hidden="true"><path fill="#fff" stroke="#111" stroke-width="5" d="M618 171L513 189L610 223L506 218L560 268L470 255L496 295L420 273L432 318L364 284L337 332L296 297L256 331L245 286L181 321L178 269L89 308L133 249L29 270L103 218L9 213L73 189L8 173L80 154L-5 126L93 119L44 75L129 90L111 47L180 61L171 7L232 55L253 -0L293 43L340 -8L358 54L443 9L420 65L509 37L462 89L574 77L494 118L588 119L514 154Z"/></svg>
+        <h1>Roleplay with AI characters on your phone or PC!</h1>
       </div>
-
-      <ul class="choices" aria-label="What next">
-        <li><a class="choice primary" href="#get">Download Gokko<small>Android and Windows, free</small></a></li>
-      </ul>
-
-      <div class="box-row">
-        <div class="textbox" id="textbox" role="group" aria-roledescription="dialogue" aria-label="Gokko says">
-          <span class="nameplate">Gokko</span>
-          <p class="line" id="line" aria-live="polite">Hi! I'm Gokko, an app for roleplaying with AI characters, right on your phone or PC.</p>
-          <div class="box-foot">
-            <div class="quick">
-              <a href="#faq">Log</a>
-              <a href="#get">Skip</a>
-            </div>
-            <span class="counter" id="counter" hidden></span>
-            <svg class="advance" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 1h16L9 13z" fill="currentColor"/></svg>
-          </div>
-        </div>
-        <a class="scroll-cue" href="#faq"><span>Scroll</span><svg viewBox="0 0 20 28" aria-hidden="true"><path d="M3 4l7 7 7-7M3 15l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="action">
+        <p>Bring your own characters and your own API key. The app is free.</p>
+        <a class="button" href="#download">Download</a>
       </div>
     </section>
 
-    <section class="section" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">Common Questions</h2>
-      <p class="lead">The questions people usually ask, and Gokko's answers to them!</p>
-      <ol class="log">
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">What is Gokko?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">It's me! I'm Gokko! &hellip;Kidding. Gokko is a standalone project built on <a href="https://github.com/hydall/Glaze">Glaze</a> that tries to make it even simpler: the easiest roleplay app to pick up. Basically, Glaze for dummies (the maintainer, RafiHDW, very much included).</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">What can Gokko do?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Lots! The good stuff: chat summaries and memory books come already set up and tuned, with your prompt arranged to hit your provider's cache as often as possible (we love our wallets &lt;3). Plus regex scripts, Tavo plugins (yes, really!), a built-in browser to import characters from JanitorAI, Chub and Datacat, cloud sync between your phone and PC, translation for messages and your drafts, and themes that can restyle the whole chat layout.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Is it hard to set up?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Not at all! Install me, connect your API, open a character and start chatting. There are plenty of settings if you like to tinker, but I've already set the defaults to what I think works best, so you can just roll with them. You can still change anything you want, of course.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Can I bring my characters?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Yes! Import character cards as PNG or JSON in the SillyTavern V2 format. And no scraping by hand: log in with your JanitorAI, Chub or Datacat account and browse them right inside the app. Neat, huh? On JanitorAI, your blocked tags and trending lists work too.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Can I bring my presets and lorebooks?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Yes! Import their JSON files and they're ready to go.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Which AI does it use?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Yours, whichever you like. You bring your own key. I don't sell one, and I won't give you one either, wehehe :3</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Where do my chats go?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">They stay on your device. A full backup holds everything: chats, presets, lorebooks, themes, settings and more. Restoring is instant, so you can move to a new device without setting anything up again. There's also cloud backup to your Google Drive or Dropbox.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Does it cost anything?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">No. I'm free and open source, and there's no Gokko account to sign up for.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Is it safe?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Yes. All of my code is open source <a href="https://github.com/RafiHDW/Gokko">on GitHub</a>, so anyone can check it for anything shady.</p></div>
-        </div></li>
-        <li><div class="exchange">
-          <div class="entry q"><span class="who you">You</span><p class="said">Can I contribute?</p></div>
-          <div class="entry"><span class="who gokko">Gokko</span><p class="said">Of course! You'd be more than welcome. Ideas, bug reports and pull requests all go <a href="https://github.com/RafiHDW/Gokko">on GitHub</a>.</p></div>
-        </div></li>
-      </ol>
+    <section class="row steps" aria-label="How to start">
+      <div class="panel step">
+        <img class="art" src="assets/img/step-phone.svg" alt="">
+        <div class="caption"><h2>1. Install it</h2><p>For now, Android or Windows only. Sorry iOS bubs! Coming soon!</p></div>
+      </div>
+      <div class="panel step">
+        <img class="art" src="assets/img/step-key.svg" alt="">
+        <span class="click" lang="ja" aria-hidden="true">カチャ</span>
+        <div class="caption low"><h2>2. Add your API key</h2><p>The annoying part. You only do it once.</p></div>
+      </div>
+      <div class="panel step cards">
+        <img src="assets/img/card-oswin.webp" width="480" height="720" alt="">
+        <img src="assets/img/card-juno.webp" width="480" height="720" alt="">
+        <img src="assets/img/card-nerys.webp" width="480" height="720" alt="">
+        <div class="caption"><h2>3. Pick a character</h2><p>Then just start talking.</p></div>
+      </div>
     </section>
 
-    <section class="section" id="start" aria-labelledby="start-title">
-      <h2 id="start-title">Getting started</h2>
-      <ol class="steps">
-        <li><strong>Install Gokko</strong><span>On your Android phone or Windows PC.</span></li>
-        <li><strong>Set up your LLM/API connection</strong><span>From the model provider you already use, or a new one.</span></li>
-        <li><strong>Bring in a character</strong><span>Import a card, or find one in a catalog (browse JanitorAI, Chub or Datacat), and start the chat.</span></li>
-      </ol>
+    <section class="row bring" aria-labelledby="bring-title">
+      <div class="panel library tone">
+        <img src="assets/img/library.webp" width="860" height="1863" alt="The character library in Gokko, full of anime characters." loading="lazy">
+        <p class="said">But all my characters are on JanitorAI...</p>
+        <p class="said reply">Then import them! There's a browser for that inside the app.</p>
+      </div>
+      <div class="panel stuff ink">
+        <h2 id="bring-title">Bring your stuff</h2>
+        <dl>
+          <div><dt>Characters</dt><dd>From JanitorAI, Chub, ST cards and more!</dd></div>
+          <div><dt>Presets and lorebooks</dt><dd>Import the JSON and you're done.</dd></div>
+          <div><dt>Any AI you like</dt><dd>OpenRouter, DeepSeek, Gemini, Claude, OpenAI, any custom OpenAI-compatible API (yes, 3rd party providers too), or a model on your own PC.</dd></div>
+          <div><dt>Themes</dt><dd>They can change how the whole chat looks.</dd></div>
+        </dl>
+      </div>
     </section>
 
-    <section class="section" id="get" aria-labelledby="get-title">
-      <h2 id="get-title">Download</h2>
-      <p class="lead">Pick your device.</p>
-      <ul class="get">
-        <li><a class="choice primary" href="https://github.com/RafiHDW/Gokko/releases">Android<small>APK from GitHub Releases</small></a></li>
-        <li><a class="choice" href="https://github.com/RafiHDW/Gokko/releases">Windows<small>Setup from GitHub Releases</small></a></li>
-      </ul>
-      <p class="note">No release is out yet. The first builds will appear on the Releases page.</p>
+    <div class="panel title ink"><h2 id="features-title">But wait, there's more</h2></div>
+
+    <section class="row features" aria-labelledby="features-title">
+      <article class="panel scene memory">
+        <img class="art" src="assets/img/lines-memory.svg" alt="" loading="lazy">
+        <img class="figure mirelle" src="assets/img/mirelle.webp" width="900" height="940" alt="Mirelle pointing at you and shouting." loading="lazy">
+        <img class="figure rafi" src="assets/img/rafi-sorry.webp" width="840" height="859" alt="Totally Not Rafi apologizing with a nervous grin." loading="lazy">
+        <p class="bubble shout first" data-mouth="mirelle 51 45">You still owe me lamp oil!!!</p>
+        <p class="bubble second" data-mouth="rafi 44 49">That was 300 messages ago! How do you even remember that?!</p>
+        <div class="caption"><h3>They remember</h3><p>Gokko writes down what matters and brings it back when it fits. Old messages get summarized, so long chats don't fall apart.</p></div>
+      </article>
+
+      <article class="panel scene again w7">
+        <img class="figure" src="assets/img/nerys.webp" width="1200" height="759" alt="Nerys the dragon in three moods: furious, embarrassed and smug." loading="lazy">
+        <p class="bubble first" data-mouth="figure 18 45">How DARE you!</p>
+        <p class="bubble second" data-mouth="figure 53 45">I-it's not like I waited for you...</p>
+        <p class="bubble third" data-mouth="figure 88 38">Hohoho~</p>
+        <div class="caption"><h3>Don't like the reply? Again!</h3><p>Get as many versions as you want and swipe between them. You can also tell it what to change, or edit it yourself.</p></div>
+      </article>
+
+      <article class="panel scene persona tone w5">
+        <img class="figure" src="assets/img/rafi-mask.webp" width="860" height="867" alt="Totally Not Rafi hiding behind a smiling mask." loading="lazy">
+        <p class="bubble" data-mouth="figure 53 55">Hi. I'm Totally Not Rafi.</p>
+        <div class="caption"><h3>Be anyone</h3><p>Make as many personas as you want and switch whenever.</p></div>
+      </article>
+
+      <article class="panel note ink w4"><h3>Try the bad idea</h3><p>Branch the chat at any message. The original stays safe.</p></article>
+      <article class="panel note gold w4"><h3>Whisper to the AI</h3><p>Author's notes let you steer the story halfway. "Make it rain." Done.</p></article>
+      <article class="panel note w4"><h3>Make it pretty</h3><p>Themes can change the colors, the fonts, or the whole chat layout.</p></article>
+
+      <article class="panel scene grass gold w5">
+        <img class="figure" src="assets/img/rafi-phone.webp" width="800" height="975" alt="Totally Not Rafi on a walk, happily reading a reply on his phone." loading="lazy">
+        <p class="bubble" data-mouth="figure 39 38">She replied!</p>
+        <div class="caption"><h3>Go touch grass</h3><p>Lock your phone. Gokko keeps writing and tells you when it's done. (On Android, set its battery to Unrestricted first.)</p></div>
+      </article>
+
+      <article class="panel scene lore w7">
+        <img class="art" src="assets/img/lines-lore.svg" alt="" loading="lazy">
+        <img class="figure" src="assets/img/oswin.webp" width="860" height="861" alt="Oswin the wizard lecturing from the top of a pile of books." loading="lazy">
+        <p class="bubble" data-mouth="figure 54 21">The kingdom was founded by a very angry goose.</p>
+        <p class="said">Nobody asked, Oswin.</p>
+        <div class="caption"><h3>Lore, only when it matters</h3><p>Put your whole world in a lorebook. Mention the goose and the goose lore shows up.</p></div>
+      </article>
+
+      <article class="panel scene plugins tone-dark w7">
+        <img class="figure" src="assets/img/sable.webp" width="880" height="884" alt="Sable opening his coat to show the gadgets hanging inside." loading="lazy">
+        <p class="bubble" data-mouth="figure 44 29">Psst. Want some plugins?</p>
+        <div class="caption"><h3>Plugins, even Tavo ones</h3><p>New buttons, panels and tools for your chat. A plugin only gets what you allow.</p></div>
+      </article>
+
+      <article class="panel scene backup w5">
+        <img class="figure" src="assets/img/bram.webp" width="620" height="806" alt="Bram the knight carrying a huge treasure chest on his back." loading="lazy">
+        <p class="bubble" data-mouth="figure 20 47">E-everything... is in here...</p>
+        <div class="caption"><h3>Your whole app in 1 file</h3><p>Back up your chats, characters and settings. You can bring a SillyTavern or Tavo backup too.</p></div>
+      </article>
+    </section>
+
+    <section class="panel nerds gold" aria-labelledby="nerds-title">
+      <h2 id="nerds-title">And for the nerds (hi)</h2>
+      <dl>
+        <div><dt>Prompt caching</dt><dd>Gokko tries to hit the cache as often as it can. Our wallets need it.</dd></div>
+        <div><dt>Presets</dt><dd>Bring your ST ones or write your own.</dd></div>
+        <div><dt>Regex scripts</dt><dd>Clean up replies your way. ST scripts work.</dd></div>
+        <div><dt>Prompt Inspector</dt><dd>See exactly what gets sent to the AI.</dd></div>
+        <div><dt>Local models</dt><dd>Ollama, LM Studio and KoboldCpp all work.</dd></div>
+        <div><dt>Glossary</dt><dd>No idea what a token is? It's explained in the app.</dd></div>
+      </dl>
+    </section>
+
+    <section class="row questions" id="questions" aria-labelledby="questions-title">
+      <div class="panel asked gold"><img src="assets/img/rafi.webp" width="192" height="192" alt="Rafi" loading="lazy"><h2 id="questions-title">Ask Rafi</h2></div>
+      <div class="panel note"><h3>So what is this?</h3><p>I like <a href="https://github.com/hydall/Glaze">Glaze</a>, but I only used a small part of it. So I made a version with just the parts I use. That's Gokko.</p></div>
+      <div class="panel note"><h3>Is it free?</h3><p>Gokko is free, but your AI provider might not be.</p><p>... No. I won't give you mine...</p></div>
+      <div class="panel note"><h3>Where do my chats go?</h3><p>They're saved on your device. Your messages do get sent to the AI provider you picked, because that's who writes the replies.</p></div>
+      <div class="panel note"><h3>Can I trust it?</h3><p>The code is on <a href="https://github.com/RafiHDW/Gokko">GitHub</a>, so you can check. Fair warning, I built a lot of it with AI. If something breaks, tell me.</p></div>
+    </section>
+
+    <section class="panel download" id="download" aria-labelledby="download-title">
+      <img class="art" src="assets/img/lines-download.svg" alt="" loading="lazy">
+      <div>
+        <h2 id="download-title">To be continued...</h2>
+        <p>The first version isn't out yet. It will show up here:</p>
+        <a class="button" href="https://github.com/RafiHDW/Gokko/releases">Download for Android</a>
+        <a class="button" href="https://github.com/RafiHDW/Gokko/releases">Download for Windows</a>
+      </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <p>Gokko is based on <a href="https://github.com/hydall/Glaze">Glaze</a> by hydall and its contributors, and is licensed under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">GNU AGPL v3</a>.</p>
-    <p><a href="https://github.com/RafiHDW/Gokko">Source on GitHub</a> · <a href="docs.html">Docs</a></p>
+  <footer class="page footer">
+    <p>Made by RafiHDW, based on <a href="https://github.com/hydall/Glaze">Glaze</a> by hydall and its contributors.</p>
+    <p>Open source, <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL v3</a>.</p>
   </footer>
 
-  <script src="assets/site.js" defer></script>
+  <script src="assets/home.js" defer></script>
 </body>
 </html>
