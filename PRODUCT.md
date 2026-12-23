@@ -30,7 +30,7 @@ Visitors come from Discord, Reddit or a friend's link, mostly on a phone. They n
 ## Capabilities and Constraints
 
 - Platforms: Android and Windows are the primary targets.
-- No releases are published yet; download links point to https://github.com/RafiHDW/Gokko/releases.
+- The first release, v26.12.1, came out on 24 December 2026. Download links point to https://github.com/RafiHDW/Gokko/releases/latest.
 - Docs (plugins, themes) are English Markdown in `site/docs/*.en.md`. The plugin API namespace is `glaze.*` and keeps that name.
 - English only.
 

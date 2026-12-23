@@ -37,7 +37,7 @@ Original Glaze packs a lot of power features. Gokko is trimming that surface dow
 ## Platforms and building
 
 - **Android** and **Windows** are the primary targets.
-- Prebuilt binaries will be posted on the [Releases](https://github.com/RafiHDW/Gokko/releases) page once builds are cut.
+- Download the [latest release](https://github.com/RafiHDW/Gokko/releases/latest) for Android (APK) or Windows (installer or zip). The release notes say which file to pick.
 - To build from source, check [`CONTRIBUTING.md`](CONTRIBUTING.md) for Flutter setup, codegen, and test commands. Git and PR conventions are in [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ## Credits
