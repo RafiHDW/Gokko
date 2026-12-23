@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Static HTML/CSS with minimal JS, served from `site/` on GitHub Pages (deploy workflow currently off). The app itself is Flutter; this record covers the website.
+Static HTML/CSS with minimal JS, served from `site/` on GitHub Pages (`.github/workflows/pages.yml` deploys every push to `main` that touches it). The app itself is Flutter; this record covers the website.
 
 ## Users
 
@@ -45,7 +45,8 @@ Visitors come from Discord, Reddit or a friend's link, mostly on a phone. They n
 ## Evidence on Hand
 
 - Brand art: `assets/logos/gokko.svg`, `gokko_mono.svg`, `gokko_logo.svg`, `gokko.png`.
-- No Gokko screenshots yet (the old ones in the site show Glaze's UI). Do not show Glaze screenshots as Gokko.
+- Gokko screenshots: the chat and the character library, in `site/assets/img/`. Do not show Glaze screenshots as Gokko.
+- The site's cast (Mirelle Mistletein, Nerys, Oswin, Juno, Bram, Sable and "Totally Not Rafi") are example characters. They do not ship with the app.
 - No testimonials, user counts, ratings or press. Do not invent any.
 
 ## Product Principles
