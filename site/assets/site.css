@@ -26,9 +26,21 @@
   font-display: swap;
 }
 
+/* Night is the default. theme.js puts data-theme="day" on <html>. */
 :root {
-  --ink: #111;
-  --paper: #fff;
+  --page: #100e14;
+  --paper: #1e1b24;
+  --ink: #ece7dc;          /* lines and text */
+  --solid: #08070b;        /* filled panels and code */
+  --on-solid: #ece7dc;
+  --bubble: #ece7dc;       /* speech stays bright, with black text */
+  --dots: #4a4555;
+  --button: #f2b544;
+  --on-button: #111;
+  --tint: #2b2734;
+  --quote: #30281a;
+  --rule: #4a4555;
+  --black: #111;           /* the same day and night: on gold and in bubbles */
   --gold: #f2b544;
   --grey: #555;
   --display: 'Reggae One', system-ui, sans-serif;
@@ -37,37 +49,67 @@
   --gap: 14px;
   --line: 4px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+:root[data-theme='day'] {
+  --page: #fff;
+  --paper: #fff;
+  --ink: #111;
+  --solid: #111;
+  --on-solid: #fff;
+  --bubble: #fff;
+  --dots: #111;
+  --button: #111;
+  --on-button: #fff;
+  --tint: #f1f1f1;
+  --quote: #fdf0d5;
+  --rule: #bbb;
   color-scheme: light;
 }
+/* One picture for each: only the one that fits is loaded and shown. */
+:root[data-theme='day'] .night-only, :root:not([data-theme='day']) .day-only { display: none; }
 
 * { box-sizing: border-box; margin: 0; }
 html {
-  background: var(--paper);
+  background: var(--page);
   scroll-behavior: smooth;
-  scrollbar-color: var(--ink) var(--paper);
+  scrollbar-color: var(--ink) var(--page);
   -webkit-text-size-adjust: 100%;
 }
 html, body { overflow-x: clip; }
 body { font: 700 1.125rem/1.45 var(--body); color: var(--ink); }
 
-::selection { background: var(--gold); color: var(--ink); }
+::selection { background: var(--gold); color: var(--black); }
 :focus-visible { outline: 4px solid var(--gold); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
 a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
-a:hover { background: var(--gold); color: var(--ink); }
+a:hover { background: var(--gold); color: var(--black); }
 h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.14; text-wrap: balance; }
 
 .page { width: min(1240px, 100% - 28px); margin-inline: auto; }
 
 .skip {
   position: absolute; left: 12px; top: -80px; z-index: 50;
-  padding: 0.6rem 0.9rem; background: var(--gold); border: 3px solid var(--ink);
+  padding: 0.6rem 0.9rem; background: var(--gold); color: var(--black); border: 3px solid var(--ink);
 }
 .skip:focus { top: 12px; }
 
 .top { display: flex; justify-content: space-between; align-items: center; height: 62px; }
 .top img { display: block; width: 128px; height: auto; }
-.top nav { display: flex; gap: 1.4rem; }
-.top [aria-current='page'] { background: var(--gold); text-decoration: none; padding-inline: 0.35em; }
+:root:not([data-theme='day']) .top img { filter: invert(0.92); }
+.top nav { display: flex; align-items: center; gap: 1.4rem; }
+.top [aria-current='page'] { background: var(--gold); color: var(--black); text-decoration: none; padding-inline: 0.35em; }
+
+/* Shows what a press switches to. Without scripts there is nothing to press. */
+.theme {
+  display: none; place-items: center; width: 44px; height: 44px; margin-right: -0.7rem; padding: 0;
+  background: none; border: 0; color: inherit; cursor: pointer;
+}
+.js .theme { display: grid; }
+.theme svg { width: 26px; height: 26px; fill: var(--gold); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+@media (hover: hover) {
+  .theme:hover { background: var(--gold); }
+  .theme:hover svg { fill: var(--bubble); stroke: var(--black); }
+}
 
 .footer {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 2rem;
@@ -75,8 +117,13 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.14; t
 }
 
 @media (max-width: 480px) {
-  .top img { width: 112px; }
-  .top nav { gap: 1.1rem; }
+  .top img { width: 96px; }
+  .top nav { gap: 0.8rem; font-size: 1rem; }
+  .theme { margin-right: -0.5rem; }
+}
+@media (max-width: 350px) {
+  .top img { width: 80px; }
+  .top nav { gap: 0.55rem; font-size: 0.95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
