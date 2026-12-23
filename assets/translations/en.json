@@ -370,6 +370,7 @@
   "keep_writing_ask_body": "When your phone is locked, Android can stop Gokko in the middle of a reply. Tap Yes, then Allow, and it will finish. It uses a bit more battery.",
   "keep_writing_ask_yes": "Yes",
   "keep_writing_ask_no": "No thanks",
+  "onboarding_battery_later": "You can change this any time in Gokko Settings.",
   "menu_app_settings": "Gokko Settings",
   "menu_app_settings_hint": "Generation, theme, language and other settings",
   "menu_api_settings": "Connection",

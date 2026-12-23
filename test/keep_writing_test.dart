@@ -14,6 +14,9 @@ import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 import 'package:glaze_flutter/features/settings/widgets/app_settings_groups.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/character_library_fixture.dart';
+import 'helpers/fake_chat_page.dart';
+import 'helpers/onboarding_fixture.dart';
 import 'helpers/pump_glaze_app.dart';
 
 class _FakeLimit extends BatteryLimit {
@@ -136,6 +139,74 @@ void main() {
       await leaveAndReturn(tester);
       expect(title, findsNothing, reason: 'it asks once');
       await tester.runAsync(lease!.release);
+    });
+  });
+
+  group('in setup', () {
+    setUp(FakeChatPage.install);
+
+    const title = 'Keep writing when locked?';
+    const lastPage = 'Who do you want to talk to?';
+
+    Future<OnboardingFixture> openSetup(
+      WidgetTester tester,
+      _FakeLimit limit,
+    ) async {
+      final f = OnboardingFixture.over(
+        LibraryFixture.create(
+          tester,
+          overrides: [batteryLimitProvider.overrideWithValue(limit)],
+        ),
+      );
+      await f.open();
+      await f.toConnect();
+      await f.tap('Skip for now');
+      return f;
+    }
+
+    for (final (answer, popups) in [('Yes', 1), ('No thanks', 0)]) {
+      testWidgets('$answer moves on, and nothing asks again', (tester) async {
+        final limit = _FakeLimit();
+        final f = await openSetup(tester, limit);
+        expect(find.text(title), findsOneWidget);
+        await f.tap(answer);
+        expect(find.text(lastPage), findsOneWidget);
+        expect(limit.popups, popups);
+
+        final asksAgain = await tester.runAsync(() async {
+          await KeepWritingAsk(limit).leftMidReply();
+          return KeepWritingAsk(limit).takePending();
+        });
+        expect(asksAgain, isFalse);
+        await f.app.finish();
+      });
+    }
+
+    testWidgets('is left out when there is nothing to lift', (tester) async {
+      final f = await openSetup(tester, _FakeLimit(lifted: true));
+      expect(find.text(title), findsNothing);
+      expect(find.text(lastPage), findsOneWidget);
+      await f.app.finish();
+    });
+
+    testWidgets('skipping all of setup leaves the later question', (
+      tester,
+    ) async {
+      final limit = _FakeLimit();
+      final f = OnboardingFixture.over(
+        LibraryFixture.create(
+          tester,
+          overrides: [batteryLimitProvider.overrideWithValue(limit)],
+        ),
+      );
+      await f.open();
+      await f.leaveBy('Skip setup');
+      final asksLater = await tester.runAsync(() async {
+        await KeepWritingAsk(limit).leftMidReply();
+        return KeepWritingAsk(limit).takePending();
+      });
+      expect(asksLater, isTrue);
+      await f.app.finish();
     });
   });
 

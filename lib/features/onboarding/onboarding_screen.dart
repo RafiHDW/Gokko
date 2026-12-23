@@ -9,6 +9,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/llm/transport/llm_protocol.dart';
 import '../../core/models/api_config.dart';
+import '../../core/platform/battery_limit.dart';
+import '../../core/services/notifications/keep_writing_ask.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
@@ -24,6 +26,7 @@ import '../settings/api_settings_screen.dart';
 import 'connect/ai_provider_preset.dart';
 import 'onboarding_models.dart';
 import 'onboarding_setup_service.dart';
+import 'widgets/onboarding_battery_step.dart';
 import 'widgets/onboarding_catalog_page.dart';
 import 'widgets/onboarding_character_step.dart';
 import 'widgets/onboarding_connect_step.dart';
@@ -69,8 +72,13 @@ class _OnboardingFlow extends ConsumerStatefulWidget {
 
 class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
   late final List<OnboardingStep> _steps = widget.only == null
-      ? OnboardingStep.values
+      ? [
+          for (final step in OnboardingStep.values)
+            if (step != OnboardingStep.battery || _batteryLimit.exists) step,
+        ]
       : [widget.only!];
+
+  late final BatteryLimit _batteryLimit = ref.read(batteryLimitProvider);
 
   int _index = 0;
 
@@ -83,6 +91,32 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
   bool get _hasPrevious => _index > 0 || _provider != null;
 
   DateTime? _lastBackAtStart;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_steps.length > 1 && _steps.contains(OnboardingStep.battery)) {
+      unawaited(_dropBatteryStepIfLifted());
+    }
+  }
+
+  /// Someone replaying setup may have lifted the limit already.
+  Future<void> _dropBatteryStepIfLifted() async {
+    try {
+      if (!await _batteryLimit.isLifted()) return;
+    } catch (_) {
+      return;
+    }
+    if (!mounted || _index >= _steps.indexOf(OnboardingStep.battery)) return;
+    setState(() => _steps.remove(OnboardingStep.battery));
+  }
+
+  /// Moves on without waiting: Android's popup opens over the next page.
+  void _answerBattery({required bool yes}) {
+    unawaited(KeepWritingAsk(_batteryLimit).markAsked());
+    if (yes) unawaited(_batteryLimit.askToLift());
+    _next();
+  }
 
   void _next() {
     if (_index == _steps.length - 1) {
@@ -236,6 +270,10 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
         onConnected: _next,
       ),
     },
+    OnboardingStep.battery => OnboardingBatteryStep(
+      onYes: () => _answerBattery(yes: true),
+      onNo: () => _answerBattery(yes: false),
+    ),
     OnboardingStep.character => OnboardingCharacterStep(
       onImportFile: () => unawaited(pickAndImportCharacterFiles(context, ref)),
       onImportLink: _importLink,
