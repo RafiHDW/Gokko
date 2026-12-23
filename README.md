@@ -20,7 +20,8 @@ I'm still actively simplifying the codebase and reworking the UI, so expect thin
 - **OpenAI-compatible APIs**: Connect to any Chat Completion provider, with built-in parsing for native reasoning blocks and custom preset reasoning tags.
 - **Local-first storage**: Characters, chats, presets, personas, lorebooks, regex rules, and API configs live in a local SQLite database on your device.
 - **SillyTavern compatibility**: Import and export SillyTavern V2 character cards (PNG and JSON), use JSON writing presets, lorebooks, regex scripts, basic macros, and import SillyTavern `.zip` backups.
-- **Long-context tools**: Lorebooks, personas, auto-memory (MemoryBook), character galleries, and a built-in roleplay glossary.
+- **Long chats that cost less**: The AI rereads the chat for every reply, so a growing chat costs more and more tokens. When a chat gets long, Gokko swaps the old messages for a short summary by itself, so each reply sends less and the story stays. Your real messages stay in the chat. It's on by default and already tuned, so there's nothing to set up. Writing a summary takes a few extra requests now and then.
+- **Memory and lore**: Auto-memory (MemoryBook) that brings back what matters, lorebooks, personas, character galleries, and a built-in roleplay glossary.
 - **Plugins and catalogs**: Installable `.glzp` / Tavo `.tpg` plugins, plus built-in browsing and import from supported character catalogs.
 - **Backup**: Put everything in one file and restore it on another device to move between Android and Windows. SillyTavern `.zip` and Tavo `.tbk` backups can be imported too.
 - **Background generation**: Keep generating replies in the background and get a notification when they finish.
