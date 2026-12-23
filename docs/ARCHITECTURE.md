@@ -157,6 +157,7 @@ lib/
 │   ├── platform/                     # Platform-specific integrations
 │   │   ├── clipboard_images.dart     # Clipboard → image data URLs (bitmap + copied files)
 │   │   ├── haptics.dart              # Haptic feedback helpers
+│   │   ├── battery_limit.dart        # Android battery limit: read it, ask to lift it
 │   │   └── system_settings.dart      # OS settings (notifications, power saving)
 │   ├── services/                     # Business logic services (no UI, no Riverpod ref)
 │   │   ├── character_importer.dart   # Parses PNG/JSON/YAML V1/V2 character cards

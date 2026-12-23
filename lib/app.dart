@@ -16,9 +16,11 @@ import 'core/db/upgrade_safety_copy.dart';
 import 'core/services/credentials/secret_migration.dart';
 import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
+import 'core/platform/battery_limit.dart';
 import 'core/platform/desktop_window.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
+import 'core/services/notifications/keep_writing_ask.dart';
 import 'features/chat/bridge/chat_webview_environment.dart';
 import 'core/state/active_selection_provider.dart';
 import 'core/state/character_provider.dart';
@@ -29,6 +31,7 @@ import 'features/chat_history/chat_history_provider.dart';
 import 'features/settings/api_list_provider.dart';
 import 'features/settings/app_settings_provider.dart';
 import 'features/settings/tokenizer_provider.dart';
+import 'features/settings/widgets/keep_writing_sheet.dart';
 import 'features/chat/state/cached_token_breakdown.dart';
 import 'shared/widgets/desktop_popup.dart';
 import 'shared/theme/theme_font_provider.dart';
@@ -95,6 +98,9 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   final List<ProviderSubscription> _warmSubs = [];
   late bool _startupReady;
   bool _startupHooksAttached = false;
+
+  /// Until then [_startupPrompts] makes the keep-writing offer itself, in turn.
+  late bool _startupPromptsDone;
   AutomaticUpdateCheckController? _updateChecks;
 
   @override
@@ -102,6 +108,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     super.initState();
     _startupReady =
         widget.skipStartup || const bool.fromEnvironment('FLUTTER_TEST');
+    _startupPromptsDone = _startupReady;
     GlazeApp._restart = widget.restart;
     WidgetsBinding.instance.addObserver(this);
     saveBeforeDesktopClose = _saveTheme;
@@ -194,8 +201,17 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) unawaited(_saveTheme());
     if (!_startupReady) return;
-    GenerationNotificationService.instance.updateLifecycleState(state);
+    final notifications = GenerationNotificationService.instance;
+    notifications.updateLifecycleState(state);
+    // Paused, not inactive: a system dialog over the app is not leaving it.
+    if (state == AppLifecycleState.paused && notifications.isGenerating) {
+      final limit = ref.read(batteryLimitProvider);
+      unawaited(KeepWritingAsk(limit).leftMidReply());
+    }
     if (state == AppLifecycleState.resumed) {
+      if (_startupPromptsDone) {
+        unawaited(offerKeepWriting(ref.read(batteryLimitProvider)));
+      }
       unawaited(reviveChatWebViewServers());
       _updateChecks?.resume();
       final service = ref.read(syncServiceProvider).value;
@@ -297,12 +313,19 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     if (!mounted) return;
     await _runStartupStep('crash report', offerCrashReportOnStartup);
     if (!mounted) return;
+    // Android may have closed the app while the phone was locked.
+    await _runStartupStep(
+      'keep writing offer',
+      () => offerKeepWriting(ref.read(batteryLimitProvider)),
+    );
+    if (!mounted) return;
     await _runStartupStep('plugin access review', () async {
       final root = rootNavigatorKey.currentContext;
       if (root != null && root.mounted) {
         await offerPluginPermissionReview(root, ref);
       }
     });
+    _startupPromptsDone = true;
     if (!mounted || !hasUpdateFeed) return;
     _updateChecks = AutomaticUpdateCheckController(
       check: (presentedUpdateIds) =>

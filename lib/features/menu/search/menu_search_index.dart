@@ -3,6 +3,7 @@ import '../../settings/theme_library.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/platform/battery_limit.dart';
 import '../../../core/platform/haptics.dart';
 import '../../../core/platform/system_settings.dart';
 import '../../../shared/shell/desktop/desktop_floating_provider.dart';
@@ -236,6 +237,15 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
         null,
         Icons.notifications_none_outlined,
         const ['notifications', 'уведомления'],
+        groupKey: 'settings_group_general',
+      ),
+    if (BatteryLimit.existsHere)
+      row(
+        'keep_writing',
+        'menu_keep_writing',
+        'desc_keep_writing',
+        Icons.screen_lock_portrait_outlined,
+        const ['battery', 'background', 'lock', 'батарея', 'фон', 'блокировка'],
         groupKey: 'settings_group_general',
       ),
     // ── Advanced ────────────────────────────────────────────────────────────
