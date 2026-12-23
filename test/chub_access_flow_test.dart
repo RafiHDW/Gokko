@@ -110,6 +110,75 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('Google signs in through a pop-up over the login page', (
+    tester,
+  ) async {
+    catalog.verified.add('fresh-key');
+    final app = await open(tester);
+    await app.tap(find.byType(CatalogCard).first);
+    await app.tap(signIn);
+
+    expect(await site.openPopup(7), isTrue);
+    await app.settle();
+    expect(site.popups, [7]);
+    expect(site.opened.first, 'https://chub.ai/login');
+    expect(site.views, 2, reason: 'the login page stays loaded behind it');
+    expect(close, findsNothing);
+
+    site.closePopup(7);
+    await app.settle();
+    expect(site.popups, isEmpty);
+    expect(sheet, findsOneWidget);
+    expect(close, findsOneWidget);
+
+    site.answers[chubSessionProbeJs] = '{"token":"fresh-key"}';
+    await tester.pump(const Duration(seconds: 1));
+    await app.settle();
+    expect(sheet, findsNothing);
+    expect(account(app).apiKey, 'fresh-key');
+    await app.finish();
+  });
+
+  testWidgets('back leaves the pop-up, not the login', (tester) async {
+    final app = await open(tester);
+    await app.tap(find.byType(CatalogCard).first);
+    await app.tap(signIn);
+
+    await site.openPopup(1);
+    await app.settle();
+    await app.tap(
+      find.descendant(
+        of: sheet,
+        matching: find.byIcon(Icons.arrow_back_rounded),
+      ),
+    );
+    expect(site.popups, isEmpty);
+    expect(sheet, findsOneWidget);
+
+    await site.openPopup(2);
+    await app.settle();
+    await app.back();
+    expect(site.popups, isEmpty);
+    expect(sheet, findsOneWidget);
+
+    await app.back();
+    expect(sheet, findsNothing);
+    await app.finish();
+  });
+
+  testWidgets('a pop-up opened over another takes its place', (tester) async {
+    final app = await open(tester);
+    await app.tap(find.byType(CatalogCard).first);
+    await app.tap(signIn);
+    await site.openPopup(1);
+    await app.settle();
+    await site.openPopup(2);
+    await app.settle();
+    expect(site.popups, [2]);
+    expect(site.opened.whereType<String>(), hasLength(1));
+    await app.finish();
+  });
+
   testWidgets('a signed-in account verifies its age, and keeps its key', (
     tester,
   ) async {

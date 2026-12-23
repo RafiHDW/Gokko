@@ -31,6 +31,34 @@ class FakeChatPage extends InAppWebViewPlatform {
   final List<String?> opened = [];
   final List<_FakeController> _controllers = [];
 
+  /// The views on screen, by the pop-up they show; null is an ordinary page.
+  final Map<int?, PlatformInAppWebViewWidgetCreationParams> _shown = {};
+
+  /// The pop-ups on screen now.
+  List<int> get popups => _shown.keys.nonNulls.toList();
+
+  /// The page opens a pop-up. Answers whether the app took it.
+  Future<bool?> openPopup(int id) async {
+    final params = _shown[null]!;
+    if (params.initialSettings?.supportMultipleWindows != true) return false;
+    return params.onCreateWindow?.call(
+      params.controllerFromPlatform!(_controllers.first),
+      CreateWindowAction(
+        windowId: id,
+        isForMainFrame: true,
+        request: URLRequest(url: WebUri('https://accounts.example/signin')),
+      ),
+    );
+  }
+
+  /// The pop-up closes itself, as Google's does when it is done.
+  void closePopup(int id) {
+    final params = _shown[id]!;
+    params.onCloseWindow?.call(
+      params.controllerFromPlatform!(_controllers.last),
+    );
+  }
+
   /// How many native views were created. One per chat visit; a second one while
   /// the chat stays open means the page was thrown away.
   int get views => _controllers.length;
@@ -137,15 +165,22 @@ class _FakeViewHostState extends State<_FakeViewHost> {
     super.initState();
     final controller = _FakeController(widget.page);
     widget.page._controllers.add(controller);
-    widget.page.opened.add(
-      widget.params.initialUrlRequest?.url?.toString(),
-    );
+    widget.page._shown[widget.params.windowId] = widget.params;
+    widget.page.opened.add(widget.params.initialUrlRequest?.url?.toString());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.params.onWebViewCreated?.call(
         widget.params.controllerFromPlatform!(controller),
       );
     });
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.page._shown[widget.params.windowId], widget.params)) {
+      widget.page._shown.remove(widget.params.windowId);
+    }
+    super.dispose();
   }
 
   @override
