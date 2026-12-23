@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/battery_limit.dart';
 import '../../../core/platform/system_settings.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/menu_group.dart';
@@ -89,7 +90,28 @@ class _GeneralGroup extends SettingsGroup {
               onTap: SystemSettings.openNotificationSettings,
             ),
           ),
+        if (ref.watch(batteryLimitProvider).exists)
+          highlightIf('keep_writing', highlightId, const _KeepWritingRow()),
       ],
+    );
+  }
+}
+
+/// Shows whether Android lets a reply finish while the phone is locked. The
+/// setting itself is Android's, so tapping opens Android's own popup or list.
+class _KeepWritingRow extends ConsumerWidget {
+  const _KeepWritingRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final limit = ref.watch(batteryLimitProvider);
+    final lifted = ref.watch(batteryLimitLiftedProvider).value;
+    return MenuItem(
+      icon: Icons.screen_lock_portrait_outlined,
+      label: 'menu_keep_writing'.tr(),
+      subtitle: 'desc_keep_writing'.tr(),
+      value: lifted == null ? null : (lifted ? 'on' : 'off').tr(),
+      onTap: lifted ?? false ? limit.openSettings : limit.askToLift,
     );
   }
 }

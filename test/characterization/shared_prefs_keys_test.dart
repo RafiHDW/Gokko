@@ -292,6 +292,7 @@ void main() {
         'onboarding_replaced_connection_id',
         'setup_checklist',
         'notification_ask',
+        'keep_writing_ask',
         'chat_last_keyboard_height',
         'magic_drawer_items',
         'magic_drawer_deleted_items',
