@@ -376,6 +376,7 @@
   "keep_writing_ask_body": "Когда телефон заблокирован, Android может остановить Gokko посреди ответа. Нажмите «Да», затем «Разрешить», и ответ допишется. Это расходует чуть больше заряда.",
   "keep_writing_ask_yes": "Да",
   "keep_writing_ask_no": "Нет, спасибо",
+  "onboarding_battery_later": "Это можно изменить в любой момент в настройках Gokko.",
   "menu_app_settings": "Настройки Gokko",
   "menu_app_settings_hint": "Генерация, тема, язык и другие параметры",
   "menu_api_settings": "Подключение",

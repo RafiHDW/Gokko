@@ -3,8 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../platform/battery_limit.dart';
 
-/// Decides when to offer lifting the battery limit: once, after the user left
-/// the app while a reply was being written.
+/// Decides when to offer lifting the battery limit. Setup asks new users. This
+/// is for everyone setup did not ask: once, after they left the app while a
+/// reply was being written.
 ///
 /// The mark is saved, not kept in memory. If Android closes the app while the
 /// phone is locked, the next launch still asks.
@@ -26,6 +27,16 @@ class KeepWritingAsk {
       await prefs.setString(prefsKey, _pending);
     } catch (error) {
       debugPrint('BATTERY: saving the ask failed: $error');
+    }
+  }
+
+  /// Call when setup asked: nothing is left to offer.
+  Future<void> markAsked() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(prefsKey, _done);
+    } catch (error) {
+      debugPrint('BATTERY: saving the answer failed: $error');
     }
   }
 
