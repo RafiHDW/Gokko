@@ -142,6 +142,7 @@
 .note h3 { margin-bottom: 0.3rem; font-size: 1.55rem; }
 .note.ink h3 { color: var(--gold); }
 .note p + p { margin-top: 0.6rem; }
+.note.wide { grid-column: 2 / -1; }
 
 .memory { height: 490px; }
 .memory .mirelle { left: 0; width: 38%; }
@@ -186,7 +187,7 @@
 
 .questions { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr) minmax(0, 1fr); }
 .asked {
-  grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  grid-row: span 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 0.9rem; padding: 1.4rem; text-align: center;
 }
 .asked img { width: min(190px, 60%); height: auto; border: 4px solid var(--ink); border-radius: 50%; }
@@ -279,6 +280,7 @@
   .backup .figure { right: 1%; bottom: 142px; height: 56%; }
   .backup .bubble { left: 3%; top: 5%; max-width: 170px; }
 
+  .note.wide { grid-column: auto; }
   .asked { grid-row: auto; flex-direction: row; justify-content: flex-start; padding: 1rem 1.2rem; text-align: left; }
   .asked img { width: 74px; }
 }
