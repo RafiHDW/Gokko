@@ -13,7 +13,7 @@ Scope: one-page landing (Persuade) plus a docs reader (Read) for the plugin and 
 
 THESIS: The landing page is a manga chapter. Every feature is a panel, and the characters act it out. It replaced the visual-novel scene, which read as odd and machine-written.
 
-OWN-WORLD: White paper, #111 ink, and one spot colour, Yamabuki #F2B544. Thick square panels with thin gutters, screentone dots and speed lines. Reggae One for headings and shouting, Comic Neue for everything else, both self-hosted. No rounded cards, no icons-in-tiles, no gradients.
+OWN-WORLD: Night by default: near-black page, dark panels, bone lines. Day is white paper with #111 ink. Both have one spot colour, Yamabuki #F2B544. Thick square panels with thin gutters, screentone dots and speed lines. Reggae One for headings and shouting, Comic Neue for everything else, both self-hosted. No rounded cards, no icons-in-tiles, no gradients.
 
 STORY: A JanitorAI person sees what Gokko is, that setup is 3 steps, that their characters can come along, and then everything else it does. The last panel is the download. Docs are one tap away for tinkerers.
 
@@ -24,4 +24,5 @@ RULES:
 - Text-only panels are fine. A small panel beats a big empty one.
 - Copy is short, plain and a bit silly, in Rafi's voice. No feature the released app does not have (cloud sync and built-in presets are out).
 - One motion moment: the big ご slams in. Still under reduced motion.
+- Night and day share one set of colour tokens in `site.css`. At night, speech bubbles stay bright with black text, and the black-ink cast gets a light edge. The sun/moon button sits left of Questions and the choice is remembered; the device setting is ignored.
 - Docs share the logo, fonts and colours, but stay calm: no panels, no characters.
