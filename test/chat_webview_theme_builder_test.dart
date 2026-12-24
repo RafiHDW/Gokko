@@ -59,6 +59,7 @@ void main() {
     String avatarStyle = 'compact',
     BannerCrop avatarBannerCrop = BannerCrop.initial,
     bool solidSurfaces = false,
+    bool dialogueColorOff = false,
     ThemeData? appTheme,
   }) async {
     late Map<String, String> theme;
@@ -88,6 +89,7 @@ void main() {
                 avatarStyle: avatarStyle,
                 avatarBannerCrop: avatarBannerCrop,
                 solidSurfaces: solidSurfaces,
+                dialogueColorOff: dialogueColorOff,
                 colorScheme: appTheme?.colorScheme,
                 glazeColors: appTheme?.extension<GlazeColors>(),
               ),
@@ -119,6 +121,16 @@ void main() {
         appTheme: AppTheme.dark(explicit));
     expect(theme['user-quote-color'], '#abcdef');
     expect(theme['user-italic-color'], '#123456');
+  });
+
+  testWidgets('dialogue color off leaves the theme colors in place', (
+    tester,
+  ) async {
+    final on = await buildTheme(tester);
+    final off = await buildTheme(tester, dialogueColorOff: true);
+    expect(on['chat-dialogue-color'], isEmpty);
+    expect(off['chat-dialogue-color'], 'currentcolor');
+    expect(off['char-quote-color'], on['char-quote-color']);
   });
 
   testWidgets('solid light themes style chat controls and metadata', (

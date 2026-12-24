@@ -50,6 +50,7 @@ class ChatTextScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preset = ref.watch(themeProvider.select((s) => s.activePreset));
+    final dialogueOff = preset.dialogueColorOff ?? false;
     final colors = context.colors;
     final text = colors.charText ?? context.cs.onSurface;
     final topPad = DetachedShellHost.drawsChrome(context)
@@ -66,11 +67,14 @@ class ChatTextScreen extends ConsumerWidget {
       String labelKey,
       String? chosen,
       Color shown,
-      ThemePreset Function(ThemePreset p, String? hex) set,
-    ) => MenuItem(
+      ThemePreset Function(ThemePreset p, String? hex) set, {
+      ThemeColorOff? off,
+    }) => MenuItem(
       iconWidget: _Swatch(shown),
       label: labelKey.tr(),
-      value: chosen == null ? 'chat_text_auto'.tr() : chosen.toUpperCase(),
+      value: off != null && off.selected
+          ? off.label
+          : chosen?.toUpperCase() ?? 'chat_text_auto'.tr(),
       onTap: () => showThemeColorPicker(
         context,
         label: labelKey.tr(),
@@ -79,6 +83,7 @@ class ChatTextScreen extends ConsumerWidget {
         palette: [..._textTints, ...kStarterAccents.keys],
         allowNull: true,
         nullLabel: 'chat_text_auto'.tr(),
+        off: off,
         onChanged: (hex) =>
             update((p) => set(p, hex == null || hex.isEmpty ? null : hex)),
       ),
@@ -166,10 +171,22 @@ class ChatTextScreen extends ConsumerWidget {
                         colorRow(
                           'chat_text_color_dialogue',
                           preset.charQuoteColor,
-                          colors.charQuote ?? text,
+                          dialogueOff ? text : colors.charQuote ?? text,
                           (p, hex) => p.copyWith(
                             userQuoteColor: hex,
                             charQuoteColor: hex,
+                            dialogueColorOff: null,
+                          ),
+                          off: (
+                            label: 'off'.tr(),
+                            selected: dialogueOff,
+                            onSelect: () => update(
+                              (p) => p.copyWith(
+                                userQuoteColor: null,
+                                charQuoteColor: null,
+                                dialogueColorOff: true,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -228,6 +245,7 @@ class ChatTextScreen extends ConsumerWidget {
     charItalicColor: null,
     userQuoteColor: null,
     charQuoteColor: null,
+    dialogueColorOff: null,
   );
 
   static String _fontLabel(ThemePreset p) => switch (p.chatFontMode) {

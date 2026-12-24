@@ -86,9 +86,11 @@ void main() {
       chatTextColor: '#AABBCC',
       boldColor: '#DDEEFF',
       codeColor: '#FFEEDD',
+      dialogueColorOff: true,
     );
     expect(themePresetFromStoredJson(preset.toJson()), preset);
     expect(kGlazeDefault.toJson(), isNot(contains('boldColor')));
+    expect(kGlazeDefault.toJson(), isNot(contains('dialogueColorOff')));
 
     final colors = AppTheme.dark(preset).extension<GlazeColors>()!;
     expect(colors.userText, const Color(0xFFAABBCC));

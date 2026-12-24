@@ -33,6 +33,7 @@ class ChatWebViewThemeInput {
     this.textBgOpacity = 0.0,
     this.solidSurfaces = false,
     this.chatTextColor,
+    this.dialogueColorOff = false,
     this.glazeColors,
     this.colorScheme,
   });
@@ -77,6 +78,9 @@ class ChatWebViewThemeInput {
   /// The message text color chosen on the Chat text screen, which the default
   /// layout draws on the page itself. Null leaves it on the page's own.
   final Color? chatTextColor;
+
+  /// Dialogue takes the color of the text around it instead of its own.
+  final bool dialogueColorOff;
 
   /// Optional non-animated colors resolved directly from the active
   /// [ThemePreset]. When provided, [ChatWebViewThemeBuilder.build] uses them
@@ -140,6 +144,7 @@ class ChatWebViewThemeBuilder {
       'char-italic-color': _colorHex(glaze.charItalic ?? cs.primary),
       // Empty removes the variable, so the text around them shows through.
       'chat-text-color': _optionalHex(input.chatTextColor),
+      'chat-dialogue-color': input.dialogueColorOff ? 'currentcolor' : '',
       'user-bold-color': _optionalHex(glaze.userBold),
       'char-bold-color': _optionalHex(glaze.charBold),
       'user-code-color': _optionalHex(glaze.userCode),

@@ -259,7 +259,7 @@ export function convertFontElements(root) {
     const style = font.getAttribute('style');
     if (style) {
       span.className = 'font-style-block';
-      span.setAttribute('style', style);
+      span.setAttribute('style', color ? `color:${color};${style}` : style);
     } else if (color) {
       span.className = 'font-color-block';
       span.setAttribute('style', `color:${color}`);
@@ -279,5 +279,21 @@ export function convertFontElements(root) {
     if (!carried) continue;
     const own = (inner.getAttribute('style') || '').replace(/;?\s*$/, '');
     inner.setAttribute('style', own ? `${own}; ${carried}` : carried);
+  }
+}
+
+/** Colours that hand the element the colour around it instead of its own. */
+const NOT_A_COLOR = /^(?:inherit|unset|currentcolor)$/i;
+
+/**
+ * Marks the inline elements the author gave a text colour, so the stylesheet
+ * lets it through to the dialogue and emphasis inside them. A block's colour
+ * is left out: on a card's container it is the body text, and dialogue in the
+ * card should still stand out from it.
+ */
+export function markOwnColors(root) {
+  for (const element of root.querySelectorAll('[style]')) {
+    const color = isPhrasing(element) && element.style.color;
+    if (color && !NOT_A_COLOR.test(color)) element.setAttribute('data-own-color', '');
   }
 }

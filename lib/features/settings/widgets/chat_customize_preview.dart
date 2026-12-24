@@ -18,6 +18,7 @@ class ChatCustomizePreview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preset = ref.watch(themeProvider.select((s) => s.activePreset));
+    final dialogueOff = preset.dialogueColorOff ?? false;
     final font = ref.watch(chatFontStyleProvider);
     final colors = context.colors;
     final cs = context.cs;
@@ -159,7 +160,7 @@ class ChatCustomizePreview extends ConsumerWidget {
                       ),
                       (
                         'chat_customize_preview_quote'.tr(),
-                        colors.charQuote,
+                        dialogueOff ? colors.charText : colors.charQuote,
                         false,
                       ),
                     ]),
@@ -169,7 +170,7 @@ class ChatCustomizePreview extends ConsumerWidget {
                     body: text([
                       (
                         'chat_customize_preview_reply'.tr(),
-                        colors.userQuote,
+                        dialogueOff ? colors.userText : colors.userQuote,
                         false,
                       ),
                     ]),

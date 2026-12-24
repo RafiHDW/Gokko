@@ -182,6 +182,7 @@ String _chatWebViewThemeSyncKey(
     preset.chatTextColor,
     preset.boldColor,
     preset.codeColor,
+    preset.dialogueColorOff,
     preset.surfaceOpacity,
     preset.surfaceBlur,
     preset.uiFontWeight,

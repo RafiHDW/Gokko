@@ -546,6 +546,32 @@ long _t_ = a * b * c;</pre>`,
     text: `<style>.nlc-label { display: inline-block; width: 3ch; white-space: normal; }</style>
 <div class="nlc"><span class="nlc-label">Союзники</span></div>`,
   },
+  {
+    id: 'inline-tag-colours',
+    title: 'Dialogue and emphasis inside coloured inline tags',
+    origin: 'Preset regexes, cards and models colour dialogue with a tag around ' +
+      'the quotes; the theme\'s dialogue and italic colours painted over it',
+    text: `<span style="color: rgb(1, 2, 3)">"Span *soft* **loud**" *aside*</span>
+
+<b style="color: rgb(1, 2, 3)">"Bold tag"</b>
+
+<font style="color: rgb(1, 2, 3)">"Styled font"</font>
+
+<font color="#010203" style="letter-spacing: 1px">"Font with both"</font>
+
+<span style="color: rgb(1, 2, 3)"><u>"Nested"</u></span>`,
+  },
+  {
+    id: 'uncoloured-tags-keep-theme-colour',
+    title: 'Dialogue inside tags that set no text colour of their own',
+    origin: 'The other half of inline-tag-colours: a card\'s container colour is ' +
+      'its body text, and a background is not a text colour',
+    text: `<div style="color: rgb(1, 2, 3)">"In a card" *aside*</div>
+
+<span style="background-color: rgb(1, 2, 3)">"On a background"</span>
+
+<span style="color: inherit">"Inheriting"</span>`,
+  },
 ];
 
 /** Cards whose first chunks must already render as a card, not as raw tags. */

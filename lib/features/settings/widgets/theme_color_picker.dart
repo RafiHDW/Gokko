@@ -38,6 +38,9 @@ String colorToHex(Color c) {
   return '#$r$g$b'.toUpperCase();
 }
 
+/// "No color of its own", offered next to the automatic color.
+typedef ThemeColorOff = ({String label, bool selected, VoidCallback onSelect});
+
 /// Opens the theme color picker overlay with an optional live chat preview
 /// stacked above it. Constrained to [_kPickerMaxWidth] on wide/desktop screens.
 Future<void> showThemeColorPicker(
@@ -49,6 +52,7 @@ Future<void> showThemeColorPicker(
   required bool allowNull,
   required String nullLabel,
   required ValueChanged<String?> onChanged,
+  ThemeColorOff? off,
   bool allowGradient = false,
   String? gradient,
   ValueChanged<String?>? onGradientChanged,
@@ -70,6 +74,7 @@ Future<void> showThemeColorPicker(
           allowNull: allowNull,
           nullLabel: nullLabel,
           onChanged: onChanged,
+          off: off,
           allowGradient: allowGradient,
           gradient: gradient,
           onGradientChanged: onGradientChanged,
@@ -90,6 +95,7 @@ class ThemeColorPickerOverlay extends StatefulWidget {
   final bool allowNull;
   final String nullLabel;
   final ValueChanged<String?> onChanged;
+  final ThemeColorOff? off;
   final bool allowGradient;
   final String? gradient;
   final ValueChanged<String?>? onGradientChanged;
@@ -103,6 +109,7 @@ class ThemeColorPickerOverlay extends StatefulWidget {
     required this.allowNull,
     required this.nullLabel,
     required this.onChanged,
+    this.off,
     this.allowGradient = false,
     this.gradient,
     this.onGradientChanged,
@@ -199,6 +206,7 @@ class _ThemeColorPickerOverlayState extends State<ThemeColorPickerOverlay> {
                           allowNull: widget.allowNull,
                           nullLabel: widget.nullLabel,
                           onChanged: widget.onChanged,
+                          off: widget.off,
                           onClose: _close,
                           allowGradient: widget.allowGradient,
                           gradient: widget.gradient,
@@ -228,6 +236,7 @@ class ThemeColorPickerSheet extends ConsumerStatefulWidget {
   final bool allowNull;
   final String nullLabel;
   final ValueChanged<String?> onChanged;
+  final ThemeColorOff? off;
   final Future<void> Function() onClose;
   final bool allowGradient;
   final String? gradient;
@@ -246,6 +255,7 @@ class ThemeColorPickerSheet extends ConsumerStatefulWidget {
     required this.nullLabel,
     required this.onChanged,
     required this.onClose,
+    this.off,
     this.allowGradient = false,
     this.gradient,
     this.onGradientChanged,
@@ -263,7 +273,10 @@ class ThemeColorPickerSheet extends ConsumerStatefulWidget {
 class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
   late TextEditingController _hexCtrl;
   late String _committedHex;
+
+  /// No color is chosen: automatic, or none at all when [_isOff].
   bool _isAuto = false;
+  bool _isOff = false;
   bool _hasEditedCustom = false;
   List<String> _recentCustomHexes = const [];
   String? _error;
@@ -298,7 +311,8 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
             ? parseHexColor(widget.palette.first)
             : const Color(0xFFC42A4A));
 
-    _isAuto = widget.allowNull && parsedInitial == null;
+    _isOff = widget.off?.selected ?? false;
+    _isAuto = _isOff || (widget.allowNull && parsedInitial == null);
     _committedHex = _isAuto ? '' : colorToHex(seedColor);
     _hexCtrl = TextEditingController(text: _committedHex);
     _loadChannelsFromColor(seedColor);
@@ -518,6 +532,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
         _error = null;
         if (widget.allowNull && !_gradientMode) {
           _isAuto = true;
+          _isOff = false;
           _committedHex = '';
         }
       });
@@ -536,13 +551,23 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
   }
 
   void _selectAuto() {
+    _clearColor(off: false);
+    widget.onChanged(null);
+  }
+
+  void _selectOff(ThemeColorOff choice) {
+    _clearColor(off: true);
+    choice.onSelect();
+  }
+
+  void _clearColor({required bool off}) {
     setState(() {
       _isAuto = true;
+      _isOff = off;
       _committedHex = '';
       _error = null;
       _hexCtrl.clear();
     });
-    widget.onChanged(null);
   }
 
   Future<void> _loadCustomColorHistory() async {
@@ -670,7 +695,11 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                             Text(
                               _gradientMode
                                   ? '${_gAngle.round()}°'
-                                  : (_isAuto ? widget.nullLabel : _committedHex),
+                                  : !_isAuto
+                                  ? _committedHex
+                                  : _isOff
+                                  ? widget.off!.label
+                                  : widget.nullLabel,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -733,10 +762,18 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
               runSpacing: 8,
               children: [
                 if (widget.allowNull && !_gradientMode)
-                  _AutoSwatchButton(
-                    selected: _isAuto,
+                  _IconSwatchButton(
+                    icon: Icons.auto_awesome,
+                    selected: _isAuto && !_isOff,
                     tooltip: widget.nullLabel,
                     onTap: _selectAuto,
+                  ),
+                if (widget.off case final off? when !_gradientMode)
+                  _IconSwatchButton(
+                    icon: Icons.format_color_reset_rounded,
+                    selected: _isAuto && _isOff,
+                    tooltip: off.label,
+                    onTap: () => _selectOff(off),
                   ),
                 for (final hex in paletteSwatches)
                   _ColorSwatchCircle(
@@ -1251,12 +1288,14 @@ class _ColorSwatchCircle extends StatelessWidget {
   }
 }
 
-class _AutoSwatchButton extends StatelessWidget {
+class _IconSwatchButton extends StatelessWidget {
+  final IconData icon;
   final bool selected;
   final String tooltip;
   final VoidCallback onTap;
 
-  const _AutoSwatchButton({
+  const _IconSwatchButton({
+    required this.icon,
     required this.selected,
     required this.tooltip,
     required this.onTap,
@@ -1285,7 +1324,7 @@ class _AutoSwatchButton extends StatelessWidget {
               ),
             ),
             child: Icon(
-              Icons.auto_awesome,
+              icon,
               size: 16,
               color: selected ? cs.primary : cs.onSurfaceVariant,
             ),

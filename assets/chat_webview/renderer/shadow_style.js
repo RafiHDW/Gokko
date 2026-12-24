@@ -37,18 +37,18 @@ const BASE_STYLE = `
   }
   .glaze-message .chat-quote,
   .glaze-message .chat-quote-text {
-    color: var(--current-quote-color, var(--quote-color, #C42A4A));
+    color: var(--chat-dialogue-color,
+      var(--current-quote-color, var(--quote-color, #C42A4A)));
   }
-  .glaze-message .font-color-block .chat-quote,
-  .glaze-message .font-color-block .chat-quote-text,
-  .glaze-message .font-color-block .chat-italic { color: inherit; }
+  .glaze-message :is(.font-color-block, [data-own-color])
+    :is(.chat-quote, .chat-quote-text, .chat-italic) { color: inherit; }
   .glaze-message .chat-italic {
     color: var(--current-italic-color, var(--italic-color, #888));
     font-style: italic;
   }
   /* Emphasis inside dialogue stays dialogue: italic, in the quote colour. */
   .glaze-message .chat-quote-text .chat-italic { color: inherit; }
-  :where(.glaze-message) :where(.chat-quote-text, .font-color-block) strong { color: inherit; }
+  :where(.glaze-message) :where(.chat-quote-text, .font-color-block, [data-own-color]) strong { color: inherit; }
   :where(.glaze-message) a { color: var(--primary-color, #C42A4A); text-decoration: underline; }
   :where(.glaze-message) img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
   /* Media Chromium lays out at a fixed intrinsic width. An audio element is
@@ -486,8 +486,13 @@ export function inStyleLayer(name, css) {
   return HAS_LAYERS && css ? `@layer ${name} {\n${css}\n}` : css;
 }
 
+// Outside the layers: the overlay because a card must not undo it, the tag
+// colour because a theme must not. That one has no specificity at all, so any
+// rule in the card's own CSS still wins over it.
 const CORE_STYLE = `
   .glaze-message .glaze-message-overlay { display: contents; }
+  :where([data-own-color])
+    :where(.chat-quote, .chat-quote-text, .chat-italic, strong) { color: inherit; }
 `;
 
 export const SHADOW_STYLE =

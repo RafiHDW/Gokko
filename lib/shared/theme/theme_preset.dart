@@ -69,6 +69,9 @@ abstract class ThemePreset with _$ThemePreset {
     @JsonKey(includeIfNull: false) String? chatTextColor,
     @JsonKey(includeIfNull: false) String? boldColor,
     @JsonKey(includeIfNull: false) String? codeColor,
+    // True draws dialogue like the text around it, for presets and cards that
+    // color it themselves. Null, never false, when it is colored.
+    @JsonKey(includeIfNull: false) bool? dialogueColorOff,
     @Default('system') dynamic uiFontSize,
     @Default(400) int uiFontWeight,
     @Default(0) double uiLetterSpacing,

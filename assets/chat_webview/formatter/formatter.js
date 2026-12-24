@@ -29,6 +29,7 @@ import {
   FormattedElements,
   convertFontElements,
   formatContainer,
+  markOwnColors,
   parseHtml,
   replacePlaceholders,
 } from './dom_format.js';
@@ -157,6 +158,7 @@ export class Formatter {
     });
 
     convertFontElements(tree);
+    markOwnColors(tree);
     return this._serialize(tree);
   }
 
