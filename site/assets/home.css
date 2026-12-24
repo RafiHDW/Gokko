@@ -2,14 +2,13 @@
 
 /* ── panels ────────────────────────────────────────────────────────── */
 
-.panel { position: relative; border: var(--line) solid var(--ink); background: var(--paper); overflow: clip; }
+.panel { position: relative; border: var(--line) solid var(--edge); background: var(--paper); color: var(--ink); overflow: clip; }
 .panel.ink { background: var(--solid); color: var(--on-solid); }
 .panel.gold { background: var(--gold); color: var(--black); }
-.tone { background-image: radial-gradient(circle, var(--dots) 1.25px, transparent 1.5px); background-size: 7px 7px; }
-.tone-dark { background-image: radial-gradient(circle, var(--dots) 2.1px, transparent 2.4px); background-size: 7px 7px; }
+.tone { background-image: radial-gradient(circle, var(--black) 1.25px, transparent 1.5px); background-size: 7px 7px; }
+.tone-dark { background-image: radial-gradient(circle, var(--black) 2.1px, transparent 2.4px); background-size: 7px 7px; }
 .row { display: grid; gap: var(--gap); margin-bottom: var(--gap); }
 .art { position: absolute; inset: 0; width: 100%; height: 100%; }
-:root:not([data-theme='day']) img.art:not(.drawing) { filter: invert(1); opacity: 0.5; }
 .caption {
   position: absolute; z-index: 4; padding: 0.55rem 0.85rem 0.6rem;
   background: var(--paper); color: var(--ink); border: 3px solid var(--ink); text-wrap: balance;
@@ -17,13 +16,12 @@
 .caption :is(h2, h3) { font-size: 1.42rem; margin-bottom: 0.15rem; }
 .button {
   display: inline-block; padding: 0.8rem 1.25rem 0.85rem;
-  background: var(--button); color: var(--on-button); border: 3px solid var(--button);
+  background: var(--black); color: var(--paper); border: 3px solid var(--black);
   font: 400 1.08rem/1.2 var(--display); text-decoration: none;
   transition: background 0.15s, color 0.15s, transform 0.3s var(--ease);
 }
-.button:hover { background: var(--bubble); color: var(--black); transform: rotate(-1.5deg) scale(1.03); }
+.button:hover { background: var(--paper); color: var(--black); transform: rotate(-1.5deg) scale(1.03); }
 .button:active { transform: none; }
-.action .button { --button: var(--black); --on-button: #fff; }
 
 /* ── speech ────────────────────────────────────────────────────────── */
 
@@ -33,12 +31,12 @@
   position: absolute; z-index: 3; isolation: isolate;
   width: max-content; max-width: min(330px, 80%);
   padding: 1.2rem 2.1rem 1.25rem;
-  background: var(--bubble); color: var(--black); border: 3.5px solid var(--black); border-radius: 50%;
+  background: var(--paper); color: var(--black); border: 3.5px solid var(--black); border-radius: 50%;
   font-size: 1.16rem; line-height: 1.3; text-align: center; text-wrap: balance;
 }
 .bubble.drawn { background: none; border-color: transparent; }
 .bubble svg { position: absolute; inset: -3.5px; z-index: -1; width: calc(100% + 7px); height: calc(100% + 7px); overflow: visible; }
-.bubble path, .headline path { fill: var(--bubble); stroke: var(--black); }
+.bubble path, .headline path { fill: var(--paper); stroke: var(--black); }
 .bubble path { stroke-width: 3.5px; stroke-linejoin: round; }
 .bubble.shout { padding: 1.75rem 2.3rem; font: 400 1.5rem/1.15 var(--display); }
 .bubble.shout path { stroke-linejoin: miter; }
@@ -46,7 +44,7 @@
 /* A line with nobody in the panel to say it: a plain box, no tail. */
 .said {
   position: absolute; z-index: 3; width: max-content; max-width: min(310px, 80%);
-  padding: 0.7rem 1.1rem 0.75rem; background: var(--bubble); color: var(--black);
+  padding: 0.7rem 1.1rem 0.75rem; background: var(--paper); color: var(--black);
   border: 3.5px solid var(--black); border-radius: 20px;
   font-size: 1.16rem; line-height: 1.3; text-wrap: balance;
 }
@@ -54,10 +52,10 @@
 
 /* ── opening page ──────────────────────────────────────────────────── */
 
-/* Three slanted panels share one box. Each .cell is the ink outline and its
+/* Three slanted panels share one box. Each .cell is the outline and its
    child the paper inside, both cut by the same slanted line. */
 .splash { position: relative; height: calc(100svh - 62px - 14px); min-height: 600px; max-height: 860px; margin-bottom: var(--gap); }
-.cell { position: absolute; inset: 0; background: var(--ink); }
+.cell { position: absolute; inset: 0; background: var(--edge); }
 .cell > div { position: absolute; inset: 0; background-color: var(--paper); }
 .cell-main { clip-path: polygon(0 0, 66% 0, 55% 76%, 0 76%); }
 .cell-main > div { clip-path: polygon(4px 4px, calc(66% - 5px) 4px, calc(55% - 5px) calc(76% - 4px), 4px calc(76% - 4px)); }
@@ -88,7 +86,7 @@
 .phone-clip { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .phone-clip img {
   position: absolute; right: 2.6%; top: 5%; height: 100%; width: auto; rotate: 4deg;
-  border: 6px solid var(--black); border-radius: 30px; box-shadow: 0 0 0 5px var(--bubble);
+  border: 6px solid var(--black); border-radius: 30px; box-shadow: 0 0 0 5px var(--paper);
 }
 .action {
   position: absolute; left: 2.6%; bottom: 0; z-index: 4;
@@ -108,7 +106,7 @@
 }
 .cards img {
   position: absolute; bottom: -6%; left: 22%; width: 56%; height: auto;
-  border: 5px solid var(--black); border-radius: 14px; box-shadow: 0 0 0 4px var(--bubble);
+  border: 5px solid var(--black); border-radius: 14px; box-shadow: 0 0 0 4px var(--paper);
 }
 .cards img:nth-child(1) { transform: translateX(-45%) rotate(-13deg); }
 .cards img:nth-child(2) { transform: translateX(45%) rotate(12deg); }
@@ -143,10 +141,6 @@
 .scene { height: 480px; }
 .scene .caption { left: 14px; bottom: 14px; max-width: min(23rem, calc(100% - 28px)); }
 .figure { position: absolute; bottom: -4px; z-index: 2; height: auto; max-width: none; user-select: none; }
-/* The cast is black ink on nothing: a light edge keeps dark hair off the night. */
-:root:not([data-theme='day']) .figure {
-  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink));
-}
 
 .note { padding: 1.3rem 1.5rem 1.5rem; text-wrap: pretty; }
 .note h3 { margin-bottom: 0.3rem; font-size: 1.55rem; }
@@ -236,7 +230,7 @@
   /* The slanted panels become three plain ones, headline first. */
   .splash { display: grid; gap: var(--gap); height: auto; min-height: 0; max-height: none; }
   .cell-phone, .cell-action { display: none; }
-  .cell-main, .phone-clip { position: relative; inset: auto; clip-path: none; border: var(--line) solid var(--ink); overflow: clip; }
+  .cell-main, .phone-clip { position: relative; inset: auto; clip-path: none; border: var(--line) solid var(--edge); overflow: clip; }
   .cell-main > div { clip-path: none; }
   .cell-main { height: 98vw; }
   .cell-main .art { width: 100%; height: 100%; }
@@ -244,7 +238,7 @@
   .headline { left: 50%; top: 12px; width: 86%; translate: -50% 0; }
   .action {
     position: static; order: 2; flex-wrap: wrap; gap: 0.8rem; width: auto; height: auto;
-    padding: 1.1rem; background: var(--gold); border: var(--line) solid var(--ink);
+    padding: 1.1rem; background: var(--gold); border: var(--line) solid var(--edge);
   }
   .action p { flex: 1 0 100%; }
   .phone-clip { order: 3; height: 640px; }
