@@ -673,3 +673,42 @@ test('emphasis inside dialogue keeps the quote colour', async ({ page }) => {
   expect(shape.innerColor).toBe(shape.quoteColor);
   expect(shape.narrationColor).not.toBe(shape.quoteColor);
 });
+
+/** Text and colour of everything the app itself colours in the message. */
+const appColoured = (page) => page.evaluate(() =>
+  Array.from(window.harness.currentRoot()
+    .querySelectorAll('.chat-quote, .chat-quote-text, .chat-italic, strong'))
+    .map((el) => ({ text: el.textContent, color: getComputedStyle(el).color })));
+
+test('an inline tag with its own colour keeps it over dialogue and emphasis', async ({ page }) => {
+  await render(page, card('inline-tag-colours').text);
+  const plain = await appColoured(page);
+  expect(plain.length).toBeGreaterThan(15);
+  expect(plain.filter((el) => el.color !== 'rgb(1, 2, 3)')).toEqual([]);
+
+  // A theme's stylesheet ranks above the app's, and the tag above both.
+  await page.evaluate(async () => {
+    const { inStyleLayer } = await import('/assets/chat_webview/renderer/shadow_style.js');
+    const style = document.createElement('style');
+    style.textContent = inStyleLayer('glaze-theme',
+      '.glaze-message .chat-quote-text, .glaze-message .chat-italic, ' +
+      '.glaze-message strong { color: rgb(9, 9, 9); }');
+    window.harness.currentRoot().before(style);
+  });
+  const themed = await appColoured(page);
+  expect(themed.filter((el) => el.color !== 'rgb(1, 2, 3)')).toEqual([]);
+});
+
+test('a card can still style emphasis inside its coloured tag', async ({ page }) => {
+  await render(page, '<style>.x em { color: rgb(7, 8, 9); }</style>' +
+    '<span class="x" style="color: rgb(1, 2, 3)">a *b* c</span>');
+  const [em] = await appColoured(page);
+  expect(em).toEqual({ text: 'b', color: 'rgb(7, 8, 9)' });
+});
+
+test('a tag without a text colour of its own keeps the theme\'s', async ({ page }) => {
+  await render(page, card('uncoloured-tags-keep-theme-colour').text);
+  const shown = await appColoured(page);
+  expect(shown.map((el) => el.text)).toContain('Inheriting');
+  expect(shown.filter((el) => el.color === 'rgb(1, 2, 3)')).toEqual([]);
+});

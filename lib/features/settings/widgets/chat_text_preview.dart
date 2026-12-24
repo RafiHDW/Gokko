@@ -18,6 +18,9 @@ class ChatTextPreview extends ConsumerWidget {
     final bubbles = ref.watch(
       themeProvider.select((s) => s.activePreset.chatLayout == 'bubble'),
     );
+    final dialogueOff = ref.watch(
+      themeProvider.select((s) => s.activePreset.dialogueColorOff ?? false),
+    );
     final colors = context.colors;
     final cs = context.cs;
 
@@ -57,7 +60,7 @@ class ChatTextPreview extends ConsumerWidget {
           ),
           TextSpan(
             text: 'chat_text_dialogue'.tr(),
-            style: TextStyle(color: quote),
+            style: TextStyle(color: dialogueOff ? null : quote),
           ),
         ],
       ),

@@ -1682,8 +1682,13 @@ a layer beats one inside whatever the selectors, so a card's
 `.frame { border-image: … }` is not undone by the app's `.glaze-message img`
 or by an imported Tavo theme's `.glaze-message i` — rules no card can be
 expected to out-specify. Prose the card does not style is still formatted by
-the app and the theme. One rule stays outside the layers, because a card's CSS
-must not undo it: the overlay layer of INV-MR6 is `display: contents`.
+the app and the theme. Two rules stay outside the layers. The overlay layer of
+INV-MR6 is `display: contents`, which a card's CSS must not undo. And an inline
+tag the author gave a text colour (`data-own-color`, set by `markOwnColors` in
+`formatter/dom_format.js`) keeps it over the dialogue, italic and bold inside
+it, which a theme's CSS must not undo; that rule has no specificity, so any
+rule in the message's own CSS still wins. A block's colour is not one of these:
+on a card's container it is the body text, and dialogue still stands out.
 
 An engine without cascade layers (Safari before 15.4) would drop an `@layer`
 block whole, so it gets the sheets unlayered, in the same order; the app's

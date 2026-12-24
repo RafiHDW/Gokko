@@ -96,6 +96,42 @@ void main() {
     expect(find.text('Auto'), findsOneWidget);
   });
 
+  testWidgets('Off is its own choice next to Auto', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final emitted = <String?>[];
+    var off = 0;
+
+    await tester.pumpWidget(
+      wrap(
+        ThemeColorPickerSheet(
+          label: 'Dialogue color',
+          current: '#336699',
+          palette: palette,
+          allowNull: true,
+          nullLabel: 'Auto',
+          off: (label: 'Off', selected: false, onSelect: () => off++),
+          onChanged: emitted.add,
+          onClose: () async {},
+        ),
+        prefs,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.format_color_reset_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('#336699'), findsNothing);
+    expect(off, 1);
+    expect(emitted, isEmpty);
+
+    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.pumpAndSettle();
+    expect(find.text('Auto'), findsOneWidget);
+    expect(emitted, [null]);
+  });
+
   testWidgets('desktop overlay constrains picker sheet width to <= 520px', (
     tester,
   ) async {

@@ -1550,6 +1550,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         avatarBannerCrop: widget.avatarBannerCrop,
         solidSurfaces: preset.usesSolidSurfaces,
         chatTextColor: preset.chatTextParsed,
+        dialogueColorOff: preset.dialogueColorOff ?? false,
         glazeColors: directScheme == null
             ? null
             : GlazeColors.fromPreset(

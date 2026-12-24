@@ -65,5 +65,11 @@ for (const layout of ['default', 'bubble']) {
       expect(m.bold).toBe(m.text);
       expect(m.code).toBe(m.text);
     }
+
+    // Off: dialogue is drawn like the text around it, and back again.
+    const off = await read({ ...base, 'chat-dialogue-color': 'currentcolor' });
+    for (const m of off) expect(m.quote).toBe(m.text);
+    const on = await read({ ...base, 'chat-dialogue-color': '' });
+    for (const m of on) expect(m.quote).toBe('rgb(32, 32, 32)');
   });
 }
