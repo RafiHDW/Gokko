@@ -29,18 +29,15 @@
 /* Night is the default. theme.js puts data-theme="day" on <html>. */
 :root {
   --page: #100e14;
-  --paper: #1e1b24;
   --ink: #ece7dc;          /* lines and text */
   --solid: #08070b;        /* filled panels and code */
   --on-solid: #ece7dc;
-  --bubble: #ece7dc;       /* speech stays bright, with black text */
-  --dots: #4a4555;
-  --button: #f2b544;
-  --on-button: #111;
   --tint: #2b2734;
   --quote: #30281a;
   --rule: #4a4555;
-  --black: #111;           /* the same day and night: on gold and in bubbles */
+  --edge: #fff;            /* outline of a panel, seen against the page */
+  --paper: #fff;           /* from here on, the same day and night */
+  --black: #111;
   --gold: #f2b544;
   --grey: #555;
   --display: 'Reggae One', system-ui, sans-serif;
@@ -51,22 +48,19 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: dark;
 }
-:root[data-theme='day'] {
+:root[data-theme='day'] { --edge: #111; }
+/* The home page's panels are lit all night: only the page around them goes dark. */
+:root[data-theme='day'], .panel, .splash {
   --page: #fff;
-  --paper: #fff;
   --ink: #111;
   --solid: #111;
   --on-solid: #fff;
-  --bubble: #fff;
-  --dots: #111;
-  --button: #111;
-  --on-button: #fff;
   --tint: #f1f1f1;
   --quote: #fdf0d5;
   --rule: #bbb;
   color-scheme: light;
 }
-/* One picture for each: only the one that fits is loaded and shown. */
+/* The sun and the moon on the button. */
 :root[data-theme='day'] .night-only, :root:not([data-theme='day']) .day-only { display: none; }
 
 * { box-sizing: border-box; margin: 0; }
@@ -108,7 +102,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.14; t
 .theme svg { width: 26px; height: 26px; fill: var(--gold); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 @media (hover: hover) {
   .theme:hover { background: var(--gold); }
-  .theme:hover svg { fill: var(--bubble); stroke: var(--black); }
+  .theme:hover svg { fill: var(--paper); stroke: var(--black); }
 }
 
 .footer {
