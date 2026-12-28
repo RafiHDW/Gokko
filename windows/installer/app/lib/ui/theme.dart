@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'strings.dart';
+
 /// Gokko's default dark palette (from `lib/shared/theme/messenger_palette.dart`
 /// and `lib/shared/theme/ui_scale.dart`), trimmed to what setup draws.
 abstract final class SetupColors {
@@ -58,7 +60,7 @@ TextStyle setupText({
   final family = fontFamily ?? 'Inter';
   return TextStyle(
     fontFamily: family,
-    fontFamilyFallback: fontFamilyFallback,
+    fontFamilyFallback: fontFamilyFallback ?? S.of.fontFallback,
     fontSize: size,
     fontWeight: weight,
     color: color,
@@ -93,6 +95,7 @@ ThemeData setupTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: 'Inter',
+    fontFamilyFallback: S.of.fontFallback,
     scaffoldBackgroundColor: SetupColors.canvas,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: SetupColors.accent,
@@ -489,7 +492,11 @@ class SetupPathText extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style:
             style ??
-            setupText(size: 12.5, weight: FontWeight.w500, color: SetupColors.text),
+            setupText(
+              size: 12.5,
+              weight: FontWeight.w500,
+              color: SetupColors.text,
+            ),
       ),
     );
   }

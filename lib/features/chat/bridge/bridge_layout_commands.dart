@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:easy_localization/easy_localization.dart';
+
 import 'chat_bridge_controller.dart';
 import 'chat_overlay_blur_region.dart';
 import 'message_control_labels.dart';
@@ -102,6 +104,7 @@ class LayoutBridgeCommands {
       'disableStreamAutoScroll': disableStreamAutoScroll,
       'studioEnabled': studioEnabled,
       'controlLabels': messageControlLabels(),
+      'languageTag': 'page_language_tag'.tr(),
     });
     return _host.callJs('setMessageSettings', json);
   }

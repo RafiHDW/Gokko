@@ -127,14 +127,18 @@ Future<void> _deleteVersion(
 /// When the message was sent and what it cost, for the line under the menu's
 /// title: `14:32 · 8.2s · 412 tokens · 51.3 t/s`. Leaves out what [settings]
 /// hides; null when nothing is left.
-String? messageInfoLine(ChatMessage message, AppSettings settings) {
+String? messageInfoLine(
+  ChatMessage message,
+  AppSettings settings, {
+  String? locale,
+}) {
   final sentAt = message.timestamp;
   final tokens = message.tokens ?? 0;
   final parts = [
     if (sentAt != null && sentAt > 0)
-      DateFormat.yMMMd().add_Hm().format(
-        DateTime.fromMillisecondsSinceEpoch(sentAt),
-      ),
+      DateFormat.yMMMd(
+        locale,
+      ).add_Hm().format(DateTime.fromMillisecondsSinceEpoch(sentAt)),
     if (!settings.hideGenerationTime)
       if (message.genTime case final time? when time.isNotEmpty && time != '0s')
         time,
@@ -382,6 +386,7 @@ void showMessageContextMenu({
               hideTokenCount: preset.hideTokenCount ?? settings.hideTokenCount,
               hideTps: preset.hideTps ?? settings.hideTps,
             ),
+            locale: Localizations.maybeLocaleOf(context)?.toLanguageTag(),
           ),
     items: items,
   );

@@ -3901,5 +3901,6 @@
   "saucepan_field_handle": "Логин",
   "saucepan_field_password": "Пароль",
   "saucepan_use_token": "Войти с этим токеном",
-  "saucepan_field_token": "Токен доступа"
+  "saucepan_field_token": "Токен доступа",
+  "page_language_tag": "ru"
 }

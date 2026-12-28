@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:glaze_flutter/core/constants/app_languages.dart';
 import 'package:glaze_flutter/app.dart';
 import 'package:glaze_flutter/core/services/generation_notification_service.dart';
 
@@ -80,7 +81,7 @@ Widget _buildApp(
 ) => UncontrolledProviderScope(
   container: container,
   child: EasyLocalization(
-    supportedLocales: const [Locale('en'), Locale('ru')],
+    supportedLocales: appLocales,
     path: 'assets/translations',
     fallbackLocale: const Locale('en'),
     child: GlazeApp(

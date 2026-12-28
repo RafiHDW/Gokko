@@ -3,22 +3,29 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/core/constants/app_languages.dart';
+
 /// The glossary is content, not code, and nothing else checks it. A term that
 /// exists in one language and not the other is an article a reader simply does
 /// not get, and a `[[link]]` to a term that was renamed is a dead end inside
 /// the article that needed it most.
 void main() {
   final en = _Glossary('assets/translations/glossary_en.json');
-  final ru = _Glossary('assets/translations/glossary_ru.json');
+  final all = [
+    for (final code in appLanguages.keys)
+      _Glossary('assets/translations/glossary_$code.json'),
+  ];
 
-  test('every glossary term exists in both languages', () {
+  test('every glossary term exists in every language', () {
     expect(en.termIds, isNotEmpty);
-    expect(ru.termIds, en.termIds);
-    expect(ru.categoryIds, en.categoryIds);
+    for (final glossary in all) {
+      expect(glossary.termIds, en.termIds, reason: glossary.path);
+      expect(glossary.categoryIds, en.categoryIds, reason: glossary.path);
+    }
   });
 
-  test('the tokenizer estimate is explained in both languages', () {
-    for (final glossary in [en, ru]) {
+  test('the tokenizer estimate is explained in every language', () {
+    for (final glossary in all) {
       final desc = glossary.descOf('token-estimate');
       expect(desc, contains('o200k_base'), reason: glossary.path);
       expect(desc, contains('[[token'), reason: glossary.path);
@@ -26,7 +33,7 @@ void main() {
   });
 
   test('every term link points at a term that exists', () {
-    for (final glossary in [en, ru]) {
+    for (final glossary in all) {
       for (final entry in glossary.links.entries) {
         for (final target in entry.value) {
           expect(
@@ -54,13 +61,15 @@ void main() {
     expect(dangling, isEmpty);
   });
 
-  test('a term sits under the same categories in both languages', () {
+  test('a term sits under the same categories in every language', () {
     // The two files had drifted: EN cross-listed `chat-session` and
     // `connections` under Characters as well as Chat, and filed
     // `character-hiding` under Characters, where RU had all three under Chat
     // alone. A reader browsing by category therefore found a different glossary
     // depending on their language, even though every article existed in both.
-    expect(ru.placements, en.placements);
+    for (final glossary in all) {
+      expect(glossary.placements, en.placements, reason: glossary.path);
+    }
   });
 
   test('a term listed under two categories says the same thing twice', () {
@@ -68,7 +77,7 @@ void main() {
     // Characters and Chat in EN. Two articles under one id that have *drifted*
     // are not: the id is what a link resolves to, and which copy a reader gets
     // would then depend on the order of the file.
-    for (final glossary in [en, ru]) {
+    for (final glossary in all) {
       for (final id in glossary.termIds) {
         final copies = glossary.copiesOf(id).toSet();
         expect(

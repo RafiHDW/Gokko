@@ -4,9 +4,11 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/app_runtime.dart';
+import 'core/constants/app_languages.dart';
 import 'core/db/app_db.dart';
 import 'core/db/database_file.dart';
 import 'core/debug/perf_debug.dart';
@@ -17,6 +19,7 @@ import 'core/services/backup/backup_sync_history.dart';
 import 'core/services/credentials/secret_box.dart';
 import 'core/services/data_folder_migration.dart';
 import 'core/services/dev_mode_flag_migration.dart';
+import 'core/services/start_language.dart';
 import 'core/services/swipe_regeneration_default.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
@@ -47,7 +50,12 @@ Future<void> main() async {
   await SecretBox.init();
   // Before anything below stores a preference: it has to see an empty install.
   try {
-    await SwipeRegenerationDefault.markNewInstall();
+    if (await SwipeRegenerationDefault.markNewInstall()) {
+      await StartLanguage.remember(
+        await SharedPreferences.getInstance(),
+        WidgetsBinding.instance.platformDispatcher.locale,
+      );
+    }
   } catch (error, stackTrace) {
     FlutterError.reportError(
       FlutterErrorDetails(
@@ -144,9 +152,9 @@ Future<void> main() async {
   final libraryTooNew = await _isLibraryTooNew();
   runApp(
     EasyLocalization(
-      supportedLocales: const [Locale('en'), Locale('ru')],
+      supportedLocales: appLocales,
       path: 'assets/translations',
-      fallbackLocale: const Locale('en'),
+      fallbackLocale: const Locale(fallbackAppLanguage),
       child: _RestartableApp(key: _appKey, libraryTooNew: libraryTooNew),
     ),
   );

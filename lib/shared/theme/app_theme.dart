@@ -298,25 +298,42 @@ class AppTheme {
   static ThemeData dark(
     ThemePreset preset, {
     String? fontFamily = kNeueMontrealFontFamily,
+    List<String>? fontFamilyFallback,
     ColorScheme? dynamicScheme,
     Color? accent,
   }) {
-    return _build(preset, true, fontFamily, dynamicScheme, accent);
+    return _build(
+      preset,
+      true,
+      fontFamily,
+      fontFamilyFallback,
+      dynamicScheme,
+      accent,
+    );
   }
 
   static ThemeData light(
     ThemePreset preset, {
     String? fontFamily = kNeueMontrealFontFamily,
+    List<String>? fontFamilyFallback,
     ColorScheme? dynamicScheme,
     Color? accent,
   }) {
-    return _build(preset, false, fontFamily, dynamicScheme, accent);
+    return _build(
+      preset,
+      false,
+      fontFamily,
+      fontFamilyFallback,
+      dynamicScheme,
+      accent,
+    );
   }
 
   static ThemeData _build(
     ThemePreset preset,
     bool isDark,
     String? requestedFontFamily,
+    List<String>? systemFallback,
     ColorScheme? dynamicScheme,
     Color? accent,
   ) {
@@ -328,6 +345,9 @@ class AppTheme {
         ? null
         : requestedFontFamily;
     final usesNeueMontreal = fontFamily == kNeueMontrealFontFamily;
+    final fallback = usesNeueMontreal
+        ? [kInterFontFamily, ...?systemFallback]
+        : systemFallback;
     final corner = preset.cornerScale.clamp(0.0, 4.0);
     final avatar = preset.avatarRoundness.clamp(0.0, 1.0);
     final colorScheme = colorSchemeFor(
@@ -374,6 +394,7 @@ class AppTheme {
       ),
       visualDensity: VisualDensity.compact,
       fontFamily: fontFamily,
+      fontFamilyFallback: fallback,
     );
 
     final theme = base.copyWith(
@@ -523,12 +544,7 @@ class AppTheme {
       textTheme: _applySafe(
         base.typography.englishLike
             .merge(base.textTheme)
-            .apply(
-              fontFamily: fontFamily,
-              fontFamilyFallback: usesNeueMontreal
-                  ? const [kInterFontFamily]
-                  : null,
-            ),
+            .apply(fontFamily: fontFamily, fontFamilyFallback: fallback),
         bodyColor: colorScheme.onSurface,
         heroColor: !glaze && solid && isDark
             ? Colors.white

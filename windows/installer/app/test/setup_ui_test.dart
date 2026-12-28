@@ -8,6 +8,7 @@ import 'package:glaze_setup/src/controller.dart';
 import 'package:glaze_setup/src/demo.dart';
 import 'package:glaze_setup/src/engine.dart';
 import 'package:glaze_setup/ui/setup_window.dart';
+import 'package:glaze_setup/ui/strings.dart';
 import 'package:glaze_setup/ui/theme.dart';
 
 void main() {
@@ -92,7 +93,10 @@ void main() {
     // Failed page with copy feedback.
     c
       ..phase = SetupPhase.failed
-      ..error = const FileSystemException('Access is denied', r'C:\x\Gokko.exe');
+      ..error = const FileSystemException(
+        'Access is denied',
+        r'C:\x\Gokko.exe',
+      );
     c.onStep(SetupStep.files);
     await pumpSetup(tester, c, disableAnimations: true);
     await tester.pump();
@@ -117,5 +121,40 @@ void main() {
     await tester.tap(find.byType(SetupCheckbox));
     await tester.pumpAndSettle();
     expect(c.deleteData, isTrue);
+  });
+
+  testWidgets('every page fits in Chinese', (tester) async {
+    final system = S.of;
+    S.of = const S(SetupLanguage.zh);
+    addTearDown(() => S.of = system);
+
+    Future<SetupController> open(SetupMode mode) async {
+      final c = SetupController(
+        args: SetupArgs(demo: true, mode: mode),
+        engine: DemoEngine(pace: 0),
+      );
+      await c.load();
+      await pumpSetup(tester, c, disableAnimations: true);
+      await tester.pump();
+      return c;
+    }
+
+    final c = await open(SetupMode.install);
+    expect(find.text('安装文件夹'), findsOneWidget);
+    for (final (phase, text) in [
+      (SetupPhase.working, '关闭 Gokko'),
+      (SetupPhase.done, '打开 Gokko'),
+      (SetupPhase.failed, '复制详情'),
+    ]) {
+      c
+        ..phase = phase
+        ..waitingForApp = phase == SetupPhase.working
+        ..error = const FileSystemException('Access is denied');
+      c.onStep(SetupStep.files);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(text), findsOneWidget, reason: '$phase');
+    }
+    await open(SetupMode.uninstall);
+    expect(find.text('同时删除我的数据'), findsOneWidget);
   });
 }

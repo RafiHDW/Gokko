@@ -3845,5 +3845,6 @@
   "saucepan_field_handle": "Username",
   "saucepan_field_password": "Password",
   "saucepan_use_token": "Log in with this token",
-  "saucepan_field_token": "Access token"
+  "saucepan_field_token": "Access token",
+  "page_language_tag": "en"
 }

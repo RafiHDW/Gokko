@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:glaze_flutter/core/constants/app_languages.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 
@@ -58,7 +59,7 @@ Future<void> pumpK8(
       ProviderScope(
         overrides: overrides,
         child: EasyLocalization(
-          supportedLocales: const [Locale('en'), Locale('ru')],
+          supportedLocales: appLocales,
           path: 'assets/translations',
           assetLoader: const _Strings(),
           fallbackLocale: const Locale('en'),

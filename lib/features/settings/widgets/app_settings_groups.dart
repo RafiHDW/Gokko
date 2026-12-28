@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_languages.dart';
 import '../../../core/platform/battery_limit.dart';
 import '../../../core/platform/system_settings.dart';
 import '../../../shared/theme/app_colors.dart';
@@ -69,7 +70,7 @@ class _GeneralGroup extends SettingsGroup {
           MenuItem(
             icon: Icons.language_outlined,
             label: 'menu_language'.tr(),
-            value: settings.language == 'en' ? 'English' : 'Русский',
+            value: appLanguages[settings.language],
             onTap: () => showLanguagePicker(context, ref, settings),
           ),
         ),
