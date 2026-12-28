@@ -10,7 +10,10 @@ import '../constants/build_channel.dart';
 import '../utils/platform_paths.dart';
 
 /// The preferences file `shared_preferences` keeps on Windows, in the
-/// application support folder (`%APPDATA%\<CompanyName>\<ProductName>`).
+/// application support folder: `%APPDATA%\Gokko`, because `Runner.rc` leaves
+/// CompanyName empty. Builds from before that (#92) used
+/// `%APPDATA%\com.glazer\Gokko` or `…\Glaze-R`, where [copyLegacyPreferences]
+/// does not look: no published release did.
 const preferencesFileName = 'shared_preferences.json';
 
 /// The Windows product name before the Gokko rename. It named the folder the
