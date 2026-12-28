@@ -4,9 +4,9 @@ import 'package:path/path.dart' as p;
 
 /// Finds the pictures under `generated/` that chats still show.
 ///
-/// Nothing writes to that folder any more, but messages from before in-chat
-/// image generation was removed point into it. Pictures no chat refers to are
-/// left out of a backup.
+/// Pictures drawn under replies live there, and so do those of messages from
+/// older versions. Pictures no chat refers to are left out of a backup, scene
+/// backgrounds among them: those are drawn again.
 class GeneratedPictures {
   static const folder = 'generated';
 

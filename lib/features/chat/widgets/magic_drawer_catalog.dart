@@ -86,6 +86,12 @@ List<MagicDrawerItemDef> buildMagicDrawerItems() => [
     icon: Icons.widgets_outlined,
     category: MagicDrawerCategory.tools,
   ),
+  MagicDrawerItemDef(
+    id: 'images',
+    label: 'images_title'.tr(),
+    icon: Icons.brush_outlined,
+    category: MagicDrawerCategory.tools,
+  ),
 ];
 
 /// The catalog entry for [id], or null when a stored layout or a pinned button

@@ -7,6 +7,7 @@ import '../db/repositories/summary_repo.dart';
 import '../models/api_config.dart';
 import '../models/chat_message.dart';
 import '../models/summary_block.dart';
+import '../utils/image_tag_markup.dart';
 import 'aux_llm_client.dart';
 import 'inline_media.dart';
 import 'macro_engine.dart';
@@ -669,7 +670,7 @@ class SummaryService {
       if (msg.role == 'user') {
         buf.writeln('${_name(msg.personaName, user)}: ${msg.content}');
       } else if (msg.role == 'assistant') {
-        buf.writeln('$char: ${msg.content}');
+        buf.writeln('$char: ${ImageTagMarkup.withoutMarkers(msg.content)}');
       }
     }
     return buf.toString();

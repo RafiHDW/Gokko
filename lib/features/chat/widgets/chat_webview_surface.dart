@@ -49,7 +49,7 @@ class ChatWebViewSurface extends ConsumerStatefulWidget {
     required this.bgDim,
     required this.chatBgMode,
     required this.chatBgColor,
-    required this.chatBgAvatarPath,
+    required this.chatBgFilePath,
     required this.bottomInset,
     required this.onBridgeReady,
     required this.onInitWebView,
@@ -86,7 +86,7 @@ class ChatWebViewSurface extends ConsumerStatefulWidget {
   /// Chat-area background source: inherit, color, avatar, or custom.
   final String chatBgMode;
   final Color? chatBgColor;
-  final String? chatBgAvatarPath;
+  final String? chatBgFilePath;
   final double bottomInset;
 
   /// Called after the surface has safely wired the JavaScript bridge.
@@ -227,9 +227,11 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
 
   Widget _background(BuildContext context) {
     return ChatBackground(
+      // Another chat's scene is no scene change.
+      key: ValueKey(widget.sessionId),
       mode: widget.chatBgMode,
       color: widget.chatBgColor,
-      avatarPath: widget.chatBgAvatarPath,
+      filePath: widget.chatBgFilePath,
       imageBytes: widget.bgImageBytes,
       blur: widget.bgBlur,
       dim: widget.bgDim,

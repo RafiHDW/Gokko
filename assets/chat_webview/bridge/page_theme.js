@@ -133,15 +133,78 @@ export function setChatFont(fontFamily, fontDataUrl, fontSize, letterSpacing) {
   }
 }
 
+/* Resolves once [url] can be drawn without a gap; false when it cannot. */
+async function loadPicture(url) {
+  const img = new Image();
+  img.src = url;
+  try {
+    await img.decode();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /** The background image and noise layers at the bottom of the page. */
 export class BackgroundLayers {
+  /* The app fades its own copy over the same time
+   * (`ChatBackground.sceneFade`). */
+  static fadeMs = 1200;
+
   constructor() {
+    this._fade = null;
     this._bgBlurToken = null;
     this._bgBlurCache = null;
     this._noiseCache = new Map();
   }
 
-  setImage(url, blur) {
+  /* Shows [url]; with [fade], the picture on screen turns into it slowly. */
+  setImage(url, blur, fade = false) {
+    this._endFade();
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (fade && url && !still) this._fadeTo(url, blur);
+    else this._setNow(url, blur);
+  }
+
+  /* The new picture is loaded and blurred before anything moves, and the old
+   * one stays whole underneath: fading both would let what is behind the page
+   * show halfway. A picture that cannot be loaded changes nothing. */
+  async _fadeTo(url, blur) {
+    const fade = { old: null, animation: null };
+    this._fade = fade;
+    const b = Math.max(0, Number(blur) || 0);
+    const key = `${b}|${url}`;
+    if (b > 0) {
+      const dataUrl = await this._preBlurImage(url, b);
+      if (dataUrl) this._bgBlurCache = { key, dataUrl };
+    }
+    const shown = this._bgBlurCache?.key === key ? this._bgBlurCache.dataUrl : url;
+    if (!(await loadPicture(shown)) || this._fade !== fade) return;
+
+    const before = document.getElementById('bg-layer');
+    if (before && before.style.display !== 'none') {
+      fade.old = before.cloneNode(false);
+      fade.old.id = 'bg-layer-old';
+      before.before(fade.old);
+    }
+    this._setNow(url, blur);
+    const layer = document.getElementById('bg-layer');
+    fade.animation = layer.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: BackgroundLayers.fadeMs, easing: 'ease-in-out' },
+    );
+    fade.animation.onfinish = () => { if (this._fade === fade) this._endFade(); };
+  }
+
+  /* Settles a fade on its new picture, or drops one that has not begun. */
+  _endFade() {
+    const fade = this._fade;
+    this._fade = null;
+    fade?.animation?.cancel();
+    fade?.old?.remove();
+  }
+
+  _setNow(url, blur) {
     // Duplicate the app background inside the WebView so its own
     // backdrop-filter blur regions have real pixels to sample — CSS
     // backdrop-filter can't see the natively-composited Flutter layer

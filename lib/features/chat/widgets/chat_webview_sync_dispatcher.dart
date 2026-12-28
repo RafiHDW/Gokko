@@ -192,6 +192,10 @@ class ChatWebViewSyncDispatcher {
 
     _maybeUpdateMemoryBook(bridge: bridge, old: old, current: current);
 
+    // Before the switch below returns: each chat can have a scene of its own,
+    // and the switch only replaces the messages.
+    _maybeApplyBackgroundImage(bridge: bridge, old: old, current: current);
+
     if (current.charId != old.charId || current.sessionId != old.sessionId) {
       // The actual session switch is performed by the caller; we just
       // record the rising edge of `wasBusy` so the post-switch
@@ -218,7 +222,6 @@ class ChatWebViewSyncDispatcher {
     }
 
     _maybeApplyTheme(bridge: bridge, old: old, current: current);
-    _maybeApplyBackgroundImage(bridge: bridge, old: old, current: current);
     _maybeApplyBackgroundNoise(bridge: bridge, old: old, current: current);
     _maybeApplyChatFont(bridge: bridge, old: old, current: current);
     _maybeApplySelectionMode(bridge: bridge, old: old, current: current);
@@ -381,7 +384,13 @@ class ChatWebViewSyncDispatcher {
     if (current.bgImagePath != old.bgImagePath ||
         current.bgBlur != old.bgBlur ||
         current.bgDim != old.bgDim) {
-      bridge.setBackgroundImage(current.bgImagePath, current.bgBlur.toInt());
+      bridge.setBackgroundImage(
+        current.bgImagePath,
+        current.bgBlur.toInt(),
+        // The story moved on in this chat; opening another one just shows it.
+        fade:
+            current.chatBgMode == 'scene' && current.sessionId == old.sessionId,
+      );
       bridge.applyTheme({'bg-dim': current.bgDim.toStringAsFixed(2)});
     }
   }
@@ -744,6 +753,7 @@ class ChatWebViewWidgetFields {
     required this.charAvatarPath,
     required this.personaAvatarPath,
     required this.bgImagePath,
+    this.chatBgMode = 'inherit',
     required this.bgBlur,
     required this.bgDim,
     required this.bgNoiseOpacity,
@@ -811,6 +821,7 @@ class ChatWebViewWidgetFields {
   final String? charAvatarPath;
   final String? personaAvatarPath;
   final String? bgImagePath;
+  final String chatBgMode;
   final double bgBlur;
   final double bgDim;
   final double bgNoiseOpacity;

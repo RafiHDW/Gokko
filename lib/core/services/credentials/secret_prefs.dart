@@ -21,6 +21,7 @@ extension SecretPrefs on SharedPreferences {
     'gz_dc_device',
     'gz_imggen_api_key',
     'gz_embedding_key',
+    'gz_swarm_token',
   };
 
   /// Settings documents (JSON) with a key among other fields: only the key

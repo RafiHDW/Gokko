@@ -139,7 +139,7 @@ class ChatCustomizePreview extends ConsumerWidget {
             ChatBackground(
               mode: preset.chatBgMode,
               color: preset.chatBgColorParsed,
-              avatarPath: avatarPath,
+              filePath: avatarPath,
               imageBytes: preset.chatBgMode == 'custom'
                   ? ref.watch(chatBgImageBytesProvider)
                   : ref.watch(bgImageBytesProvider),

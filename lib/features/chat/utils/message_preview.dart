@@ -1,4 +1,5 @@
 import '../../../core/models/chat_message.dart';
+import '../../../core/utils/image_tag_markup.dart';
 
 /// Finds the completed assistant message without falling back to another turn.
 ChatMessage? findNotificationMessage(
@@ -29,7 +30,7 @@ String? buildMessagePreview(ChatMessage message) {
     if (content.isNotEmpty) {
       // Asterisks are emphasis and action narration — both are part of the
       // reply, so only the markers go and the words they wrap stay.
-      final text = content
+      final text = ImageTagMarkup.withoutMarkers(content)
           .replaceAll(RegExp(r'\*+'), '')
           .replaceAll(RegExp(r'==[^=]+=='), '')
           .replaceAll(RegExp(r'<[^>]+>'), '')

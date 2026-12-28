@@ -100,6 +100,7 @@ class PromptPayloadBuilder {
     bool skipVectorSearch = false,
     bool Function()? shouldAbort,
     CancelToken? cancelToken,
+    List<RuntimePromptBlock> extraRuntimePromptBlocks = const [],
   }) async {
     final inputs = await collectGenerationContext(
       charId: charId,
@@ -109,6 +110,7 @@ class PromptPayloadBuilder {
       skipVectorSearch: skipVectorSearch,
       shouldAbort: shouldAbort,
       cancelToken: cancelToken,
+      extraRuntimePromptBlocks: extraRuntimePromptBlocks,
     );
     final preset = await _resolveOrdinaryPreset(
       inputs,

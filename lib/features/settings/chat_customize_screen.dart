@@ -18,6 +18,7 @@ import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
+import '../image_gen/image_gen_settings.dart';
 import 'chat_text_screen.dart';
 import 'widgets/chat_customize_preview.dart';
 import 'widgets/chat_layout_picker.dart';
@@ -56,7 +57,12 @@ class ChatCustomizeScreen extends ConsumerWidget {
         ? 8.0
         : MediaQuery.paddingOf(context).top + 76;
     final mode = preset.chatBgMode;
+    // Pictures drawn from the story go over whatever is chosen here.
+    final drawn = ref.watch(
+      imageGenSettingsProvider.select((s) => s.value?.backgrounds ?? false),
+    );
     final hasImage = switch (mode) {
+      _ when drawn => true,
       'color' => false,
       'custom' => preset.hasChatBgImage,
       'avatar' => true,

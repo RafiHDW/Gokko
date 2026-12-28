@@ -9,6 +9,7 @@ import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/utils/think_tags.dart';
 import 'package:glaze_flutter/features/chat/services/reply_error_fix.dart';
 import 'package:glaze_flutter/features/chat/services/reply_issue.dart';
+import 'package:glaze_flutter/features/image_gen/message_pictures.dart';
 
 part 'chat_message_mapper.freezed.dart';
 
@@ -43,6 +44,10 @@ abstract class ChatMessageMapperContext with _$ChatMessageMapperContext {
     /// Mirrors `ChatState.continuationTargetId`; drives the `Continuing…`
     /// footer on that bubble (INV-CM6).
     String? continuationTargetId,
+
+    /// Whether the pictures a message marked are on their way, so that their
+    /// markers show a placeholder instead of nothing.
+    bool Function(ChatMessage message)? picturesComing,
   }) = _ChatMessageMapperContext;
 }
 
@@ -192,7 +197,14 @@ class ChatMessageMapper {
     // marker in storage, and the next render would have nothing left to match.
     // The stored content rides along whenever it differs so `startEdit` can
     // open the source instead of the rendering.
-    final displayText = stripThinkTags(content);
+    final strippedText = stripThinkTags(content);
+    final displayText = m.isError
+        ? strippedText
+        : MessagePictures.onPage(
+            m,
+            strippedText,
+            coming: ctx.picturesComing?.call(m) ?? false,
+          );
     // Copy and edit need the original whitespace, even for plain messages.
     final sourceText = stripThinkTags(m.content, trim: false);
     final attachments = m.storedAttachments;

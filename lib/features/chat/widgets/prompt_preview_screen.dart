@@ -28,6 +28,8 @@ import '../services/prompt_preview_post_processor.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../image_gen/image_gen_settings.dart';
+import '../../image_gen/services/picture_marker.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/tokenizer_provider.dart';
 import '../chat_provider.dart';
@@ -133,6 +135,9 @@ class _PromptPreviewScreenState extends ConsumerState<PromptPreviewScreen> {
       final payload = await builder.buildFromSession(
         charId: widget.charId,
         session: session,
+        extraRuntimePromptBlocks: pictureMarkerBlocks(
+          await ref.read(imageGenSettingsProvider.future),
+        ),
       );
       _apiConfig = payload.apiConfig;
       _sessionId = session.id;

@@ -43,7 +43,9 @@ class ThemeBridgeCommands {
   /// Background darkening is not passed here — it rides on the `bg-dim`
   /// theme variable ([applyTheme]), which paints a black overlay over the
   /// in-WebView background copy instead of making it translucent.
-  Future<void> setBackgroundImage(String? src, int blur) {
+  ///
+  /// [fade] turns the picture on screen into the new one slowly.
+  Future<void> setBackgroundImage(String? src, int blur, {bool fade = false}) {
     final url = (src == null || src.isEmpty)
         ? null
         : _host.resolveLocalFileUrl(src);
@@ -53,7 +55,7 @@ class ThemeBridgeCommands {
       'bgImage',
       (url, effectiveBlur),
       () => _host.evalJs(
-        'window.bridge?.setBackgroundImage($encoded, $effectiveBlur)',
+        'window.bridge?.setBackgroundImage($encoded, $effectiveBlur, $fade)',
       ),
     );
   }

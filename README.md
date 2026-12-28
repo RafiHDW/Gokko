@@ -23,6 +23,7 @@ I'm still actively simplifying the codebase and reworking the UI, so expect thin
 - **Long chats that cost less**: The AI rereads the chat for every reply, so a growing chat costs more and more tokens. When a chat gets long, Gokko swaps the old messages for a short summary by itself, so each reply sends less and the story stays. Your real messages stay in the chat. It's on by default and already tuned, so there's nothing to set up. Writing a summary takes a few extra requests now and then.
 - **Memory and lore**: Auto-memory (MemoryBook) that brings back what matters, lorebooks, personas, character galleries, and a built-in roleplay glossary.
 - **Plugins and catalogs**: Installable `.glzp` / Tavo `.tpg` plugins, plus built-in browsing and import from supported character catalogs.
+- **Pictures (optional)**: Connect your own [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI) and Gokko can redraw the chat background whenever the scene changes, and draw pictures right inside the replies, at the spots the AI picks. No preset changes needed. Two separate switches, both off by default.
 - **Backup**: Put everything in one file and restore it on another device to move between Android and Windows. SillyTavern `.zip` and Tavo `.tbk` backups can be imported too.
 - **Background generation**: Keep generating replies in the background and get a notification when they finish.
 
@@ -30,7 +31,7 @@ I'm still actively simplifying the codebase and reworking the UI, so expect thin
 
 Original Glaze packs a lot of power features. Gokko is trimming that surface down so the app stays fast and easy to read:
 
-- Removing heavy or niche subsystems for pure text roleplay (Studio multi-agent pipeline, ExtBlocks, in-chat image generation, built-in translator, embeddings, interactive tours, and internal dev demos).
+- Removing heavy or niche subsystems for pure text roleplay (Studio multi-agent pipeline, ExtBlocks, eight image services, built-in translator, embeddings, interactive tours, and internal dev demos).
 - Simplifying everyday screens: visible message actions instead of nested menus, cleaner lorebook defaults, and straightforward light/dark + accent color theming.
 - Focused mainly on Android and Windows.
 

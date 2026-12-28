@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../../../core/models/chat_message.dart';
+import '../../image_gen/message_pictures.dart';
 import '../bridge/chat_bridge_controller.dart';
 
 /// Pure diff between the previous and current [ChatMessage] list and
@@ -190,6 +191,7 @@ bool _needsUpdate(ChatMessage o, ChatMessage n) {
       o.agentSwipes.length != n.agentSwipes.length ||
       o.isHidden != n.isHidden ||
       o.imageHidden != n.imageHidden ||
+      !MessagePictures.sameOn(o, n) ||
       o.isTyping != n.isTyping ||
       o.isError != n.isError ||
       o.guidanceText != n.guidanceText ||

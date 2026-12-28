@@ -36,6 +36,10 @@ import 'widgets/macro_limit_sheet.dart';
 import 'widgets/output_limit_sheet.dart';
 import 'widgets/variant_picker_sheet.dart';
 import '../../shared/theme/banner_crop.dart';
+import '../image_gen/drawing_pictures_provider.dart';
+import '../image_gen/message_pictures.dart';
+import '../image_gen/scene_backgrounds_provider.dart';
+import '../image_gen/services/image_gen_service.dart';
 import '../../shared/theme/theme_font_provider.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -442,7 +446,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
     );
     final avatarPath = character?.avatarPath;
+    final sceneBg = ref.watch(sceneBackgroundPathProvider(session?.id));
     final bodyPaintsBgImage = switch (chatBg.mode) {
+      _ when sceneBg != null => true,
       'color' => false,
       'custom' => chatBg.hasCustomImage,
       'avatar' => avatarPath != null && avatarPath.isNotEmpty,
@@ -1221,6 +1227,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   ) {
     final hasImage = src.isNotEmpty;
     if (!hasImage) return;
+    final drawn = _drawnAt(messageId, blockIndex);
 
     GlazeBottomSheet.show<void>(
       context,
@@ -1241,8 +1248,72 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
             _downloadImage(src);
           },
         ),
+        if (drawn != null) ...[
+          BottomSheetItem(
+            icon: Icons.brush_outlined,
+            label: 'images_draw_again'.tr(),
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              ref
+                  .read(imageGenServiceProvider)
+                  .drawPicture(widget.charId, messageId, place: drawn.place);
+            },
+          ),
+          BottomSheetItem(
+            icon: Icons.delete_outline_rounded,
+            label: 'images_remove'.tr(),
+            isDestructive: true,
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              _changeDrawn(drawn, (pictures) => pictures.removingShown());
+            },
+          ),
+        ],
       ],
     );
+  }
+
+  /// The message and the place in it that the [blockIndex]-th picture block on
+  /// the page belongs to, or null when Gokko did not draw that one.
+  ({ChatMessage message, String place})? _drawnAt(
+    String messageId,
+    int? blockIndex,
+  ) {
+    if (blockIndex == null) return null;
+    final message = widget.state.messages
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    if (message == null) return null;
+    final place = MessagePictures.placeAt(
+      message,
+      blockIndex,
+      coming: ref.read(drawingPicturesProvider).contains(messageId),
+    );
+    return place == null ? null : (message: message, place: place);
+  }
+
+  Future<void> _changeDrawn(
+    ({ChatMessage message, String place}) drawn,
+    MessagePictures Function(MessagePictures pictures) change,
+  ) async {
+    final sessionId = widget.state.session?.id;
+    if (sessionId == null) return;
+    await ref
+        .read(chatProvider(widget.charId).notifier)
+        .changePictures(
+          sessionId: sessionId,
+          messageId: drawn.message.id,
+          swipeId: drawn.message.swipeId,
+          content: drawn.message.content,
+          place: drawn.place,
+          change: change,
+        );
+  }
+
+  void _showDrawnVariant(String messageId, int blockIndex, int variantIndex) {
+    final drawn = _drawnAt(messageId, blockIndex);
+    if (drawn == null) return;
+    _changeDrawn(drawn, (pictures) => pictures.showing(variantIndex));
   }
 
   /// Guards message sending behind an explicitly selected persona. When no
@@ -1538,7 +1609,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     // Source for the in-WebView background copy, mirroring what the Flutter
     // ChatWebViewSurface._background() paints for each chatBgMode so the
     // duplicated background matches. 'color' has no image.
+    // A background drawn from the story goes over the theme's own.
+    final sceneBg = ref.watch(
+      sceneBackgroundPathProvider(widget.state.session?.id),
+    );
     final bgPath = switch (preset.chatBgMode) {
+      _ when sceneBg != null => sceneBg,
       'custom' => preset.chatBgImage,
       'avatar' => character?.avatarPath,
       'color' => null,
@@ -1738,7 +1814,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         bgNoiseOpacity: preset.backgroundNoiseOpacity,
                         bgNoiseIntensity: preset.bgNoiseIntensity,
                         bgDim: preset.bgDim.clamp(0.0, 1.0),
-                        chatBgMode: preset.chatBgMode,
+                        chatBgMode: sceneBg != null
+                            ? 'scene'
+                            : preset.chatBgMode,
                         chatBgColor: preset.chatBgColorParsed,
                         chatFontName: fontStyle.fontFamily,
                         chatFontDataUrl: fontDataUrl,
@@ -2064,6 +2142,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         imageGenActions: ImageGenCallbacks(
                           onImgDownload: _downloadImage,
                           onImgOptions: _showImageOptionsSheet,
+                          onImgVariant: _showDrawnVariant,
                         ),
                         scrollActions: ScrollCallbacks(
                           onScrollToBottomVisibility: (visible) {

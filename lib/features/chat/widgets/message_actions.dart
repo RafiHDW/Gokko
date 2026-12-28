@@ -6,9 +6,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/llm/history_trim.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/utils/image_tag_markup.dart';
 import '../../../shared/theme/theme_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../image_gen/image_gen_settings.dart';
+import '../../image_gen/services/image_gen_service.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/app_settings_provider.dart';
 import '../chat_provider.dart';
@@ -265,8 +268,26 @@ void showMessageContextMenu({
           label: 'action_copy'.tr(),
           onTap: () {
             close();
-            Clipboard.setData(ClipboardData(text: message.content));
+            Clipboard.setData(
+              ClipboardData(
+                text: isUser
+                    ? message.content
+                    : ImageTagMarkup.withoutMarkers(message.content),
+              ),
+            );
             GlazeToast.show(context, 'chat_copied'.tr());
+          },
+        ),
+      if (!isUser &&
+          !failed &&
+          !isGenerating &&
+          (ref.read(imageGenSettingsProvider).value?.isReady ?? false))
+        BottomSheetItem(
+          icon: Icons.brush_outlined,
+          label: 'images_draw'.tr(),
+          onTap: () {
+            close();
+            ref.read(imageGenServiceProvider).drawPicture(charId, messageId);
           },
         ),
       if (!failed && !isActivelyGenerating)

@@ -16,6 +16,7 @@ import '../../shared/widgets/glaze_sheet.dart';
 import '../chat/widgets/chat_stats_sheet.dart';
 import '../menu/menu_actions.dart';
 import '../personas/persona_list_provider.dart';
+import '../image_gen/image_gen_screen.dart';
 import '../plugins/screens/plugins_screen.dart';
 import '../presets/preset_list_provider.dart';
 import '../settings/setup_screen.dart';
@@ -158,6 +159,12 @@ class ToolsScreen extends ConsumerWidget {
         label: 'menu_plugins'.tr(),
         subtitle: 'tools_plugins_subtitle'.tr(),
         onTap: () => openPluginsScreen(context),
+      ),
+      ToolTile(
+        icon: Icons.brush_outlined,
+        label: 'images_title'.tr(),
+        subtitle: 'images_subtitle'.tr(),
+        onTap: () => openImageGenScreen(context),
       ),
     ];
     final backups = ToolTile(

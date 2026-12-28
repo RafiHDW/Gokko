@@ -12,14 +12,15 @@ import '../../../shared/widgets/blurred_image.dart';
 /// when the messages keep to a narrower one (see [ChatColumnWidth]), so this
 /// one surface covers the column edge to edge.
 class ChatBackground extends StatelessWidget {
-  /// One of `color`, `avatar`, `custom` or `inherit`.
+  /// One of `color`, `avatar`, `custom`, `inherit`, or `scene` for a picture
+  /// drawn from the story.
   final String mode;
 
   /// Base fill, used when [mode] is `color`. Falls back to the theme surface.
   final Color? color;
 
-  /// Character avatar file, used when [mode] is `avatar`.
-  final String? avatarPath;
+  /// Image file, used when [mode] is `avatar` or `scene`.
+  final String? filePath;
 
   /// Decoded image for `custom` and `inherit`.
   final Uint8List? imageBytes;
@@ -31,11 +32,15 @@ class ChatBackground extends StatelessWidget {
     super.key,
     required this.mode,
     required this.color,
-    required this.avatarPath,
+    required this.filePath,
     required this.imageBytes,
     required this.blur,
     required this.dim,
   });
+
+  /// How long one scene takes to turn into the next. The page fades its own
+  /// copy over the same time (`BackgroundLayers.fadeMs`).
+  static const sceneFade = Duration(milliseconds: 1200);
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +49,8 @@ class ChatBackground extends StatelessWidget {
         : Theme.of(context).colorScheme.surface;
 
     ImageProvider? image;
-    if (mode == 'avatar') {
-      final path = avatarPath;
+    if (mode == 'avatar' || mode == 'scene') {
+      final path = filePath;
       if (path != null && path.isNotEmpty) {
         image = FileImage(File(path));
       }
@@ -53,7 +58,8 @@ class ChatBackground extends StatelessWidget {
       image = MemoryImage(imageBytes!);
     }
 
-    return Stack(
+    final layers = Stack(
+      key: ValueKey(mode == 'scene' ? filePath : null),
       fit: StackFit.expand,
       children: [
         ColoredBox(color: base),
@@ -64,6 +70,16 @@ class ChatBackground extends StatelessWidget {
           if (dim > 0) ColoredBox(color: Colors.black.withValues(alpha: dim)),
         ],
       ],
+    );
+    final still = mode != 'scene' || MediaQuery.disableAnimationsOf(context);
+    return AnimatedSwitcher(
+      duration: still ? Duration.zero : sceneFade,
+      // The old scene stays whole under the new one: fading both would let
+      // the surface behind them show halfway.
+      switchOutCurve: const Threshold(0),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: layers,
     );
   }
 }

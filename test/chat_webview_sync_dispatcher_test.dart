@@ -100,6 +100,41 @@ void main() {
     expect(bridge.themeLayouts, ['{"message":"<div>{{text}}</div>"}']);
   });
 
+  test('only a scene change within one chat fades', () {
+    List<(String?, bool)> sent({
+      required String mode,
+      String? sessionId = 's1',
+    }) {
+      final bridge = _FakeBridge();
+      final message = _assistant('a1');
+      ChatWebViewSyncDispatcher(state: ChatWebViewSyncState()).dispatch(
+        bridge: bridge,
+        old: _fields(
+          isGenerating: false,
+          messages: [message],
+          bgImagePath: 'before.png',
+        ),
+        current: _fields(
+          isGenerating: false,
+          messages: [message],
+          bgImagePath: 'after.png',
+          chatBgMode: mode,
+          sessionId: sessionId,
+        ),
+        oldMessages: [message],
+        newMessages: [message],
+        streamingId: '__streaming__',
+        appendMessage: (_) async {},
+        buildStreamingPlaceholder: () => message,
+      );
+      return bridge.backgrounds;
+    }
+
+    expect(sent(mode: 'scene'), [('after.png', true)]);
+    expect(sent(mode: 'inherit'), [('after.png', false)]);
+    expect(sent(mode: 'scene', sessionId: 's2'), [('after.png', false)]);
+  });
+
   group('ChatMessageSync', () {
     test(
       'appends persisted user message while virtual placeholder exists',
@@ -1289,6 +1324,8 @@ ChatWebViewWidgetFields _fields({
   double bottomInset = 0,
   double viewportHeight = 0,
   double nonScrollingInset = 0,
+  String? bgImagePath,
+  String chatBgMode = 'inherit',
 }) => ChatWebViewWidgetFields(
   continuationTargetId: continuationTargetId,
   isSendPending: isSendPending,
@@ -1299,7 +1336,8 @@ ChatWebViewWidgetFields _fields({
   personaName: null,
   charAvatarPath: null,
   personaAvatarPath: null,
-  bgImagePath: null,
+  bgImagePath: bgImagePath,
+  chatBgMode: chatBgMode,
   bgBlur: 0,
   bgDim: 0,
   bgNoiseOpacity: 0,
@@ -1373,6 +1411,15 @@ class _FakeBridge implements ChatBridgeController {
 
   final List<List<ChatOverlayBlurRegion>> overlayBlurCalls = [];
   final List<double> topInsets = [];
+  final List<(String?, bool)> backgrounds = [];
+
+  @override
+  Future<void> setBackgroundImage(
+    String? src,
+    int blur, {
+    bool fade = false,
+  }) async => backgrounds.add((src, fade));
+
   final List<(double, double, double)> bottomInsets = [];
   final List<String> evalCalls = [];
   final List<(String, int, bool)> searchCalls = [];

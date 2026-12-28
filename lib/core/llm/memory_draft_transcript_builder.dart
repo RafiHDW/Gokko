@@ -1,5 +1,6 @@
 import '../models/chat_message.dart';
 import '../models/preset.dart';
+import '../utils/image_tag_markup.dart';
 import 'auxiliary_timed_history.dart';
 import 'regex_service.dart';
 
@@ -65,10 +66,13 @@ class MemoryDraftTranscriptBuilder {
     required int depth,
     required int totalMessages,
   }) {
-    final transformed = scripts.isEmpty
+    final content = message.role == 'user'
         ? message.content
+        : ImageTagMarkup.withoutMarkers(message.content);
+    final transformed = scripts.isEmpty
+        ? content
         : applyRegexes(
-            message.content,
+            content,
             message.role == 'user' ? 1 : 2,
             2,
             scripts,
