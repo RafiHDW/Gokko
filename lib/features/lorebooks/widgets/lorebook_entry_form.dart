@@ -110,11 +110,6 @@ class _LorebookEntryFormState extends State<LorebookEntryForm> {
 
   void _type(LorebookEntry entry) => _change(entry, typing: true);
 
-  static List<String> _list(String text) => [
-    for (final part in text.split(','))
-      if (part.trim().isNotEmpty) part.trim(),
-  ];
-
   /// Whether secondary words take part in the match at all.
   bool get _usesSecondary => const {0, 1, 2, 3}.contains(_entry.selectiveLogic);
 
@@ -348,7 +343,7 @@ class _LorebookEntryFormState extends State<LorebookEntryForm> {
         controller: _characters,
         placeholder: 'placeholder_char_names'.tr(),
         onChanged: (v) {
-          final names = _list(v);
+          final names = splitCommaList(v);
           _type(
             _entry.copyWith(
               characterFilter: names.isEmpty

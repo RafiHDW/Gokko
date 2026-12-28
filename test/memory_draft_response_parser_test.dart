@@ -34,6 +34,13 @@ void main() {
     expect(legacy.content, 'Старый формат.');
     expect(legacy.keys, ['Ключ', 'Место']);
     expect(legacy.keyParagraphs, isEmpty);
+    expect(
+      MemoryDraftResponseParser.parse(
+        draft,
+        'Memory: 旧格式。\nKeys: 魔法，港口、灯塔',
+      ).keys,
+      ['魔法', '港口', '灯塔'],
+    );
   });
 
   test('maps keys across blank-line paragraphs inside one JSON item', () {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/memory_book.dart';
+import 'glaze_matcher.dart';
 import 'memory/memory_chunker.dart';
 
 class MemoryDraftResponseParser {
@@ -87,7 +88,7 @@ class MemoryDraftResponseParser {
     ).firstMatch(raw);
     if (memoryMatch != null) content = memoryMatch.group(1)!.trim();
     if (keysMatch != null) {
-      keys = _dedupe(keysMatch.group(1)!.split(',').map((key) => key.trim()));
+      keys = _dedupe(splitCommaList(keysMatch.group(1)!));
     }
     return _ParsedDraft(content, keys, const {});
   }

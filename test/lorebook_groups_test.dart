@@ -49,6 +49,14 @@ Map<String, int> _tally(List<LorebookEntry> entries, {int runs = 400}) {
 }
 
 void main() {
+  test('groups may be separated by a Chinese comma', () {
+    final tally = _tally([
+      _entry('a', group: '天气，地点'),
+      _entry('b', group: '地点'),
+    ]);
+    expect(tally.keys.toSet(), {'a', 'b'});
+  });
+
   test('one entry of a group is added, others are left alone', () {
     final tally = _tally([
       _entry('a'),
