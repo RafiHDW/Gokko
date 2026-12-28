@@ -175,9 +175,10 @@ flutter analyze 2>&1 | Tee-Object -FilePath analyze_full.txt -Encoding UTF8; Get
   `app.gokko.dev`) separate channels by application/bundle ID and keep the
   inner data folder named `Glaze-R`. macOS keeps `com.glazer.glazeFlutter`.
 - The Windows executable is `Gokko.exe`. Preferences live in
-  `%APPDATA%\com.glazer\Gokko\shared_preferences.json` (from the exe's
-  `CompanyName` / `ProductName`); the first start copies them once from
-  `com.glazer\Glaze-R`.
+  `%APPDATA%\Gokko\shared_preferences.json`, shared by all channels (from the
+  exe's `ProductName`; its `CompanyName` is empty). Builds from before
+  20 December 2026 used `com.glazer\Gokko` or `com.glazer\Glaze-R`; those are
+  not copied over.
 
 ### Preset storage and code
 
