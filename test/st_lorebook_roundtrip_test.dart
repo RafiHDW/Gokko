@@ -218,7 +218,8 @@ void main() {
 
       expect(result.entryCount, 2);
       expect(result.lorebook.name, 'SATURIC: Mraid');
-      expect(result.lorebook.enabled, isTrue);
+      // Off until the reader says where to use it.
+      expect(result.lorebook.enabled, isFalse);
       expect(result.lorebook.activationScope, 'global');
       expect(result.lorebook.activationTargetId, isNull);
     });
@@ -283,7 +284,7 @@ void main() {
       expect(books.map((b) => b.name), ['First', 'Second', 'Third']);
       expect(books.map((b) => b.entries.length), [2, 1, 3]);
       expect(
-        books.every((b) => b.enabled && b.activationScope == 'global'),
+        books.every((b) => !b.enabled && b.activationScope == 'global'),
         isTrue,
       );
     });

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/chat_message.dart';
+import 'chat_file_memory.dart';
 import 'st_chat_date.dart';
 
 class ChatImportResult {
@@ -10,7 +11,19 @@ class ChatImportResult {
   /// Messages of the file that could not be read and are not in [messages].
   final int skipped;
 
-  ChatImportResult({required this.messages, this.userName, this.skipped = 0});
+  /// The memories and summary the file carries, if any.
+  final ChatFileMemory? memory;
+
+  /// The file carries memories or a summary that could not be read.
+  final bool memoryUnreadable;
+
+  ChatImportResult({
+    required this.messages,
+    this.userName,
+    this.skipped = 0,
+    this.memory,
+    this.memoryUnreadable = false,
+  });
 }
 
 /// Reads a SillyTavern chat file (`.jsonl`) one line at a time.
@@ -19,6 +32,8 @@ class StChatReader {
   String? _userName;
   int? _createdAt;
   int _skipped = 0;
+  ChatFileMemory? _memory;
+  bool _memoryUnreadable = false;
 
   void addLine(String line) {
     if (line.trim().isEmpty) return;
@@ -27,6 +42,7 @@ class StChatReader {
       if (_isHeader(obj)) {
         _userName = _text(obj['user_name']) ?? _userName;
         _createdAt = parseStDate(obj['create_date']);
+        _readMemory(obj['chat_metadata']);
         return;
       }
       final message = _convert(obj);
@@ -49,7 +65,20 @@ class StChatReader {
       ],
       userName: _userName,
       skipped: _skipped,
+      memory: _memory,
+      memoryUnreadable: _memoryUnreadable,
     );
+  }
+
+  void _readMemory(Object? metadata) {
+    if (metadata is! Map) return;
+    final json = metadata[ChatFileMemory.metadataKey];
+    if (json == null) return;
+    try {
+      _memory = ChatFileMemory.fromJson(json as Map<String, dynamic>);
+    } catch (_) {
+      _memoryUnreadable = true;
+    }
   }
 
   /// The first line describes the chat. Old files have no `chat_metadata`.

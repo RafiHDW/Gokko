@@ -14,10 +14,12 @@ import '../../image_gen/image_gen_settings.dart';
 import '../../image_gen/services/image_gen_service.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/app_settings_provider.dart';
+import '../chat_actions_service.dart';
 import '../chat_provider.dart';
 import '../editing_message_provider.dart';
 import 'memory/memory_books_controls.dart';
 import 'message_delete_confirmation.dart';
+import 'session_actions.dart' show exportChatItem;
 
 /// Opens the inline editor for [messageId] when the chat is idle.
 void startEditingMessage(WidgetRef ref, String charId, String messageId) {
@@ -307,6 +309,15 @@ void showMessageContextMenu({
                 '/chat/${branch.characterId}?session=${branch.sessionIndex}',
               );
             }
+          },
+        ),
+      if (sessionId != null)
+        exportChatItem(
+          onTap: () {
+            close();
+            ref
+                .read(chatActionsServiceProvider)
+                .exportSessionUI(context, charId: charId, sessionId: sessionId);
           },
         ),
       if (!isGenerating)

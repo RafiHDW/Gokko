@@ -201,6 +201,7 @@ lib/
 │   │   ├── preset_seeder.dart        # Seeds built-in "Glaze Default" preset on first launch
 │   │   ├── png_text_extractor.dart   # Reads tEXt chunks from PNG byte stream
 │   │   ├── chat_import_export.dart   # Import/export individual chat sessions as JSONL
+│   │   ├── chat_file_memory.dart     # A chat's memories and summary, carried in the JSONL header
 │   │   ├── file_export_service.dart  # Platform-aware file export (file_selector / share)
 │   │   ├── deep_link_service.dart    # Listens for OAuth deep-link URIs
 │   │   ├── generation_notification_service.dart # When to notify: lifecycle, active chat, foreground leases

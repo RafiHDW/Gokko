@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider/path_provider.dart';
 
+import '../llm/lorebook_activation.dart';
 import '../models/character.dart';
 import '../models/lorebook.dart';
 import '../state/lorebook_provider.dart';
@@ -29,7 +30,8 @@ Future<String> exportCharacterToFile({
 
   final characterBookData = buildCharacterBookData(
     ref.read(lorebooksProvider).value ?? const [],
-    character.id,
+    character,
+    ref.read(lorebookActivationsProvider),
   );
 
   final safeName = (character.name.isEmpty ? 'character' : character.name)
@@ -100,17 +102,17 @@ Future<String> exportCharacterToFile({
   }
 }
 
-/// The `character_book` a card export embeds: every lorebook bound to
-/// [characterId], merged into one book, or null when there are none.
+/// The `character_book` a card export embeds: every lorebook linked to
+/// [character], merged into one book, or null when there are none.
 Map<String, dynamic>? buildCharacterBookData(
   List<Lorebook> lorebooks,
-  String characterId,
-) {
+  Character character, [
+  LorebookActivations activations = const LorebookActivations(),
+]) {
+  final targets = characterLinkTargets(character);
   final books = [
     for (final lb in lorebooks)
-      if (lb.activationScope == 'character' &&
-          lb.activationTargetId == characterId)
-        lb,
+      if (isLinkedToCharacter(lb, targets, activations)) lb,
   ];
   if (books.isEmpty) return null;
 

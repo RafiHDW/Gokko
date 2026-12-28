@@ -1,4 +1,24 @@
+import '../models/character.dart';
 import '../models/lorebook.dart';
+
+/// The ids a lorebook link to [character] can be stored under: its own and that
+/// of its group of variations. New links use the group's.
+Set<String> characterLinkTargets(Character character) => {
+  character.id,
+  characterGroupId(character),
+};
+
+/// Whether [book] is linked to one of [characterTargets].
+bool isLinkedToCharacter(
+  Lorebook book,
+  Set<String> characterTargets,
+  LorebookActivations? activations,
+) =>
+    characterTargets.any(
+      (id) => activations?.character[id]?.contains(book.id) == true,
+    ) ||
+    (book.activationScope == 'character' &&
+        characterTargets.contains(book.activationTargetId));
 
 /// Which lorebooks apply to a given character/chat pair.
 ///
@@ -39,17 +59,8 @@ List<Lorebook> activeLorebooksFor({
     // `convertCharacterBook`, which both stamp `enabled: false` and let the
     // character scope do the activating.
     if (lb.enabled) return true;
-    if (characterTargets.any(
-      (id) => activations?.character[id]?.contains(lb.id) == true,
-    )) {
-      return true;
-    }
+    if (isLinkedToCharacter(lb, characterTargets, activations)) return true;
     if (chatId != null && activations?.chat[chatId]?.contains(lb.id) == true) {
-      return true;
-    }
-    if (characterTargets.isNotEmpty &&
-        lb.activationScope == 'character' &&
-        characterTargets.contains(lb.activationTargetId)) {
       return true;
     }
     if (chatId != null &&

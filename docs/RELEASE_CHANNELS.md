@@ -170,6 +170,18 @@ takes its `_folderName` from `cloudRootFolderName`.
 
 ### Dropbox
 
+The key comes from an app registered at
+https://www.dropbox.com/developers/apps with **App folder** access:
+
+- Redirect URIs, compared exactly, port included:
+  `com.hydall.glaze://oauth/dropbox` (phones) and `http://localhost:47811`,
+  `http://localhost:47812`, `http://localhost:47813` (desktop,
+  `SyncConfig.dropboxDesktopPorts`).
+- Permissions: `account_info.read`, `files.metadata.read`,
+  `files.metadata.write`, `files.content.read`, `files.content.write`.
+- A new app only connects its owner's account until "Enable additional users"
+  is pressed; at 50 users Dropbox gives two weeks to get production status.
+
 Dropbox hands the app its **App folder** as the API root, which is why paths get
 stripped down to `''` rather than used as-is. That folder is named by the
 Dropbox app registration, not by us, so it cannot carry the channel — and a

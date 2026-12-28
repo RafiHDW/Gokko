@@ -674,7 +674,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       if (_hasRows && isDesktopLayout(context))
         SheetViewAction(
           icon: const Icon(Icons.add_rounded),
-          color: context.cs.onSurface,
+          label: 'btn_add'.tr(),
           tooltip: 'preset_add_import'.tr(),
           onPressed: () => _showAddSheet(context),
         ),

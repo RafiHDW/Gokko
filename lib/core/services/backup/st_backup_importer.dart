@@ -241,6 +241,30 @@ class StBackupImporter {
     }
   }
 
+  /// The worlds SillyTavern used in every chat, by file name. The others were
+  /// used by the characters that name them, or not at all.
+  Set<String> _globalWorlds(Archive zip) {
+    for (final f in zip.files) {
+      if (!f.isFile || _path(f).toLowerCase() != 'settings.json') continue;
+      try {
+        final settings = jsonDecode(
+          utf8.decode(f.content as List<int>, allowMalformed: true),
+        );
+        if (settings case {
+          'world_info_settings': {
+            'world_info': {'globalSelect': final List<dynamic> names},
+          },
+        }) {
+          return names.whereType<String>().toSet();
+        }
+      } catch (_) {
+        // Reported when the personas are read from the same file, which also
+        // releases it.
+      }
+    }
+    return const {};
+  }
+
   Future<void> _importLorebooks(Archive zip, StImportResult result) async {
     final paths = zip.files.where((f) =>
         f.isFile &&
@@ -248,6 +272,7 @@ class StBackupImporter {
         f.name.toLowerCase().endsWith('.json'));
 
     final pending = <Lorebook>[];
+    final everywhere = _globalWorlds(zip);
 
     for (final f in paths) {
       _cancel.check();
@@ -256,7 +281,13 @@ class StBackupImporter {
         final json = jsonDecode(text) as Map<String, dynamic>;
         final fileName = f.name.split('/').last;
         final r = importSTLorebook(json, nameOverride: fileName);
-        pending.add(r.lorebook);
+        pending.add(
+          r.lorebook.copyWith(
+            enabled: everywhere.contains(
+              fileName.replaceAll(RegExp(r'\.json$', caseSensitive: false), ''),
+            ),
+          ),
+        );
         result.lorebooks++;
         if (r.skippedCount > 0) {
           result.errors.add(

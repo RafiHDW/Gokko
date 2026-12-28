@@ -174,7 +174,7 @@ bool _hasEntries(Map<String, dynamic> json) {
       (entries is Map && entries.isNotEmpty);
 }
 
-/// Pulls a card's embedded book in as a standalone, globally-enabled lorebook.
+/// Pulls a card's embedded book in as a standalone lorebook.
 ///
 /// The entry mapping runs through [convertCharacterBook] — the same reader the
 /// character import uses — so an entry's keys, position, scan depth, whole-word
@@ -195,7 +195,8 @@ STLorebookImportResult _importEmbeddedCharacterBook(
   final lorebook = Lorebook(
     id: generateId(),
     name: explicitName.isNotEmpty ? explicitName : fallbackName,
-    enabled: true,
+    // Off until the reader says where to use it: on would mean every chat.
+    enabled: false,
     activationScope: 'global',
     entries: converted.entries,
     settings: converted.settings,
@@ -250,7 +251,8 @@ STLorebookImportResult importSTLorebook(Map<String, dynamic> json, {String nameO
   final lb = Lorebook(
     id: id,
     name: stString(json['name']) ?? nameOverride.replaceAll('.json', ''),
-    enabled: true,
+    // Off until the reader says where to use it: on would mean every chat.
+    enabled: false,
     activationScope: 'global',
     entries: entries,
     settings: _bookSettings(json),

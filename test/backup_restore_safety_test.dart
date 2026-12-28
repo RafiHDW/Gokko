@@ -180,6 +180,26 @@ void main() {
       });
     }
 
+    test('only the worlds that were on for every chat stay on', () async {
+      final files = tavern();
+      files['settings.json'] = utf8.encode(
+        jsonEncode({
+          'world_info_settings': {
+            'world_info': {
+              'globalSelect': ['book'],
+            },
+          },
+        }),
+      );
+      files['worlds/other.json'] = files['worlds/book.json']!;
+      expect(await restore(zip(files)), isEmpty);
+      final books = await db.select(db.lorebooks).get();
+      expect(
+        {for (final book in books) book.name: book.enabled},
+        {'book': true, 'other': false},
+      );
+    });
+
     test('what could not be read is reported', () async {
       final skipped = await restore(
         zip({

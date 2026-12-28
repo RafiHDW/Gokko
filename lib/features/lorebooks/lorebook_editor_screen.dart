@@ -682,7 +682,8 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           ),
         if (desktop && !selecting)
           SheetViewAction(
-            icon: const Icon(Icons.add, size: 20),
+            icon: const Icon(Icons.add),
+            label: 'btn_add'.tr(),
             tooltip: 'lorebook_new_entry'.tr(),
             onPressed: _addEntryMenu,
           ),

@@ -157,7 +157,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
   user to do, never "Skip" or "Cancel".
 - Height 48, pill, label 13, icon 16, via `GlazeActionButton`.
 - Neutral = soft fill. Destructive = red text or fill, always the last one.
-- Phones: a floating button for "add" on lists. Desktop: `+` in the header.
+- Phones: a floating button for "add" on lists. Desktop: a filled "+ Add" pill
+  in the header (`SheetViewAction.label`), the only filled action there.
 - An icon on its own needs a tooltip, and only for well-known icons (search,
   filter, add, edit, delete, more). Anything else gets a text label.
 - Label the action: "Import card", not "OK".
@@ -203,7 +204,7 @@ The breakpoint is 768.
 |---|---|---|
 | Navigation | Bottom bar, five tabs | Same five as pills in the title bar |
 | Settings | One continuous list | 220 rail on the left, content at the side |
-| Add to a list | Floating button | `+` in the header |
+| Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar replaces the list controls |
 | Pages over a chat | Full page or sheet | Right panel or floating window |
 | Content width | Full, minus gutters | At most 900 (1152 with the rail) |

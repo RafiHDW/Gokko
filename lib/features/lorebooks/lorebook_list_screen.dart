@@ -33,6 +33,7 @@ import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
+import 'lorebook_import_use.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
 import 'widgets/lorebook_global_settings_view.dart';
@@ -639,13 +640,14 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     const chunkSize = 20;
     final pending = <Lorebook>[];
     STLorebookImportResult? firstImported;
-    var importedCount = 0;
+    final importedIds = <String>[];
     var skippedEntries = 0;
     Object? lastError;
 
     Future<void> flush() async {
       if (pending.isEmpty) return;
       await notifier.putAll(List<Lorebook>.of(pending));
+      importedIds.addAll([for (final book in pending) book.id]);
       pending.clear();
     }
 
@@ -669,7 +671,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
         }
         pending.add(importResult.lorebook);
         firstImported ??= importResult;
-        importedCount++;
         skippedEntries += importResult.skippedCount;
         if (pending.length >= chunkSize) await flush();
       } catch (e) {
@@ -683,11 +684,11 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       await flush();
     } catch (e) {
       lastError = e;
-      importedCount -= pending.length;
     }
 
     if (!context.mounted) return;
 
+    final importedCount = importedIds.length;
     if (importedCount <= 0 || firstImported == null) {
       if (lastError != null) {
         GlazeErrorDialog.show(
@@ -712,6 +713,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             : message,
       );
       _openEditor(single.lorebook.id);
+      await askWhereToUseLorebooks(context, ref, importedIds);
       return;
     }
 
@@ -729,6 +731,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       summary.write(' — ${'lorebook_entries_skipped'.plural(skippedEntries)}');
     }
     GlazeToast.show(context, summary.toString());
+    await askWhereToUseLorebooks(context, ref, importedIds);
   }
 
   void _lorebookMenu(BuildContext context, Lorebook lb) {

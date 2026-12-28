@@ -151,7 +151,7 @@ void main() {
       final path = await export(
         format,
         character,
-        buildCharacterBookData([book], character.id),
+        buildCharacterBookData([book], character),
       );
       final second = await importer.parseFromFile(path);
       final again = await stored(second.character);
@@ -172,7 +172,7 @@ void main() {
       final path = await export(
         'json',
         character,
-        buildCharacterBookData([bookOf(card, character.id)], character.id),
+        buildCharacterBookData([bookOf(card, character.id)], character),
       );
       final json =
           jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
@@ -232,11 +232,33 @@ void main() {
         LorebookEntry(id: '0', comment: name, keys: const ['k']),
       ],
     );
-    final merged = buildCharacterBookData([book('A'), book('B')], 'c')!;
+    final merged = buildCharacterBookData([
+      book('A'),
+      book('B'),
+    ], const Character(id: 'c', name: 'Mira'))!;
     final back = convertCharacterBook(merged, 'c');
     expect(back.name, 'A, B');
     expect(back.entries.map((e) => e.comment), ['A', 'B']);
     expect(back.entries.map((e) => e.id).toSet(), hasLength(2));
+  });
+
+  test('a card takes along every lorebook its group of variations uses', () {
+    const character = Character(id: 'v2', name: 'Mira', variantGroupId: 'g');
+    final data = buildCharacterBookData(
+      const [
+        Lorebook(id: 'a', name: 'A'),
+        Lorebook(id: 'b', name: 'B'),
+        Lorebook(id: 'other', name: 'Other', enabled: true),
+      ],
+      character,
+      const LorebookActivations(
+        character: {
+          'g': ['a', 'b'],
+          'someone': ['other'],
+        },
+      ),
+    )!;
+    expect(data['name'], 'A, B');
   });
 
   test('a card without a picture exports one that opens', () {
