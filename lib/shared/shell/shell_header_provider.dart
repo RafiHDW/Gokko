@@ -276,6 +276,20 @@ mixin ShellHeaderMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     });
   }
 
+  Locale? _headerLocale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A published title is finished text, so a new language needs a new one.
+    final locale = Localizations.maybeLocaleOf(context);
+    final changed = _headerLocale != null && locale != _headerLocale;
+    _headerLocale = locale;
+    if (changed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => refreshShellHeader());
+    }
+  }
+
   /// Re-publishes the current header config. Safe to call from event handlers;
   /// no-ops before the first post-frame publish if the widget is unmounted.
   void refreshShellHeader() {

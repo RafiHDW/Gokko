@@ -1274,9 +1274,9 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       cardItems: [
         for (final preset in presets)
           BottomSheetCardItem(
-            label: preset.name.isEmpty ? 'Default' : preset.name,
+            label: preset.name.isEmpty ? 'label_default'.tr() : preset.name,
             sublabel: (preset.author?.isNotEmpty ?? false)
-                ? 'by ${preset.author}'
+                ? 'preset_by'.tr(args: [preset.author!])
                 : null,
             icon: Icons.description_outlined,
             badge: '${_copyableBlocks(preset).length}',
@@ -1355,7 +1355,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     setState(() {
       final block = PresetBlock(
         id: generateId(),
-        name: 'Block ${_blocks.length + 1}',
+        name: 'preset_block_default_name'.tr(args: ['${_blocks.length + 1}']),
         role: 'system',
         content: '',
       );

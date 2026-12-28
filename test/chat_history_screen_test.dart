@@ -21,6 +21,7 @@ import 'package:glaze_flutter/features/chat_history/chat_history_selection_provi
 import 'package:glaze_flutter/features/chat_history/widgets/history_row.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_store.dart';
+import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_left_sidebar.dart';
 import 'package:glaze_flutter/shared/shell/desktop/sidebar_resizer.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
@@ -155,6 +156,44 @@ void main() {
       await f.finish();
     },
   );
+
+  testWidgets('a new language reaches the tab title and the created line', (
+    t,
+  ) async {
+    final f = await _seed(t);
+    await t.runAsync(
+      () => f.session(
+        'm',
+        3,
+        at: DateTime(2026, 7, 15, 14, 30).millisecondsSinceEpoch,
+        name: 'Fresh',
+      ),
+    );
+    await f.open(location: '/', prefs: _flat);
+    expect(find.text('Chats'), findsWidgets);
+    expect(find.text('Created on 14:30, Jul 15, 2026'), findsOneWidget);
+
+    await t.runAsync(
+      () => f.container
+          .read(appSettingsProvider.notifier)
+          .change((s) => s.copyWith(language: 'ru')),
+    );
+    await f.settle();
+    expect(find.text('Chats'), findsNothing);
+    expect(find.text('Чаты'), findsWidgets);
+    expect(
+      find.textContaining(RegExp(r'^Создан 15 июл\. 2026.*, 14:30$')),
+      findsOneWidget,
+    );
+
+    await t.runAsync(
+      () => f.container
+          .read(appSettingsProvider.notifier)
+          .change((s) => s.copyWith(language: 'en')),
+    );
+    await f.settle();
+    await f.finish();
+  });
 
   testWidgets('loading, failure, retry and empty action', (t) async {
     final gate = Completer<List<ChatSessionInfo>>();

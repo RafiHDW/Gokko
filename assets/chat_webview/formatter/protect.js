@@ -14,6 +14,7 @@
 // which survives HTML parsing as ordinary text and cannot appear in a message.
 
 import { extractImageBlocks } from './image_blocks.js';
+import { controlLabelHtml } from '../renderer/control_labels.js';
 
 /** Wraps every placeholder. U+0001 is not writable in a chat message. */
 export const SENTINEL = '\u0001';
@@ -78,7 +79,7 @@ function markdownImageCard(alt, url) {
     ? `${sized[2] ? ` width="${sized[2]}"` : ''}${sized[3] ? ` height="${sized[3]}"` : ''}`
     : '';
   const safeUrl = escapeAttribute(normalizeMdUrl(sized ? sized[1] : url));
-  return `<span class="janitor-img-wrapper"><img${size} src="${safeUrl}" alt="${escapeAttribute(alt)}" class="janitor-img" loading="lazy" data-action="image-click" data-src="${safeUrl}"><button class="janitor-options-btn" type="button" data-action="img-options" data-src="${safeUrl}" title="Options">${OPTIONS_SVG}</button></span>`;
+  return `<span class="janitor-img-wrapper"><img${size} src="${safeUrl}" alt="${escapeAttribute(alt)}" class="janitor-img" loading="lazy" data-action="image-click" data-src="${safeUrl}"><button class="janitor-options-btn" type="button" data-action="img-options" data-src="${safeUrl}" title="${controlLabelHtml('options')}">${OPTIONS_SVG}</button></span>`;
 }
 
 /**

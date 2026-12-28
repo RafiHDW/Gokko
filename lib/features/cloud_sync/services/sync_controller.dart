@@ -112,7 +112,7 @@ class SyncController {
       await resolveFolderIdIfNeeded();
       return null;
     } catch (e) {
-      return 'Dropbox connection failed: $e';
+      return 'sync_connect_failed'.tr(args: ['Dropbox', '$e']);
     } finally {
       _isConnecting = false;
     }
@@ -130,7 +130,7 @@ class SyncController {
       await resolveFolderIdIfNeeded();
       return null;
     } catch (e) {
-      return 'Google Drive connection failed: $e';
+      return 'sync_connect_failed'.tr(args: ['Google Drive', '$e']);
     } finally {
       _isConnectingGdrive = false;
     }
@@ -150,7 +150,7 @@ class SyncController {
       _gdriveFolderId = null;
       return null;
     } catch (e) {
-      return 'Disconnect failed: $e';
+      return 'sync_disconnect_failed'.tr(args: ['$e']);
     } finally {
       _isDisconnecting = false;
     }

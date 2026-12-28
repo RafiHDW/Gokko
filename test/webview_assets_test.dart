@@ -750,7 +750,7 @@ void main() {
     // the name and avatar of each user section from the active identity, with
     // no per-message persona that could hold it back.
     test('identity refresh re-faces every user message', () {
-      expect(bridgeControllerJs, contains("? (this._personaName || 'You')"));
+      expect(bridgeControllerJs, contains("? (this._personaName || controlLabel('nameUser'))"));
       expect(
         bridgeControllerJs,
         contains(
@@ -2741,7 +2741,7 @@ void main() {
             'a bubble rendered mid-run (scrollback, re-render) must pick up '
             'the phase already reached, not rewind to the default',
       );
-      expect(body, contains('DEFAULT_TYPING_TEXT'));
+      expect(body, contains('defaultTypingText()'));
       expect(
         body,
         isNot(contains('>Generating...<')),
@@ -2784,7 +2784,7 @@ void main() {
       expect(body, contains('_phasePending'));
       expect(
         body,
-        contains('DEFAULT_TYPING_TEXT'),
+        contains('defaultTypingText()'),
         reason: 'an empty label falls back to the default text',
       );
     });

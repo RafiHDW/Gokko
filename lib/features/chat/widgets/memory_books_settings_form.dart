@@ -227,7 +227,7 @@ class MemoryBooksSettingsFormState
         MemoryPromptPresets.builtIn.first;
     await GlazeBottomSheet.show<void>(
       context,
-      title: preset.label,
+      title: preset.displayLabel,
       child: MemoryPromptPreviewSheet(preset: preset),
     );
   }

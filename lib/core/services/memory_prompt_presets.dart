@@ -1,3 +1,5 @@
+import 'package:easy_localization/easy_localization.dart';
+
 class MemoryPromptPresets {
   static const fallbackKey = 'detailed_beats';
 
@@ -5,21 +7,25 @@ class MemoryPromptPresets {
     MemoryPromptPreset(
       key: 'detailed_beats',
       label: 'Detailed beats (recommended)',
+      labelKey: 'prompt_preset_detailed_beats',
       prompt: _detailedBeats,
     ),
     MemoryPromptPreset(
       key: 'concise_narrative',
       label: 'Concise narrative',
+      labelKey: 'prompt_preset_concise_narrative',
       prompt: _conciseNarrative,
     ),
     MemoryPromptPreset(
       key: 'structured_markdown',
       label: 'Structured (markdown)',
+      labelKey: 'prompt_preset_structured',
       prompt: _structuredMarkdown,
     ),
     MemoryPromptPreset(
       key: 'minimal_factual',
       label: 'Minimal (1-2 sentences)',
+      labelKey: 'prompt_preset_minimal_memory',
       prompt: _minimalFactual,
     ),
   ];
@@ -42,7 +48,7 @@ class MemoryPromptPresets {
   static String label(String? presetKey, [List<MemoryPromptPreset>? custom]) {
     final all = [...builtIn, ...?custom];
     final match = all.where((p) => p.key == presetKey).firstOrNull;
-    return match?.label ?? builtIn.first.label;
+    return (match ?? builtIn.first).displayLabel;
   }
 
   static MemoryPromptPreset? find(
@@ -189,10 +195,18 @@ class MemoryPromptPreset {
   final String label;
   final String prompt;
 
+  /// Translation key of a built-in prompt's name. A prompt the user saved
+  /// carries the name they gave it, and none of this.
+  final String? labelKey;
+
+  /// The name to show: in the app language for a built-in prompt.
+  String get displayLabel => labelKey?.tr() ?? label;
+
   const MemoryPromptPreset({
     required this.key,
     required this.label,
     required this.prompt,
+    this.labelKey,
   });
 
   Map<String, dynamic> toJson() => {

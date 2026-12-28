@@ -343,10 +343,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       WidgetsBinding.instance.addPostFrameCallback((_) => _kickInitWhenReady());
       return;
     }
-    _notifyWebViewFailure(
-      'Chat view is still initializing. Please return to the chat once more. '
-      'If this keeps happening, restart Gokko and check the diagnostic log.',
-    );
+    _notifyWebViewFailure('chat_view_not_ready'.tr());
   }
 
   @override
@@ -640,11 +637,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     _bridge = null;
     if (!_recovery.requestRebuild()) {
       debugPrint('[ChatWebView] page died too often; not rebuilding again');
-      _notifyWebViewFailure(
-        'The chat view keeps being closed by the system, usually because the '
-        'device is low on memory. Reopen the chat, and restart Gokko if it '
-        'happens again.',
-      );
+      _notifyWebViewFailure('chat_view_keeps_closing'.tr());
       return;
     }
     setState(() => _rebuildGeneration++);
@@ -1256,6 +1249,21 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       messages: w.messages,
       buildThemeMap: _buildThemeMap,
     );
+  }
+
+  Locale? _pageLocale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.maybeLocaleOf(context);
+    final changed = _pageLocale != null && locale != _pageLocale;
+    _pageLocale = locale;
+    final bridge = _bridge;
+    // A page that is not ready yet gets the words with its first settings.
+    if (changed && _ready && bridge != null) {
+      ChatWebViewSyncDispatcher.pushMessageSettings(bridge, _fieldsFor(widget));
+    }
   }
 
   @override

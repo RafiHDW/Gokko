@@ -29,7 +29,7 @@ const SCROLL_TO_TOP_THRESHOLD_PX = 100;
  * their own; without this the correction after a chat's opening jump read as
  * the reader scrolling up and put the button on screen unprompted. */
 const USER_SCROLL_INPUT_WINDOW_MS = 1000;
-import { relabelControls, setControlLabels } from '../renderer/control_labels.js';
+import { controlLabel, setControlLabels } from '../renderer/control_labels.js';
 import { applyTypingPhase } from '../renderer/typing_phase.js';
 import { retryFailedLocalImages } from '../renderer/local_image_retry.js';
 import { refreshMessageLayout, setMessageLayout } from '../renderer/theme_layout.js';
@@ -174,8 +174,8 @@ export class Bridge {
       // Every user message wears the active persona, so a switch re-faces the
       // whole chat at once.
       const newName = isUser
-        ? (this._personaName || 'You')
-        : (this._charName || stored || 'Character');
+        ? (this._personaName || controlLabel('nameUser'))
+        : (this._charName || stored || controlLabel('nameCharacter'));
       const newAvatarUrl = isUser ? this._personaAvatarUrl : this._charAvatarUrl;
 
       const label = section.querySelector('.msg-name-label');
@@ -1069,7 +1069,7 @@ export class Bridge {
       const item = this.virtualList.itemMap?.get(id);
       const section = item?.el;
       if (!section) continue;
-      const current = section.querySelector('.msg-memory-badge')?.textContent;
+      const current = section.querySelector('.msg-memory-badge')?.dataset.status;
       // REBUILD/STALE come from message-local coverage and outrank book state.
       if (current === 'REBUILD' || current === 'STALE') continue;
       this.renderer.updateMessageMeta(section, { id, memoryStatus: status });
@@ -1836,12 +1836,11 @@ export class Bridge {
     this.disableStreamAutoScroll = !!s.disableStreamAutoScroll;
     // Picks the letter shapes for text the fonts leave to the system: the same
     // character is drawn differently in Chinese and Japanese.
-    if (typeof s.languageTag === 'string' && s.languageTag) {
-      document.documentElement.lang = s.languageTag;
-    }
-    if (setControlLabels(s.controlLabels)) {
-      this._allMessageSections().forEach(relabelControls);
-    }
+    const root = document.documentElement;
+    const newLanguage = typeof s.languageTag === 'string' && !!s.languageTag &&
+      s.languageTag !== root.lang;
+    if (newLanguage) root.lang = s.languageTag;
+    if (setControlLabels(s.controlLabels) || newLanguage) this._relabelPage();
     applyMessageSettingsClasses(s);
     this.translationEnabled = !!s.translationEnabled;
     const container = document.getElementById('chat-container') || document.body;
@@ -1849,6 +1848,17 @@ export class Bridge {
     if (!this.translationEnabled) this.clearAllTranslations();
     // Battery saver kills the overlay backdrop-filter strips too.
     this._renderOverlayBlurRegions();
+  }
+
+  /** Rewrites what is already drawn after the app's language changed. */
+  _relabelPage() {
+    this.renderer.formatter.forget();
+    const rows = this._allMessageSections();
+    if (!rows.length) return;
+    rows.forEach((el) => this.renderer.relabel(el));
+    this._refreshIdentityDom();
+    this._applyGenerationPhase();
+    this.renderer.rerenderMessageBodies();
   }
 
   setAllowMessageScripts(enabled) {

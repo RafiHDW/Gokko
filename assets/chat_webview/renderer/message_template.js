@@ -1,3 +1,5 @@
+import { controlLabel } from './control_labels.js';
+
 export function roleKey(role) {
   if (role === 'user') return 'user';
   if (role === 'system') return 'system';
@@ -18,10 +20,21 @@ export function memoryStatusClass(status) {
   return 'covered';
 }
 
+/** The label a memory status is printed as, or undefined for an unknown one. */
+export function memoryStatusLabel(status) {
+  return {
+    MEM: 'memoryCovered',
+    PENDING: 'memoryPending',
+    DRAFT: 'memoryDraft',
+    STALE: 'memoryStale',
+    REBUILD: 'memoryRebuild',
+  }[status];
+}
+
 export function defaultName(role) {
-  if (role === 'user') return 'You';
-  if (role === 'system') return 'System';
-  return 'Character';
+  if (role === 'user') return controlLabel('nameUser');
+  if (role === 'system') return controlLabel('nameSystem');
+  return controlLabel('nameCharacter');
 }
 
 export function formatTime(timestamp) {
@@ -38,14 +51,28 @@ export function formatDate(timestamp) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+let dayFormat = null;
+let dayFormatTag = null;
+
+/** [date] as a day in the app's language, which Flutter puts on the page. */
+export function formatDay(date) {
+  const tag = document.documentElement.lang || 'en';
+  if (tag !== dayFormatTag) {
+    const options = { year: 'numeric', month: 'short', day: 'numeric' };
+    try { dayFormat = new Intl.DateTimeFormat(tag, options); }
+    catch (_) { dayFormat = new Intl.DateTimeFormat('en', options); }
+    dayFormatTag = tag;
+  }
+  return dayFormat.format(date);
+}
+
 export function formatDateDisplay(dateStr) {
   const date = new Date(dateStr + 'T00:00:00');
   const today = new Date();
   const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return 'Today';
-  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+  if (date.toDateString() === today.toDateString()) return controlLabel('today');
+  if (date.toDateString() === yesterday.toDateString()) return controlLabel('yesterday');
+  return formatDay(date);
 }
 
 export function parseGenTimeSeconds(genTime) {

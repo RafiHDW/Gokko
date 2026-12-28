@@ -1,3 +1,4 @@
+import { applyControlLabel, controlLabel } from './control_labels.js';
 import { makeControl } from './controls.js';
 
 /* How many attachments the grid has a layout for. Kept in step with
@@ -29,7 +30,8 @@ export function createImageAttachments(sources, hidden, icon) {
   for (const src of paths) {
     const img = document.createElement('img');
     img.src = src;
-    img.alt = 'attachment';
+    img.dataset.labelAlt = 'attachment';
+    img.alt = controlLabel('attachment');
     makeControl(img, 'view-image');
     // loading="eager" (not "lazy"): an attachment sits at the bottom edge of
     // the WebView, where Android/iOS keep resizing the viewport around the
@@ -62,5 +64,5 @@ function applyToggleState(wrap, toggle, hidden, icon) {
   wrap.classList.toggle('image-hidden', !!hidden);
   if (!toggle) return;
   toggle.innerHTML = hidden ? icon.hidden : icon.eye;
-  toggle.title = hidden ? 'Hidden from the model' : 'Sent to the model';
+  applyControlLabel(toggle, hidden ? 'imageHidden' : 'imageSent');
 }

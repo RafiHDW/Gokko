@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path/path.dart' as p;
@@ -102,8 +103,9 @@ class MessageNotificationPresenter {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const channelId = 'glaze_message';
-  static const channelName = 'New Messages';
-  static const channelDescription = 'Notifications for new chat messages';
+  static String get channelName => 'notification_channel_messages'.tr();
+  static String get channelDescription =>
+      'notification_channel_messages_desc'.tr();
 
   /// The envelope, carried over from the Vue app. Every notification this
   /// plugin posts in Glaze is a new-message notification, so it is both the
@@ -241,7 +243,9 @@ class MessageNotificationPresenter {
             requestBadgePermission: false,
             requestSoundPermission: false,
           ),
-          linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
+          linux: LinuxInitializationSettings(
+            defaultActionName: 'notification_open'.tr(),
+          ),
           windows: const WindowsInitializationSettings(
             appName: _windowsAppName,
             appUserModelId: _windowsAppUserModelId,
@@ -269,7 +273,7 @@ class MessageNotificationPresenter {
             >();
         if (android == null) return;
         await android.createNotificationChannel(
-          const AndroidNotificationChannel(
+          AndroidNotificationChannel(
             channelId,
             channelName,
             description: channelDescription,

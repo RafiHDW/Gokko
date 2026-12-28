@@ -28,7 +28,7 @@ class ImageViewer extends StatefulWidget {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.9),
       barrierDismissible: true,
-      barrierLabel: 'Close',
+      barrierLabel: 'btn_close'.tr(),
       transitionDuration: const Duration(milliseconds: 300),
       pageBuilder: (context, animation, secondaryAnimation) {
         return ImageViewer(

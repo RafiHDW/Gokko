@@ -1,4 +1,5 @@
-﻿import { makeControl } from '../renderer/controls.js';
+﻿import { applyControlLabel, relabelControls } from '../renderer/control_labels.js';
+import { makeControl } from '../renderer/controls.js';
 import { ICON } from '../renderer/icon_library.js';
 import { refreshMessageLayout } from '../renderer/theme_layout.js';
 
@@ -12,14 +13,16 @@ function restoreFooter(footer) {
   const nodes = footer && savedFooters.get(footer);
   if (!nodes) return;
   footer.replaceChildren(...nodes);
+  // The language may have changed while these were off the page.
+  relabelControls(footer);
   savedFooters.delete(footer);
 }
 
-function editButton(kind, title, icon, messageId) {
+function editButton(kind, icon, messageId) {
   const button = document.createElement('div');
   button.className = `edit-btn ${kind}`;
   button.dataset.messageId = messageId;
-  button.title = title;
+  applyControlLabel(button, kind);
   button.innerHTML = icon;
   return makeControl(button, `edit-${kind}`);
 }
@@ -139,8 +142,8 @@ export class EditController {
       const editBox = document.createElement('div');
       editBox.className = 'edit-buttons';
       editBox.append(
-        editButton('cancel', 'Cancel', ICON.cancel, messageId),
-        editButton('save', 'Save', ICON.save, messageId),
+        editButton('cancel', ICON.cancel, messageId),
+        editButton('save', ICON.save, messageId),
       );
       footer.appendChild(editBox);
     }

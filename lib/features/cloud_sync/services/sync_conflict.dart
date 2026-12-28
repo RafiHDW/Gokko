@@ -1,3 +1,5 @@
+import 'package:easy_localization/easy_localization.dart';
+
 import '../sync_models.dart';
 
 class SyncConflict {
@@ -54,36 +56,38 @@ class SyncConflictDetector {
         final idx =
             localEntity?['sessionIndex'] ?? cloudEntity?['sessionIndex'];
         if (characterName != null && idx != null) {
-          return '$characterName — Chat #$idx';
+          return '$characterName — ${'sync_item_chat'.tr(args: ['#$idx'])}';
         }
         if (characterName != null) return characterName;
         final charId =
             localEntity?['characterId'] ?? cloudEntity?['characterId'];
-        if (charId != null && idx != null) return 'Chat #$idx ($charId)';
-        if (charId != null) return 'Chat ($charId)';
-        return 'Chat $id';
+        if (charId != null && idx != null) {
+          return 'sync_item_chat'.tr(args: ['#$idx ($charId)']);
+        }
+        if (charId != null) return 'sync_item_chat'.tr(args: ['($charId)']);
+        return 'sync_item_chat'.tr(args: [id]);
       case 'lorebooks':
-        return 'Lorebooks';
+        return 'menu_lorebooks'.tr();
       case 'api_presets':
-        return 'API Presets';
+        return 'api_presets'.tr();
       case 'theme_presets':
-        return 'Prompt Presets';
+        return 'sync_item_prompt_presets'.tr();
       case 'ui_themes':
-        return 'UI Themes';
+        return 'sync_item_themes'.tr();
       case 'theme_state':
-        return 'Theme State';
+        return 'sync_item_theme_state'.tr();
       case 'local_storage':
-        return 'Local Settings';
+        return 'sync_item_settings'.tr();
       case 'plugins':
-        return 'Plugins';
+        return 'menu_plugins'.tr();
       case 'plugin_data':
-        return 'Plugin data';
+        return 'sync_item_plugin_data'.tr();
       case 'studio_config':
-        return 'Studio session $id';
+        return 'sync_item_studio_session'.tr(args: [id]);
       case 'studio_preset':
         return (localEntity?['name'] ?? cloudEntity?['name'] ?? id) as String;
       case 'session_lorebook_overlays':
-        return 'Session lorebook changes — Chat $id';
+        return 'sync_item_lorebook_changes'.tr(args: [id]);
       default:
         return '$type $id';
     }

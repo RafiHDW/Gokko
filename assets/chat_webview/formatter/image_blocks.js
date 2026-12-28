@@ -7,6 +7,8 @@
 // the parser never sees an `<img>` with no loadable source and the reader
 // never watches a broken-image icon while a picture is being generated.
 
+import { controlLabel, controlLabelHtml } from '../renderer/control_labels.js';
+
 // Vertical 3-dot "options" icon (ported from Glaze useMessageImageGen.js).
 const OPTIONS_SVG = '<svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>';
 const VARIANT_PREV_SVG = '<svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg>';
@@ -257,7 +259,7 @@ function renderResult(block, at) {
   // The switcher only exists once the block holds a second image, so a
   // single-image block renders exactly as it always did.
   const switcher = variants.length > 1
-    ? `<span class="imggen-variants"><button class="imggen-variant-btn" type="button" data-action="img-variant-prev" data-img-index="${at}" title="Previous image">${VARIANT_PREV_SVG}</button><span class="imggen-variant-count">${activeIndex + 1}/${variants.length}</span><button class="imggen-variant-btn" type="button" data-action="img-variant-next" data-img-index="${at}" title="Next image">${VARIANT_NEXT_SVG}</button></span>`
+    ? `<span class="imggen-variants"><button class="imggen-variant-btn" type="button" data-action="img-variant-prev" data-img-index="${at}" title="${controlLabelHtml('imagePrevious')}">${VARIANT_PREV_SVG}</button><span class="imggen-variant-count">${activeIndex + 1}/${variants.length}</span><button class="imggen-variant-btn" type="button" data-action="img-variant-next" data-img-index="${at}" title="${controlLabelHtml('imageNext')}">${VARIANT_NEXT_SVG}</button></span>`
     : '';
   // The whole list rides along on the wrapper so paging through the
   // block swaps the picture in place, with no round trip to Flutter.
@@ -270,7 +272,7 @@ function renderResult(block, at) {
   // while the row is still off-screen and never come back for it, and
   // the picture the user just waited for shows as a broken tag. These
   // are local files, so eager loading costs nothing.
-  return `<span class="${wrapperClass}"${variantAttrs}><img src="${src}" class="${imgClass}"${imgExtra} loading="eager" decoding="async" data-action="image-click" data-src="${src}"><button class="imggen-options-btn" type="button" data-action="img-options" data-src="${src}" data-instruction="${encInstr}" data-img-index="${at}" title="Options">${OPTIONS_SVG}</button>${switcher}</span>`;
+  return `<span class="${wrapperClass}"${variantAttrs}><img src="${src}" class="${imgClass}"${imgExtra} loading="eager" decoding="async" data-action="image-click" data-src="${src}"><button class="imggen-options-btn" type="button" data-action="img-options" data-src="${src}" data-instruction="${encInstr}" data-img-index="${at}" title="${controlLabelHtml('options')}">${OPTIONS_SVG}</button>${switcher}</span>`;
 }
 
 function renderPending(block, at) {
@@ -288,11 +290,11 @@ function renderPending(block, at) {
   // reply has finished streaming and post-gen actually reaches the image
   // stage (INV-IG1), and only then does anything start elapsing or
   // become stoppable. `refreshImgGenPlaceholderState` flips the class.
-  return `<div class="imggen-loading" data-start="${start}" data-img-index="${at}"><span class="imggen-loading-hint">Generating image…</span><span class="imggen-queued-hint">Image queued…</span><span class="imggen-loading-timer" data-start="${start}">0.0s</span><button class="imggen-stop-btn" type="button" data-action="img-stop" title="Stop image generation" aria-label="Stop image generation">${STOP_SVG}</button>${promptEl}</div>`;
+  return `<div class="imggen-loading" data-start="${start}" data-img-index="${at}"><span class="imggen-loading-hint">${controlLabelHtml('imageGenerating')}</span><span class="imggen-queued-hint">${controlLabelHtml('imageQueued')}</span><span class="imggen-loading-timer" data-start="${start}">0.0s</span><button class="imggen-stop-btn" type="button" data-action="img-stop" title="${controlLabelHtml('imageStop')}" aria-label="${controlLabelHtml('imageStop')}">${STOP_SVG}</button>${promptEl}</div>`;
 }
 
 function renderError(block, at) {
-  let errorMsg = 'Unknown error';
+  let errorMsg = controlLabel('imageUnknownError');
   let instruction = '';
   try {
     const parsed = JSON.parse(block.data);
@@ -300,10 +302,11 @@ function renderError(block, at) {
     instruction = parsed.instruction || '';
   } catch (_) { /* keep the defaults */ }
   const encInstr = encodeURIComponent(instruction);
+  // What ImageGenProcessor writes when the setting is off, in every language.
   if (errorMsg === 'Image generation disabled') {
-    return `<div class="imggen-error imggen-disabled" data-instruction="${encInstr}" data-img-index="${at}"><span class="imggen-error-icon">🖼</span><span class="imggen-error-msg">Image generation disabled</span><div class="imggen-error-actions"><button class="imggen-error-retry" type="button" data-action="img-enable-retry" data-instruction="${encInstr}" data-img-index="${at}">Enable and generate</button></div></div>`;
+    return `<div class="imggen-error imggen-disabled" data-instruction="${encInstr}" data-img-index="${at}"><span class="imggen-error-icon">🖼</span><span class="imggen-error-msg">${controlLabelHtml('imageDisabled')}</span><div class="imggen-error-actions"><button class="imggen-error-retry" type="button" data-action="img-enable-retry" data-instruction="${encInstr}" data-img-index="${at}">${controlLabelHtml('imageEnable')}</button></div></div>`;
   }
-  return `<div class="imggen-error" data-instruction="${encInstr}" data-img-index="${at}"><span class="imggen-error-icon">⚠</span><span class="imggen-error-msg">${escapeHtml(errorMsg)}</span><div class="imggen-error-actions"><button class="imggen-error-retry" type="button" data-action="img-retry" data-instruction="${encInstr}" data-img-index="${at}">↻ Regenerate</button><button class="imggen-error-options" type="button" data-action="img-options" data-instruction="${encInstr}" data-img-index="${at}" title="Options">${OPTIONS_SVG}</button></div></div>`;
+  return `<div class="imggen-error" data-instruction="${encInstr}" data-img-index="${at}"><span class="imggen-error-icon">⚠</span><span class="imggen-error-msg">${escapeHtml(errorMsg)}</span><div class="imggen-error-actions"><button class="imggen-error-retry" type="button" data-action="img-retry" data-instruction="${encInstr}" data-img-index="${at}">↻ ${controlLabelHtml('regenerate')}</button><button class="imggen-error-options" type="button" data-action="img-options" data-instruction="${encInstr}" data-img-index="${at}" title="${controlLabelHtml('options')}">${OPTIONS_SVG}</button></div></div>`;
 }
 
 /**

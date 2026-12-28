@@ -1335,7 +1335,7 @@ class _PsCard extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'by ${preset.author}',
+                        'preset_by'.tr(args: [preset.author!]),
                         style: TextStyle(fontSize: 12, color: secondaryText),
                         overflow: TextOverflow.ellipsis,
                       ),

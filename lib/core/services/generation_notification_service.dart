@@ -83,7 +83,8 @@ class GenerationNotificationService {
       GenerationNotificationService._();
 
   static const _generationChannelId = 'glaze_generation';
-  static const _generationChannelName = 'Generation';
+  static String get _generationChannelName =>
+      'notification_channel_generation'.tr();
   static const _iosAudioChannel = MethodChannel(
     'com.hydall.glaze/background_audio',
   );
@@ -150,7 +151,7 @@ class GenerationNotificationService {
         androidNotificationOptions: AndroidNotificationOptions(
           channelId: _generationChannelId,
           channelName: _generationChannelName,
-          channelDescription: 'Shows when the app is generating text',
+          channelDescription: 'notification_channel_generation_desc'.tr(),
           // Mirror Vue: Importance.Min + silent so the ongoing generation
           // notice never makes a sound or heads-up popup.
           channelImportance: NotificationChannelImportance.MIN,
@@ -243,7 +244,7 @@ class GenerationNotificationService {
     // and dropped every notification while Glaze was open.
     await sendMessageNotification(
       charName,
-      messagePreview ?? 'New message received',
+      messagePreview ?? 'notification_new_message'.tr(),
       avatarPath,
       charId,
       sessionId: sessionId,
@@ -256,7 +257,7 @@ class GenerationNotificationService {
   Future<PostGenerationForegroundLease> acquirePostGenerationLease() async {
     final acquired = await _acquireForeground(
       notificationTitle: 'Gokko',
-      notificationText: 'Processing response...',
+      notificationText: 'notification_generating'.tr(),
     );
     return PostGenerationForegroundLease._(this, acquired);
   }
@@ -278,7 +279,7 @@ class GenerationNotificationService {
   Future<void> onSyncStarted() async {
     await _acquireForeground(
       notificationTitle: 'Gokko',
-      notificationText: 'Syncing with cloud...',
+      notificationText: 'notification_syncing'.tr(),
     );
   }
 

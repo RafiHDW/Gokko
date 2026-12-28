@@ -1,5 +1,5 @@
 import { reportCssErrors } from './css_diagnostics.js';
-import { applyControlLabel, controlLabel } from './control_labels.js';
+import { applyControlLabel, applyLabelText, controlLabel, relabelControls } from './control_labels.js';
 import { claimControls, makeControl } from './controls.js';
 import { ICON } from './icon_library.js';
 import { createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
@@ -14,9 +14,11 @@ import {
   defaultName,
   formatDate,
   formatDateDisplay,
+  formatDay,
   formatTime,
   isUserRole,
   memoryStatusClass,
+  memoryStatusLabel,
   roleKey,
 } from './message_template.js';
 import { SHADOW_STYLE } from './shadow_style.js';
@@ -26,8 +28,9 @@ import {
   hasMessageLayout,
   messageData as layoutData,
   refreshMessageLayout,
+  relabelMessageLayout,
 } from './theme_layout.js';
-import { DEFAULT_TYPING_TEXT } from './typing_phase.js';
+import { defaultTypingText } from './typing_phase.js';
 
 /* ============================================================
  * Renderer — produces DOM matching Glaze/src/components/chat/ChatMessage.vue
@@ -320,6 +323,10 @@ if (messageData.isEditing) classes.push('editing');
     const label = document.createElement('span');
     label.className = 'msg-name-label';
     label.textContent = finalName;
+    // The other two roles follow the active identity (bridge.setIdentity).
+    if (roleKey === 'system' && !m.displayName && !m.personaName) {
+      label.dataset.labelText = 'nameSystem';
+    }
     nameEl.appendChild(label);
 
     if (m.messageIndex != null) {
@@ -339,11 +346,9 @@ if (messageData.isEditing) classes.push('editing');
     if (m.memoryStatus) {
       const badge = document.createElement('button');
       badge.type = 'button';
-      const cls = this._memoryStatusClass(m.memoryStatus);
-      badge.className = `msg-memory-badge ${cls}`;
       makeControl(badge, 'memory-click');
       badge.dataset.messageId = m.id;
-      badge.textContent = m.memoryStatus;
+      this._fillMemoryBadge(badge, m.memoryStatus);
       nameEl.appendChild(badge);
     }
 
@@ -393,12 +398,7 @@ if (messageData.isEditing) classes.push('editing');
     label.className = 'guidance-label';
     const labelText = document.createElement('span');
     const kind = (type || 'SWIPE').toUpperCase();
-    if (kind === 'SWIPE') {
-      labelText.dataset.labelText = 'guidanceVersion';
-      labelText.textContent = controlLabel('guidanceVersion');
-    } else {
-      labelText.textContent = `GUIDED ${kind}`;
-    }
+    applyLabelText(labelText, kind === 'SWIPE' ? 'guidanceVersion' : 'guidanceReply');
     label.appendChild(labelText);
 
     const body = document.createElement('div');
@@ -418,7 +418,8 @@ if (messageData.isEditing) classes.push('editing');
     const header = document.createElement('div');
     header.className = 'msg-reasoning-header';
     makeControl(header, 'toggle-reasoning');
-    header.innerHTML = `<span>Reasoning</span>${ICON.chevron}`;
+    header.innerHTML = `<span></span>${ICON.chevron}`;
+    applyLabelText(header.firstChild, 'reasoning');
 
     const content = document.createElement('div');
     content.className = 'msg-reasoning-content';
@@ -452,7 +453,7 @@ if (messageData.isEditing) classes.push('editing');
   _createContinuingBadge() {
     const badge = document.createElement('span');
     badge.className = 'msg-continuing';
-    badge.textContent = 'Continuing…';
+    applyLabelText(badge, 'continuing');
     return badge;
   }
 
@@ -470,7 +471,7 @@ if (messageData.isEditing) classes.push('editing');
     chip.dataset.messageId = messageId;
     chip.innerHTML = ICON.warning;
     const label = document.createElement('span');
-    label.textContent = 'Max output tokens reached';
+    applyLabelText(label, 'outputLimit');
     chip.appendChild(label);
     return chip;
   }
@@ -501,7 +502,7 @@ if (messageData.isEditing) classes.push('editing');
     chip.dataset.messageId = messageId;
     chip.innerHTML = ICON.warning;
     const label = document.createElement('span');
-    label.textContent = 'Macro limit reached';
+    applyLabelText(label, 'macroLimit');
     chip.appendChild(label);
     return chip;
   }
@@ -529,7 +530,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const label = document.createElement('span');
     label.className = 'error-title';
-    label.textContent = 'Error';
+    applyLabelText(label, 'error');
     hdr.appendChild(label);
 
     if (m.providerName) {
@@ -601,7 +602,7 @@ if (messageData.isEditing) classes.push('editing');
       <span class="typing-text"></span>
     `;
     wrap.querySelector('.typing-text').textContent =
-      window.bridge?.generationPhaseText || DEFAULT_TYPING_TEXT;
+      window.bridge?.generationPhaseText || defaultTypingText();
     return wrap;
   }
 
@@ -1002,7 +1003,7 @@ if (messageData.isEditing) classes.push('editing');
     cancel.className = 'edit-btn cancel tavo-action-bar-button';
     makeControl(cancel, 'edit-cancel');
     cancel.dataset.messageId = id;
-    cancel.title = 'Cancel';
+    applyControlLabel(cancel, 'cancel');
     cancel.innerHTML = ICON.cancel;
     box.appendChild(cancel);
 
@@ -1010,7 +1011,7 @@ if (messageData.isEditing) classes.push('editing');
     save.className = 'edit-btn save tavo-action-bar-button';
     makeControl(save, 'edit-save');
     save.dataset.messageId = id;
-    save.title = 'Save';
+    applyControlLabel(save, 'save');
     save.innerHTML = ICON.save;
     box.appendChild(save);
 
@@ -1427,9 +1428,7 @@ if (messageData.isEditing) classes.push('editing');
           badge.dataset.messageId = msg.id;
           nameEl.appendChild(badge);
         }
-        const cls = this._memoryStatusClass(msg.memoryStatus);
-        badge.className = `msg-memory-badge ${cls}`;
-        badge.textContent = msg.memoryStatus;
+        this._fillMemoryBadge(badge, msg.memoryStatus);
       }
     } else {
       sectionEl.querySelector('.msg-memory-badge')?.remove();
@@ -1450,7 +1449,17 @@ if (messageData.isEditing) classes.push('editing');
     return 'default';
   }
 
-  _memoryStatusClass(status) { return memoryStatusClass(status); }
+  _fillMemoryBadge(badge, status) {
+    badge.className = `msg-memory-badge ${memoryStatusClass(status)}`;
+    badge.dataset.status = status;
+    const label = memoryStatusLabel(status);
+    if (label) {
+      applyLabelText(badge, label);
+    } else {
+      delete badge.dataset.labelText;
+      badge.textContent = status;
+    }
+  }
   _getDefaultName(role) { return defaultName(role); }
   _formatTime(timestamp) { return formatTime(timestamp); }
   _formatDate(timestamp) { return formatDate(timestamp); }
@@ -1471,7 +1480,8 @@ if (messageData.isEditing) classes.push('editing');
   createContextLimitMarker(after = false) {
     const el = document.createElement('div');
     el.className = after ? 'context-limit-marker after' : 'context-limit-marker';
-    el.innerHTML = `<div class="date-separator-line"></div><span class="date-separator-label">Context limit</span><div class="date-separator-line"></div>`;
+    el.innerHTML = `<div class="date-separator-line"></div><span class="date-separator-label"></span><div class="date-separator-line"></div>`;
+    applyLabelText(el.children[1], 'contextLimit');
     return el;
   }
 
@@ -1481,19 +1491,32 @@ if (messageData.isEditing) classes.push('editing');
     // Stable id so the virtual list keys it as `__date_origin` (see the bridge
     // controller) — it is kept/pruned distinctly from date separators.
     el.dataset.dateSeparator = 'origin';
-    const label = this._formatOriginLabel(data.separatorKind, data.timestamp);
-    el.innerHTML = `<div class="date-separator-line"></div><span class="date-separator-label">${label}</span><div class="date-separator-line"></div>`;
+    el.dataset.originKind = data.separatorKind === 'branched' ? 'branchedOn' : 'createdOn';
+    el.dataset.originTime = data.timestamp;
+    el.innerHTML = `<div class="date-separator-line"></div><span class="date-separator-label"></span><div class="date-separator-line"></div>`;
+    el.children[1].textContent = this._originLabel(el);
     return el;
   }
 
-  _formatOriginLabel(kind, timestamp) {
-    const verb = kind === 'branched' ? 'Branched on' : 'Created on';
-    if (!timestamp) return verb;
-    const d = new Date(timestamp);
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${verb} ${hh}:${mm}, ${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  _originLabel(el) {
+    const at = Number(el.dataset.originTime);
+    return controlLabel(el.dataset.originKind, { time: formatTime(at), date: formatDay(new Date(at)) });
+  }
+
+  /**
+   * Puts the app's words on a drawn row into the language they are in now:
+   * a message, or a line between messages. The bodies are drawn again instead
+   * (rerenderMessageBodies).
+   */
+  relabel(el) {
+    const day = el.dataset.dateSeparator;
+    if (day) {
+      const label = el.querySelector('.date-separator-label');
+      label.textContent = day === 'origin' ? this._originLabel(el) : formatDateDisplay(day);
+      return;
+    }
+    relabelControls(el);
+    relabelMessageLayout(el);
   }
 
   resetDateTracking() { this._lastTimestamps = { date: null, idx: -1 }; }

@@ -76,7 +76,9 @@ class _PromptPresetListState extends State<PromptPresetList> {
       case PresetSortMode.alphabetical:
         final sorted = List.of(_prompts)
           ..sort(
-            (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+            (a, b) => a.displayLabel.toLowerCase().compareTo(
+              b.displayLabel.toLowerCase(),
+            ),
           );
         return sorted;
       case PresetSortMode.dateAdded:
@@ -203,7 +205,7 @@ class _PromptPresetListState extends State<PromptPresetList> {
         icon: Icons.lock_outline_rounded,
         color: context.cs.primary,
       ),
-      title: preset.label,
+      title: preset.displayLabel,
       subtitle: _manage
           ? 'memory_prompt_read_only'.tr()
           : _excerpt(preset.prompt),
@@ -220,7 +222,7 @@ class _PromptPresetListState extends State<PromptPresetList> {
     return GlazeListItem(
       key: Key('memory_prompt_custom_${p.key}'),
       leading: GlazeListIcon(icon: Icons.tune_rounded),
-      title: p.label,
+      title: p.displayLabel,
       subtitle: _excerpt(p.prompt),
       isActive: widget.activeKey == p.key,
       onTap: _manage ? null : () => _pick(p),
@@ -264,7 +266,7 @@ class _PromptPresetListState extends State<PromptPresetList> {
     }
     final copy = await GlazeBottomSheet.show<bool>(
       context,
-      title: preset.label,
+      title: preset.displayLabel,
       child: MemoryPromptPreviewSheet(preset: preset, allowCopy: true),
     );
     if (!mounted) return;
@@ -432,7 +434,9 @@ class _PromptEditorState extends State<_PromptEditor> {
   @override
   void initState() {
     super.initState();
-    _labelCtrl = TextEditingController(text: widget.initial?.label ?? '');
+    _labelCtrl = TextEditingController(
+      text: widget.initial?.displayLabel ?? '',
+    );
     _promptCtrl = TextEditingController(text: widget.initial?.prompt ?? '');
   }
 

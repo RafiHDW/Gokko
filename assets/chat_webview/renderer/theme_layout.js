@@ -252,6 +252,14 @@ function restore(section) {
   section.__glazeHolder = null;
 }
 
+/** Shows [section]'s date in the app's language after it changed. */
+export function relabelMessageLayout(section) {
+  const data = section.__glazeData;
+  if (!data || !data.timestamp) return;
+  data.date = formatDateDisplay(formatDate(data.timestamp));
+  if (section.__glazeView) section.__glazeView.update(data);
+}
+
 /** Brings what [section]'s template shows up to date with [msg]. */
 export function refreshMessageLayout(section, msg) {
   if (!section || !section.__glazeData) return;

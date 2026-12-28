@@ -1,4 +1,5 @@
 ﻿import { messageInPath } from '../renderer/controls.js';
+import { controlLabel } from '../renderer/control_labels.js';
 import { appBody } from '../renderer/message_document.js';
 
 export class SelectionManager {
@@ -221,7 +222,7 @@ export class SelectionManager {
       // Copy only. A Quote button sat here for a long time sending a `quote`
       // action that the Dart side never implemented — `onSelectionAction`
       // handles `copy` and nothing else, so it was a button that did nothing.
-      bar.innerHTML = '<button class="sel-btn" type="button">Copy</button>';
+      bar.innerHTML = '<button class="sel-btn" type="button"></button>';
       bar.addEventListener('click', (e) => {
         if (!e.isTrusted || !e.target.closest('.sel-btn')) return;
         this._sendToFlutter('onSelectionAction', [JSON.stringify({ action: 'copy', text: this._selectedText })]);
@@ -231,6 +232,7 @@ export class SelectionManager {
       appBody().appendChild(bar);
       this._barCreated = true;
     }
+    bar.firstChild.textContent = controlLabel('copy');
     this._selectedText = text;
     bar.style.display = 'flex';
   }

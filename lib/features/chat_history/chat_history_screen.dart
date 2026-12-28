@@ -55,6 +55,22 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     }
   }
 
+  Locale? _headerLocale;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A published title is finished text, so a new language needs a new one.
+    final locale = Localizations.maybeLocaleOf(context);
+    final changed = _headerLocale != null && locale != _headerLocale;
+    _headerLocale = locale;
+    if (changed) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _refreshShellHeader(),
+      );
+    }
+  }
+
   void _refreshShellHeader() {
     if (widget.embedded || !mounted) return;
     _registry?.publish(this, kDialogsBranchIndex, _shellHeader());

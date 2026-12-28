@@ -410,6 +410,22 @@ holds this.
 
 ---
 
+## The app's own words come from Flutter
+
+The page has no translations. A word the app writes in it ("Reasoning", "Copy
+code", "Created on …") is a label in `renderer/control_labels.js`, sent from
+`message_control_labels.dart` with the message settings; the English text there
+is only what a page shows before that push. Months and days follow the page
+language (`Intl` in `message_template.js`).
+
+A language switch pushes the settings again (`_relabelPage`). Outside the
+bodies, words are rewritten in place through `data-label`, `data-label-text`
+and `data-label-alt`. A body is drawn again instead, because a card may use
+those attributes itself. `specs/page_language.spec.js` and
+`test/app_language_texts_test.dart` hold this.
+
+---
+
 ## The message body renders into a shadow root
 
 `.message-content` gets an open shadow root (`message_renderer.js`), which is

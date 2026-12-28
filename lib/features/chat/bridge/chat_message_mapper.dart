@@ -148,19 +148,20 @@ class ChatMessageMapper {
       }
     }
 
+    // Null leaves the name to the page, which has the app's word for the role.
     String? displayName;
     String? avatarColor;
     if (isAssistant) {
-      displayName = ctx.currentCharName ?? m.personaName ?? 'Character';
+      displayName = ctx.currentCharName ?? m.personaName;
       avatarColor = ctx.currentCharColor;
     } else if (isUser) {
       // Every user message wears the persona the chat speaks as now, so a
       // persona switch re-faces the whole chat at once. The persona a message
       // was sent as stays stamped on it (`personaId` / `personaName`) for the
       // pipeline — the Ledger reads it — but no longer drives its look.
-      displayName = ctx.currentPersonaName ?? 'You';
+      displayName = ctx.currentPersonaName;
     } else {
-      displayName = m.personaName ?? 'System';
+      displayName = m.personaName;
     }
 
     String? memoryStatus;
@@ -205,7 +206,7 @@ class ChatMessageMapper {
       'isUser': isUser,
       'isAssistant': isAssistant,
       'isSystem': m.role == 'system',
-      'displayName': displayName,
+      'displayName': ?displayName,
       'avatarColor': ?avatarColor,
       // `imagePath` stays the first attachment so nothing that only knows the
       // single-image shape breaks; `imagePaths` carries the whole set, which

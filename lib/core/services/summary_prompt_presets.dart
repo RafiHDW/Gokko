@@ -24,21 +24,25 @@ class SummaryPromptPresets {
     MemoryPromptPreset(
       key: fallbackKey,
       label: 'Recap (recommended)',
+      labelKey: 'prompt_preset_recap',
       prompt: defaultSummaryPrompt,
     ),
     MemoryPromptPreset(
       key: 'state_of_play',
       label: 'State of play',
+      labelKey: 'prompt_preset_state_of_play',
       prompt: _stateOfPlay,
     ),
     MemoryPromptPreset(
       key: 'bullet_facts',
       label: 'Bullet facts',
+      labelKey: 'prompt_preset_bullet_facts',
       prompt: _bulletFacts,
     ),
     MemoryPromptPreset(
       key: 'minimal',
       label: 'Minimal (2-3 sentences)',
+      labelKey: 'prompt_preset_minimal_summary',
       prompt: _minimal,
     ),
   ];
@@ -107,9 +111,15 @@ class SummaryMergePromptPresets {
     MemoryPromptPreset(
       key: fallbackKey,
       label: 'Keep continuity (recommended)',
+      labelKey: 'prompt_preset_keep_continuity',
       prompt: summaryMergePrompt,
     ),
-    MemoryPromptPreset(key: 'tight', label: 'Tight', prompt: _tight),
+    MemoryPromptPreset(
+      key: 'tight',
+      label: 'Tight',
+      labelKey: 'prompt_preset_tight',
+      prompt: _tight,
+    ),
   ];
 
   static List<MemoryPromptPreset> all([List<MemoryPromptPreset>? custom]) => [
@@ -148,6 +158,7 @@ class SummaryShortenPromptPresets {
     MemoryPromptPreset(
       key: fallbackKey,
       label: 'Keep facts (recommended)',
+      labelKey: 'prompt_preset_keep_facts',
       prompt: summaryShortenPrompt,
     ),
   ];
