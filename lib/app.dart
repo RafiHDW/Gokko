@@ -40,8 +40,7 @@ import 'core/services/onboarding_service.dart';
 import 'features/plugins/screens/plugin_access_review.dart';
 import 'core/services/update_check_coordinator.dart';
 import 'features/cloud_sync/sync_config.dart';
-import 'features/cloud_sync/sync_provider.dart';
-import 'features/cloud_sync/sync_models.dart';
+import 'features/cloud_sync/services/auto_sync.dart';
 
 import 'shared/theme/app_theme.dart';
 import 'shared/theme/theme_preset.dart';
@@ -112,11 +111,14 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     _startupPromptsDone = _startupReady;
     GlazeApp._restart = widget.restart;
     WidgetsBinding.instance.addObserver(this);
-    saveBeforeDesktopClose = _saveTheme;
+    saveBeforeDesktopClose = _saveBeforeClose;
     ref.read(llmRequestCaptureInstallationProvider);
-    _initInBackground(loadActiveSelections(ref), 'active selections');
-    _initInBackground(loadLorebookActivations(ref), 'lorebook activations');
-    _initInBackground(loadLorebookSettings(ref), 'lorebook settings');
+    _initInBackground(loadActiveSelections(ref.read), 'active selections');
+    _initInBackground(
+      loadLorebookActivations(ref.read),
+      'lorebook activations',
+    );
+    _initInBackground(loadLorebookSettings(ref.read), 'lorebook settings');
     _initInBackground(
       clearLegacyBuiltInPresets(ref),
       'legacy built-in preset cleanup',
@@ -180,7 +182,9 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (saveBeforeDesktopClose == _saveTheme) saveBeforeDesktopClose = null;
+    if (saveBeforeDesktopClose == _saveBeforeClose) {
+      saveBeforeDesktopClose = null;
+    }
     _navSub?.cancel();
     _updateChecks?.dispose();
     for (final sub in _warmSubs) {
@@ -215,12 +219,12 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       }
       unawaited(reviveChatWebViewServers());
       _updateChecks?.resume();
-      final service = ref.read(syncServiceProvider).value;
-      if (service != null && service.status != SyncStatus.syncing) {
-        ref.read(syncStatusProvider.notifier).state = service.status;
-      }
+      ref.read(autoSyncProvider).resumed();
     } else {
       _updateChecks?.pause();
+      if (state == AppLifecycleState.paused) {
+        unawaited(ref.read(autoSyncProvider).leaving());
+      }
     }
   }
 
@@ -232,6 +236,17 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     } catch (error) {
       debugPrint('Saving the theme failed: $error');
     }
+  }
+
+  /// Then sends what changed in the last seconds, with the window already out
+  /// of the way.
+  Future<void> _saveBeforeClose() async {
+    await _saveTheme().timeout(const Duration(seconds: 1), onTimeout: () {});
+    if (!_startupHooksAttached || !mounted) return;
+    final sync = ref.read(autoSyncProvider);
+    if (!sync.hasPending) return;
+    await hideDesktopWindow();
+    await sync.leaving();
   }
 
   Future<void> _initializeStartup() async {
@@ -303,6 +318,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     _listenNotificationNavigation();
     _handleColdStartNotification();
     _syncTokenizerWithConnection();
+    unawaited(ref.read(autoSyncProvider).launch());
     final location = GlazeApp._openAfterRestart;
     GlazeApp._openAfterRestart = null;
     if (location != null) ref.read(routerProvider).go(location);

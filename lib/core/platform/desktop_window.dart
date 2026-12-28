@@ -79,6 +79,16 @@ Future<void> closeDesktopApp() async {
   await windowManager.close();
 }
 
+/// Takes the window off the screen while the app finishes what it is doing.
+Future<void> hideDesktopWindow() async {
+  if (!isDesktopAppWindow) return;
+  try {
+    await windowManager.hide();
+  } catch (e) {
+    debugPrint('[desktop] hiding the window failed: $e');
+  }
+}
+
 /// Lets the close go through the way it did before it was intercepted: the
 /// intercept is lifted and the close requested again, so the system destroys
 /// the window at once and the process winds down behind it.
@@ -102,10 +112,14 @@ Future<void> _letClose() async {
 /// state reaches Dart on that path, see [DesktopCloseHandler].
 Future<void> Function()? saveBeforeDesktopClose;
 
+/// How long the save before a close may take. The window is hidden while a
+/// sync still sends the last changes, so nobody waits for it.
+const desktopCloseSaveLimit = Duration(seconds: 8);
+
 /// Saves what is left, then lets [native] take its own things down.
 Future<void> prepareDesktopClose({Future<void> Function()? native}) async {
   try {
-    await saveBeforeDesktopClose?.call().timeout(const Duration(seconds: 1));
+    await saveBeforeDesktopClose?.call().timeout(desktopCloseSaveLimit);
   } catch (error) {
     debugPrint('[desktop] saving before the close failed: $error');
   }
@@ -168,7 +182,9 @@ class DesktopCloseHandler extends WindowListener {
     final prepare = prepareClose;
     if (prepare != null) {
       try {
-        await prepare().timeout(const Duration(seconds: 2));
+        await prepare().timeout(
+          desktopCloseSaveLimit + const Duration(seconds: 2),
+        );
       } catch (error) {
         // Native teardown is best-effort. An unresponsive WebView must not
         // trap the user in the application when they ask to close it.

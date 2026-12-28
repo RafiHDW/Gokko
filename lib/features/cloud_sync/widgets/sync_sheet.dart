@@ -14,6 +14,7 @@ import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
+import '../services/auto_sync.dart';
 import '../services/sync_conflict.dart';
 import '../services/sync_controller.dart';
 import '../services/sync_service.dart';
@@ -65,14 +66,13 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        unawaited(_goBack());
+        _goBack();
       },
       child: SheetView(
         title: 'menu_cloud_sync'.tr(),
         showBack: true,
         fitContent: true,
-        onBack: () => unawaited(_goBack()),
-        confirmDismiss: _mayLeave,
+        onBack: _goBack,
         body: Builder(
           builder: (innerContext) => SingleChildScrollView(
             padding: EdgeInsets.only(
@@ -136,6 +136,8 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
     final conflicts = ref.watch(syncConflictsProvider);
     final lastError = ref.watch(syncLastErrorProvider);
     final autoEnabled = ref.watch(syncAutoEnabledProvider);
+    final copies = ref.watch(syncCopiesProvider);
+    final waiting = ref.watch(syncWaitProvider);
     final email = service?.accountInfo?['email'];
     final busy = _busy;
 
@@ -145,7 +147,7 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
         SyncAccountHeader(
           provider: provider,
           email: email is String ? email : null,
-          status: _statusText(status, service, conflicts.length),
+          status: _statusText(status, service, conflicts.length, waiting),
           problem: !busy && (status == SyncStatus.error || lastError != null),
         ),
         if (busy) SyncProgressBar(progress: progress),
@@ -157,37 +159,39 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
             onResolve: _resolveConflict,
             onResolveAll: _resolveAllConflicts,
           ),
-        SyncHeading(title: 'sync_manual_title'.tr()),
-        MenuGroup(
-          items: [
-            SyncTransferRow(
-              icon: Icons.cloud_upload_outlined,
-              label: 'sync_push'.tr(),
-              hint: 'sync_push_hint'.tr(),
-              onTap: busy ? null : () => _doSync('push'),
-            ),
-            SyncTransferRow(
-              icon: Icons.cloud_download_outlined,
-              label: 'sync_pull'.tr(),
-              hint: 'sync_pull_hint'.tr(),
-              onTap: busy ? null : () => _doSync('pull'),
-            ),
-          ],
-        ),
-        SyncHeading(title: 'sync_auto_title'.tr()),
+        if (copies.isNotEmpty) SyncCopiesNote(names: copies),
+        const SizedBox(height: 20),
         MenuGroup(
           items: [
             MenuSwitchItem(
               label: 'sync_auto_label'.tr(),
-              description: 'sync_auto_hint'.tr(),
+              description: autoEnabled
+                  ? 'sync_auto_on_hint'.tr()
+                  : 'sync_auto_off_hint'.tr(),
               value: autoEnabled,
               onChanged: _setAutoSync,
             ),
-            if (autoEnabled && service != null)
-              SyncThresholdRow(
-                count: service.autoSyncMessageCount,
-                onChanged: _updateAutoSyncThreshold,
+            if (autoEnabled)
+              MenuItem(
+                icon: Icons.sync_rounded,
+                label: 'sync_manual_title'.tr(),
+                subtitle: 'sync_now_hint'.tr(),
+                onTap: () => _whenIdle(_syncNow),
+              )
+            else ...[
+              SyncTransferRow(
+                icon: Icons.cloud_upload_outlined,
+                label: 'sync_push'.tr(),
+                hint: 'sync_push_hint'.tr(),
+                onTap: busy ? null : () => _doSync('push'),
               ),
+              SyncTransferRow(
+                icon: Icons.cloud_download_outlined,
+                label: 'sync_pull'.tr(),
+                hint: 'sync_pull_hint'.tr(),
+                onTap: busy ? null : () => _doSync('pull'),
+              ),
+            ],
           ],
         ),
         SyncHeading(title: 'sync_what_title'.tr(), hint: 'sync_what_hint'.tr()),
@@ -235,16 +239,22 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
     );
   }
 
-  String _statusText(SyncStatus status, SyncService? service, int conflicts) {
+  String _statusText(
+    SyncStatus status,
+    SyncService? service,
+    int conflicts,
+    SyncWait? waiting,
+  ) {
     if (_ctrl.isWiping) return 'sync_wiping'.tr();
     if (status == SyncStatus.syncing) {
       return syncPhaseText(ref.read(syncProgressProvider)?.message);
     }
+    if (waiting == SyncWait.connection) return 'sync_status_offline'.tr();
+    if (waiting == SyncWait.reply) return 'sync_status_reply'.tr();
     if (conflicts > 0) return 'sync_status_waiting'.tr();
     if (status == SyncStatus.error) return 'sync_status_failed'.tr();
     final result = _resultText();
     if (result != null) return result;
-    // An automatic push stays quiet, but its skipped entries show here.
     final cloudNewer = service?.cloudNewerCount ?? 0;
     if (cloudNewer > 0) return 'sync_result_needs_pull'.plural(cloudNewer);
     final last = service?.lastSyncTime;
@@ -275,22 +285,7 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
     };
   }
 
-  /// A transfer goes on without the sheet, but nothing then tells the app to
-  /// show what it brought, so leaving takes a yes.
-  Future<bool> _mayLeave() async {
-    if (!_busy) return true;
-    return _confirm(
-      title: 'sync_leave_title'.tr(),
-      description: 'sync_leave_desc'.tr(),
-      icon: Icons.sync_rounded,
-      action: 'sync_leave'.tr(),
-      cancel: 'sync_stay'.tr(),
-      destructive: false,
-    );
-  }
-
-  Future<void> _goBack() async {
-    if (!await _mayLeave() || !mounted) return;
+  void _goBack() {
     if (popDesktopWindow(context)) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -312,7 +307,6 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
     required String description,
     required IconData icon,
     required String action,
-    String? cancel,
     bool destructive = true,
   }) async {
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -328,7 +322,7 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
           onTap: () => navigator.pop(true),
         ),
         BottomSheetItem(
-          label: cancel ?? 'btn_cancel'.tr(),
+          label: 'btn_cancel'.tr(),
           centered: true,
           onTap: () => navigator.pop(false),
         ),
@@ -468,8 +462,10 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
 
   Future<void> _setAutoSync(bool val) => _ctrl.setAutoSync(val);
 
-  Future<void> _updateAutoSyncThreshold(int count) async {
-    await _ctrl.updateAutoSyncThreshold(count);
+  Future<void> _syncNow() async {
+    final syncing = _ctrl.syncNow();
+    setState(() {});
+    await syncing;
     if (mounted) setState(() {});
   }
 

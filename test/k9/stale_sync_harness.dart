@@ -19,6 +19,7 @@ import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
+import 'package:glaze_flutter/core/models/memory_entry_revisions.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/models/studio_config.dart';
@@ -260,8 +261,15 @@ class ChatStore implements SyncChatStore {
   ];
   @override
   Future<ChatSession?> getById(String id) async => data[id];
+  /// Called after each write.
+  void Function()? onPut;
+
   @override
-  Future<void> put(ChatSession s) async => data[s.id] = s;
+  Future<void> put(ChatSession s) async {
+    data[s.id] = s;
+    onPut?.call();
+  }
+
   Future<void> delete(String id) async => data.remove(id);
 }
 
@@ -272,7 +280,19 @@ class MemoryBookStore implements SyncMemoryBookStore {
   @override
   Future<MemoryBook?> getBySessionId(String sessionId) async => data[sessionId];
   @override
-  Future<void> put(MemoryBook book) async => data[book.sessionId] = book;
+  Future<void> put(MemoryBook book) async {
+    // Refuses another text history of the same memory, like the real one.
+    final stored = {
+      for (final e in data[book.sessionId]?.entries ?? const <MemoryEntry>[])
+        e.id: e,
+    };
+    data[book.sessionId] = book.copyWith(
+      entries: [
+        for (final e in book.entries)
+          MemoryEntryRevisions.prepare(e, stored[e.id]),
+      ],
+    );
+  }
   @override
   Future<void> deleteBySessionId(String sessionId) async =>
       data.remove(sessionId);

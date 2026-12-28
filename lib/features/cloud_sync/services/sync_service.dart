@@ -18,9 +18,52 @@ import 'retrying_cloud_adapter.dart';
 import 'sync_conflict.dart';
 import 'sync_engine.dart';
 import 'sync_manifest.dart';
+import 'sync_push_plan.dart';
+import 'sync_queue.dart';
+import 'sync_seen_manifest.dart';
 import '../cloud_adapter.dart';
+import '../cloud_versions.dart';
 import '../sync_models.dart';
 import '../../../core/services/credentials/secret_prefs.dart';
+
+/// What an automatic sync did.
+class AutoSyncResult {
+  /// Keys of the entries that are different here now.
+  final Set<String> changed;
+
+  /// Names of what was kept as a copy because both devices had changed it.
+  final List<String> copies;
+
+  /// Something is still to be done, such as an entry the user was editing
+  /// while its new version arrived.
+  final bool unfinished;
+
+  const AutoSyncResult({
+    this.changed = const {},
+    this.copies = const [],
+    this.unfinished = false,
+  });
+}
+
+/// An automatic sync that failed after it had already changed something here.
+class AutoSyncInterrupted implements Exception {
+  final Object cause;
+  final AutoSyncResult result;
+
+  const AutoSyncInterrupted(this.cause, this.result);
+
+  @override
+  String toString() => '$cause';
+}
+
+/// The cloud copy this device had synced with is gone: deleted from another
+/// device, or by hand. Uploading everything again unasked would undo that.
+class CloudCopyGoneException implements Exception {
+  const CloudCopyGoneException();
+
+  @override
+  String toString() => 'The cloud copy was deleted';
+}
 
 class SyncService {
   final SyncCharacterStore _characterRepo;
@@ -52,6 +95,10 @@ class SyncService {
   final Future<void> Function(Set<String>)? _reconcilePulledSessions;
 
   final Future<void> Function(Future<void> Function())? _transaction;
+
+  /// Whether a reply is being written in a chat. It stores that chat as a
+  /// whole when it ends, over whatever a pull put there meanwhile.
+  final bool Function(String sessionId)? _chatInUse;
   final CloudAdapter Function(SyncProvider)? _adapterFor;
 
   SyncProvider _provider = SyncProvider.dropbox;
@@ -61,8 +108,7 @@ class SyncService {
   final List<String> _resolvedAsCloud = [];
   bool _resolvedAsLocal = false;
   Map<String, dynamic>? _accountInfo;
-  bool _autoSyncEnabled = false;
-  int _autoSyncMessageCount = 5;
+  bool _autoSyncEnabled = true;
   bool _operationInProgress = false;
   bool _leftToUpload = false;
   int _cloudNewerCount = 0;
@@ -76,7 +122,6 @@ class SyncService {
   List<SyncConflict> get conflicts => _conflicts;
   Map<String, dynamic>? get accountInfo => _accountInfo;
   bool get autoSyncEnabled => _autoSyncEnabled;
-  int get autoSyncMessageCount => _autoSyncMessageCount;
   bool get isSyncing => _status == SyncStatus.syncing;
   bool get operationInProgress => _operationInProgress;
   bool get hasConflicts => _conflicts.isNotEmpty;
@@ -87,7 +132,7 @@ class SyncService {
 
   String? get gdriveFolderId {
     if (_provider != SyncProvider.gdrive) return null;
-    final adapter = _ownAdapter.inner;
+    final adapter = _adapterInUse.inner;
     if (adapter is GDriveAdapter) {
       return adapter.glazeFolderId;
     }
@@ -96,7 +141,7 @@ class SyncService {
 
   Future<String?> resolveGDriveFolderId() async {
     if (_provider != SyncProvider.gdrive) return null;
-    final adapter = _ownAdapter.inner;
+    final adapter = _adapterInUse.inner;
     if (adapter is GDriveAdapter) {
       return await adapter.getGlazeFolderId();
     }
@@ -132,15 +177,30 @@ class SyncService {
     required Future<void> Function(LorebookActivations) saveLorebookActivations,
     Future<void> Function(Set<String>)? reconcilePulledSessions,
     this._transaction,
+    this._chatInUse,
     @visibleForTesting this._adapterFor,
   }) : _sessionDeletionStore = sessionDeletionStore,
        _characterDeletionStore = characterDeletionStore,
        _saveLorebookActivations = saveLorebookActivations,
        _reconcilePulledSessions = reconcilePulledSessions;
 
-  CloudAdapter get _adapter => _adapterFor?.call(_provider) ?? _ownAdapter;
+  CloudAdapter get _adapter => _adapterFor?.call(_provider) ?? _adapterInUse;
 
-  RetryingCloudAdapter get _ownAdapter => switch (_provider) {
+  RetryingCloudAdapter? _kept;
+
+  /// Kept between syncs, so that a small one does not look every folder up
+  /// again.
+  RetryingCloudAdapter get _adapterInUse => _kept ??= _newAdapter();
+
+  /// After anything that can leave the folders it knows behind.
+  void _forgetAdapter() => _kept = null;
+
+  /// Call when an operation starts: another device may have replaced files.
+  void _forgetFiles() {
+    if (_kept?.inner case final GDriveAdapter drive) drive.forgetFiles();
+  }
+
+  RetryingCloudAdapter _newAdapter() => switch (_provider) {
     SyncProvider.dropbox => RetryingCloudAdapter(
       DropboxAdapter(_dropboxAuth),
       _dropboxAuth,
@@ -209,14 +269,13 @@ class SyncService {
     _pluginStore,
     _themeFolderStore,
     _transaction ?? (action) => action(),
-  );
+  )..chatInUse = _chatInUse;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final providerStr = prefs.getString('gz_sync_provider');
     if (providerStr == 'gdrive') _provider = SyncProvider.gdrive;
-    _autoSyncEnabled = prefs.getBool('gz_sync_auto') ?? false;
-    _autoSyncMessageCount = prefs.getInt('gz_sync_auto_count') ?? 5;
+    _autoSyncEnabled = prefs.getBool(_autoKey) ?? true;
     _lastSyncTime = prefs.getInt('gz_sync_last');
 
     final tokensRaw = prefs.getSecret('gz_sync_tokens');
@@ -226,7 +285,12 @@ class SyncService {
       _gdriveAuth.loadTokens(tokens);
     }
 
-    _accountInfo = await _adapter.getAccountInfo();
+    // Only the address on the sync screen: a dead line must not hold up the
+    // rest.
+    _accountInfo = await _adapter.getAccountInfo().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => null,
+    );
   }
 
   Future<void> fullPush({
@@ -242,8 +306,7 @@ class SyncService {
         _status = SyncStatus.syncing;
 
         try {
-          final engine = _engine;
-          final result = await engine.pushEntities(
+          final result = await _pushOnTop(
             onProgress: onProgress ?? (_) {},
             includeApiKeys: includeApiKeys,
           );
@@ -260,6 +323,184 @@ class SyncService {
     } finally {
       _operationInProgress = false;
     }
+  }
+
+  /// Pushes, and again when another device published in between.
+  Future<SyncPushResult> _pushOnTop({
+    required void Function(SyncProgress) onProgress,
+    bool? includeApiKeys,
+  }) async {
+    for (var left = _rounds; ; left--) {
+      try {
+        return await _engine.pushEntities(
+          onProgress: onProgress,
+          includeApiKeys: includeApiKeys,
+        );
+      } on CloudMovedException {
+        if (left <= 1) rethrow;
+      }
+    }
+  }
+
+  static const _rounds = 4;
+
+  /// Makes this device and the cloud the same without asking anything, and
+  /// without moving more than what changed. Null when it cannot run now.
+  ///
+  /// [localChanges] says that something here may have changed since the last
+  /// time; without it a look at the cloud is all it takes. [thorough] also
+  /// checks that every file in the cloud is there. [startOver] uploads
+  /// everything again when the cloud copy was deleted.
+  Future<AutoSyncResult?> autoSync({
+    required bool localChanges,
+    bool thorough = false,
+    bool startOver = false,
+    void Function(SyncProgress)? onProgress,
+  }) async {
+    if (_operationInProgress || !isConnected()) return null;
+    _operationInProgress = true;
+    try {
+      AutoSyncResult? result;
+      Future<void> run() async => result = await _autoSync(
+        localChanges: localChanges,
+        thorough: thorough,
+        startOver: startOver,
+        onProgress: onProgress,
+      );
+      // That one can be long, and the phone may be put away meanwhile.
+      await (thorough ? _withSyncForeground(run) : run());
+      return result;
+    } finally {
+      _operationInProgress = false;
+    }
+  }
+
+  Future<AutoSyncResult> _autoSync({
+    required bool localChanges,
+    required bool thorough,
+    required bool startOver,
+    required void Function(SyncProgress)? onProgress,
+  }) async {
+    final before = _status;
+    final changed = <String>{};
+    final copies = <String>[];
+    var push = localChanges || _leftToUpload;
+    var pull = thorough || cloudVersionsOf(_adapter) == null;
+    var pulled = false;
+    var unfinished = false;
+    void progress(SyncProgress p) => onProgress?.call(p);
+    SyncEngine engine() => _engine
+      ..automatic = true
+      ..quick = !thorough;
+    try {
+      _forgetFiles();
+      for (var round = 0; round < _rounds; round++) {
+        try {
+          if (await _cloudMoved()) {
+            pull = true;
+            pulled = false;
+          }
+        } on CloudCopyGoneException {
+          if (!startOver) rethrow;
+          await _forgetHistory();
+          push = true;
+        }
+        unfinished = pull || push;
+        if (!unfinished) break;
+        _status = SyncStatus.syncing;
+        try {
+          if (pull) {
+            pull = false;
+            pulled = true;
+            final found = <SyncConflict>[];
+            final running = engine();
+            try {
+              await running.pullEntities(
+                onProgress: progress,
+                onConflict: found.add,
+              );
+            } on SyncPullIncompleteException catch (e) {
+              if (!e.onlyChangedMeanwhile) rethrow;
+              push = true;
+            } finally {
+              changed.addAll(running.changedHere);
+            }
+            push = push || running.leftToUpload;
+            if (found.isNotEmpty) {
+              final settling = engine();
+              try {
+                final decided = await settling.decide(found);
+                copies.addAll(decided.copies);
+                // Uploads what stays as well.
+                await settling.applyPendingPull(
+                  onProgress: progress,
+                  resolvedAsCloud: decided.cloudKeys.toList(),
+                  pushLocalChanges: true,
+                );
+              } finally {
+                changed.addAll(settling.changedHere);
+              }
+              push = false;
+              continue;
+            }
+          }
+          if (push) {
+            final result = await engine().pushEntities(onProgress: progress);
+            push = false;
+            // What a pull did not solve, such as a file from a newer version
+            // of the app, another one would not either.
+            pull = result.needsPull > 0 && !pulled;
+          }
+        } on CloudMovedException {
+          pull = push = true;
+        } on SyncPullIncompleteException catch (e) {
+          if (!e.onlyChangedMeanwhile) rethrow;
+          pull = push = true;
+        }
+      }
+      _leftToUpload = push;
+      _cloudNewerCount = 0;
+      _conflicts.clear();
+      if (!unfinished) await _rememberTime();
+      _status = SyncStatus.idle;
+      _accountInfo ??= await _adapter.getAccountInfo();
+      return AutoSyncResult(
+        changed: changed,
+        copies: copies,
+        unfinished: unfinished,
+      );
+    } catch (error) {
+      _status = before == SyncStatus.conflict ? before : SyncStatus.error;
+      _leftToUpload = push;
+      _forgetAdapter();
+      if (changed.isEmpty && copies.isEmpty) rethrow;
+      throw AutoSyncInterrupted(
+        error,
+        AutoSyncResult(changed: changed, copies: copies, unfinished: true),
+      );
+    }
+  }
+
+  /// Whether the cloud holds something this device has not taken in.
+  Future<bool> _cloudMoved() async {
+    final path = cloudPath('manifest', 'manifest');
+    final version = await cloudVersionsOf(_adapter)?.versionOf(path);
+    final seen = await SyncSeenManifest.read();
+    if (seen == null || version != null) return version != seen;
+    // It was there. Look once more, without anything remembered.
+    _forgetAdapter();
+    try {
+      await _adapter.download(path);
+      return true;
+    } on CloudFileNotFoundException {
+      throw const CloudCopyGoneException();
+    }
+  }
+
+  Future<void> _rememberTime() async {
+    _lastSyncTime = DateTime.now().millisecondsSinceEpoch;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('gz_sync_last', _lastSyncTime!);
   }
 
   Future<void> fullPull({void Function(SyncProgress)? onProgress}) async {
@@ -332,7 +573,10 @@ class SyncService {
         try {
           final engine = _engine;
           await engine.wipeCloudData(onProgress: onProgress ?? (_) {});
-          await _manifestBuilder.clearLocalManifest();
+          _forgetAdapter();
+          await _forgetHistory();
+          // Left on, it would put everything back a moment later.
+          await setAutoSync(false);
           _cloudNewerCount = 0;
           _conflicts.clear();
           _resolvedAsCloud.clear();
@@ -466,14 +710,34 @@ class SyncService {
 
   Future<void> connectDropbox() async {
     await _dropboxAuth.connect();
-    await _saveTokens();
+    await _connected(SyncProvider.dropbox);
     _accountInfo = await _adapter.getAccountInfo();
   }
 
   Future<void> connectGDrive() async {
     await _gdriveAuth.connect();
-    await _saveTokens();
+    await _connected(SyncProvider.gdrive);
     _accountInfo = await _adapter.getAccountInfo();
+  }
+
+  /// Signing in is all it takes: the rest happens by itself from here on.
+  Future<void> _connected(SyncProvider provider) async {
+    _provider = provider;
+    _forgetAdapter();
+    await _saveTokens();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('gz_sync_provider', provider.name);
+    await prefs.remove(_autoKey);
+    _autoSyncEnabled = true;
+  }
+
+  Future<void> _forgetHistory() async {
+    await _manifestBuilder.clearLocalManifest();
+    await SyncSeenManifest.forget();
+    _leftToUpload = false;
+    _lastSyncTime = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('gz_sync_last');
   }
 
   /// Refused while something syncs: the running operation would lose its
@@ -498,25 +762,20 @@ class SyncService {
       _resolvedAsLocal = false;
       _lastSyncTime = null;
       _status = SyncStatus.idle;
-      await _manifestBuilder.clearLocalManifest();
+      _forgetAdapter();
+      await _forgetHistory();
       await _saveTokens();
     } finally {
       _operationInProgress = false;
     }
   }
 
-  Future<void> setAutoSync(bool enabled, {int messageCount = 5}) async {
-    _autoSyncEnabled = enabled;
-    _autoSyncMessageCount = messageCount;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('gz_sync_auto', enabled);
-    await prefs.setInt('gz_sync_auto_count', messageCount);
-  }
+  static const _autoKey = 'gz_sync_auto';
 
-  Future<bool> tryAutoPush() async {
-    if (_operationInProgress || hasConflicts || !isConnected()) return false;
-    await fullPush();
-    return true;
+  Future<void> setAutoSync(bool enabled) async {
+    _autoSyncEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_autoKey, enabled);
   }
 
   bool isConnected() {

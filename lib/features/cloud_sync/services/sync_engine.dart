@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud_adapter.dart';
+import '../cloud_versions.dart';
 import '../sync_models.dart';
 import 'folder_sync_scope.dart';
+import 'sync_auto_resolver.dart';
 import 'sync_binary_asset_syncer.dart';
 import 'sync_chat_pictures.dart';
 import 'sync_deleted_pictures.dart';
@@ -16,15 +18,20 @@ import 'sync_conflict.dart';
 import 'sync_queue.dart';
 import 'sync_gallery_merge.dart';
 import 'sync_image_hashes.dart';
+import 'sync_landed.dart';
 import 'sync_lorebook_links.dart';
 import 'sync_manifest.dart';
 import 'sync_manifest_parts.dart';
+import 'sync_memory_books.dart';
 import 'sync_merged_parts.dart';
 import 'sync_profile_puller.dart';
 import 'sync_publication.dart';
 import 'sync_publication_store.dart';
 import 'sync_push_plan.dart';
+import 'sync_seen_manifest.dart';
 import 'sync_serialization.dart';
+import 'sync_settings_merge.dart';
+import 'synced_settings.dart';
 import 'theme_folder_state.dart';
 import '../../../core/models/memory_book_codec.dart';
 import '../../../core/models/chat_message.dart';
@@ -143,11 +150,45 @@ class SyncEngine {
     includeKeys: () => _includeApiKeys,
   );
 
+  /// For a sync that asks nothing: settings changed on both sides are
+  /// combined, a chat that stays keeps what belongs to it, and there is no
+  /// pause between files, as the adapter slows down when the cloud asks.
+  bool automatic = false;
+
+  /// For a sync that runs often: leaves out the check that every listed file
+  /// is still there.
+  bool quick = false;
+
+  /// Whether a reply is being written in a chat.
+  bool Function(String sessionId)? chatInUse;
+
+  int get _delayMs => automatic ? 0 : _operationDelayMs;
+
+  /// Keys of the entries the pulls of this engine changed here.
+  final Set<String> changedHere = {};
+
+  /// What this device held when the running pull decided what to replace.
+  SyncManifest? _decidedOn;
+
+  final _settings = SyncSettingsMerge();
+
+  late final _landed = SyncLanded((entry) async {
+    if (entry.type == 'chat') {
+      final chat = await _chatRepo.getById(entry.id);
+      return chat == null ? null : SyncLanded.ofChat(chat);
+    }
+    final data = await _readLocalEntity(entry.type, entry.id);
+    return data == null ? null : (await _describe(entry, data)).contentKey;
+  });
+
+  /// What [decide] looked at: the hash here of each entry or item it settled.
+  final Map<String, String> _settledOn = {};
+
   /// Collections this pull merges item by item, and the answers for items
   /// changed on both sides.
   final Set<String> _merging = {};
-  ItemChoice? Function(String key) _choose = _askUser;
-  static ItemChoice? _askUser(String key) => null;
+  ItemChoice? Function(String key, String local) _choose = _askUser;
+  static ItemChoice? _askUser(String key, String local) => null;
   final List<SyncConflict> _itemConflicts = [];
 
   /// Whether the last pull left something here that the cloud does not have.
@@ -217,6 +258,8 @@ class SyncEngine {
     await _merged.load(previous);
     _chatPictures.load(previous);
     _collections.load(previous);
+    _settings.load(previous);
+    _decidedOn = null;
     _merging.clear();
     _choose = _askUser;
     _itemConflicts.clear();
@@ -224,8 +267,10 @@ class SyncEngine {
   }
 
   Map<String, dynamic> _saveState(Map<String, dynamic> localState) =>
-      _collections.saveInto(
-        _chatPictures.saveInto(_merged.saveInto(localState)),
+      _settings.saveInto(
+        _collections.saveInto(
+          _chatPictures.saveInto(_merged.saveInto(localState)),
+        ),
       );
 
   /// Uploads what changed here since the last sync. An entry whose cloud
@@ -264,6 +309,7 @@ class SyncEngine {
     onProgress(const SyncProgress(message: 'Building sync manifest...'));
     var known = await _manifestBuilder.readLocalManifest();
     final publications = await _publications.read(allowIncompleteListing: true);
+    final listedVersion = _publications.listedVersion;
     final listed = await _withPluginData(publications.manifest);
     known = await _publications.withOwnPublishedBases(
       known,
@@ -291,7 +337,7 @@ class SyncEngine {
         // switch.
         if (!_staysAway(entry)) entry,
     ];
-    final candidatePaths = cloudManifest == null
+    final candidatePaths = cloudManifest == null || quick
         ? const <String>[]
         : entries
               .where((entry) {
@@ -309,16 +355,6 @@ class SyncEngine {
             candidatePaths,
             onProgress: onProgress,
           );
-
-    final galleryDirs = <String>{};
-    for (final entry in entries) {
-      if (entry.type == 'character' && !entry.deleted) {
-        galleryDirs.add('$cloudBase/gallery/${entry.id}');
-      }
-    }
-    for (final dir in galleryDirs) {
-      await _adapter.ensureFolder(dir);
-    }
 
     final tasks = <Future<void> Function()>[];
     var processed = 0;
@@ -675,13 +711,23 @@ class SyncEngine {
       }
     }
 
+    // Another device may have published while this one was reading. Its files
+    // are still untouched here, so the next round can build on them.
+    final versions = cloudVersionsOf(_adapter);
+    if (tasks.isNotEmpty &&
+        versions != null &&
+        await versions.versionOf(cloudPath('manifest', 'manifest')) !=
+            listedVersion) {
+      throw const CloudMovedException();
+    }
+
     await _deletedPictures.announce(announced);
     List<Object>? taskErrors;
     if (tasks.isNotEmpty) {
       final result = await _queue.enqueueAll(
         tasks,
         concurrency: 3,
-        delayMs: _operationDelayMs,
+        delayMs: _delayMs,
       );
       taskErrors = result.errors;
     }
@@ -754,11 +800,17 @@ class SyncEngine {
       entries: keptEntries,
       localState: _saveState(updatedManifest.localState),
     );
-    final manifestJson = jsonEncode(
-      uploadedManifest.toJson(includeLocalState: false),
-    );
-    await SyncManifestParts.upload(_adapter, uploadedEntries.values);
-    await _adapter.upload(cloudPath('manifest', 'manifest'), manifestJson);
+    // Rewriting an equal manifest would send every other device looking for
+    // changes that are not there.
+    final settled =
+        tasks.isEmpty &&
+        !unlisted &&
+        publications.notices.isEmpty &&
+        listed != null &&
+        _describesSame(listed, uploadedManifest);
+    if (!settled) {
+      await _publishManifest(uploadedManifest, listed, listedVersion);
+    }
     if (ownPluginData != null) await _deletePluginData(ownPluginData);
     await _manifestBuilder.writeLocalManifest(keptManifest);
     await _publications.removeSettled(
@@ -788,6 +840,52 @@ class SyncEngine {
       uploaded: tasks.length - _unsent.length,
       needsPull: needsPull,
     );
+  }
+
+  /// Whether publishing [next] over [listed] would tell nobody anything new.
+  static bool _describesSame(SyncManifest listed, SyncManifest next) {
+    if (listed.version != next.version ||
+        listed.apiKeysIncluded != next.apiKeysIncluded ||
+        listed.entries.length != next.entries.length) {
+      return false;
+    }
+    for (final entry in next.entries.values) {
+      final there = listed.entries[entry.key];
+      if (there == null ||
+          there.deleted != entry.deleted ||
+          there.contentKey != entry.contentKey ||
+          there.merged != entry.merged ||
+          there.keyless != entry.keyless ||
+          there.device != entry.device) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Writes the manifest, unless another device wrote one since [version] was
+  /// read: that one lists files this push knows nothing of.
+  Future<void> _publishManifest(
+    SyncManifest manifest,
+    SyncManifest? listed,
+    String? version,
+  ) async {
+    final path = cloudPath('manifest', 'manifest');
+    final json = jsonEncode(manifest.toJson(includeLocalState: false));
+    final versions = cloudVersionsOf(_adapter);
+    if (versions == null) {
+      await SyncManifestParts.upload(_adapter, manifest.entries.values);
+      await _adapter.upload(path, json);
+      return;
+    }
+    final next = await versions.uploadOver(path, json, expected: version);
+    // Only on top of what this device had taken in; anything else in there is
+    // still to be pulled.
+    if (next != null &&
+        (listed == null || version == await SyncSeenManifest.read())) {
+      await SyncSeenManifest.write(next);
+    }
+    await SyncManifestParts.upload(_adapter, manifest.entries.values);
   }
 
   /// Removes cloud files nothing refers to any more. The push is complete
@@ -857,6 +955,7 @@ class SyncEngine {
   }) async {
     await _loadKeyPolicy();
     final publications = await _publications.read();
+    final version = _publications.listedVersion;
     var cloudManifest = await _withPluginData(publications.manifest);
     if (cloudManifest == null) return;
     var previousManifest = await _publications.withOwnPublishedBases(
@@ -887,6 +986,12 @@ class SyncEngine {
     // they had, so the next push and pull still see who changed what.
     final keptBases = <String, SyncManifestEntry?>{};
     final protectedParents = await _protectedParents(
+      localManifest,
+      cloudManifest,
+      previousManifest,
+    );
+    _findKeptChats(
+      protectedParents,
       localManifest,
       cloudManifest,
       previousManifest,
@@ -957,7 +1062,8 @@ class SyncEngine {
         continue;
       }
       if (action == SyncPullAction.conflict &&
-          _mergesByItem(localEntry, cloudEntry)) {
+          (_mergesByItem(localEntry, cloudEntry) ||
+              _mergesSettings(localEntry, cloudEntry))) {
         _merging.add(cloudEntry.key);
         pullEntries.add(cloudEntry);
         continue;
@@ -1041,6 +1147,9 @@ class SyncEngine {
     } else {
       await _saveCloudManifestForPendingPull(cloudManifest);
     }
+    if (version != null && conflicts.isEmpty && _itemConflicts.isEmpty) {
+      await SyncSeenManifest.write(version);
+    }
   }
 
   /// Whether the items of this collection can be combined one by one.
@@ -1049,6 +1158,47 @@ class SyncEngine {
     SyncManifestEntry cloud,
   ) =>
       SyncCollections.handles(cloud.type) &&
+      !cloud.deleted &&
+      local != null &&
+      !local.deleted;
+
+  /// Decides [conflicts] the way [SyncAutoResolver] does, copies included.
+  /// The answers count once [applyPendingPull] has them.
+  Future<AutoResolution> decide(List<SyncConflict> conflicts) async {
+    await _loadKeyPolicy();
+    await _loadState(await _manifestBuilder.readLocalManifest());
+    _settledOn
+      ..clear()
+      ..addAll({for (final c in conflicts) c.key: c.localEntry.contentKey});
+    final settled = await SyncAutoResolver(
+      adapter: _adapter,
+      chats: _chatRepo,
+      characters: _characterRepo,
+      personas: _personaRepo,
+      memoryBooks: _memoryBookRepo,
+      lorebooks: _lorebookRepo,
+      presets: _presetRepo,
+      themes: _themePresetRepo,
+      studioPresets: _studioPresetStore,
+      plugins: _pluginStore,
+      binaries: _binarySyncer,
+      images: _imageStorage,
+      readLocal: _readLocalEntity,
+      chatOf: _chatPictures.read,
+    ).settle(conflicts);
+    changedHere.addAll(settled.written);
+    return settled;
+  }
+
+  /// Whether [local] is still what [decide] settled [key] on. The user can
+  /// have gone on with it since, and then it is decided again.
+  bool _stillSettled(String key, String local) =>
+      (_settledOn[key] ?? local) == local;
+
+  /// Whether settings changed on both sides are combined one by one.
+  bool _mergesSettings(SyncManifestEntry? local, SyncManifestEntry cloud) =>
+      automatic &&
+      cloud.type == 'local_storage' &&
       !cloud.deleted &&
       local != null &&
       !local.deleted;
@@ -1078,8 +1228,8 @@ class SyncEngine {
     previousManifest = aligned.base;
     cloudManifest = aligned.cloud!;
     await _loadState(previousManifest);
-    _choose = (key) => resolvedAsCloud?.contains(key) ?? false
-        ? ItemChoice.cloud
+    _choose = (key, local) => resolvedAsCloud?.contains(key) ?? false
+        ? (_stillSettled(key, local) ? ItemChoice.cloud : null)
         : pushLocalChanges
         ? ItemChoice.local
         : null;
@@ -1088,6 +1238,12 @@ class SyncEngine {
     final acceptedCloudEntries = <SyncManifestEntry>[];
     final keptBases = <String, SyncManifestEntry?>{};
     final protectedParents = await _protectedParents(
+      localManifest,
+      cloudManifest,
+      previousManifest,
+    );
+    _findKeptChats(
+      protectedParents,
       localManifest,
       cloudManifest,
       previousManifest,
@@ -1135,7 +1291,8 @@ class SyncEngine {
         continue;
       }
       if (action == SyncPullAction.conflict &&
-          _mergesByItem(localEntry, cloudEntry)) {
+          (_mergesByItem(localEntry, cloudEntry) ||
+              _mergesSettings(localEntry, cloudEntry))) {
         _merging.add(cloudEntry.key);
         pullEntries.add(cloudEntry);
         continue;
@@ -1143,7 +1300,11 @@ class SyncEngine {
       if (action == SyncPullAction.conflict) {
         if (resolvedAsCloud != null &&
             resolvedAsCloud.contains(cloudEntry.key)) {
-          pullEntries.add(cloudEntry);
+          if (_stillSettled(cloudEntry.key, localEntry?.contentKey ?? '')) {
+            pullEntries.add(cloudEntry);
+          } else {
+            keptBases[cloudEntry.key] = previouslyAccepted;
+          }
         } else {
           // Kept here by the user: the base becomes the cloud version they
           // saw and declined, so the push uploads this device's copy over
@@ -1231,7 +1392,9 @@ class SyncEngine {
     List<SyncManifestEntry> foldEntries = const [],
   }) async {
     final total = pullEntries.length + foldEntries.length;
+    _decidedOn = localManifest;
     _keptLocal.clear();
+    _landed.clear();
     _profiles.beginPull(pullEntries);
     final appliedEntries = <SyncManifestEntry>[];
     final errors = <SyncManifestEntry, Object>{};
@@ -1270,10 +1433,13 @@ class SyncEngine {
           try {
             if (foldOnly) {
               await _foldEntry(entry);
+              changedHere.add(entry.key);
               errors.remove(entry);
               return;
             }
             applied = await _pullEntry(entry);
+            if (!entry.deleted) await _landed.stored(entry);
+            changedHere.add(entry.key);
           } catch (e) {
             errors[entry] = e;
             rethrow;
@@ -1286,11 +1452,7 @@ class SyncEngine {
         });
       }
       if (tasks.isEmpty) return;
-      await _queue.enqueueAll(
-        tasks,
-        concurrency: 3,
-        delayMs: _operationDelayMs,
-      );
+      await _queue.enqueueAll(tasks, concurrency: 3, delayMs: _delayMs);
     }
 
     onProgress(
@@ -1321,17 +1483,19 @@ class SyncEngine {
           if (entry.type == pluginDataType) entry,
       ]);
     }
-    final touchedSessionIds = appliedEntries
-        .where(
-          (entry) =>
-              entry.type == 'chat' ||
-              entry.type == 'tracker_snapshot' ||
-              entry.type == 'tracker_value',
-        )
-        .map((entry) => entry.id)
-        .toSet();
-    if (touchedSessionIds.isNotEmpty) {
-      await _reconcilePulledSessions?.call(touchedSessionIds);
+    final touched = [
+      for (final entry in appliedEntries)
+        if (entry.type == 'chat' ||
+            entry.type == 'tracker_snapshot' ||
+            entry.type == 'tracker_value')
+          entry,
+    ];
+    final reconcile = _reconcilePulledSessions;
+    if (touched.isNotEmpty && reconcile != null) {
+      await _landed.except(
+        touched,
+        () => reconcile({for (final entry in touched) entry.id}),
+      );
     }
 
     // One applied over a session that did not fully arrive could be cut down
@@ -1438,10 +1602,31 @@ class SyncEngine {
           !(entry.type == 'api_presets' && _keptConnections) &&
           !_keptLocal.contains(entry.key) &&
           rebuiltEntry.deleted == entry.deleted &&
-          rebuiltEntry.contentKey != entry.contentKey) {
+          rebuiltEntry.contentKey != entry.contentKey &&
+          !await _landed.changedSince(entry)) {
         acceptedLocalHashes[entry.key] = rebuiltEntry.contentKey;
       } else {
         acceptedLocalHashes.remove(entry.key);
+      }
+    }
+    // Equal when the pull began, and changed here since: what both sides
+    // agreed on is the cloud's version, or the change would never go up.
+    for (final entry in rebuilt.entries.values) {
+      final cloud = cloudManifest.entries[entry.key];
+      if (cloud == null ||
+          cloud.deleted ||
+          _isMergeOnly(entry.type) ||
+          entry.type == 'reconciliation_state' ||
+          entry.contentKey == cloud.contentKey && !entry.deleted ||
+          !identical(entries[entry.key], entry)) {
+        continue;
+      }
+      final before = localManifest.entries[entry.key];
+      if (before != null &&
+          !before.deleted &&
+          before.contentKey == cloud.contentKey) {
+        entries[entry.key] = cloud;
+        _leftToUpload = true;
       }
     }
     // A local-only item has no agreed cloud version. Recording it as synced
@@ -1592,7 +1777,7 @@ class SyncEngine {
     if (choice == 'cloud') {
       final listed = (await _loadCloudManifestForPendingPull())
           ?.entries[entryKey(conflict.type, conflict.id)];
-      _choose = (key) => key == conflict.key ? ItemChoice.cloud : null;
+      _choose = (key, _) => key == conflict.key ? ItemChoice.cloud : null;
       await _mergeCollection(
         listed ??
             SyncManifestEntry(
@@ -1782,6 +1967,7 @@ class SyncEngine {
     if (SyncCollections.handles(entry.type)) {
       await _collections.uploaded(_announcedDetails[entry.key] ?? entry, data);
     }
+    if (entry.type == 'local_storage') _settings.uploaded(data);
     return true;
   }
 
@@ -1943,12 +2129,13 @@ class SyncEngine {
   /// Returns the entry to record.
   Future<SyncManifestEntry> _pullEntry(SyncManifestEntry entry) async {
     if (entry.deleted) {
+      await _checkUntouched(entry);
       await _deleteLocalEntity(entry.type, entry.id);
       if (entry.type == 'character') _merged.forgetCharacter(entry.id);
       return entry;
     }
 
-    if (_merging.contains(entry.key)) {
+    if (_merging.contains(entry.key) && entry.type != 'local_storage') {
       await _mergeCollection(entry);
       return entry;
     }
@@ -1957,6 +2144,7 @@ class SyncEngine {
       _adapter,
       entry,
     );
+    await _checkUntouched(entry);
     switch (entry.type) {
       case 'character' || 'persona':
         final pulled = entry.type == 'character'
@@ -1990,6 +2178,56 @@ class SyncEngine {
     return entry;
   }
 
+  /// Types whose local copy [_checkUntouched] can compare with what the pull
+  /// decided on. The others merge, or only change together with a chat.
+  static const _guarded = {
+    'character',
+    'persona',
+    'chat',
+    'memory_book',
+    'lorebooks',
+    'theme_presets',
+    'ui_themes',
+    'studio_preset',
+  };
+
+  /// The app stays usable during a pull. What the user changed since the pull
+  /// decided to replace it was not part of that decision, so it stays.
+  Future<void> _checkUntouched(SyncManifestEntry entry) async {
+    final decided = _decidedOn;
+    if (decided == null) return;
+    if ((entry.type == 'chat' ||
+            SyncAutoResolver.ofChat.contains(entry.type)) &&
+        (chatInUse?.call(entry.id) ?? false)) {
+      throw const ChangedMeanwhileException();
+    }
+    if (!_guarded.contains(entry.type)) return;
+    final before = decided.entries[entry.key];
+    final data = await _readLocalEntity(entry.type, entry.id);
+    // Gone together with its parent.
+    if (entry.deleted && data == null) return;
+    if (before == null || before.deleted) {
+      if (data == null || before != null) return;
+      if (SyncCollections.handles(entry.type)) return;
+      throw const ChangedMeanwhileException();
+    }
+    if (data == null) throw const ChangedMeanwhileException();
+    var now = await _describe(before, data);
+    if (entry.type == 'chat') {
+      final all = await _chatRepo.getAllSessionMetadata();
+      final meta = all.where((m) => m.sessionId == entry.id).firstOrNull;
+      if (meta == null) {
+        if (entry.deleted) return;
+        throw const ChangedMeanwhileException();
+      }
+      now = now.copyWith(hash: SyncSerialization.computeChatMetadataHash(meta));
+    }
+    if (now.contentKey != before.contentKey &&
+        now.contentKey != decided.acceptedLocalHashes[entry.key]) {
+      throw const ChangedMeanwhileException();
+    }
+  }
+
   /// An older version neither notices nor sends a change of the settings: its
   /// file holds whatever it last had. They are only taken for a new book.
   Future<SyncManifestEntry> _pullMemoryBook(
@@ -2000,7 +2238,8 @@ class SyncEngine {
     final local = entry.detail != null
         ? null
         : await _memoryBookRepo.getBySessionId(entry.id);
-    await _memoryBookRepo.put(
+    await SyncMemoryBooks.replace(
+      _memoryBookRepo,
       local == null ? book : book.copyWith(settings: local.settings),
     );
     if (entry.detail != null) return entry;
@@ -2259,7 +2498,21 @@ class SyncEngine {
         await _applyUiThemes(data);
         break;
       case 'local_storage':
-        await _applyLocalStorage(data);
+        final prefs = await SharedPreferences.getInstance();
+        final merged = _settings.merge(
+          here: SyncSerialization.readLocalStorage(
+            prefs,
+            includeKeys: _includeApiKeys,
+          ),
+          cloud: data,
+          // The user (or the lack of changes here) already chose the cloud.
+          keepBothChanged: _merging.contains(entryKey(type, id)),
+        );
+        await _applyLocalStorage(merged.payload);
+        if (merged.keptLocal) {
+          _keptLocal.add(entryKey(type, id));
+          _leftToUpload = true;
+        }
         break;
       case usageStatsType:
         await UsageStatsLedger.merge(
@@ -2804,6 +3057,32 @@ class SyncEngine {
     }, retainedKeys: retainedKeys);
   }
 
+  /// Chats deleted in the cloud that are staying here.
+  final Set<String> _keptChats = {};
+
+  void _findKeptChats(
+    Set<String> protectedParents,
+    SyncManifest local,
+    SyncManifest cloud,
+    SyncManifest base,
+  ) {
+    _keptChats.clear();
+    if (!automatic) return;
+    for (final entry in cloud.entries.values) {
+      final here = local.entries[entry.key];
+      if (entry.type != 'chat' ||
+          !entry.deleted ||
+          here == null ||
+          here.deleted) {
+        continue;
+      }
+      if (protectedParents.contains(entry.key) ||
+          here.contentKey != base.entries[entry.key]?.contentKey) {
+        _keptChats.add(entry.id);
+      }
+    }
+  }
+
   Future<SyncPullAction> _pullAction(
     Set<String> protectedParents,
     SyncManifestEntry? local,
@@ -2811,6 +3090,17 @@ class SyncEngine {
     SyncManifestEntry? base,
     bool localHoldsData,
   ) async {
+    // The chat was deleted there but changed here, so it stays, and with it
+    // what belongs to it.
+    if (automatic &&
+        cloud.deleted &&
+        local != null &&
+        !local.deleted &&
+        localHoldsData &&
+        _keptChats.contains(cloud.id) &&
+        SyncAutoResolver.ofChat.contains(cloud.type)) {
+      return SyncPullAction.conflict;
+    }
     // The manifest synthesizes empty trackers while their chat is still
     // present. After accepting their deletion they are not local restores.
     if (cloud.deleted &&
@@ -3057,6 +3347,10 @@ class SyncEngine {
         prefs,
         Map<String, dynamic>.from(rawChatLayout),
       );
+    }
+    final settings = data[SyncedSettings.payloadKey];
+    if (settings is Map) {
+      await SyncedSettings.apply(prefs, settings.cast<String, dynamic>());
     }
   }
 

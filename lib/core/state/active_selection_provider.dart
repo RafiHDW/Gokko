@@ -26,19 +26,19 @@ final presetConnectionsProvider = StateProvider<PresetConnections>((ref) {
   return const PresetConnections();
 });
 
-Future<void> loadActiveSelections(WidgetRef ref) async {
-  final prefs = await ref.read(sharedPreferencesProvider.future);
-  ref.read(activePresetIdProvider.notifier).state = prefs.getString(
+Future<void> loadActiveSelections(ReadProvider read) async {
+  final prefs = await read(sharedPreferencesProvider.future);
+  read(activePresetIdProvider.notifier).state = prefs.getString(
     'activePresetId',
   );
-  ref.read(activePersonaIdProvider.notifier).state = prefs.getString(
+  read(activePersonaIdProvider.notifier).state = prefs.getString(
     'activePersonaId',
   );
   final gvJson = prefs.getString('globalVars');
   if (gvJson != null) {
     try {
       final map = jsonDecode(gvJson) as Map<String, dynamic>;
-      ref.read(globalVarsProvider.notifier).state = map.map(
+      read(globalVarsProvider.notifier).state = map.map(
         (k, v) => MapEntry(k, v.toString()),
       );
     } catch (_) {}
@@ -46,9 +46,9 @@ Future<void> loadActiveSelections(WidgetRef ref) async {
   final pcJson = prefs.getString('personaConnections');
   if (pcJson != null) {
     try {
-      ref
-          .read(personaConnectionsProvider.notifier)
-          .state = PersonaConnections.fromJson(
+      read(
+        personaConnectionsProvider.notifier,
+      ).state = PersonaConnections.fromJson(
         jsonDecode(pcJson) as Map<String, dynamic>,
       );
     } catch (_) {}
@@ -56,15 +56,15 @@ Future<void> loadActiveSelections(WidgetRef ref) async {
   final prConnJson = prefs.getString('presetConnections');
   if (prConnJson != null) {
     try {
-      ref
-          .read(presetConnectionsProvider.notifier)
-          .state = PresetConnections.fromJson(
+      read(
+        presetConnectionsProvider.notifier,
+      ).state = PresetConnections.fromJson(
         jsonDecode(prConnJson) as Map<String, dynamic>,
       );
     } catch (_) {}
   }
-  await ref.read(memoryGlobalSettingsProvider.notifier).load();
-  await ref.read(pipelineSettingsProvider.notifier).load();
+  await read(memoryGlobalSettingsProvider.notifier).load();
+  await read(pipelineSettingsProvider.notifier).load();
 }
 
 Future<void> setActivePreset(WidgetRef ref, String? id) async {

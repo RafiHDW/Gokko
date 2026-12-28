@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/platform/desktop_window.dart';
+import '../../../features/cloud_sync/sync_provider.dart';
 import '../../theme/surface_colors.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/nav_tab_button.dart';
@@ -145,7 +146,15 @@ class DesktopNavigationBar extends ConsumerWidget {
                               tooltip: 'menu_cloud_sync'.tr(),
                               onPressed: () =>
                                   goOrFloat(context, 'sync', route: '/sync'),
-                              icon: const Icon(Icons.sync_rounded, size: 19),
+                              icon: ref.watch(syncLastErrorProvider) == null
+                                  ? const Icon(Icons.sync_rounded, size: 19)
+                                  : Icon(
+                                      Icons.sync_problem_rounded,
+                                      size: 19,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
+                                    ),
                             ),
                             IconButton(
                               tooltip: 'menu_app_settings'.tr(),

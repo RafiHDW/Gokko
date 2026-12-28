@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../cloud_adapter.dart';
+import '../cloud_versions.dart';
 import 'cloud_retry_policy.dart';
 
 /// The login an adapter uses.
@@ -19,9 +20,11 @@ abstract interface class CloudCredentials {
 /// safe: writing a file replaces it, and an adapter looks a file or folder up
 /// by name before it creates one, so a create whose answer got lost is found
 /// by the next try instead of being made twice.
-class RetryingCloudAdapter implements CloudAdapter {
+class RetryingCloudAdapter
+    implements CloudAdapter, CloudAdapterWrapper, CloudVersions {
   RetryingCloudAdapter(this.inner, this._credentials, {this._sleep});
 
+  @override
   final CloudAdapter inner;
   final CloudCredentials _credentials;
   final Future<void> Function(Duration)? _sleep;
@@ -114,6 +117,22 @@ class RetryingCloudAdapter implements CloudAdapter {
   @override
   Future<List<CloudFileInfo>> listFolder(String path) =>
       _run(() => inner.listFolder(path));
+
+  // Only reached through [cloudVersionsOf], which looks at [inner] first.
+  CloudVersions get _versions => inner as CloudVersions;
+
+  @override
+  Future<String?> versionOf(String path) =>
+      _run(() => _versions.versionOf(path));
+
+  /// A write whose answer got lost is refused the second time, as if another
+  /// device had been first. That costs one more round and loses nothing.
+  @override
+  Future<String?> uploadOver(
+    String path,
+    String data, {
+    required String? expected,
+  }) => _run(() => _versions.uploadOver(path, data, expected: expected));
 
   @override
   Future<Map<String, dynamic>?> getAccountInfo() => inner.getAccountInfo();

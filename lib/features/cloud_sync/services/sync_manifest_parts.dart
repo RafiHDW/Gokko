@@ -10,8 +10,11 @@ import 'sync_serialization.dart';
 /// The hashes version 18 added ([SyncManifestEntry.detail] and
 /// [SyncManifestEntry.merged]), in a cloud file next to the manifest.
 ///
-/// A version before 18 rewrites the whole manifest without fields it does not
-/// know, but never touches a file it does not know. Each record names the
+/// The manifest carries them too, and there they count: the two files are
+/// written one after the other, and another device can come in between. This
+/// file is for entries whose hashes the manifest lost. A version before 18
+/// rewrites the whole manifest without fields it does not know, but never
+/// touches a file it does not know. Each record names the
 /// [SyncManifestEntry.hash] it belongs to: once an older version uploads
 /// something else for the entry, the record no longer applies and the entry
 /// reads as written by an older version.
@@ -39,7 +42,10 @@ abstract final class SyncManifestParts {
         for (final e in manifest.entries.entries)
           e.key: switch (parts[e.key]) {
             {'hash': final String hash} && final Map<dynamic, dynamic> part
-                when hash == e.value.hash && !e.value.deleted =>
+                when hash == e.value.hash &&
+                    !e.value.deleted &&
+                    e.value.detail == null &&
+                    e.value.merged == null =>
               e.value.withParts(
                 detail: part['detail'] as String?,
                 merged: part['merged'] as String?,

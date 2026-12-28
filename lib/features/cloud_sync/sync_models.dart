@@ -242,14 +242,7 @@ class SyncManifest {
     'lastSync': lastSync,
     'createdAt': createdAt,
     'apiKeysIncluded': apiKeysIncluded,
-    // In the cloud the parts have a file of their own: older versions rewrite
-    // the manifest without fields they do not know.
-    'entries': entries.map(
-      (k, v) => MapEntry(
-        k,
-        (includeLocalState ? v : v.withParts(detail: null)).toJson(),
-      ),
-    ),
+    'entries': entries.map((k, v) => MapEntry(k, v.toJson())),
     if (includeLocalState && acceptedLocalHashes.isNotEmpty)
       'acceptedLocalHashes': acceptedLocalHashes,
     if (includeLocalState && localState.isNotEmpty) 'localState': localState,

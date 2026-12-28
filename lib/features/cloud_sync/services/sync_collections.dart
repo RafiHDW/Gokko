@@ -210,15 +210,15 @@ class SyncCollections {
 
   /// Combines [cloud], the file of [entry], with this device's copy.
   ///
-  /// [choose] answers for an item changed on both sides, or returns null to
-  /// ask the user. Doing it again after an interruption changes nothing.
+  /// [choose] answers for an item changed on both sides, given its hash here,
+  /// or returns null to ask the user. Doing it again after an interruption changes nothing.
   ///
   /// With [resolving] the collection stays open even when no question is
   /// left: the pull that follows the last answer closes it.
   Future<CollectionMerge> merge(
     SyncManifestEntry entry,
     Map<String, dynamic> cloud, {
-    required ItemChoice? Function(String conflictKey) choose,
+    required ItemChoice? Function(String conflictKey, String local) choose,
     bool resolving = false,
   }) async {
     final type = entry.type;
@@ -265,7 +265,11 @@ class SyncCollections {
           final local = here[key];
           final remote = there[key];
           final seen = old.asked.containsKey(key);
-          outcome = switch (choose(SyncConflict.itemKey(entry.key, key))) {
+          final choice = choose(
+            SyncConflict.itemKey(entry.key, key),
+            local?.raw ?? '',
+          );
+          outcome = switch (choice) {
             ItemChoice.cloud when remote == null => ItemOutcome.delete,
             ItemChoice.cloud => ItemOutcome.takeCloud,
             // Only the version the user was shown may be replaced.

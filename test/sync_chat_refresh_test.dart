@@ -32,8 +32,10 @@ void main() {
 
   test('a sync pull drops both in-memory chat layers', () {
     final refresh = _methodBody(
-      controller(),
-      'Future<void> refreshDataProvidersAfterPull()',
+      File(
+        'lib/features/cloud_sync/services/sync_refresh.dart',
+      ).readAsStringSync(),
+      'Future<void> everything()',
     );
     expect(refresh, contains('ChatSessionService.clearCache()'));
     expect(refresh, contains('invalidate(chatProvider, asReload: true)'));

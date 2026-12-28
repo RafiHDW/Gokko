@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/cloud_sync/cloud_adapter.dart';
+import 'package:glaze_flutter/features/cloud_sync/cloud_versions.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/dropbox/dropbox_adapter.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/dropbox/dropbox_auth.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/gdrive/gdrive_adapter.dart';
@@ -121,6 +122,60 @@ void main() {
       {'id': '${r.queryParameters['q']}'.contains('mimeType') ? 'dir' : 'file'},
     ],
   };
+
+  test('Dropbox writes only over the version that was read', () async {
+    final modes = <Object?>[];
+    final (cloud, _) = service(SyncProvider.dropbox, (r) {
+      if (r.path.endsWith('get_metadata')) {
+        return modes.isEmpty
+            ? _answer(409, {'error_summary': 'path/not_found/..'})
+            : _answer(200, {'rev': 'r1'});
+      }
+      final arg = jsonDecode('${r.headers['Dropbox-API-Arg']}') as Map;
+      modes.add(arg['mode']);
+      return modes.length < 3
+          ? _answer(200, {'rev': 'r${modes.length}'})
+          : _answer(409, {'error_summary': 'path/conflict/file/..'});
+    });
+    final versions = cloudVersionsOf(cloud)!;
+    expect(await versions.versionOf(path), isNull);
+    expect(await versions.uploadOver(path, '{}', expected: null), 'r1');
+    expect(await versions.versionOf(path), 'r1');
+    expect(await versions.uploadOver(path, '{}', expected: 'r1'), 'r2');
+    await expectLater(
+      versions.uploadOver(path, '{}', expected: 'r1'),
+      throwsA(isA<CloudMovedException>()),
+    );
+    expect(modes, [
+      'add',
+      {'.tag': 'update', 'update': 'r1'},
+      {'.tag': 'update', 'update': 'r1'},
+    ]);
+    expect(waits, isEmpty, reason: 'asking again would not help');
+  });
+
+  test('Google Drive looks again before it writes', () async {
+    var sum = 'one';
+    final (cloud, http) = service(SyncProvider.gdrive, (r) {
+      if (r.method == 'PATCH') return _answer(200, {'md5Checksum': 'mine'});
+      final folder = '${r.queryParameters['q']}'.contains('mimeType');
+      return _answer(200, {
+        'files': [
+          folder ? {'id': 'dir'} : {'id': 'file', 'md5Checksum': sum},
+        ],
+      });
+    });
+    final versions = cloudVersionsOf(cloud)!;
+    expect(await versions.versionOf(path), 'one');
+    expect(await versions.uploadOver(path, '{}', expected: 'one'), 'mine');
+    sum = 'theirs';
+    http.requests.clear();
+    await expectLater(
+      versions.uploadOver(path, '{}', expected: 'mine'),
+      throwsA(isA<CloudMovedException>()),
+    );
+    expect(http.requests.where((r) => r.method != 'GET'), isEmpty);
+  });
 
   test('a timeout, a lost connection and a busy server are retried', () async {
     var n = 0;
