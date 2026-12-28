@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:file_picker/file_picker.dart';
 // Pinned via dependency_overrides to keep Windows builds green; see docs/BUILD_NOTES.md.
 // ignore: depend_on_referenced_packages
@@ -119,7 +120,7 @@ class FileExportService {
     required String filename,
   }) async {
     final path = await FilePicker.saveFile(
-      dialogTitle: 'Save $filename',
+      dialogTitle: 'file_save_title'.tr(args: [filename]),
       fileName: filename,
       type: FileType.custom,
       allowedExtensions: [filename.split('.').last],
@@ -135,7 +136,7 @@ class FileExportService {
     required String filename,
   }) async {
     final path = await FilePicker.saveFile(
-      dialogTitle: 'Save $filename',
+      dialogTitle: 'file_save_title'.tr(args: [filename]),
       fileName: filename,
       type: FileType.custom,
       allowedExtensions: [filename.split('.').last],
@@ -248,7 +249,7 @@ class FileExportService {
     required String filename,
   }) async {
     final path = await FilePicker.saveFile(
-      dialogTitle: 'Save $filename',
+      dialogTitle: 'file_save_title'.tr(args: [filename]),
       fileName: filename,
       type: FileType.custom,
       allowedExtensions: [filename.split('.').last],

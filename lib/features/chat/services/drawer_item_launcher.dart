@@ -262,7 +262,9 @@ Future<void> _importChat(
     GlazeToast.show(
       context,
       saveResult.withSkipped(
-        count == 0 ? 'No messages found in file' : 'Imported $count messages',
+        count == 0
+            ? 'chat_import_empty'.tr()
+            : 'chat_import_count'.plural(count),
       ),
     );
   } catch (e) {

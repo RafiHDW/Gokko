@@ -42,7 +42,7 @@ void main() {
     expect(map.containsKey('personaName'), isFalse);
   });
 
-  test('with no active persona a user message is "You"', () {
+  test('with no active persona the page names a user message', () {
     const legacy = ChatMessage(id: 'u0', role: 'user', content: 'привет');
 
     final map = ChatMessageMapper.toMap(
@@ -50,7 +50,7 @@ void main() {
       const ChatMessageMapperContext(isGenerating: false),
     );
 
-    expect(map['displayName'], 'You');
+    expect(map.containsKey('displayName'), isFalse);
   });
 
   test('an assistant message renders as the character', () {

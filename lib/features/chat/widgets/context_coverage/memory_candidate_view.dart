@@ -147,7 +147,7 @@ class MemoryCandidateView {
       // sentence. The row itself only shows the short form, and only when the
       // candidate missed.
       shortReason: selected ? null : memoryReasonShortLabel(reason),
-      trailing: '$tokens tok · $scoreText',
+      trailing: 'memory_candidate_tokens'.tr(args: ['$tokens', scoreText]),
       details: details,
     );
   }

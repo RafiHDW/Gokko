@@ -2312,13 +2312,13 @@ class _LlmDebugPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final sections = <(String, String)>[
       if ((error.rawResponseJson ?? '').isNotEmpty)
-        ('Raw provider payload', error.rawResponseJson!),
+        ('lorebook_debug_raw'.tr(), error.rawResponseJson!),
       if (error.rawText.trim().isNotEmpty)
-        ('Assistant text', error.rawText)
+        ('lorebook_debug_text'.tr(), error.rawText)
       else
-        ('Assistant text', '(empty)'),
+        ('lorebook_debug_text'.tr(), 'lorebook_debug_empty'.tr()),
       if ((error.reasoning ?? '').isNotEmpty)
-        ('Reasoning stream', error.reasoning!),
+        ('lorebook_debug_reasoning'.tr(), error.reasoning!),
     ];
     return MenuCollapsibleSection(
       label: 'catalog_lorebooks_llm_debug'.tr(),

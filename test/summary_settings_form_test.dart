@@ -411,9 +411,9 @@ void main() {
     expect(find.text('memory_prompt_manage'.tr()), findsOneWidget);
     // The refusal instruction's field shows only once its switch is on.
     expect(find.byKey(const Key('summary_preamble_text')), findsNothing);
-    expect(find.text('Recap (recommended)'), findsOneWidget);
-    expect(find.text('Keep continuity (recommended)'), findsOneWidget);
-    expect(find.text('Keep facts (recommended)'), findsOneWidget);
+    expect(find.text('prompt_preset_recap'.tr()), findsOneWidget);
+    expect(find.text('prompt_preset_keep_continuity'.tr()), findsOneWidget);
+    expect(find.text('prompt_preset_keep_facts'.tr()), findsOneWidget);
   });
 
   testWidgets('a reset puts compaction back on the recommended values', (
@@ -559,7 +559,7 @@ void main() {
     await _scrollTo(tester, find.byKey(const Key('summary_prompt_merge')));
     await tester.tap(find.byKey(const Key('summary_prompt_merge')));
     await _settle(tester);
-    await tester.tap(find.text('Tight'));
+    await tester.tap(find.text('prompt_preset_tight'.tr()));
     await _settle(tester);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);
@@ -587,7 +587,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('summary_prompt_retell')));
     await _settle(tester);
-    await tester.tap(find.text('State of play'));
+    await tester.tap(find.text('prompt_preset_state_of_play'.tr()));
     await _settle(tester);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await _settle(tester);

@@ -96,7 +96,7 @@ class ChatActionsService {
       final filePath = await exportChat(charId, sessionId);
       if (filePath.isEmpty) return; // user cancelled the save dialog
       if (context.mounted) {
-        GlazeToast.show(context, 'Chat exported to $filePath');
+        GlazeToast.show(context, 'exported_to_path'.tr(args: [filePath]));
       }
     } on StateError catch (e) {
       if (context.mounted) GlazeToast.show(context, e.message);

@@ -837,7 +837,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                         ),
                         const SizedBox(height: 12),
                         _GradientTrackSlider(
-                          label: 'Hue',
+                          label: 'color_hue'.tr(),
                           valueText: '${_hsvH.round()}°',
                           value: _hsvH,
                           min: 0,
@@ -864,7 +864,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                         const SizedBox(height: 10),
                         if (_isHslMode) ...[
                           _GradientTrackSlider(
-                            label: 'Saturation',
+                            label: 'color_saturation'.tr(),
                             valueText: '${(_s * 100).round()}%',
                             value: _s * 100,
                             min: 0,
@@ -880,7 +880,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           ),
                           const SizedBox(height: 8),
                           _GradientTrackSlider(
-                            label: 'Lightness',
+                            label: 'color_lightness'.tr(),
                             valueText: '${(_l * 100).round()}%',
                             value: _l * 100,
                             min: 0,
@@ -897,7 +897,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           ),
                         ] else ...[
                           _GradientTrackSlider(
-                            label: 'Red',
+                            label: 'color_red'.tr(),
                             valueText: '$_r',
                             value: _r.toDouble(),
                             min: 0,
@@ -913,7 +913,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           ),
                           const SizedBox(height: 8),
                           _GradientTrackSlider(
-                            label: 'Green',
+                            label: 'color_green'.tr(),
                             valueText: '$_g',
                             value: _g.toDouble(),
                             min: 0,
@@ -929,7 +929,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           ),
                           const SizedBox(height: 8),
                           _GradientTrackSlider(
-                            label: 'Blue',
+                            label: 'color_blue'.tr(),
                             valueText: '$_b',
                             value: _b.toDouble(),
                             min: 0,
@@ -1359,7 +1359,7 @@ class _CustomEditToggleButton extends StatelessWidget {
         : (open ? cs.primary : cs.onSurfaceVariant);
 
     return Tooltip(
-      message: 'Custom color',
+      message: 'color_custom'.tr(),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(

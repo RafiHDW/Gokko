@@ -642,7 +642,7 @@ class SummarySettingsFormState extends ConsumerState<SummarySettingsForm> {
         label: 'summary_prompt_retell_label'.tr(),
         currentValue: _ownPrompt != null
             ? 'summary_prompt_chat_own'.tr()
-            : _retellPreset().label,
+            : _retellPreset().displayLabel,
         description: _ownPrompt != null
             ? 'summary_prompt_chat_own_hint'.tr()
             : 'summary_prompt_retell_hint'.tr(),
@@ -651,14 +651,14 @@ class SummarySettingsFormState extends ConsumerState<SummarySettingsForm> {
       MenuSelectorItem(
         key: const Key('summary_prompt_merge'),
         label: 'summary_prompt_merge_label'.tr(),
-        currentValue: _mergePreset().label,
+        currentValue: _mergePreset().displayLabel,
         description: 'summary_prompt_merge_hint'.tr(),
         onTap: _pickMerge,
       ),
       MenuSelectorItem(
         key: const Key('summary_prompt_shorten'),
         label: 'summary_prompt_shorten_label'.tr(),
-        currentValue: _shortenPreset().label,
+        currentValue: _shortenPreset().displayLabel,
         description: 'summary_prompt_shorten_hint'.tr(),
         onTap: _pickShorten,
       ),
@@ -833,17 +833,17 @@ class SummarySettingsFormState extends ConsumerState<SummarySettingsForm> {
           title: 'summary_prompt_retell_label'.tr(),
           label: _ownPrompt != null
               ? 'summary_prompt_chat_own'.tr()
-              : _retellPreset().label,
+              : _retellPreset().displayLabel,
           prompt: _ownPrompt ?? _retellPreset().prompt,
         ),
         (
           title: 'summary_prompt_merge_label'.tr(),
-          label: _mergePreset().label,
+          label: _mergePreset().displayLabel,
           prompt: _mergePreset().prompt,
         ),
         (
           title: 'summary_prompt_shorten_label'.tr(),
-          label: _shortenPreset().label,
+          label: _shortenPreset().displayLabel,
           prompt: _shortenPreset().prompt,
         ),
       ],
@@ -959,9 +959,9 @@ class SummarySettingsFormState extends ConsumerState<SummarySettingsForm> {
   );
 
   static String _roleLabel(String role) => switch (role) {
-    'user' => 'User',
-    'assistant' => 'Assistant',
-    _ => 'System',
+    'user' => 'role_user'.tr(),
+    'assistant' => 'role_assistant'.tr(),
+    _ => 'role_system'.tr(),
   };
 
   static String _insertionLabel(String mode) => switch (mode) {

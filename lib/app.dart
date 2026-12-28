@@ -444,13 +444,25 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     ref.read(routerProvider).go(uri.toString());
   }
 
+  Future<void> _switchLanguage(Locale locale) async {
+    if (context.locale == locale) return;
+    await context.setLocale(locale);
+    // The new texts are in place only once a frame has been built with them.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    // The chat list holds finished lines ("Created on …"), not their parts.
+    ref.invalidate(chatHistoryProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AsyncValue<AppSettings>>(appSettingsProvider, (prev, next) {
       final lang = next.value?.language;
       if (lang != null && lang != prev?.value?.language) {
-        context.setLocale(
-          Locale(appLanguages.containsKey(lang) ? lang : fallbackAppLanguage),
+        unawaited(
+          _switchLanguage(
+            Locale(appLanguages.containsKey(lang) ? lang : fallbackAppLanguage),
+          ),
         );
       }
     });

@@ -403,7 +403,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     final character = ref.watch(characterByIdProvider(charId));
-    final title = character?.name ?? 'Chat';
+    final title = character?.name ?? 'tab_chat'.tr();
     final session = chatState?.session;
     final customSessionName = session?.sessionVars['sessionName']?.trim();
     final sessionName = session != null

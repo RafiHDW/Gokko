@@ -134,7 +134,7 @@ Future<void> _importFromGallery(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
     GlazeToast.show(
       context,
-      'Photo access denied. Enable it in Settings to import from gallery.',
+      'import_photo_access_denied'.tr(),
     );
     return;
   }

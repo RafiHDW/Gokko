@@ -1,3 +1,5 @@
+import { controlLabel } from './control_labels.js';
+
 /* Typing-bubble phase label.
  *
  * The label under the pencil names the stage the generation is actually in —
@@ -14,7 +16,7 @@
 
 /* Shown until Flutter names a phase — and after a run ends, so a re-rendered
  * bubble never shows a stale phase from the previous turn. */
-export const DEFAULT_TYPING_TEXT = 'Generating...';
+export const defaultTypingText = () => controlLabel('generating');
 
 /* Must match the .typing-text.phase-out animation duration in styles.css. */
 const SWAP_OUT_MS = 130;
@@ -25,7 +27,7 @@ const SWAP_OUT_MS = 130;
  * settles on the newest label. */
 export function applyTypingPhase(el, label, animate) {
   if (!el) return;
-  const next = label || DEFAULT_TYPING_TEXT;
+  const next = label || defaultTypingText();
   if (el._phaseTimer) {
     clearTimeout(el._phaseTimer);
     el._phaseTimer = null;

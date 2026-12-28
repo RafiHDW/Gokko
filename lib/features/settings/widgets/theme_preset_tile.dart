@@ -77,7 +77,9 @@ class ThemePresetTile extends ConsumerWidget {
     final hasImage = bgBytes != null;
 
     final sublabelParts = <String>[];
-    if (preset.author.isNotEmpty) sublabelParts.add('by ${preset.author}');
+    if (preset.author.isNotEmpty) {
+      sublabelParts.add('preset_by'.tr(args: [preset.author]));
+    }
     if (isActive) sublabelParts.add('label_active'.tr());
     final sublabel = sublabelParts.join(' • ');
 

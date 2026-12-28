@@ -1,7 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 
-/// The words on the controls under a message, for the chat page: it has no
-/// translations of its own. Keys match `renderer/control_labels.js`.
+/// The app's own words inside the chat page, on the message controls and in
+/// what is drawn around a message: the page has no translations of its own.
+/// Keys match `renderer/control_labels.js`.
 Map<String, String> messageControlLabels() => {
   'previousVersion': 'version_previous'.tr(),
   'nextVersion': 'version_next'.tr(),
@@ -25,4 +26,39 @@ Map<String, String> messageControlLabels() => {
   'guidedConfirm': 'action_regenerate'.tr(),
   'guidedCancel': 'btn_cancel'.tr(),
   'guidanceVersion': 'version_instructions'.tr(),
+  'guidanceReply': 'block_guided_generation'.tr(),
+  'nameUser': 'onboarding_persona_default_name'.tr(),
+  'nameCharacter': 'menu_characters'.tr(),
+  'nameSystem': 'role_system'.tr(),
+  'reasoning': 'label_reasoning_settings'.tr(),
+  'generating': 'model_typing'.tr(),
+  'continuing': 'chat_continuing'.tr(),
+  'outputLimit': 'output_limit_title'.tr(),
+  'macroLimit': 'macro_limit_title'.tr(),
+  'error': 'title_error'.tr(),
+  'cancel': 'btn_cancel'.tr(),
+  'save': 'btn_save'.tr(),
+  'contextLimit': 'chat_context_limit'.tr(),
+  'today': 'date_today'.tr(),
+  'yesterday': 'date_yesterday'.tr(),
+  'createdOn': 'session_created_on'.tr(),
+  'branchedOn': 'session_branched_on'.tr(),
+  'memoryCovered': 'memory_badge_covered'.tr(),
+  'memoryPending': 'memory_badge_pending'.tr(),
+  'memoryDraft': 'memory_badge_draft'.tr(),
+  'memoryStale': 'memory_badge_stale'.tr(),
+  'memoryRebuild': 'memory_books_badge_rebuild'.tr(),
+  'copyCode': 'chat_copy_code'.tr(),
+  'options': 'chat_image_options'.tr(),
+  'attachment': 'chat_image_attached'.tr(),
+  'imageSent': 'chat_image_sent'.tr(),
+  'imageHidden': 'chat_image_hidden'.tr(),
+  'imageGenerating': 'imggen_block_generating'.tr(),
+  'imageQueued': 'imggen_block_queued'.tr(),
+  'imageStop': 'imggen_block_stop'.tr(),
+  'imagePrevious': 'imggen_block_previous'.tr(),
+  'imageNext': 'imggen_block_next'.tr(),
+  'imageDisabled': 'imggen_block_disabled'.tr(),
+  'imageEnable': 'imggen_block_enable'.tr(),
+  'imageUnknownError': 'imggen_block_unknown_error'.tr(),
 };

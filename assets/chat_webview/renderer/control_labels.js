@@ -1,4 +1,5 @@
-/* Words on the message controls.
+/* The app's own words inside the page: on the message controls, and in what
+ * the app draws around and into a message.
  *
  * The page has no translations of its own, so Flutter sends these with the
  * message settings (Bridge.setMessageSettings). The English defaults keep a
@@ -6,7 +7,10 @@
  *
  * An element remembers which label it carries in `data-label` (and
  * `data-label-text` when the word is also printed inside it), so a language
- * change can rewrite the controls already on screen. */
+ * change can rewrite the controls already on screen. That holds outside the
+ * message bodies only: a card may use `data-label` for itself, so the words
+ * the formatter writes into a body carry no mark, and a language change draws
+ * the bodies again. */
 
 const labels = {
   previousVersion: 'Previous version',
@@ -32,11 +36,57 @@ const labels = {
   guidedConfirm: 'Regenerate',
   guidedCancel: 'Cancel',
   guidanceVersion: 'Instructions for this version',
+  guidanceReply: 'Guided Generation',
+  nameUser: 'You',
+  nameCharacter: 'Character',
+  nameSystem: 'System',
+  reasoning: 'Reasoning',
+  generating: 'Generating...',
+  continuing: 'Continuing…',
+  outputLimit: 'Max output tokens reached',
+  macroLimit: 'Macro limit reached',
+  error: 'Error',
+  cancel: 'Cancel',
+  save: 'Save',
+  contextLimit: 'Context limit',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  createdOn: 'Created on {time}, {date}',
+  branchedOn: 'Branched on {time}, {date}',
+  memoryCovered: 'MEM',
+  memoryPending: 'PENDING',
+  memoryDraft: 'DRAFT',
+  memoryStale: 'STALE',
+  memoryRebuild: 'REBUILD',
+  copyCode: 'Copy code',
+  options: 'Options',
+  attachment: 'Attached image',
+  imageSent: 'Sent to the model',
+  imageHidden: 'Hidden from the model',
+  imageGenerating: 'Generating image…',
+  imageQueued: 'Image queued…',
+  imageStop: 'Stop image generation',
+  imagePrevious: 'Previous image',
+  imageNext: 'Next image',
+  imageDisabled: 'Image generation disabled',
+  imageEnable: 'Enable and generate',
+  imageUnknownError: 'Unknown error',
 };
 
 export function controlLabel(key, values = {}) {
   return (labels[key] ?? '').replace(/\{(\w+)\}/g, (match, name) =>
     (name in values ? String(values[name]) : match));
+}
+
+/** The label for the markup the formatter builds, in text or an attribute. */
+export function controlLabelHtml(key) {
+  return controlLabel(key).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** Prints the label inside [el], and keeps it renameable. */
+export function applyLabelText(el, key) {
+  el.dataset.labelText = key;
+  el.textContent = controlLabel(key);
 }
 
 /** Names [el] for screen readers and hover, and keeps it renameable. */
@@ -71,5 +121,8 @@ export function relabelControls(root) {
   }
   for (const el of root.querySelectorAll('[data-label-text]')) {
     el.textContent = controlLabel(el.dataset.labelText);
+  }
+  for (const el of root.querySelectorAll('[data-label-alt]')) {
+    el.alt = controlLabel(el.dataset.labelAlt);
   }
 }

@@ -510,7 +510,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
           key: 'tags',
           label: 'label_tags'.tr(),
           type: 'tags',
-          placeholder: 'tag1, tag2, tag3',
+          placeholder: 'char_tags_placeholder'.tr(),
         ),
       ],
     ),

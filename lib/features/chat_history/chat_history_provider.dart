@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/repositories/character_repo.dart' show CharacterRepo;
@@ -169,7 +170,7 @@ class ChatHistoryNotifier extends AsyncNotifier<List<ChatSessionInfo>> {
       final char = charMap[m.characterId];
       final baseName = char?.displayName?.trim().isNotEmpty == true
           ? char!.displayName!.trim()
-          : (char?.name ?? 'Unknown');
+          : (char?.name ?? 'name_unknown'.tr());
       // Variation identity is carried as its own field, not concatenated into
       // the name: the list renders it as a chip, and grouping keys off the
       // group id so a character's variations stay under one entry.

@@ -34,6 +34,7 @@ import {
   replacePlaceholders,
 } from './dom_format.js';
 import { renderImageBlock } from './image_blocks.js';
+import { controlLabelHtml } from '../renderer/control_labels.js';
 
 export {
   parseImageResultPayload,
@@ -96,6 +97,12 @@ export class Formatter {
       this.cache.set(key, result);
     }
     return result;
+  }
+
+  /** Forgets what was formatted: it carries words in the last language. */
+  forget() {
+    this.cache.clear();
+    this._streamed.clear();
   }
 
   /** What the previous prefix formatted; null for a message that has settled. */
@@ -171,7 +178,7 @@ export class Formatter {
         return '<div class="code-block-wrapper"><div class="code-block-header">' +
           `<span class="code-lang">${region.lang}</span>` +
           '<button type="button" class="code-copy-btn" data-action="copy-code" ' +
-          `aria-label="Copy code">${COPY_ICON}</button></div>` +
+          `aria-label="${controlLabelHtml('copyCode')}">${COPY_ICON}</button></div>` +
           `<pre><code${langAttr}>${escapeHtml(region.code)}</code></pre></div>`;
       }
       case 'inline-code':
@@ -179,7 +186,7 @@ export class Formatter {
         return `<code>${escapeHtml(region.code)}</code>`;
       case 'think':
         return '<details class="reasoning-block">' +
-          '<summary class="reasoning-summary">💭 Reasoning</summary>' +
+          `<summary class="reasoning-summary">💭 ${controlLabelHtml('reasoning')}</summary>` +
           `<div class="reasoning-content">${this._render(region.content, isUser, true)}</div>` +
           '</details>';
       case 'html':
