@@ -100,7 +100,7 @@ Nothing the user owns is in the files the setup manages:
 | What | Where |
 |------|-------|
 | Database, images, logs | `%APPDATA%\Gokko` or `%APPDATA%\Gokko-dev` (`Glaze-R` / `Glaze-R-nightly` before the Gokko rename) |
-| Preferences | `%APPDATA%\com.glazer\Gokko` (shared by all channels) |
+| Preferences | `%APPDATA%\Gokko\shared_preferences.json` (shared by all channels; `%APPDATA%\com.glazer\Gokko` or `…\Glaze-R` in builds from before 20 December 2026, not copied over) |
 | WebView2 profile (catalog logins, cookies) | `<install folder>\Gokko.exe.WebView2` |
 
 An update over an install from before the Gokko rename is described in
@@ -108,8 +108,9 @@ An update over an install from before the Gokko rename is described in
 
 Install and update never touch them. Uninstall deletes the channel's data
 folder and WebView2 profile only when "Also delete my data" is ticked (off by
-default; a silent uninstall never deletes). The preferences are always kept,
-because every channel and portable copy shares them.
+default; a silent uninstall never deletes). The preferences are shared by every
+channel and portable copy, but they sit in the stable data folder: deleting
+stable's data deletes them too, while deleting the dev build's data keeps them.
 
 ## In-app updates
 
