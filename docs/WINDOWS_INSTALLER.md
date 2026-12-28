@@ -108,9 +108,12 @@ An update over an install from before the Gokko rename is described in
 
 Install and update never touch them. Uninstall deletes the channel's data
 folder and WebView2 profile only when "Also delete my data" is ticked (off by
-default; a silent uninstall never deletes). The preferences are shared by every
-channel and portable copy, but they sit in the stable data folder: deleting
-stable's data deletes them too, while deleting the dev build's data keeps them.
+default; a silent uninstall never deletes). The preferences are always kept,
+because every channel and portable copy shares them. They sit in the stable data
+folder, so deleting stable's data empties that folder around them
+(`SetupEngine._deleteChannelData`) instead of removing it. They include the
+cloud sign-in, and the setup window says so; after the last copy is removed, the
+file is the user's to delete.
 
 ## In-app updates
 
