@@ -1,3 +1,4 @@
+import '../../image_gen/image_gen_screen.dart';
 import '../../settings/chat_text_screen.dart';
 import '../../settings/theme_library.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -61,6 +62,26 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
   );
 
   return [
+    MenuSearchEntry(
+      title: 'images_title'.tr(),
+      description: 'images_subtitle'.tr(),
+      breadcrumb: ['tab_more'.tr()],
+      icon: Icons.brush_outlined,
+      keywords: const [
+        'image generation',
+        'swarmui',
+        'anima',
+        'background',
+        'draw',
+        'картинки',
+        'фон',
+        'рисовать',
+        '图片',
+        '生成图片',
+        '背景',
+      ],
+      open: openImageGenScreen,
+    ),
     // ── Appearance ──────────────────────────────────────────────────────────
     MenuSearchEntry(
       title: 'section_appearance'.tr(),

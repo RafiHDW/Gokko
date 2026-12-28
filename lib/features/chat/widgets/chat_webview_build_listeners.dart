@@ -8,6 +8,8 @@ import '../../../core/models/preset.dart';
 import '../../../core/state/active_regex_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/persona_resolution.dart';
+import '../../image_gen/drawing_pictures_provider.dart';
+import '../../image_gen/message_pictures.dart';
 import '../bridge/chat_bridge_controller.dart';
 import '../chat_provider.dart';
 import '../chat_state.dart';
@@ -72,6 +74,27 @@ class ChatWebViewBuildListeners {
     _listenGenerationPhase();
     _listenContextWindowStart();
     _listenStreaming();
+    _listenDrawnPictures();
+  }
+
+  /// Puts up the placeholders of pictures being drawn, and takes down the ones
+  /// that never came. A picture that did come is a change of its message.
+  void _listenDrawnPictures() {
+    ref.listen<Set<String>>(drawingPicturesProvider, (prev, next) {
+      final b = bridge;
+      if (b == null || !ready() || isCurrentBridge?.call(b) == false) return;
+      final changed = next
+          .difference(prev ?? const {})
+          .union((prev ?? const <String>{}).difference(next));
+      final now = ref.read(chatProvider(charId)).value?.messages ?? messages;
+      for (final message in now) {
+        if (!changed.contains(message.id)) continue;
+        if (MessagePictures.missing(message).isEmpty) continue;
+        unawaited(
+          syncState.enqueueMessageMutation(() => b.updateMessage(message)),
+        );
+      }
+    });
   }
 
   void _listenDisplayRegexes() {

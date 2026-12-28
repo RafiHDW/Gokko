@@ -38,6 +38,8 @@ import '../../../core/services/model_usage_service.dart';
 import '../../../core/services/preset_defaults.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
+import '../../image_gen/image_gen_settings.dart';
+import '../../image_gen/services/picture_marker.dart';
 import '../chat_provider.dart';
 import '../chat_state.dart';
 import '../providers/prompt_build_providers.dart';
@@ -145,7 +147,14 @@ class StreamGenerationService {
       cancelToken: cancelToken,
       onPhase: _phase,
       logRetrievalTiming: true,
-      extraRuntimePromptBlocks: contexts,
+      extraRuntimePromptBlocks: [
+        ...contexts,
+        // A continuation finishes a reply that has its picture already.
+        if (!isContinue)
+          ...pictureMarkerBlocks(
+            await _ref.read(imageGenSettingsProvider.future),
+          ),
+      ],
     );
     if (_isAborted()) return null;
 

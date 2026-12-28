@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/chat_message.dart';
+import '../../../core/utils/image_tag_markup.dart';
 import '../../../core/utils/think_tags.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../chat_provider.dart';
@@ -37,7 +38,9 @@ const _previewLength = 240;
 /// A one-paragraph preview of [raw]: reasoning dropped, whitespace collapsed,
 /// cut to a couple of lines' worth so a long reply does not cost a long row.
 String variantPreview(String raw) {
-  final flat = stripThinkTags(raw).replaceAll(RegExp(r'\s+'), ' ').trim();
+  final flat = ImageTagMarkup.withoutMarkers(
+    stripThinkTags(raw),
+  ).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (flat.length <= _previewLength) return flat;
   return '${flat.substring(0, _previewLength).trimRight()}…';
 }

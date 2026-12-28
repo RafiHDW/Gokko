@@ -18,6 +18,7 @@ import '../../core/utils/time_helpers.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/persona_resolution.dart';
 import '../chat_history/chat_history_provider.dart';
+import '../image_gen/message_pictures.dart';
 import '../memory/state/memory_book_revision_provider.dart';
 import 'abort_handler.dart';
 import 'chat_session_service.dart';
@@ -455,6 +456,60 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       throw StateError('The chat is busy generating');
     }
     return _messageOpsCtrl.mutateMessages(mutate);
+  }
+
+  /// Changes the pictures drawn at [place] of one version of a message, in whichever
+  /// of the character's chats it is. Waits for a reply on its way: a reply is
+  /// saved only over the message list it started from.
+  ///
+  /// [content] is the text the pictures are of; when that version was edited,
+  /// moved or deleted meanwhile, nothing is changed.
+  Future<void> changePictures({
+    required String sessionId,
+    required String messageId,
+    required int swipeId,
+    required String content,
+    required MessagePictures Function(MessagePictures pictures) change,
+    String place = MessagePictures.below,
+  }) async {
+    bool busyHere() {
+      final now = state.value;
+      return now != null &&
+          now.session?.id == sessionId &&
+          (_isBusy(now) || now.isStopping);
+    }
+
+    while (ref.mounted && busyHere()) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!ref.mounted) return;
+
+    ChatMessage apply(ChatMessage message) {
+      final text = message.swipes.elementAtOrNull(swipeId) ?? message.content;
+      if (text != content) return message;
+      return change(
+        MessagePictures.of(message, swipeId: swipeId, place: place),
+      ).putOn(message, swipeId: swipeId, place: place);
+    }
+
+    if (state.value?.session?.id == sessionId) {
+      await _messageOpsCtrl.mutateMessages(
+        (latest) => [
+          for (final message in latest)
+            message.id == messageId ? apply(message) : message,
+        ],
+      );
+      return;
+    }
+    final row = await ref
+        .read(chatRepoProvider)
+        .mutateMessage(
+          sessionId: sessionId,
+          messageId: messageId,
+          mutate: apply,
+          updatedAt: currentTimestampSeconds(),
+        );
+    if (row != null) ChatSessionService.updateCache(row);
   }
 
   Future<void> toggleMessageHidden(int index) =>

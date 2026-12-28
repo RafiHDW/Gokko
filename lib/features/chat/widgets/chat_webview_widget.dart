@@ -24,6 +24,8 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/preset.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../character_list/character_colors.dart';
+import '../../image_gen/drawing_pictures_provider.dart';
+import '../../image_gen/image_gen_settings.dart';
 import '../bridge/chat_bridge_registry.dart';
 import '../chat_provider.dart';
 import '../editing_message_provider.dart';
@@ -587,6 +589,13 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     // identity once the bridge is ready instead of leaving rendered user
     // messages as the default "You" until a later chat/persona switch.
     await _bridgeOp(_applyResolvedIdentity(), label: 'setIdentity');
+    // Likewise the background: a scene can finish loading, or the chat can
+    // change, while the page is still opening. Sending the same one again does
+    // nothing.
+    await _bridgeOp(
+      bridge.setBackgroundImage(widget.bgImagePath, widget.bgBlur.toInt()),
+      label: 'setBackgroundImage',
+    );
     final deferred = _deferredSwitchFrom;
     _deferredSwitchFrom = null;
     if (deferred != null) {
@@ -860,6 +869,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     bridge.onImgOptions = callbacks.onImgOptions;
     bridge.onImgVariant = callbacks.onImgVariant;
     bridge.onImgCancel = callbacks.onImgCancel;
+    bridge.picturesComing = (message) => message.isTyping
+        ? ref.read(imageGenSettingsProvider).value?.replyPictures ?? false
+        : ref.read(drawingPicturesProvider).contains(message.id);
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
     bridge.onLoadMore = callbacks.onLoadMore;
@@ -1190,6 +1202,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       charAvatarPath: w.charAvatarPath,
       personaAvatarPath: w.personaAvatarPath,
       bgImagePath: w.bgImagePath,
+      chatBgMode: w.chatBgMode,
       bgBlur: w.bgBlur,
       bgDim: w.bgDim,
       bgNoiseOpacity: w.bgNoiseOpacity,
@@ -1513,7 +1526,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       bgDim: widget.bgDim,
       chatBgMode: widget.chatBgMode,
       chatBgColor: widget.chatBgColor,
-      chatBgAvatarPath: widget.charAvatarPath,
+      chatBgFilePath: widget.chatBgMode == 'scene'
+          ? widget.bgImagePath
+          : widget.charAvatarPath,
       bottomInset: widget.bottomInset,
       onBridgeReady: (ChatBridgeController b) => _bridge = b,
       onInitWebView: _initWebView,

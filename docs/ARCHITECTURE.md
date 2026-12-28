@@ -341,9 +341,8 @@ lib/
 │   │   │   ├── dropbox/                # dropbox_adapter, dropbox_auth
 │   │   │   └── gdrive/                 # gdrive_adapter, gdrive_auth, gdrive_files, gdrive_folders
 │   │   └── widgets/                    # sync_sheet, sync_sheet_widgets, sync_icons
-│   ├── image_gen/                    # Image generation UI, provider, services
-│   │   ├── services/                    # image_gen_service, http, provider adapters
-│   │   └── widgets/                     # sheet, rows, connection_fields, model_fields, renderer
+│   ├── image_gen/                    # SwarmUI pictures: settings, screen, scene backgrounds, message pictures (§ 8)
+│   │   └── services/                    # image_gen_service, swarm_client, picture_marker, scene_prompt, scene_prompt_writer
 │   ├── glossary/
 │   │   └── glossary_sheet.dart         # Glossary UI (route `/menu/glossary`)
 │   ├── onboarding/                   # First-run setup: look, name, provider + key check, battery limit (Android), character; also single steps for the chat's setup checklist
@@ -1104,6 +1103,22 @@ Appearance and More search open the same saved theme library. Generic folder mem
 ---
 
 ## 8. Image Generation
+
+One service, SwarmUI, on the reader's own computer (`lib/features/image_gen/`):
+
+- `image_gen_settings.dart` — address, model, look, and the two switches: `backgrounds` and `replyPictures`. The access token is sealed apart from the rest (`SecretPrefs`, `gz_swarm_token`).
+- `services/swarm_client.dart` — session, model list, draw, interrupt. Every job opens a session of its own, so cancelling one stops only its drawing.
+- `services/picture_marker.dart` — the instruction the chat request carries while pictures in replies are on (a runtime prompt block at depth 0, on send and regenerate, shown in the prompt preview). The model writes `[IMG:GEN:<prompt>]` where a picture belongs.
+- `services/scene_prompt.dart` — the separate requests: whether the scene changed and what it looks like now (one per reply, only with backgrounds on), and a picture the reader asks for from the message menu. Backgrounds never show people: a face drawn anew each time never stays the same.
+- `services/scene_prompt_writer.dart` — sends those requests to the connection picked for them, or the chat's own.
+- `services/image_gen_service.dart` — runs from `PostGenCoordinator` beside the chat and never holds it up. It draws the markers of the reply and the background side by side. For a background it asks SwarmUI before it asks the model, a newer reply cancels an older job, and after three failures in a row it rests until a setting changes or a picture the reader asked for works.
+- `scene_backgrounds_provider.dart` — session id to its drawn background: files in `generated/scene_*`, index in the preferences, on this device only.
+- `message_pictures.dart` — pictures inside and under a reply, see INV-IG15.
+- `drawing_pictures_provider.dart` — the messages being drawn for. Their markers show the page's placeholder; any other marker without a picture is hidden.
+
+A scene reaches the chat as `chatBgMode: 'scene'`. The page fades `#bg-layer` over a copy of the old one (`BackgroundLayers._fadeTo`) while `ChatBackground` does the same behind it; only a change within one chat fades.
+
+The rest of this section describes the block markup that chats from older versions still carry, and the generator that wrote it, which is gone.
 
 ### Files
 - `image_tag_markup.dart` — pure image-block text transforms (extracted from ImageGenService): the stored `<img data-iig-…>` element of a finished block (INV-IG9), the `[IMG:GEN]`/`[IMG:ERROR]` tags of one that has no picture yet, the `[IMG:RESULT]` of older messages, and `ImageBlockPayload`: the images one block carries, which of them is visible, and the instruction that produced them (INV-IG8)

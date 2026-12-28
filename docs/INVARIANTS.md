@@ -170,6 +170,30 @@ Covered by `leave_during_reply_test.dart`.
 
 ## 2. Image Generation Invariants
 
+### INV-IG15: A drawn picture is never part of the message text
+
+Pictures Gokko draws live in `swipesMeta[swipeId]['drawnPictures']`
+(`MessagePictures`), per version of the reply and per place: a place is the
+prompt of a `[IMG:GEN:<prompt>]` marker the model wrote, or `''` for under the
+text. The marker stays in the stored text and is never rewritten.
+`ChatMessageMapper` swaps it for the `<img data-iig-…>` block only in the text
+sent to the chat page, so no prompt, summary, memory, hash or copy sees a
+picture, and drawing one does not count as an edit. The next prompt carries the
+bare marker (INV-IG12); summaries, memory, previews and Copy drop it
+(`ImageTagMarkup.withoutMarkers`).
+
+A marker without a picture shows a placeholder only while it is being written
+or drawn (`drawingPicturesProvider`), and nothing otherwise. Blocks on the page
+are matched back to their place by position (`MessagePictures.placeAt`), which
+counts exactly what `onPage` shows. They are written only through
+`ChatNotifier.changePictures`, which waits for a reply on its way and changes
+nothing when the text they were drawn from is no longer there.
+
+Covered by `image_gen_test.dart`.
+
+The invariants below are about blocks inside the text, which only chats from
+older versions have. The generator they mention was removed.
+
 ### INV-IG1: Image generation runs after text generation completes
 
 `ImageTagStage` is scheduled by `PostGenCoordinator` only after the SSE stream

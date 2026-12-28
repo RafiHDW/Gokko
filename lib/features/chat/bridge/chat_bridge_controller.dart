@@ -58,6 +58,9 @@ class ChatBridgeController {
   /// renderer draws (or withholds) the Regenerate button from the map alone.
   bool isSendPending = false;
 
+  /// See [ChatMessageMapperContext.picturesComing].
+  bool Function(ChatMessage message)? picturesComing;
+
   /// Last send-window value the *page* received, level-reconciled next to
   /// `isGenerating` / `isPostGenRunning` / `isGeneratingImage`. Kept apart
   /// from [isSendPending], which the dispatcher has already overwritten by the
@@ -150,6 +153,7 @@ class ChatBridgeController {
     draftMemoryIds: _draftMemoryIds,
     greetingTotal: currentGreetingTotal,
     continuationTargetId: continuationTargetId,
+    picturesComing: picturesComing,
   );
 
   /// Builds the origin separator marker for [session], or null when it has no
@@ -796,8 +800,8 @@ class ChatBridgeController {
   // Theme
   Future<void> setBackgroundNoise(double opacity, double intensity) =>
       theme.setBackgroundNoise(opacity, intensity);
-  Future<void> setBackgroundImage(String? src, int blur) =>
-      theme.setBackgroundImage(src, blur);
+  Future<void> setBackgroundImage(String? src, int blur, {bool fade = false}) =>
+      theme.setBackgroundImage(src, blur, fade: fade);
   Future<void> setChatFont({
     String? fontName,
     String? fontDataUrl,

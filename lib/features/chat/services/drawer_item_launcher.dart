@@ -15,6 +15,7 @@ import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../character_list/character_detail_launcher.dart';
 import '../../glossary/glossary_sheet.dart';
+import '../../image_gen/image_gen_screen.dart';
 import '../../lorebooks/lorebook_list_screen.dart';
 import '../../personas/persona_list_screen.dart';
 import '../../plugins/screens/plugins_screen.dart';
@@ -114,6 +115,8 @@ class DrawerItemLauncher {
           context: context,
           builder: (_) => const PluginsSheet(),
         );
+      case 'images':
+        await openImageGenScreen(context);
     }
   }
 

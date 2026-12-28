@@ -830,6 +830,19 @@ class ImageTagMarkup {
     return result;
   }
 
+  /// [text] without the markers a model leaves for pictures, for places that
+  /// show or retell the story in words only.
+  static String withoutMarkers(String text) {
+    if (!text.contains('[IMG:GEN')) return text;
+    var result = text;
+    for (final tag in scanPendingTags(text).reversed) {
+      result = result.replaceRange(tag.start, tag.end, '');
+    }
+    // A preview may have been cut in the middle of one.
+    result = result.replaceFirst(RegExp(r'\[IMG:GEN[^\]]*$'), '');
+    return result.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
   static ImageBlock _pendingBlock(PendingImageTag tag) {
     final payload = ImageBlockPayload.parsePending(tag.payload);
     return ImageBlock(

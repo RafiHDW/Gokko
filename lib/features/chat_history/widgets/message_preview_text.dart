@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/html_to_markdown.dart';
+import '../../../core/utils/image_tag_markup.dart';
 
 /// Renders a chat-list preview of the last message with inline markdown
 /// applied (bold, italic, strikethrough and the custom `==...==` color
@@ -107,7 +108,7 @@ List<_PreviewSegment> _segmentsFor(String raw) {
 List<_PreviewSegment> _buildSegments(String raw) {
   // Strip HTML first (reuses the shared converter), then flatten whitespace so
   // the preview is a single tidy line before markdown parsing.
-  var text = stripHtml(raw);
+  var text = stripHtml(ImageTagMarkup.withoutMarkers(raw));
   text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (text.isEmpty) return const [];
 

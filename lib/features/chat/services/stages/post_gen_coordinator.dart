@@ -6,6 +6,7 @@ import '../../../../core/models/character.dart';
 import '../../../../core/services/generation_notification_service.dart';
 import '../../chat_generation_service.dart';
 import '../../chat_state.dart';
+import '../../../image_gen/services/image_gen_service.dart';
 import 'auto_summary_stage.dart';
 import 'memory_draft_stage.dart';
 import 'stage_context.dart';
@@ -17,6 +18,7 @@ import 'sync_notification_stage.dart';
 ///   1. Sync + notification (immediate, awaited)
 ///   2. Auto-summary (parallel fire-and-forget)
 ///   3. Auto-create memory drafts (parallel fire-and-forget)
+///   4. Marked pictures and scene background (parallel fire-and-forget)
 class PostGenCoordinator {
   final StageContext ctx;
   final SyncNotificationStage syncStage;
@@ -69,6 +71,17 @@ class PostGenCoordinator {
     // workflow cannot claim the same auto-generation batch while scheduling.
     final ordinaryMemoryLease = draftStage.reserveAutoGeneration(
       result.session,
+    );
+
+    // Apart from the rest, and before the first await: the placeholders have
+    // to stand by the time the finished reply is painted.
+    final pictures = ctx.ref.read(imageGenServiceProvider)
+      ..expect(result.session, completedMessageId);
+    _runInBackground(
+      () => pictures.afterReply(ctx.charId, result.session, completedMessageId),
+      'pictures',
+      notifService,
+      onTaskNotStarted: () => pictures.giveUp(completedMessageId),
     );
 
     // Stage 1: Sync + notification (immediate, awaited).

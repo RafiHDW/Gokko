@@ -2014,7 +2014,9 @@
  * so the WebView's own backdrop-filter regions can blur it — CSS
  * backdrop-filter can't sample the native Flutter layer behind the view.
  * ============================================================ */
-#bg-layer {
+/* #bg-layer-old is the picture a new one is fading in over. */
+#bg-layer,
+#bg-layer-old {
   position: fixed;
   inset: 0;
   background-size: cover;
@@ -2023,7 +2025,8 @@
   pointer-events: none;
   transition: opacity 0.3s, filter 0.3s;
 }
-#bg-layer::after {
+#bg-layer::after,
+#bg-layer-old::after {
   content: '';
   position: absolute;
   inset: 0;

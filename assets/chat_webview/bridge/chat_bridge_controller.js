@@ -1921,7 +1921,7 @@ export class Bridge {
     this._syncReplyRow(section);
   }
 
-  setBackgroundImage(url, blur) { this._background.setImage(url, blur); }
+  setBackgroundImage(url, blur, fade) { this._background.setImage(url, blur, fade); }
 
   setBackgroundNoise(opacity, intensity) { this._background.setNoise(opacity, intensity); }
 
