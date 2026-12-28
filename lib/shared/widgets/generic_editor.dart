@@ -23,7 +23,7 @@ class GenericEditorField {
   final String key;
   final String label;
   final String
-  type; // 'text', 'number', 'tags', 'textarea', 'greeting_list', 'select', 'switch', 'info'
+  type; // 'text', 'number', 'tags', 'textarea', 'greeting_list', 'select', 'switch', 'info', 'custom'
   final bool expandable;
   final String? helpTerm;
 
@@ -39,6 +39,9 @@ class GenericEditorField {
   final List<String> Function(String text)? splitTags;
   final bool Function(Map<String, dynamic> item)? showIf;
 
+  /// Draws a 'custom' field, which keeps and saves its own value.
+  final WidgetBuilder? builder;
+
   const GenericEditorField({
     required this.key,
     required this.label,
@@ -52,6 +55,7 @@ class GenericEditorField {
     this.text,
     this.splitTags,
     this.showIf,
+    this.builder,
   });
 }
 
@@ -747,6 +751,8 @@ class _GenericEditorState extends State<GenericEditor> {
         );
       case 'greeting_list':
         return _buildGreetingItems();
+      case 'custom':
+        return Builder(builder: field.builder!);
       case 'info':
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),

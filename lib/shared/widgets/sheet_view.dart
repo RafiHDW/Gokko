@@ -32,11 +32,16 @@ class SheetViewAction {
   final String? tooltip;
   final Color? color;
 
+  /// Written beside the icon, on a filled accent pill: the one main action of
+  /// a desktop header, the counterpart of a phone's floating button.
+  final String? label;
+
   const SheetViewAction({
     required this.icon,
     required this.onPressed,
     this.tooltip,
     this.color,
+    this.label,
   });
 }
 
@@ -625,7 +630,7 @@ class _SheetViewState extends ConsumerState<SheetView>
     for (final action in widget.actions) {
       final icon = action.icon;
       buffer.write(
-        '|${action.tooltip}|${action.color?.toARGB32()}'
+        '|${action.tooltip}|${action.label}|${action.color?.toARGB32()}'
         '|${icon is Icon ? icon.icon?.codePoint : icon.runtimeType}',
       );
     }
@@ -1010,6 +1015,7 @@ class _SheetViewState extends ConsumerState<SheetView>
                                     return _HeaderIconButton(
                                       onPressed: action.onPressed,
                                       tooltip: action.tooltip,
+                                      label: action.label,
                                       foregroundColor:
                                           action.color ?? context.cs.onSurface,
                                       child: action.icon,
@@ -1568,6 +1574,7 @@ class _SheetViewHeader extends StatelessWidget {
                       .map(
                         (action) => _HeaderIconButton(
                           tooltip: action.tooltip,
+                          label: action.label,
                           onPressed: action.onPressed,
                           foregroundColor: action.color,
                           child: action.icon,
@@ -1629,6 +1636,7 @@ class _ChromeHeaderAction extends StatelessWidget {
     final action = actions[index];
     return _HeaderIconButton(
       tooltip: action.tooltip,
+      label: action.label,
       onPressed: () {
         final current = owner.widget.actions;
         if (index < current.length) current[index].onPressed();
@@ -1643,17 +1651,20 @@ class _HeaderIconButton extends StatelessWidget {
   final Widget child;
   final VoidCallback onPressed;
   final String? tooltip;
+  final String? label;
   final Color? foregroundColor;
 
   const _HeaderIconButton({
     required this.child,
     required this.onPressed,
     this.tooltip,
+    this.label,
     this.foregroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (label case final label?) return _buildLabelled(context, label);
     final fg = foregroundColor ?? context.cs.onSurface;
     final minSize = DesktopScope.isDesktopOf(context) ? 40.0 : 44.0;
     final button = Material(
@@ -1695,6 +1706,50 @@ class _HeaderIconButton extends StatelessWidget {
         child: button,
       ),
     );
+  }
+
+  Widget _buildLabelled(BuildContext context, String label) {
+    final fg = context.surfaces.ctaPrimaryFg;
+    final button = Semantics(
+      button: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(kGlazePillRadius),
+          style: GlassSurfaceStyle.primaryPill,
+          onTap: onPressed,
+          child: SizedBox(
+            height: 34,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 10, end: 14),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconTheme(
+                    data: IconThemeData(color: fg, size: 18),
+                    child: child,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tooltip = this.tooltip;
+    return tooltip == null || tooltip == label
+        ? button
+        : Tooltip(message: tooltip, child: button);
   }
 }
 

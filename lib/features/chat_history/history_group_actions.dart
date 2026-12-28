@@ -11,6 +11,8 @@ import '../../core/state/chat_session_ops_provider.dart';
 import '../../shared/utils/variant_label.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../character_list/character_editor_screen.dart';
+import '../chat/chat_actions_service.dart';
+import '../chat/widgets/session_actions.dart' show exportChatItem;
 import 'chat_history_provider.dart';
 
 Future<void> showHistoryGroupActions(
@@ -44,11 +46,23 @@ Future<void> showHistoryGroupActions(
         hint: variantHint,
         onTap: () => rootNav.pop('edit'),
       ),
+      // The chat the row shows. The others are exported from their own menus.
+      exportChatItem(chat: info, onTap: () => rootNav.pop('export')),
     ],
   );
   if (result == null || !context.mounted) return;
   if (result == 'edit') {
     unawaited(openCharacterEditor(context, info.characterId));
+    return;
+  }
+  if (result == 'export') {
+    await ref
+        .read(chatActionsServiceProvider)
+        .exportSessionUI(
+          context,
+          charId: info.characterId,
+          sessionId: info.sessionId,
+        );
     return;
   }
 

@@ -714,6 +714,30 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
     );
   }
 
+  /// Stores [book], read from an exported chat, as the memory of the chat it
+  /// was imported into. All of it: a memory written by hand names no messages,
+  /// and still belongs to the chat. The settings are this device's.
+  Future<void> putImported(MemoryBook book, String sessionId) => put(
+    book.copyWith(
+      id: 'memorybook_$sessionId',
+      sessionId: sessionId,
+      // The same chat can be imported beside the one it came from, and what is
+      // derived from a memory is stored under its id.
+      entries: [
+        for (final entry in book.entries)
+          entry.copyWith(id: '${entry.id}@$sessionId'),
+      ],
+      pendingDrafts: [
+        for (final draft in book.pendingDrafts)
+          draft.copyWith(id: '${draft.id}@$sessionId'),
+      ],
+      settings: const MemorySettingsMapper().globalToBook(
+        _ref.read(memoryGlobalSettingsProvider),
+      ),
+      lastProcessedMessageCount: 0,
+    ),
+  );
+
   @override
   Future<void> deleteBySessionId(String sessionId) {
     return (delete(

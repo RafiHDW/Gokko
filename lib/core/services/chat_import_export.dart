@@ -5,16 +5,19 @@ import 'package:path/path.dart' as p;
 
 import '../models/chat_message.dart';
 import '../models/character.dart';
+import 'chat_file_memory.dart';
 import 'file_export_result.dart';
 import 'st_chat_reader.dart';
 
 export 'st_chat_reader.dart' show ChatImportResult;
 
+/// [memory] goes along in the first line, for another Gokko to restore.
 Future<FileExportResult> exportChatAsJsonl({
   required ChatSession session,
   required Character character,
   required String outputDir,
   String userName = 'User',
+  ChatFileMemory? memory,
 }) async {
   final lines = <String>[];
 
@@ -25,6 +28,7 @@ Future<FileExportResult> exportChatAsJsonl({
     'chat_metadata': {
       'exported_from': 'Gokko',
       'import_date': DateTime.now().millisecondsSinceEpoch,
+      ChatFileMemory.metadataKey: ?memory?.toJson(),
     },
   };
   lines.add(jsonEncode(metadata));

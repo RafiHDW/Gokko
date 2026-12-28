@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/models/chat_message.dart';
+import '../../core/services/chat_file_memory.dart';
 import '../../core/services/chat_import_export.dart';
 import '../../core/services/file_export_service.dart';
 import '../../core/state/db_provider.dart';
@@ -28,19 +29,25 @@ class ChatImportSaveResult {
     required this.sessionId,
     required this.sessionIndex,
     this.skipped = 0,
+    this.memoryUnreadable = false,
   });
 
   final int count;
+
+  /// The file carries memories or a summary that could not be read.
+  final bool memoryUnreadable;
 
   /// Messages of the file that could not be read.
   final int skipped;
   final String? sessionId;
   final int? sessionIndex;
 
-  /// [message], followed by how many messages are missing, if any are.
-  String withSkipped(String message) => skipped == 0
-      ? message
-      : '$message. ${'chat_import_skipped'.plural(skipped)}';
+  /// [message], followed by what of the file is missing, if anything is.
+  String withSkipped(String message) => [
+    message,
+    if (skipped > 0) 'chat_import_skipped'.plural(skipped),
+    if (memoryUnreadable) 'chat_import_memory_unreadable'.tr(),
+  ].join('. ');
 }
 
 class ChatActionsService {
@@ -77,6 +84,7 @@ class ChatActionsService {
       character: character,
       outputDir: outputDir.path,
       userName: personaName.isEmpty ? 'User' : personaName,
+      memory: await _memoryOf(sessionId),
     );
 
     final filename = p.basename(result.filePath);
@@ -84,6 +92,25 @@ class ChatActionsService {
       sourcePath: result.filePath,
       filename: filename,
       subfolder: 'chats',
+    );
+  }
+
+  Future<ChatFileMemory?> _memoryOf(String sessionId) async {
+    final book = await _ref
+        .read(memoryBookRepoProvider)
+        .getBySessionId(sessionId);
+    final summary = await _ref.read(summaryRepoProvider).get(sessionId);
+    return ChatFileMemory.of(
+      book: book,
+      summary: summary == null
+          ? null
+          : ChatFileSummary(
+              content: summary.content,
+              enabled: summary.enabled,
+              messageCount: summary.messageCount,
+              prompt: summary.prompt,
+              blocksJson: summary.blocksJson,
+            ),
     );
   }
 
@@ -137,6 +164,7 @@ class ChatActionsService {
         sessionId: null,
         sessionIndex: null,
         skipped: importResult.skipped,
+        memoryUnreadable: importResult.memoryUnreadable,
       );
     }
 
@@ -162,7 +190,10 @@ class ChatActionsService {
     if (_ref.exists(chatProvider(charId))) {
       await _ref.read(chatProvider(charId).notifier).stopReply();
     }
-    await repo.put(newSession);
+    await repo.transaction(() async {
+      await repo.put(newSession);
+      await _restoreMemory(importResult.memory, newSession.id);
+    });
     ChatSessionService.updateCache(newSession);
 
     final charRepo = _ref.read(characterRepoProvider);
@@ -179,6 +210,26 @@ class ChatActionsService {
       sessionId: newSession.id,
       sessionIndex: newIdx,
       skipped: importResult.skipped,
+      memoryUnreadable: importResult.memoryUnreadable,
     );
+  }
+
+  Future<void> _restoreMemory(ChatFileMemory? memory, String sessionId) async {
+    if (memory?.book case final book?) {
+      await _ref.read(memoryBookRepoProvider).putImported(book, sessionId);
+    }
+    if (memory?.summary case final summary?) {
+      await _ref
+          .read(summaryRepoProvider)
+          .putSynced(
+            sessionId: sessionId,
+            content: summary.content,
+            messageCount: summary.messageCount,
+            enabled: summary.enabled,
+            prompt: summary.prompt,
+            updatedAt: currentTimestampSeconds(),
+            blocksJson: summary.blocksJson,
+          );
+    }
   }
 }

@@ -187,7 +187,7 @@ class GlazeListScreen extends ConsumerWidget {
                   icon:
                       decorateAdd?.call(const Icon(Icons.add)) ??
                       const Icon(Icons.add),
-                  tooltip: addLabel,
+                  label: addLabel,
                   onPressed: onAdd!,
                 ),
             ],

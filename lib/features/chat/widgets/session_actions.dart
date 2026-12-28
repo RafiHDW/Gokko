@@ -15,6 +15,22 @@ String sessionTitle(ChatSessionInfo session) {
   );
 }
 
+/// The Export row of every menu that has one. It says that the memory goes
+/// along, since whoever gets the file can read it. [chat] names the chat where
+/// the menu is not about a single one.
+BottomSheetItem exportChatItem({
+  required VoidCallback onTap,
+  ChatSessionInfo? chat,
+}) => BottomSheetItem(
+  icon: Icons.upload_file,
+  label: 'action_export_chat'.tr(),
+  hint: [
+    if (chat != null) sessionTitle(chat),
+    'action_export_chat_hint'.tr(),
+  ].join(' · '),
+  onTap: onTap,
+);
+
 /// The export / rename / delete menu of one session row, wherever it is listed.
 void showSessionActions(
   BuildContext context,
@@ -25,9 +41,7 @@ void showSessionActions(
     context,
     title: sessionTitle(session),
     items: [
-      BottomSheetItem(
-        icon: Icons.upload_file,
-        label: 'action_export_chat'.tr(),
+      exportChatItem(
         onTap: () => Navigator.of(context, rootNavigator: true).pop('export'),
       ),
       BottomSheetItem(

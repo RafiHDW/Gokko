@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../chat/chat_actions_service.dart';
-import '../chat/widgets/session_actions.dart' show sessionTitle;
+import '../chat/widgets/session_actions.dart' show exportChatItem, sessionTitle;
 import 'chat_history_provider.dart';
 import 'chat_history_selection_provider.dart';
 
@@ -28,11 +28,7 @@ Future<void> showChatSessionActions(
         ? sessions.first.fullCharacterName
         : '${sessions.length} ${'selected_count'.tr()}',
     items: [
-      BottomSheetItem(
-        icon: Icons.upload_file,
-        label: 'action_export_chat'.tr(),
-        onTap: () => rootNav.pop('export'),
-      ),
+      exportChatItem(onTap: () => rootNav.pop('export')),
       // A rename names exactly one session, so with several selected there is
       // nothing the entry could mean — it is dropped rather than shown dead.
       if (single)

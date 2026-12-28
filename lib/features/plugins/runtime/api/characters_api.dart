@@ -159,7 +159,8 @@ Future<Object?> _export(PluginCall c) async {
   final format = c.mapArg(1)['format'] ?? 'json';
   final book = buildCharacterBookData(
     c.ref.read(lorebooksProvider).value ?? const [],
-    ch.id,
+    ch,
+    c.ref.read(lorebookActivationsProvider),
   );
   final tmp = await getTemporaryDirectory();
   final FileExportResult result;

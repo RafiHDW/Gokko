@@ -342,9 +342,9 @@ void main() {
       await f.settle();
       expect(find.text('High tide'), findsOneWidget);
       await menu();
-      await f.tap(find.text('Export Chat (JSONL)'));
+      await f.tap(find.text('Export chat'));
       await menu(bulk: true);
-      await f.tap(find.text('Export Chat (JSONL)'));
+      await f.tap(find.text('Export chat'));
       expect(exports.ids, ['m_2', 'm_2', 'm_0']);
       await f.finish();
     },
@@ -353,7 +353,8 @@ void main() {
   testWidgets(
     'group actions, generation, unread and resizing with scaled text',
     (t) async {
-      final f = await _seed(t);
+      final exports = _Exports();
+      final f = await _seed(t, exports: exports);
       t.platformDispatcher.textScaleFactorTestValue = 2;
       t.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
@@ -365,7 +366,8 @@ void main() {
       await f.settle();
       expect(find.text('New chat'), findsOneWidget);
       expect(find.text('Edit character'), findsOneWidget);
-      await f.back();
+      await f.tap(find.text('Export chat'));
+      expect(exports.ids, ['m_2'], reason: 'the chat the row shows');
       await f.tap(find.text('Mira'));
       f.container.read(unreadSessionsProvider.notifier).markUnread('m_2');
       await f.settle();

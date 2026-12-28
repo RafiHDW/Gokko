@@ -13,7 +13,6 @@ import '../../core/models/item_edits.dart';
 import '../../core/services/image_storage_service.dart';
 import '../../core/state/character_provider.dart';
 import '../../core/state/db_provider.dart';
-import '../../core/state/lorebook_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/platform_paths.dart';
@@ -30,6 +29,7 @@ import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/sheet_view.dart';
+import '../lorebooks/widgets/character_lorebooks_field.dart';
 
 /// Opens the editor for character [charId]: on desktop in a floating window of
 /// its own, which leaves the rest of the app usable and can sit beside other
@@ -76,7 +76,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   bool _notFound = false;
   Map<String, dynamic> _item = {};
   BannerCrop _bannerCrop = BannerCrop.initial;
-  List<String> _lorebookNames = [];
 
   /// The card being edited. Changes when a deleted one is kept as a new copy.
   late String _effectiveId = widget.isNew ? generateId() : widget.charId;
@@ -93,7 +92,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   void initState() {
     super.initState();
     _characters = ref.read(charactersProvider.notifier);
-    unawaited(_loadLorebookNames());
     if (widget.isNew) {
       _item = _blankItem();
       _session = _openSession(null);
@@ -223,15 +221,6 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       return true;
     }
     return false;
-  }
-
-  Future<void> _loadLorebookNames() async {
-    final lorebooks = await ref.read(lorebooksProvider.future);
-    if (mounted) {
-      setState(() {
-        _lorebookNames = lorebooks.map((lb) => lb.name).toList()..sort();
-      });
-    }
   }
 
   Future<void> _loadCharacter() async {
@@ -430,6 +419,12 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     );
   }
 
+  void _clearWorld() {
+    if (!mounted) return;
+    setState(() => _item = {..._item, 'world': null});
+    unawaited(_save());
+  }
+
   bool get _showNameError => _exists && _trimOrNull(_item['name']) == null;
 
   void _onChanged(Map<String, dynamic> values) {
@@ -538,16 +533,27 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     ),
     GenericEditorSection(
       title: 'menu_lorebooks'.tr(),
+      description: 'char_lorebook_hint'.tr(),
       fields: [
-        GenericEditorField(
-          key: 'world',
-          label: 'char_lorebook_hint'.tr(),
-          type: 'select',
-          options: [
-            {'label': 'label_none'.tr(), 'value': null},
-            ..._lorebookNames.map((name) => {'label': name, 'value': name}),
-          ],
-        ),
+        // Links point at the stored card, so a new one has to be saved first.
+        if (_exists)
+          GenericEditorField(
+            key: 'lorebooks',
+            label: 'menu_lorebooks'.tr(),
+            type: 'custom',
+            builder: (_) => CharacterLorebooksField(
+              characterId: _effectiveId,
+              world: _item['world'] as String?,
+              onClearWorld: _clearWorld,
+            ),
+          )
+        else
+          GenericEditorField(
+            key: 'lorebooks_need_name',
+            label: '',
+            type: 'info',
+            text: 'char_lorebooks_need_name'.tr(),
+          ),
       ],
     ),
     GenericEditorSection(

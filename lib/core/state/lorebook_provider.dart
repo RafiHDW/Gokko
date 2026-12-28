@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../llm/lorebook_activation.dart';
+import '../models/character.dart';
 import '../models/folder.dart';
 import '../models/lorebook.dart';
 import 'db_provider.dart';
@@ -192,6 +194,48 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     ref.invalidateSelf();
   }
 
+  /// Uses books [ids] in every chat with the character (or group of
+  /// variations) [targetId], beside the ones it already has.
+  Future<void> linkToCharacter(List<String> ids, String targetId) async {
+    for (final id in ids) {
+      final current = ref.read(lorebookActivationsProvider);
+      final linked = current.character[targetId] ?? const <String>[];
+      await setConnections(
+        id,
+        current.copyWith(
+          character: {
+            ...current.character,
+            targetId: [...linked, if (!linked.contains(id)) id],
+          },
+        ),
+        scope: 'character',
+      );
+    }
+  }
+
+  /// Stops using book [id] with [character], whichever of its ids the link is
+  /// stored under.
+  Future<void> unlinkFromCharacter(String id, Character character) {
+    final current = ref.read(lorebookActivationsProvider);
+    final targets = characterLinkTargets(character);
+    return setConnections(
+      id,
+      current.copyWith(
+        character: {
+          for (final MapEntry(:key, :value) in current.character.entries)
+            if (!targets.contains(key))
+              key: value
+            else if (value.any((book) => book != id))
+              key: [
+                for (final book in value)
+                  if (book != id) book,
+              ],
+        },
+      ),
+      scope: 'character',
+    );
+  }
+
   Future<void> _syncActivationToPrefs(Lorebook lorebook) =>
       _syncActivationsToPrefs([lorebook]);
 
@@ -201,7 +245,8 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
   Future<void> _syncActivationsToPrefs(Iterable<Lorebook> lorebooks) async {
     final current = ref.read(lorebookActivationsProvider);
     final charMap = <String, List<String>>{
-      for (final e in current.character.entries) e.key: List<String>.from(e.value),
+      for (final e in current.character.entries)
+        e.key: List<String>.from(e.value),
     };
     final chatMap = <String, List<String>>{
       for (final e in current.chat.entries) e.key: List<String>.from(e.value),

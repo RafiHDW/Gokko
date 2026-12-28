@@ -20,6 +20,12 @@ class SyncConfig {
 
   static String? get dropboxAppKey => _dropboxAppKey;
   static String get dropboxRedirectNative => 'com.hydall.glaze://oauth/dropbox';
+
+  /// Dropbox only returns to an address registered with it, port included, so
+  /// `http://localhost:<port>` is registered for each of these. See "Dropbox"
+  /// in docs/RELEASE_CHANNELS.md before changing one.
+  static const dropboxDesktopPorts = [47811, 47812, 47813];
+
   static String? get gdriveClientId => _gdriveClientId;
   static String? get gdriveClientSecret => _gdriveClientSecret;
   static String get gdriveRedirectNative {

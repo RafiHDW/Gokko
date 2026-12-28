@@ -34,6 +34,19 @@ String oauthCodeFromRedirect(
   throw Exception('No authorization code received');
 }
 
+/// A server on the first of [ports] nothing else is using.
+@visibleForTesting
+Future<HttpServer> bindLoopback(List<int> ports) async {
+  for (final port in ports.take(ports.length - 1)) {
+    try {
+      return await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    } on SocketException {
+      // Taken; the next one.
+    }
+  }
+  return HttpServer.bind(InternetAddress.loopbackIPv4, ports.last);
+}
+
 class OAuthLocalServer {
   static const _successHtml = '''<!DOCTYPE html>
 <html><head><title>Gokko — Connected</title></head>
@@ -52,16 +65,19 @@ class OAuthLocalServer {
 <p>You can close this tab and return to Gokko.</p>
 </div></body></html>''';
 
+  /// [ports] are tried in order; the default 0 takes any free one, for a
+  /// provider that does not compare the port with the registered address.
   static Future<({String code, String redirectUri})> authenticate(
     String authUrl, {
     String successPattern = 'code=',
     Duration timeout = const Duration(minutes: 5),
+    List<int> ports = const [0],
   }) async {
     // Read from the request being made rather than passed in alongside it, so
     // it cannot drift away from what the provider was actually asked.
     final expectedState = Uri.parse(authUrl).queryParameters['state'];
 
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final server = await bindLoopback(ports);
     final port = server.port;
 
     final redirectUri = 'http://localhost:$port';

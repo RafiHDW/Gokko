@@ -239,7 +239,7 @@ void main() {
           'disable': false,
         },
       },
-    });
+    }).lorebook.copyWith(enabled: true);
 
     final scanned = scanLorebooks(
       history: const [
@@ -248,7 +248,7 @@ void main() {
       char: null,
       textToScan: '',
       chatId: null,
-      lorebooks: [imported.lorebook],
+      lorebooks: [imported],
       globalSettings: const LorebookGlobalSettings(),
       activations: const LorebookActivations(),
     );
