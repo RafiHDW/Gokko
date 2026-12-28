@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/llm/glaze_matcher.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../shared/widgets/generic_editor.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
@@ -128,6 +129,7 @@ class _MemoryEntryEditorSheetState extends State<MemoryEntryEditorSheet> {
                   GenericEditorField(
                     key: 'keys',
                     type: 'tags',
+                    splitTags: splitCommaList,
                     label: 'memory_field_keys'.tr(),
                     placeholder: 'hint_comma_separated'.tr(),
                   ),

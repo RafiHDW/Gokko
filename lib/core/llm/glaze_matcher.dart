@@ -1,7 +1,29 @@
 import 'regex_validator.dart';
 
+/// Whitespace and punctuation that end a word in [WholeWordMode.glaze],
+/// including CJK brackets and fullwidth punctuation.
 const glazeBoundaries =
-    r'[\s.,!?;:"\u201C\u201D\u2018\u2019\u00AB\u00BB(){}\[\]\u2014\u2013*]';
+    r'[\s.,!?;:"\u201C\u201D\u2018\u2019\u00AB\u00BB(){}\[\]\u2014\u2013*'
+    r'\u3001\u3002\u3008-\u3011\u3014-\u301B'
+    r'\uFF01\uFF08\uFF09\uFF0C\uFF0E\uFF1A\uFF1B\uFF1F\uFF5E]';
+
+/// Letters of scripts written without spaces between words, as the inside of a
+/// character class. There is no word boundary to look for next to one. The two
+/// extra characters are the kana length marks, which Unicode files under no
+/// single script.
+const _unspacedLetters =
+    r'\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC\uFF70'
+    r'\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}';
+
+/// The comma, and the two Chinese and Japanese commas `，` and `、`.
+final _listSeparator = RegExp('[,，、]');
+
+/// Splits a comma-separated list of names or words. Trigger words that may be
+/// `/pattern/flags` go through [splitLorebookKeys] instead.
+List<String> splitCommaList(String text) => [
+  for (final part in text.split(_listSeparator))
+    if (part.trim().isNotEmpty) part.trim(),
+];
 
 enum WholeWordMode { no, yes, glaze }
 
@@ -51,8 +73,8 @@ RegexKey? parseRegexKey(String key) {
   );
 }
 
-/// Splits a comma-separated key list without cutting `/pattern/flags` keys that
-/// contain a comma (e.g. `/Кент(?:а|у){1,2}/g`).
+/// Splits a key list at the commas [splitCommaList] knows, without cutting
+/// `/pattern/flags` keys that contain a comma (e.g. `/Кент(?:а|у){1,2}/g`).
 List<String> splitLorebookKeys(String text) {
   final keys = <String>[];
   final buffer = StringBuffer();
@@ -91,7 +113,7 @@ List<String> splitLorebookKeys(String text) {
       continue;
     }
 
-    if (ch == ',') {
+    if (_listSeparator.hasMatch(ch)) {
       flush();
       continue;
     }
@@ -144,17 +166,16 @@ bool glazeCheckMatch(
 
   if (wholeWords == WholeWordMode.glaze) {
     final escaped = RegExp.escape(key);
-    final beforeBoundary = '(?:^|$glazeBoundaries)';
-    final afterBoundary = r'(?:$|' + glazeBoundaries + r')';
-    final pattern = beforeBoundary + escaped + afterBoundary;
-    final regex = _tryCreateRegex(pattern, caseSensitive);
+    final pattern = _boundedPattern(escaped, glazeBoundaries);
+    final regex = _tryCreateRegex(pattern, caseSensitive, unicode: true);
     if (regex != null) return regex.hasMatch(text);
     final needle = caseSensitive ? key : key.toLowerCase();
     final haystack = caseSensitive ? text : text.toLowerCase();
     if (needle.isEmpty) return false;
     final fallback = _tryCreateRegex(
-      beforeBoundary + RegExp.escape(needle) + afterBoundary,
+      _boundedPattern(RegExp.escape(needle), glazeBoundaries),
       caseSensitive,
+      unicode: true,
     );
     return fallback?.hasMatch(haystack) ?? false;
   }
@@ -192,10 +213,20 @@ bool glazeCheckMatch(
   return haystack.contains(needle);
 }
 
-String _unicodeWholeWordPattern(String pattern) {
-  const wordCharacter = r'\p{L}\p{M}\p{N}_';
-  return '(?:^|[^$wordCharacter])(?:$pattern)(?=\$|[^$wordCharacter])';
-}
+String _unicodeWholeWordPattern(String pattern) =>
+    _boundedPattern(pattern, r'[^\p{L}\p{M}\p{N}_]');
+
+/// Wraps [pattern] so that it only matches between two word boundaries. Needs
+/// Unicode mode.
+///
+/// A side is bounded by the edge of the text, by [boundary], or by an unspaced
+/// letter on either side of it: 魔法 is found inside 他学会了魔法吗, and Alice
+/// inside 我看到Alice了. Looking at the matched text rather than at the pattern
+/// keeps this right for keys that are regular expressions.
+String _boundedPattern(String pattern, String boundary) =>
+    '(?:^|$boundary|[$_unspacedLetters]|(?=[$_unspacedLetters]))'
+    '(?:$pattern)'
+    '(?=\$|$boundary|[$_unspacedLetters]|(?<=[$_unspacedLetters]))';
 
 RegExp? _safeRegex(
   String pattern,

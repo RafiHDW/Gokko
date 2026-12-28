@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/import/st_lorebook_values.dart';
+import '../../../core/llm/glaze_matcher.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/utils/time_helpers.dart';
@@ -363,13 +364,7 @@ List<String> _asKeys(dynamic v) {
         .where((e) => e.isNotEmpty)
         .toList();
   }
-  if (v is String) {
-    return v
-        .split(',')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-  }
+  if (v is String) return splitCommaList(v);
   return const [];
 }
 

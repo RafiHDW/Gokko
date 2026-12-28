@@ -204,6 +204,16 @@ void main() {
       expect(splitLorebookKeys(r'/a\/b,c/g'), [r'/a\/b,c/g']);
     });
 
+    test('splits on Chinese commas, except inside a regex key', () {
+      expect(splitLorebookKeys(r'魔法，港口、灯塔, /[，、]王/u，Alice'), [
+        '魔法',
+        '港口',
+        '灯塔',
+        r'/[，、]王/u',
+        'Alice',
+      ]);
+    });
+
     test('drops empty segments', () {
       expect(splitLorebookKeys('a,,  , b'), ['a', 'b']);
     });

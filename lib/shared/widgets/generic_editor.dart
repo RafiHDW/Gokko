@@ -34,6 +34,9 @@ class GenericEditorField {
   final List<Map<String, dynamic>>?
   options; // [{'label': 'System', 'value': 'system'}]
   final String? text;
+
+  /// How a 'tags' field reads its list. Splits at plain commas when null.
+  final List<String> Function(String text)? splitTags;
   final bool Function(Map<String, dynamic> item)? showIf;
 
   const GenericEditorField({
@@ -47,6 +50,7 @@ class GenericEditorField {
     this.rows,
     this.options,
     this.text,
+    this.splitTags,
     this.showIf,
   });
 }
@@ -192,7 +196,7 @@ class _GenericEditorState extends State<GenericEditor> {
           }
           final ctrl = TextEditingController(text: strVal);
           ctrl.addListener(() {
-            _updateField(field.key, field.type, ctrl.text);
+            _updateField(field, ctrl.text);
           });
           _controllers[field.key] = ctrl;
         }
@@ -200,16 +204,19 @@ class _GenericEditorState extends State<GenericEditor> {
     }
   }
 
-  void _updateField(String key, String type, String text) {
+  void _updateField(GenericEditorField field, String text) {
     if (_syncingControllers) return;
+    final GenericEditorField(:key, :type, :splitTags) = field;
     if (type == 'number') {
       _localItem[key] = num.tryParse(text) ?? _localItem[key];
     } else if (type == 'tags') {
-      _localItem[key] = text
-          .split(',')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
+      _localItem[key] =
+          splitTags?.call(text) ??
+          text
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
     } else {
       _localItem[key] = text;
     }

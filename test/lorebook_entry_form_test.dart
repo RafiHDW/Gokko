@@ -62,6 +62,9 @@ void main() {
       await pump(tester, const LorebookEntry(id: 'e', keys: ['a']));
       await type(tester, 'label_primary_keys', 'harbour, /a{1,2}/i');
       expect(edits.single.$1.keys, ['harbour', '/a{1,2}/i']);
+      await type(tester, 'label_primary_keys', '魔法，港口、/a{1,2}/i');
+      expect(edits.last.$1.keys, ['魔法', '港口', '/a{1,2}/i']);
+      await type(tester, 'label_primary_keys', 'harbour, /a{1,2}/i');
 
       await tester.tap(find.byType(GlazeSwitch).at(1));
       await tester.pump();

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/llm/aux_llm_client.dart';
+import '../../../core/llm/glaze_matcher.dart';
 import '../../../core/llm/tokenizer.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/lorebook.dart';
@@ -401,9 +402,7 @@ List<String> _asKeys(dynamic v) {
   if (v is List) {
     return v.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
   }
-  if (v is String) {
-    return v.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-  }
+  if (v is String) return splitCommaList(v);
   return const [];
 }
 

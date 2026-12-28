@@ -120,10 +120,7 @@ class LorebookCandidate {
     required this.useGroupScoring,
     required LorebookTimedState timedState,
     required Set<String> vectorHits,
-  }) : groupNames = [
-         for (final name in entry.group.split(','))
-           if (name.trim().isNotEmpty) name.trim(),
-       ],
+  }) : groupNames = splitCommaList(entry.group),
        stickyHeld = timedState.sticky.contains(
          lorebookEntryKey(lorebookId, entry.id),
        ),
