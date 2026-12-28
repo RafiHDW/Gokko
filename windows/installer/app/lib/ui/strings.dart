@@ -144,9 +144,9 @@ class S {
     '你的数据已保留：重新安装 Gokko 后即可继续使用。',
   );
   String get removedData => _(
-    'Channel data was deleted. Shared preferences were kept.',
-    'Данные канала удалены. Общие настройки сохранены.',
-    '该频道的数据已删除。共享的偏好设置已保留。',
+    'Your data was deleted. Settings and the cloud sign-in were kept, because all copies of Gokko share them.',
+    'Данные удалены. Настройки и вход в облако сохранены: они общие для всех копий Gokko.',
+    '你的数据已删除。设置和云端登录信息已保留，因为所有 Gokko 副本共用它们。',
   );
 
   String uninstallTitle(String app) =>
@@ -160,9 +160,9 @@ class S {
   String get deleteData =>
       _('Also delete my data', 'Удалить и мои данные', '同时删除我的数据');
   String deleteDataHint(String path) => _(
-    'Deletes characters, chats, and presets in:\n$path\nShared preferences stay.',
-    'Удалит персонажей, чаты и пресеты в:\n$path\nОбщие настройки сохранятся.',
-    '将删除以下位置的角色、聊天和预设：\n$path\n共享的偏好设置会保留。',
+    'Deletes characters, chats, and presets in:\n$path\nSettings and the cloud sign-in stay: all copies of Gokko share them.',
+    'Удалит персонажей, чаты и пресеты в:\n$path\nНастройки и вход в облако останутся: они общие для всех копий Gokko.',
+    '将删除以下位置的角色、聊天和预设：\n$path\n设置和云端登录信息会保留：所有 Gokko 副本共用它们。',
   );
   String linkedData(String path) => _(
     'The data folder at $path is a link. Its contents will be kept.',

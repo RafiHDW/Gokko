@@ -19,9 +19,14 @@ uninstaller filename is `uninstall\GokkoSetup.exe`.
 
 Both channels use the Windows roaming known folder followed by
 `Gokko\shared_preferences.json` (with `CompanyName` cleared in
-`windows/runner/Runner.rc`). Portable builds also use this location. Uninstall
-keeps these preferences even if the user elects to delete a channel's data. Do
-not assume an absent database means no other installation needs the preferences.
+`windows/runner/Runner.rc`). Portable builds also use this location. It is
+inside stable's data folder, so uninstall never deletes that folder whole. With
+"Also delete my data" it removes everything in it except
+`shared_preferences.json` and the marker `.glaze-r-preferences-copied`, and does
+the same in the older `Glaze-R` folder. This holds even when no other copy is
+left: do not assume an absent database means no other installation needs the
+preferences. The file includes the cloud sign-in and catalog logins, sealed for
+the Windows account; the setup window says that they stay.
 
 Use separate Windows users to isolate channels today. Redirecting APPDATA alone
 does not change the known folder. Before separating preferences in a future
