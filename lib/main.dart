@@ -24,6 +24,8 @@ import 'core/services/swipe_regeneration_default.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
 import 'features/diagnostics/library_too_new_app.dart';
+import 'features/erase/erase_app.dart';
+import 'features/erase/erase_install.dart';
 
 final _appKey = GlobalKey<_RestartableAppState>();
 
@@ -46,52 +48,12 @@ Future<void> main() async {
       ),
     );
   }
+  // Before anything opens what an interrupted erase still has to delete.
+  final erased = await finishPendingErase();
   // Before a connection or a login is read.
   await SecretBox.init();
-  // Before anything below stores a preference: it has to see an empty install.
-  try {
-    if (await SwipeRegenerationDefault.markNewInstall()) {
-      await StartLanguage.remember(
-        await SharedPreferences.getInstance(),
-        WidgetsBinding.instance.platformDispatcher.locale,
-      );
-    }
-  } catch (error, stackTrace) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'startup',
-        context: ErrorDescription('new install check failed'),
-      ),
-    );
-  }
-  unawaited(AppLog.start());
+  if (erased) await _prepareInstall();
   PerfDebug.installFrameLoggerIfEnabled();
-  try {
-    await resetLegacyDevModeFlag();
-  } catch (error, stackTrace) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'startup',
-        context: ErrorDescription('dev mode flag reset failed'),
-      ),
-    );
-  }
-  try {
-    await BackupSyncHistory.claimForChannel();
-  } catch (error, stackTrace) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stackTrace,
-        library: 'startup',
-        context: ErrorDescription('sync history owner check failed'),
-      ),
-    );
-  }
   await EasyLocalization.ensureInitialized();
   try {
     await initDesktopWindow(prepareWindowsClose: _disposeWindowsWebViews);
@@ -155,9 +117,61 @@ Future<void> main() async {
       supportedLocales: appLocales,
       path: 'assets/translations',
       fallbackLocale: const Locale(fallbackAppLanguage),
-      child: _RestartableApp(key: _appKey, libraryTooNew: libraryTooNew),
+      child: _RestartableApp(
+        key: _appKey,
+        libraryTooNew: libraryTooNew,
+        erased: erased,
+      ),
     ),
   );
+}
+
+/// The part of the start that reads or marks what this install stored. Runs
+/// again after an erase, which leaves a new install behind.
+Future<void> _prepareInstall() async {
+  // Before anything below stores a preference: it has to see an empty install.
+  try {
+    if (await SwipeRegenerationDefault.markNewInstall()) {
+      await StartLanguage.remember(
+        await SharedPreferences.getInstance(),
+        WidgetsBinding.instance.platformDispatcher.locale,
+      );
+    }
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'startup',
+        context: ErrorDescription('new install check failed'),
+      ),
+    );
+  }
+  unawaited(AppLog.start());
+  try {
+    await resetLegacyDevModeFlag();
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'startup',
+        context: ErrorDescription('dev mode flag reset failed'),
+      ),
+    );
+  }
+  try {
+    await BackupSyncHistory.claimForChannel();
+  } catch (error, stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'startup',
+        context: ErrorDescription('sync history owner check failed'),
+      ),
+    );
+  }
 }
 
 Future<bool> _isLibraryTooNew() async {
@@ -190,10 +204,18 @@ Future<void> _disposeWindowsWebViews() async {
 }
 
 class _RestartableApp extends StatefulWidget {
-  const _RestartableApp({super.key, required this.libraryTooNew});
+  const _RestartableApp({
+    super.key,
+    required this.libraryTooNew,
+    required this.erased,
+  });
 
   /// The library was saved by a newer version, so the app must not open it.
   final bool libraryTooNew;
+
+  /// False when the user asked to erase everything and the library would not
+  /// go. The app must not open it again.
+  final bool erased;
 
   @override
   State<_RestartableApp> createState() => _RestartableAppState();
@@ -202,6 +224,38 @@ class _RestartableApp extends StatefulWidget {
 class _RestartableAppState extends State<_RestartableApp> {
   Key _key = UniqueKey();
   bool _closing = false;
+  late bool _libraryTooNew = widget.libraryTooNew;
+  late bool _eraseFailed = !widget.erased;
+
+  /// Set while the library is deleted, when nothing of the app may run.
+  ThemeData? _erasing;
+
+  Future<void> _erase(ThemeData theme) async {
+    setState(() => _erasing = theme);
+    // The app is gone, and its providers with it, once this frame is out.
+    await WidgetsBinding.instance.endOfFrame;
+    var erased = false;
+    try {
+      erased = await eraseInstall();
+      if (erased) await _prepareInstall();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'erase',
+          context: ErrorDescription('erasing everything failed'),
+        ),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _erasing = null;
+      _eraseFailed = !erased;
+      if (erased) _libraryTooNew = false;
+      _key = UniqueKey();
+    });
+  }
 
   void restart() => setState(() => _key = UniqueKey());
 
@@ -210,10 +264,14 @@ class _RestartableAppState extends State<_RestartableApp> {
   @override
   Widget build(BuildContext context) {
     if (_closing) return const SizedBox.shrink();
-    if (widget.libraryTooNew) return const LibraryTooNewApp();
+    if (_erasing case final theme?) return ErasingApp(theme: theme);
+    if (_eraseFailed) return EraseFailedApp(onRetry: _erase);
+    if (_libraryTooNew) return const LibraryTooNewApp();
     return KeyedSubtree(
       key: _key,
-      child: ProviderScope(child: GlazeApp(restart: restart)),
+      child: ProviderScope(
+        child: GlazeApp(restart: restart, erase: _erase),
+      ),
     );
   }
 }

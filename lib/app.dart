@@ -62,6 +62,9 @@ import 'shared/widgets/stretch_overscroll.dart';
 class GlazeApp extends ConsumerStatefulWidget {
   final VoidCallback? restart;
 
+  /// Takes the app down, deletes everything it stored and starts it again.
+  final Future<void> Function(ThemeData theme)? erase;
+
   /// When true, skips the async startup hook chain (tokenizer download,
   /// prompt worker init, notifications, deep links) and renders the app
   /// shell immediately. Used by widget tests that need the route tree
@@ -74,11 +77,13 @@ class GlazeApp extends ConsumerStatefulWidget {
   const GlazeApp({
     super.key,
     this.restart,
+    this.erase,
     this.skipStartup = false,
     this.notificationForTesting,
   });
 
   static VoidCallback? _restart;
+  static Future<void> Function(ThemeData theme)? _erase;
 
   static String? _openAfterRestart;
 
@@ -87,6 +92,10 @@ class GlazeApp extends ConsumerStatefulWidget {
     _openAfterRestart = location;
     _restart?.call();
   }
+
+  /// [theme] is for the screen shown meanwhile. See `eraseEverything` for what
+  /// has to happen first.
+  static void eraseApp(ThemeData theme) => unawaited(_erase?.call(theme));
 
   @override
   ConsumerState<GlazeApp> createState() => _GlazeAppState();
@@ -110,6 +119,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         widget.skipStartup || const bool.fromEnvironment('FLUTTER_TEST');
     _startupPromptsDone = _startupReady;
     GlazeApp._restart = widget.restart;
+    GlazeApp._erase = widget.erase;
     WidgetsBinding.instance.addObserver(this);
     saveBeforeDesktopClose = _saveBeforeClose;
     ref.read(llmRequestCaptureInstallationProvider);

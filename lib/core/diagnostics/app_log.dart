@@ -55,8 +55,7 @@ abstract final class AppLog {
   /// while it goes (losing focus reads `inactive`) must not turn the marker
   /// back to `foreground`.
   static bool _closedByUser = false;
-  // Held so the listener stays registered for the life of the process.
-  // ignore: unused_field
+  // Held so the listener stays registered until [stop].
   static AppLifecycleListener? _lifecycle;
   static DetectedCrash? _pendingCrash;
   static final Completer<void> _ready = Completer<void>();
@@ -167,6 +166,23 @@ abstract final class AppLog {
     } finally {
       if (!_ready.isCompleted) _ready.complete();
     }
+  }
+
+  /// Closes this run's file and forgets what was not written, so the logs
+  /// folder can be deleted. [start] opens a new file.
+  static Future<void> stop() async {
+    _flushTimer?.cancel();
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _tracker = null;
+    final file = _file;
+    _file = null;
+    _sessionPath = null;
+    _written = 0;
+    _capped = false;
+    _pending.clear();
+    _pendingCrash = null;
+    await file?.close();
   }
 
   /// The user is closing the app: the window's close button, or the title

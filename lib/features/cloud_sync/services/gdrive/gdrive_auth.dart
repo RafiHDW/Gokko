@@ -204,10 +204,10 @@ class GDriveAuth implements CloudCredentials {
   Future<void> disconnect() async {
     if (_accessToken != null) {
       try {
-        await _dio.post<void>(
-          _revokeUrl,
-          queryParameters: {'token': _accessToken},
-        );
+        // Signing out must not hang on a dead line.
+        await _dio
+            .post<void>(_revokeUrl, queryParameters: {'token': _accessToken})
+            .timeout(const Duration(seconds: 10));
       } catch (_) {}
     }
     _accessToken = null;

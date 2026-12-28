@@ -574,6 +574,15 @@ class MessageNotificationPresenter {
     }
   }
 
+  Future<void> cancelAll() async {
+    if (!isSupported) return;
+    try {
+      await _plugin.cancelAll();
+    } catch (e) {
+      debugPrint('NOTIF: cancelAll failed: $e');
+    }
+  }
+
   /// Payload of the notification that cold-launched the app, if any.
   Future<String?> consumeLaunchPayload() async {
     if (!isSupported) return null;

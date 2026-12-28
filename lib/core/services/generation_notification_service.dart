@@ -385,6 +385,8 @@ class GenerationNotificationService {
   Future<void> clearMessageNotifications(String charId) =>
       _presenter.cancel(_stableId(charId));
 
+  Future<void> clearAllMessageNotifications() => _presenter.cancelAll();
+
   /// Returns and clears the notification data from the last tap — used to
   /// navigate on app launch from a background/terminated notification.
   NotificationNavigationData? consumePendingNotificationData() {

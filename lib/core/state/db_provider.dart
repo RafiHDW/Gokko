@@ -68,10 +68,17 @@ final appDbProvider = Provider<AppDatabase>((ref) {
     if (repo != null && identical(LlmCallEventCapture.sink, repo)) {
       LlmCallEventCapture.sink = null;
     }
-    unawaited((repo?.close() ?? Future<void>.value()).whenComplete(db.close));
+    _closing = (repo?.close() ?? Future<void>.value()).whenComplete(db.close);
+    unawaited(_closing);
   });
   return db;
 });
+
+Future<void>? _closing;
+
+/// Completes once the database of the last disposed [appDbProvider] is closed.
+/// Its file may only be deleted then.
+Future<void> databaseClosed() => _closing ?? Future<void>.value();
 
 final llmRequestCaptureRepoProvider = Provider<LlmRequestCaptureRepo>((ref) {
   return LlmRequestCaptureRepo(ref.watch(appDbProvider));
