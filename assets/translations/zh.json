@@ -80,7 +80,7 @@
   "sync_now_hint": "立即检查所有内容",
   "sync_status_offline": "没有网络连接，恢复联网后会继续同步。",
   "sync_status_reply": "正在等待回复完成",
-  "sync_copies_n": {"other": "{} 个项目在两台设备上都有改动，两个版本均已保留："},
+  "sync_copies_n": {"one": "{} 个项目在两台设备上都有改动，两个版本均已保留：", "other": "{} 个项目在两台设备上都有改动，两个版本均已保留："},
   "sync_copy_name": "{}（另一版本）",
   "sync_error_sign_in": "{} 不再接受此登录。请在下方断开连接，然后重新连接。",
   "sync_error_full": "{} 空间已满。清理出一些空间后同步会继续。",
