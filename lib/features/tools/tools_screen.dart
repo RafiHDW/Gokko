@@ -14,6 +14,7 @@ import '../../shared/shell/desktop/sidebar_tool_panels.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 
 import '../chat/widgets/chat_stats_sheet.dart';
+import '../cloud_sync/sync_provider.dart';
 import '../menu/menu_actions.dart';
 import '../personas/persona_list_provider.dart';
 import '../image_gen/image_gen_screen.dart';
@@ -177,6 +178,7 @@ class ToolsScreen extends ConsumerWidget {
         }
       },
     );
+    final syncFailed = ref.watch(syncLastErrorProvider) != null;
     final data = [
       ToolTile(
         icon: Icons.bar_chart_rounded,
@@ -185,9 +187,12 @@ class ToolsScreen extends ConsumerWidget {
         onTap: () => _openStats(context),
       ),
       ToolTile(
-        icon: Icons.sync_rounded,
+        icon: syncFailed ? Icons.sync_problem_rounded : Icons.sync_rounded,
         label: 'menu_cloud_sync'.tr(),
-        subtitle: 'menu_cloud_sync_hint'.tr(),
+        subtitle: syncFailed
+            ? 'sync_status_failed'.tr()
+            : 'menu_cloud_sync_hint'.tr(),
+        showSummary: syncFailed,
         onTap: () {
           if (!floatOnDesktop(context, 'sync')) {
             openCloudSyncSheet(context);

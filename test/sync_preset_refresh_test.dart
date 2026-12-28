@@ -26,15 +26,15 @@ void main() {
   // so nothing tells either list it is stale: presets (and the cover images
   // pulled alongside them) stayed invisible until the app was restarted.
   test('a sync pull refreshes both preset libraries', () {
-    final body = _methodBody(
-      File(
-        'lib/features/cloud_sync/services/sync_controller.dart',
-      ).readAsStringSync(),
-      'Future<void> refreshDataProvidersAfterPull()',
-    );
+    final source = File(
+      'lib/features/cloud_sync/services/sync_refresh.dart',
+    ).readAsStringSync();
+    final all = _methodBody(source, 'Future<void> everything()');
+    expect(all, contains('_presets()'));
+    expect(all, contains('_studioPresets()'));
 
-    expect(body, contains('invalidate(presetListProvider)'));
-    expect(body, contains('invalidate(studioPresetListProvider)'));
+    expect(source, contains('invalidate(presetListProvider)'));
+    expect(source, contains('invalidate(studioPresetListProvider)'));
   });
 
   test('the pull still writes both preset kinds through their repos', () {

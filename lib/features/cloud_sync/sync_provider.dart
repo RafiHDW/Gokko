@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -12,6 +10,7 @@ import '../../../core/state/lorebook_provider.dart'
     show saveLorebookActivations;
 import '../../../core/state/preset_folder_provider.dart';
 import '../../../shared/theme/theme_preset_storage.dart';
+import '../chat/generating_sessions_provider.dart';
 import 'adapters/local_sync_stores.dart';
 import '../plugins/providers/plugin_library_provider.dart'
     show pluginStoreProvider;
@@ -82,6 +81,7 @@ final syncServiceProvider = FutureProvider<SyncService>((ref) async {
     characterDeletionStore: ref.watch(characterDeletionRepoProvider),
     saveLorebookActivations: saveLorebookActivations,
     transaction: ref.watch(appDbProvider).transaction<void>,
+    chatInUse: (id) => ref.read(generatingSessionsProvider).contains(id),
     reconcilePulledSessions: SyncSessionConsistencyRepo(
       ref.watch(appDbProvider),
     ).reconcile,
@@ -104,21 +104,3 @@ final syncAutoEnabledProvider = StateProvider<bool>((ref) => false);
 final syncConflictsProvider = StateProvider<List<SyncConflict>>((ref) => []);
 final syncProgressProvider = StateProvider<SyncProgress?>((ref) => null);
 final syncLastErrorProvider = StateProvider<String?>((ref) => null);
-
-final autoSyncMessageCounterProvider = StateProvider<int>((ref) => 0);
-
-void notifySyncMessageGenerated(Ref ref) {
-  final autoEnabled = ref.read(syncAutoEnabledProvider);
-  if (!autoEnabled) return;
-
-  final counter = ref.read(autoSyncMessageCounterProvider) + 1;
-  ref.read(autoSyncMessageCounterProvider.notifier).state = counter;
-
-  final service = ref.read(syncServiceProvider).value;
-  if (service == null) return;
-  final threshold = service.autoSyncMessageCount;
-  if (counter >= threshold) {
-    ref.read(autoSyncMessageCounterProvider.notifier).state = 0;
-    unawaited(service.tryAutoPush().catchError((_) => false));
-  }
-}

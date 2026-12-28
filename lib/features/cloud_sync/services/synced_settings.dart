@@ -1,0 +1,160 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/services/credentials/credential_filter.dart';
+import '../../../core/services/credentials/secret_prefs.dart';
+
+/// The preferences that travel with the `local_storage` entry under
+/// [payloadKey]: what the user chose anywhere in the app that is not already
+/// an entry, or part of the payload, of its own.
+///
+/// Left out on purpose is what belongs to one device: window and panel sizes,
+/// logins, what was asked or shown once, counters, the scene backgrounds drawn
+/// here, and the sync's own state.
+abstract final class SyncedSettings {
+  static const payloadKey = 'settings';
+
+  static const _keys = {
+    // What is selected.
+    'activePresetId',
+    'activePersonaId',
+    'activeApiConfigId',
+    'activeEmbeddingConfigId',
+    'theme_active_preset',
+    'theme_follow_system',
+    'theme_light_preset',
+    'theme_dark_preset',
+    // Connected to characters and chats, and variables.
+    'personaConnections',
+    'presetConnections',
+    'globalVars',
+    // Order of the lists.
+    'presetOrder',
+    'presetListSortMode',
+    'presetListManualOrder',
+    'apiPresetListSortMode',
+    'apiPresetListManualOrder',
+    'personaListSortMode',
+    'personaListManualOrder',
+    'lorebookListSortMode',
+    'lorebookListManualOrder',
+    // Memory, summaries, lorebooks, pictures.
+    'memorySettings',
+    'lorebookSettings',
+    'summaryCompaction',
+    'summaryPromptSelection',
+    'summaryPreamble',
+    'summaryCustomPrompts',
+    'summaryCustomMergePrompts',
+    'summaryCustomShortenPrompts',
+    _imageGen,
+    'feature_studio_enabled',
+    'gz_recent_models',
+    'themeEditorCustomColorHistory',
+    // The catalogue.
+    'gz_catalog_provider',
+    'gz_catalog_enabled',
+    'gz_disabled_third_party_providers',
+    'gz_blur_nsfw_images',
+  };
+  static const _prefixes = ['gz_catalog_filters_', 'gz_catalog_sort_'];
+
+  static const _imageGen = 'gz_image_gen';
+
+  /// Where the image program runs, seen from one device.
+  static const _imageAddress = 'endpoint';
+
+  static bool holds(String key) =>
+      _keys.contains(key) || _prefixes.any(key.startsWith);
+
+  /// The settings as they are uploaded; null when none was ever changed, so
+  /// an untouched install keeps the hash it had before these were synced.
+  static Map<String, dynamic>? read(
+    SharedPreferences prefs, {
+    required bool includeKeys,
+  }) {
+    final out = <String, dynamic>{};
+    for (final key in prefs.getKeys().where(holds).toList()..sort()) {
+      var value = SecretPrefs.documents.contains(key)
+          ? prefs.getSecret(key)
+          : prefs.get(key);
+      if (key == _imageGen && value is String) {
+        value = _withAddress(value, null);
+      }
+      out[key] = switch (value) {
+        null => null,
+        final List<Object?> list => [for (final e in list) '$e'],
+        final String text when !includeKeys => CredentialFilter.strip(
+          key,
+          text,
+        ),
+        _ => value,
+      };
+      if (out[key] == null) out.remove(key);
+    }
+    return out.isEmpty ? null : out;
+  }
+
+  /// Stores pulled [settings]. A null value removes the setting here; one that
+  /// is not mentioned stays as it is.
+  static Future<void> apply(
+    SharedPreferences prefs,
+    Map<String, dynamic> settings,
+  ) async {
+    for (final MapEntry(:key, :value) in settings.entries) {
+      if (!holds(key)) continue;
+      switch (value) {
+        case null:
+          await prefs.remove(key);
+        case final bool on:
+          await prefs.setBool(key, on);
+        case final int number:
+          await prefs.setInt(key, number);
+        case final double number:
+          await prefs.setDouble(key, number);
+        case final List<dynamic> list:
+          await prefs.setStringList(key, [for (final e in list) '$e']);
+        case final String text when key == _imageGen:
+          final mine = prefs.getString(key);
+          await prefs.setString(
+            key,
+            _withAddress(_refill(key, text, mine), _addressIn(mine)),
+          );
+        case final String text when SecretPrefs.documents.contains(key):
+          await prefs.setSecret(key, _refill(key, text, prefs.getSecret(key)));
+        case final String text:
+          final mine = prefs.get(key);
+          await prefs.setString(
+            key,
+            _refill(key, text, mine is String ? mine : null),
+          );
+      }
+    }
+  }
+
+  static String _refill(String key, String incoming, String? local) =>
+      CredentialFilter.refill(key, incoming, local)! as String;
+
+  static Map<String, dynamic>? _object(String? raw) {
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw);
+      return json is Map<String, dynamic> ? json : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Object? _addressIn(String? raw) => _object(raw)?[_imageAddress];
+
+  static String _withAddress(String raw, Object? address) {
+    final json = _object(raw);
+    if (json == null) return raw;
+    return jsonEncode(
+      {...json}
+        ..remove(_imageAddress)
+        ..addAll({_imageAddress: ?address}),
+    );
+  }
+}

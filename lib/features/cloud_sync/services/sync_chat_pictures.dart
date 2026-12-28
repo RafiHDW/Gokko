@@ -170,9 +170,30 @@ class SyncChatPictures {
         throw StateError('The chat changed while its pictures arrived');
       }
     }
-    final session = SyncChatPictureCodec.fill(plan.session, plan.available);
+    final session = _keepDraft(
+      SyncChatPictureCodec.fill(plan.session, plan.available),
+      await _chats.getById(entry.id),
+    );
     await _chats.put(session);
     await _settle(entry, cloud, there, session, files.missing);
+  }
+
+  /// What is being typed here stays, unless it was sent from the other device.
+  static ChatSession _keepDraft(ChatSession pulled, ChatSession? local) {
+    final draft = local?.draft?.trim() ?? '';
+    if (draft.isEmpty ||
+        pulled.messages.any((m) => m.content.trim() == draft)) {
+      return pulled;
+    }
+    return pulled.copyWith(draft: local!.draft);
+  }
+
+  /// The chat [cloud] is the file of, with its pictures, without storing it.
+  Future<ChatSession> read(Map<String, dynamic> cloud) async {
+    final there = SyncChatPictureCodec.restore(cloud, const {});
+    final plan = await _fetchFor(there, await _chats.getById(there.id));
+    await _files.fetchFiles(SyncChatPictureCodec.filesIn(cloud));
+    return SyncChatPictureCodec.fill(plan.session, plan.available);
   }
 
   /// Adds the pictures of [entry]'s file to the chat here, whose text stays.

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud_adapter.dart';
+import '../cloud_versions.dart';
 import '../sync_models.dart';
 import 'sync_manifest_parts.dart';
 import 'sync_publication.dart';
@@ -15,6 +16,10 @@ class SyncPublicationStore {
   final CloudAdapter _adapter;
 
   SyncPublicationStore(this._adapter);
+
+  /// The version of the manifest [read] last found, taken before the file
+  /// itself: if it is off, it is too old, never too new.
+  String? listedVersion;
 
   Future<String> announce(
     String deviceId,
@@ -44,8 +49,10 @@ class SyncPublicationStore {
     bool allowIncompleteListing = false,
   }) async {
     SyncManifest? listed;
+    final manifestPath = cloudPath('manifest', 'manifest');
     try {
-      final raw = await _adapter.download(cloudPath('manifest', 'manifest'));
+      listedVersion = await cloudVersionsOf(_adapter)?.versionOf(manifestPath);
+      final raw = await _adapter.download(manifestPath);
       final json = jsonDecode(raw) as Map<String, dynamic>;
       if (json['entries'] is! Map) throw const FormatException();
       listed = await SyncManifestParts.attach(

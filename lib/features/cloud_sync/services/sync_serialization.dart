@@ -17,6 +17,7 @@ import '../../chat/services/magic_drawer_layout_service.dart';
 import '../../settings/app_settings_provider.dart';
 import '../cloud_adapter.dart';
 import '../sync_models.dart';
+import 'synced_settings.dart';
 import '../../../core/services/credentials/secret_prefs.dart';
 
 class SyncSerialization {
@@ -233,6 +234,7 @@ class SyncSerialization {
       studioRegexScripts: prefs.getString(studioRegexScriptsKey),
       appSettings: AppSettingsPreferences.encodeForSync(prefs),
       chatLayout: readChatLayout(prefs),
+      settings: SyncedSettings.read(prefs, includeKeys: includeKeys),
     );
   }
 
@@ -244,6 +246,7 @@ class SyncSerialization {
     String? studioRegexScripts,
     Map<String, dynamic>? appSettings,
     Map<String, dynamic>? chatLayout,
+    Map<String, dynamic>? settings,
   }) {
     return {
       '__localStorage': true,
@@ -254,6 +257,7 @@ class SyncSerialization {
       studioRegexScriptsKey: ?studioRegexScripts,
       appSettingsKey: ?appSettings,
       chatLayoutKey: ?chatLayout,
+      SyncedSettings.payloadKey: ?settings,
     };
   }
 

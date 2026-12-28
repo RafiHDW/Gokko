@@ -206,6 +206,14 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     }
   }
 
+  /// Another device's version of [sessionId] was stored. Takes it in once the
+  /// chat is idle, and stays where the reader is.
+  Future<void> rowReplaced(String sessionId) async {
+    if (state.value?.session?.id == sessionId) {
+      await _checkLiveSession(sessionId);
+    }
+  }
+
   void _adoptRowOnceIdle(ChatState? shown) {
     if (!_rowStale || shown == null || _isBusy(shown) || shown.isStopping) {
       return;

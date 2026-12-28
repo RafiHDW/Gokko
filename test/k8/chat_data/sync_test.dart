@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/auto_sync.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_conflict.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_engine.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_serialization.dart';
@@ -25,12 +27,6 @@ import 'support.dart';
 class _FakeSync implements SyncService {
   _FakeSync({this.connected = true, this.provider = SyncProvider.gdrive});
 
-  @override
-  Future<bool> tryAutoPush() async {
-    log.add('auto');
-    return true;
-  }
-
   bool connected;
   final log = <String>[];
 
@@ -44,8 +40,6 @@ class _FakeSync implements SyncService {
   int? lastSyncTime;
   @override
   bool autoSyncEnabled = false;
-  @override
-  int autoSyncMessageCount = 5;
   @override
   int cloudNewerCount = 0;
 
@@ -108,10 +102,34 @@ class _FakeSync implements SyncService {
   }
 
   @override
-  Future<void> setAutoSync(bool enabled, {int messageCount = 5}) async {
-    log.add('auto $enabled $messageCount');
+  Future<void> setAutoSync(bool enabled) async {
+    log.add('auto $enabled');
     autoSyncEnabled = enabled;
-    autoSyncMessageCount = messageCount;
+  }
+
+  @override
+  bool get operationInProgress => false;
+  List<String> copies = [];
+
+  @override
+  Future<AutoSyncResult?> autoSync({
+    required bool localChanges,
+    bool thorough = false,
+    bool startOver = false,
+    void Function(SyncProgress)? onProgress,
+  }) async {
+    log.add(
+      'sync changes=$localChanges thorough=$thorough '
+      'startOver=$startOver',
+    );
+    final failure = this.failure;
+    if (failure != null) {
+      status = SyncStatus.error;
+      throw failure;
+    }
+    status = SyncStatus.idle;
+    lastSyncTime = DateTime(2026, 5, 4, 18, 20).millisecondsSinceEpoch;
+    return AutoSyncResult(copies: copies);
   }
 
   @override
@@ -150,26 +168,14 @@ SyncConflict _conflict(String id, String name) {
 }
 
 void main() {
-  test('automatic push uses the chosen message threshold', () async {
-    final sync = _FakeSync()..autoSyncMessageCount = 3;
-    final container = ProviderContainer(
-      overrides: [syncServiceProvider.overrideWith((ref) async => sync)],
-    );
-    addTearDown(container.dispose);
-    await container.read(syncServiceProvider.future);
-    container.read(syncAutoEnabledProvider.notifier).state = true;
-    final send = Provider(
-      (ref) =>
-          () => notifySyncMessageGenerated(ref),
-    );
-    for (var i = 0; i < 2; i++) {
-      container.read(send)();
-    }
-    expect(sync.log, isEmpty);
-    container.read(send)();
-    expect(sync.log, ['auto']);
-    expect(container.read(autoSyncMessageCounterProvider), 0);
-  });
+  /// The scheduler looks at the cloud every so often until it is told not to.
+  Future<void> stopAuto(WidgetTester tester) async {
+    ProviderScope.containerOf(
+      tester.element(find.byType(SyncSheet)),
+    ).read(autoSyncProvider).stopForTest();
+    await tester.pump();
+  }
+
   late AppDatabase db;
 
   setUpAll(() async {
@@ -256,8 +262,10 @@ void main() {
     await tapText(tester, 'Upload');
     await settle(tester);
     expect(
-      find.text('2 items changed in the cloud and were not uploaded. '
-          'Download first.'),
+      find.text(
+        '2 items changed in the cloud and were not uploaded. '
+        'Download first.',
+      ),
       findsOneWidget,
     );
     await closeK8(tester);
@@ -269,8 +277,10 @@ void main() {
     final sync = _FakeSync()..cloudNewerCount = 1;
     await pump(tester, sync);
     expect(
-      find.text('1 item changed in the cloud and was not uploaded. '
-          'Download first.'),
+      find.text(
+        '1 item changed in the cloud and was not uploaded. '
+        'Download first.',
+      ),
       findsOneWidget,
     );
     await closeK8(tester);
@@ -303,15 +313,56 @@ void main() {
     await closeK8(tester);
   });
 
-  testWidgets('automatic uploads keep their distance setting', (tester) async {
+  testWidgets('with Automatic on there is one button, and it checks all', (
+    tester,
+  ) async {
     final sync = _FakeSync();
     await pump(tester, sync);
-    await tapText(tester, 'Upload while you chat');
-    expect(find.text('After every 5 messages'), findsOneWidget);
-    await tester.tap(find.byTooltip('More messages'));
+    expect(find.text('Upload'), findsOneWidget);
+    expect(find.text('Sync now'), findsNothing);
+    await tapText(tester, 'Automatic sync');
+    expect(sync.log, ['auto true']);
+    expect(find.text('Upload'), findsNothing);
+    expect(find.text('Download'), findsNothing);
+    await preview('sync-auto-412');
+    await tapText(tester, 'Sync now');
     await settle(tester);
-    expect(sync.log, ['auto true 5', 'auto true 6']);
-    expect(find.text('After every 6 messages'), findsOneWidget);
+    expect(sync.log.last, 'sync changes=true thorough=true startOver=true');
+    expect(find.textContaining('Last synced'), findsOneWidget);
+    await stopAuto(tester);
+    await closeK8(tester);
+  });
+
+  testWidgets('it says what was kept twice', (tester) async {
+    final sync = _FakeSync()
+      ..autoSyncEnabled = true
+      ..copies = ['Mira — Chat #0 (other version)'];
+    await pump(tester, sync);
+    await tapText(tester, 'Sync now');
+    await settle(tester);
+    expect(find.textContaining('both versions were kept'), findsOneWidget);
+    expect(find.text('Mira — Chat #0 (other version)'), findsOneWidget);
+    await stopAuto(tester);
+    await closeK8(tester);
+  });
+
+  testWidgets('no connection is not shown as a failure', (tester) async {
+    final sync = _FakeSync()
+      ..autoSyncEnabled = true
+      ..failure = const SocketException('no route');
+    await pump(tester, sync);
+    await tapText(tester, 'Sync now');
+    await settle(tester);
+    expect(find.textContaining('No connection'), findsOneWidget);
+    expect(find.text('The last sync failed'), findsNothing);
+
+    sync.failure = const CloudCopyGoneException();
+    await tapText(tester, 'Sync now');
+    await settle(tester);
+    expect(find.text('The last sync failed'), findsOneWidget);
+    expect(find.textContaining('cloud copy was deleted'), findsOneWidget);
+    await preview('sync-gone-412');
+    await stopAuto(tester);
     await closeK8(tester);
   });
 

@@ -5,10 +5,11 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/constants/build_channel.dart';
 import '../../cloud_adapter.dart';
+import '../../cloud_versions.dart';
 import '../../sync_models.dart';
 import 'dropbox_auth.dart';
 
-class DropboxAdapter implements CloudAdapter {
+class DropboxAdapter implements CloudAdapter, CloudVersions {
   static const _apiBase = 'https://api.dropboxapi.com/2';
   static const _contentBase = 'https://content.dropboxapi.com/2';
   static const _deleteBatchPolls = 30;
@@ -142,6 +143,52 @@ class DropboxAdapter implements CloudAdapter {
       data: data,
       options: Options(headers: headers),
     );
+  }
+
+  @override
+  Future<String?> versionOf(String path) async {
+    try {
+      final data = await _apiCall<Map<String, dynamic>>('/files/get_metadata', {
+        'path': _stripPrefix(path),
+      });
+      return data['rev'] as String?;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409 &&
+          e.response?.data.toString().contains('not_found') == true) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String?> uploadOver(
+    String path,
+    String data, {
+    required String? expected,
+  }) async {
+    final headers = await _headers();
+    headers['Content-Type'] = 'application/octet-stream';
+    headers['Dropbox-API-Arg'] = jsonEncode({
+      'path': _stripPrefix(path),
+      'mode': expected == null ? 'add' : {'.tag': 'update', 'update': expected},
+      'autorename': false,
+      'mute': true,
+    });
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '$_contentBase/files/upload',
+        data: data,
+        options: Options(headers: headers),
+      );
+      return response.data?['rev'] as String?;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409 &&
+          e.response?.data.toString().contains('conflict') == true) {
+        throw const CloudMovedException();
+      }
+      rethrow;
+    }
   }
 
   @override

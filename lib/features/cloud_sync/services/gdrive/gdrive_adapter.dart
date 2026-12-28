@@ -3,12 +3,13 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../cloud_adapter.dart';
+import '../../cloud_versions.dart';
 import '../../sync_models.dart';
 import 'gdrive_auth.dart';
 import 'gdrive_files.dart';
 import 'gdrive_folders.dart';
 
-class GDriveAdapter implements CloudAdapter {
+class GDriveAdapter implements CloudAdapter, CloudVersions {
   final GDriveAuth _auth;
   final Dio _dio;
   late final GDriveFolders _folders;
@@ -46,6 +47,28 @@ class GDriveAdapter implements CloudAdapter {
     await _ensureParent(path);
     await _files.uploadBinary(path, data);
   }
+
+  @override
+  Future<String?> versionOf(String path) => _files.versionOf(path);
+
+  /// Drive has no conditional write, so this looks right before it writes.
+  /// What slips through that moment is caught by the notices of the push.
+  @override
+  Future<String?> uploadOver(
+    String path,
+    String data, {
+    required String? expected,
+  }) async {
+    if (await _files.versionOf(path) != expected) {
+      throw const CloudMovedException();
+    }
+    await _ensureParent(path);
+    return _files.upload(path, data);
+  }
+
+  /// Files can be replaced by another device between two syncs, folders are
+  /// not. Looking every folder up again would cost most of a small sync.
+  void forgetFiles() => _files.clearFileIdCache();
 
   @override
   Future<String> download(String path) => _files.download(path);

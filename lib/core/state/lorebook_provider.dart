@@ -27,8 +27,8 @@ final lorebookActivationsProvider = StateProvider<LorebookActivations>((ref) {
   return const LorebookActivations();
 });
 
-Future<void> loadLorebookActivations(WidgetRef ref) async {
-  final prefs = await ref.read(sharedPreferencesProvider.future);
+Future<void> loadLorebookActivations(ReadProvider read) async {
+  final prefs = await read(sharedPreferencesProvider.future);
   final raw = prefs.getString('lorebookActivations');
   if (raw != null) {
     try {
@@ -58,8 +58,10 @@ Future<void> loadLorebookActivations(WidgetRef ref) async {
         }
       }
 
-      ref.read(lorebookActivationsProvider.notifier).state =
-          LorebookActivations(character: charMap, chat: chatMap);
+      read(lorebookActivationsProvider.notifier).state = LorebookActivations(
+        character: charMap,
+        chat: chatMap,
+      );
     } catch (_) {}
   }
 }
@@ -75,15 +77,15 @@ Future<void> saveLorebookActivations(
   );
 }
 
-Future<void> loadLorebookSettings(WidgetRef ref) async {
-  final prefs = await ref.read(sharedPreferencesProvider.future);
+Future<void> loadLorebookSettings(ReadProvider read) async {
+  final prefs = await read(sharedPreferencesProvider.future);
   final settingsJson = prefs.getString('lorebookSettings');
   if (settingsJson != null) {
     try {
       final settings = LorebookGlobalSettings.fromJson(
         jsonDecode(settingsJson) as Map<String, dynamic>,
       );
-      ref.read(lorebookSettingsProvider.notifier).state = settings;
+      read(lorebookSettingsProvider.notifier).state = settings;
     } catch (_) {}
   }
 }

@@ -1525,6 +1525,41 @@ finally makes an ordinary markdown link inside a message open.
 
 ---
 
+## 10. Cloud Sync Invariants
+
+### INV-CS1: A sync that moves nothing writes nothing
+
+A push with no difference leaves `manifest.json` alone. Its version is what the other
+devices look at; touching it would make every device fetch it, and two idle ones
+would keep each other busy forever.
+
+### INV-CS2: The manifest is written only over the version that was read
+
+`SyncEngine._publishManifest` goes through `CloudVersions.uploadOver` where the
+service has versions. `CloudMovedException` means another device was first: start
+another round, never write again without reading.
+
+### INV-CS3: An automatic sync never loses what the user wrote
+
+Settling a conflict without asking keeps the losing version as a copy unless the
+winner holds all of it. Copies have ids made of their content.
+
+The app stays in use meanwhile, so every step compares with what it decided on:
+`_checkUntouched` before an entry is replaced (and never while a reply is written in
+its chat), `_stillSettled` before the answer to a conflict is applied, and
+`_finalizePull` before a version is recorded as agreed on. What the user wrote in
+between must stay different from the recorded base, or it would never be uploaded.
+
+### INV-CS4: An automatic sync never moves the reader
+
+It refreshes only what changed, keeps the open chat open, and does not start while a
+reply is written.
+
+Cases: `test/cloud_sync/auto_sync_devices_test.dart` (two devices),
+`auto_sync_scheduler_test.dart` (timing), `auto_sync_app_test.dart` (the app).
+
+---
+
 ## 11. Message Document Contract
 
 A message body renders into a shadow root (`.message-content`), which is what

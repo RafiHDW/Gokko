@@ -156,7 +156,12 @@ class GDriveFolders {
           "name='$name' and '$parentId' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false";
       final response = await _dio.get<Map<String, dynamic>>(
         'https://www.googleapis.com/drive/v3/files',
-        queryParameters: {'q': query, 'fields': 'files(id,name)'},
+        queryParameters: {
+          'q': query,
+          'fields': 'files(id,name)',
+          // The first one, should two devices have made it at the same moment.
+          'orderBy': 'createdTime',
+        },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       final files = response.data?['files'] as List? ?? [];

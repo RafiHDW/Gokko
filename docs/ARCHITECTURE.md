@@ -335,6 +335,9 @@ lib/
 │   │   │   ├── sync_engine.dart        # Manifest diff, upload/download, conflicts
 │   │   │   ├── sync_binary_asset_syncer.dart # Avatar/gallery push/pull (extracted from SyncEngine)
 │   │   │   ├── sync_chat_pictures.dart # Chat pictures as cloud files of their own (sync_chat_picture_codec.dart)
+│   │   │   ├── auto_sync.dart / auto_sync_scheduler.dart # Automatic sync: what happened here, when to run
+│   │   │   ├── sync_auto_resolver.dart # Answers conflicts when nobody is asked
+│   │   │   ├── sync_refresh.dart       # Shows the running app what a sync brought
 │   │   │   ├── sync_controller.dart    # UI-facing sync actions
 │   │   │   ├── sync_manifest.dart / sync_serialization.dart / sync_conflict.dart
 │   │   │   ├── sync_queue.dart
@@ -954,6 +957,15 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 ### Files
 - `sync_service.dart` — high-level orchestrator, lock management
 - `sync_engine.dart` — manifest diff, upload/download, conflict detection
+- `auto_sync.dart` — automatic sync: listens to the app, runs `SyncService.autoSync`, shows what came of it
+- `auto_sync_scheduler.dart` — when it runs: debounce, looking at the cloud, back-off
+- `sync_auto_resolver.dart` / `sync_chat_compare.dart` — conflicts of an automatic sync: which version stays, and what is kept as a copy
+- `sync_memory_books.dart` — memories rewritten on two devices: joining them, and storing a version with another text history
+- `sync_landed.dart` — tells an edit made right after an entry arrived from what the store made of it
+- `sync_refresh.dart` — providers to read again after a pull: all of them, or only what changed
+- `sync_seen_manifest.dart` / `cloud_versions.dart` — which cloud version this device has taken in, and writing only over that one
+- `synced_settings.dart` / `sync_settings_merge.dart` — the preferences that travel, and combining them one by one
+- `sync_error_text.dart` — what a failure means to the user
 - `sync_controller.dart` — UI-facing sync actions
 - `sync_manifest.dart` — reads/writes cloud JSON manifest (ETags + timestamps)
 - `sync_serialization.dart` — entity → JSON envelope
@@ -980,6 +992,44 @@ All service implementations live under `lib/features/cloud_sync/services/`.
 - `oauth_local_server.dart` — desktop OAuth loopback (local HTTP server)
 - `core/services/deep_link_service.dart` — mobile OAuth deep-link receiver
 - `widgets/sync_sheet.dart` — Sync UI sheet
+
+### Automatic sync
+On as soon as an account is connected, until the user turns it off
+(`gz_sync_auto`; not set means on). `AutoSync.launch` starts it once the app is up.
+
+- **When.** 5 s after the last change (45 s at most while changes keep coming),
+  every 45 s to look at the cloud, when the app comes to the front, and before it is
+  left or closed. Drift's `tableUpdates` announces database writes; the settings are
+  compared by a hash of the preferences at every look. Files (pictures, plugins)
+  leave no trace of their own, so everything is compared again every 10 minutes.
+  Never while a reply is written: it stores its chat as a whole when it ends.
+- **What it costs.** With nothing changed here, a look is one request for the
+  manifest's version (`CloudVersions.versionOf`, compared with
+  `SyncSeenManifest`). A push that changes nothing writes nothing, so two idle
+  devices do not wake each other.
+- **A round** pulls when the cloud moved, settles conflicts, and pushes. The manifest
+  is written only over the version that was read; when another device was first
+  (`CloudMovedException`) another round builds on both. The version is also checked
+  before the first file is replaced. Two devices that upload the same entry within
+  the same seconds can still replace each other's file before either publishes. An
+  entry the user changes while its new version arrives stays
+  (`ChangedMeanwhileException`) and is decided again.
+- **Conflicts** ask nobody. An edit beats a deletion and the version changed last
+  stays. When that would lose something written, the other version is kept as a copy
+  with an id made of its content, so repeating it adds no second one. Chats: a
+  version that holds all of the other one simply wins. Memories of one chat are
+  joined, and one rewritten on both devices keeps both texts. Plugins of both devices
+  stay. With Automatic off the user is asked, as before.
+- **Showing it.** `SyncRefresh.only` reads again what changed. The open chat takes
+  its new row in place (`ChatNotifier.rowReplaced`) and is never switched.
+- **A cloud copy that is gone** (`CloudCopyGoneException`) stops it. Filling the cloud
+  again would undo a wipe made on another device, so only "Sync now" does that.
+- **Closing on desktop** hides the window and gives the last upload up to 8 s.
+
+**Settings** travel under `settings` in the `local_storage` entry
+(`SyncedSettings`). They are combined one by one against the value both sides last
+agreed on. Of one device only, on purpose: window and panel sizes, logins, what was
+asked once, counters, scene backgrounds, and the address of the image program.
 
 ### What Is Synced
 Characters, sessions, personas, presets, API configs, lorebooks, MemoryBooks,

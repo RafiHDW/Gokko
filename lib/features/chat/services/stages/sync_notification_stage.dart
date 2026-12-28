@@ -3,13 +3,12 @@ import 'dart:async';
 import '../../../../core/models/character.dart';
 import '../../../../core/services/generation_notification_service.dart';
 import '../../../../core/services/notifications/first_reply_notification_ask.dart';
-import '../../../cloud_sync/sync_provider.dart' show notifySyncMessageGenerated;
 import '../../chat_state.dart';
 import '../../unread_sessions_provider.dart';
 import '../../utils/message_preview.dart';
 import 'stage_context.dart';
 
-/// Stage 3 / 2: Sync + notification. Runs immediately after generation
+/// Stage 3 / 2: Notification. Runs immediately after generation
 /// completes (or after regen rollback handling). Extracted from the old
 /// `_runPostTextSide` so that image tags and extension blocks can be
 /// scheduled independently (and after the cleaner when Studio is on).
@@ -26,8 +25,6 @@ class SyncNotificationStage {
     required String completedMessageId,
   }) async {
     if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
-
-    notifySyncMessageGenerated(ctx.ref);
 
     final completedMessage = findNotificationMessage(
       result.session?.messages ?? const [],

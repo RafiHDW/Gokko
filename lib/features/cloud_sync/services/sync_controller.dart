@@ -1,37 +1,16 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/state/character_provider.dart';
-import '../../../core/state/active_studio_preset_provider.dart';
-import '../../../core/state/chat_session_ops_provider.dart';
-import '../../../core/state/db_provider.dart';
-import '../../../core/state/lorebook_provider.dart';
-import '../../../core/state/global_regex_provider.dart';
 import '../../../core/state/shared_prefs_provider.dart';
-import '../../../core/state/studio_regex_provider.dart';
-import '../../../shared/theme/theme_provider.dart';
-import '../../personas/persona_list_provider.dart';
-import '../../presets/preset_list_provider.dart';
-import '../../settings/api_list_provider.dart';
-import '../../settings/app_settings_provider.dart';
-import '../../chat/chat_provider.dart';
-import '../../chat/chat_session_service.dart';
-import '../../chat/composer_empty_action_provider.dart';
-import '../../chat/hidden_composer_actions_provider.dart';
-import '../../chat/quick_replies_provider.dart';
-import '../../chat/state/magic_drawer_stats_cache.dart';
-import '../../character_gallery/gallery_provider.dart';
-import '../../chat_history/chat_history_provider.dart';
-import '../../plugins/providers/plugin_library_provider.dart'
-    show pluginLibraryProvider;
 import '../sync_provider.dart';
 import '../sync_models.dart';
+import 'auto_sync.dart';
 import 'sync_engine.dart';
+import 'sync_error_text.dart';
 import 'sync_queue.dart';
+import 'sync_refresh.dart';
 import 'sync_serialization.dart';
 import 'sync_service.dart';
 import 'sync_conflict.dart';
@@ -40,6 +19,7 @@ import 'sync_conflict.dart';
 class SyncController {
   final WidgetRef _ref;
   final bool Function() isMounted;
+  final SyncRefresh _refresh;
 
   bool _isConnecting = false;
   bool _isConnectingGdrive = false;
@@ -50,7 +30,8 @@ class SyncController {
   bool _syncIncludeApiKeys = false;
   String? _gdriveFolderId;
 
-  SyncController(this._ref, {required this.isMounted});
+  SyncController(this._ref, {required this.isMounted})
+    : _refresh = _ref.read(syncRefreshProvider);
 
   bool get isConnecting => _isConnecting;
   bool get isConnectingGdrive => _isConnectingGdrive;
@@ -73,6 +54,7 @@ class SyncController {
     }
     await prefs.setBool(key, val);
     _syncIncludeApiKeys = val;
+    _ref.read(autoSyncProvider).changed();
   }
 
   Future<void> resolveFolderIdIfNeeded() async {
@@ -105,8 +87,10 @@ class SyncController {
     try {
       final service = await _ref.read(syncServiceProvider.future);
       await service.connectDropbox();
-      _ref.read(syncConnectedProvider.notifier).state = true;
       _ref.read(syncProviderProvider.notifier).state = SyncProvider.dropbox;
+      _ref.read(syncAutoEnabledProvider.notifier).state =
+          service.autoSyncEnabled;
+      _ref.read(syncConnectedProvider.notifier).state = true;
       _ref.read(syncStatusProvider.notifier).state = service.status;
       _ref.read(syncLastErrorProvider.notifier).state = null;
       await resolveFolderIdIfNeeded();
@@ -123,8 +107,10 @@ class SyncController {
     try {
       final service = await _ref.read(syncServiceProvider.future);
       await service.connectGDrive();
-      _ref.read(syncConnectedProvider.notifier).state = true;
       _ref.read(syncProviderProvider.notifier).state = SyncProvider.gdrive;
+      _ref.read(syncAutoEnabledProvider.notifier).state =
+          service.autoSyncEnabled;
+      _ref.read(syncConnectedProvider.notifier).state = true;
       _ref.read(syncStatusProvider.notifier).state = service.status;
       _ref.read(syncLastErrorProvider.notifier).state = null;
       await resolveFolderIdIfNeeded();
@@ -148,6 +134,8 @@ class SyncController {
       _ref.read(syncStatusProvider.notifier).state = service.status;
       _syncResult = null;
       _gdriveFolderId = null;
+      _ref.read(syncLastErrorProvider.notifier).state = null;
+      _ref.read(syncCopiesProvider.notifier).state = const [];
       return null;
     } catch (e) {
       return 'sync_disconnect_failed'.tr(args: ['$e']);
@@ -166,6 +154,8 @@ class SyncController {
     final statusNotifier = _ref.read(syncStatusProvider.notifier);
     final progressNotifier = _ref.read(syncProgressProvider.notifier);
 
+    final autoNotifier = _ref.read(syncAutoEnabledProvider.notifier);
+
     _isWiping = true;
     _syncResult = null;
     statusNotifier.state = SyncStatus.syncing;
@@ -173,6 +163,7 @@ class SyncController {
     try {
       await service.wipeCloudData(onProgress: onProgress);
       statusNotifier.state = service.status;
+      autoNotifier.state = service.autoSyncEnabled;
       _syncResult = {'type': 'wipe', 'total': 'all'};
       return _syncResult;
     } catch (e) {
@@ -190,6 +181,7 @@ class SyncController {
     final lastErrorNotifier = _ref.read(syncLastErrorProvider.notifier);
     final progressNotifier = _ref.read(syncProgressProvider.notifier);
     final conflictsNotifier = _ref.read(syncConflictsProvider.notifier);
+    final provider = _ref.read(syncProviderProvider);
 
     statusNotifier.state = SyncStatus.syncing;
     lastErrorNotifier.state = null;
@@ -264,7 +256,7 @@ class SyncController {
       }
     } catch (e) {
       await _refreshAfterIncompletePull(e);
-      lastErrorNotifier.state = _errorText(e);
+      lastErrorNotifier.state = syncErrorText(e, provider);
       statusNotifier.state = serviceReady ? service.status : SyncStatus.error;
       conflictsNotifier.state = serviceReady ? service.conflicts : const [];
       return 'Sync failed: $e';
@@ -333,11 +325,11 @@ class SyncController {
         onProgress: (value) => progressNotifier.state = value,
       );
       conflictsNotifier.state = List.from(service.conflicts);
-      if (isMounted()) await refreshDataProvidersAfterPull();
+      await refreshDataProvidersAfterPull();
       return 'Sync complete';
     } catch (e) {
       await _refreshAfterIncompletePull(e);
-      errorNotifier.state = _errorText(e);
+      errorNotifier.state = syncErrorText(e, service.provider);
       conflictsNotifier.state = List.from(service.conflicts);
       statusNotifier.state = service.status;
       return 'Could not resolve conflicts: $e';
@@ -363,11 +355,11 @@ class SyncController {
           setProgress(p);
         },
       );
-      if (isMounted()) await refreshDataProvidersAfterPull();
+      await refreshDataProvidersAfterPull();
       return 'Sync complete';
     } catch (e) {
       await _refreshAfterIncompletePull(e);
-      setError(_errorText(e));
+      setError(syncErrorText(e, service.provider));
       return 'Sync failed: $e';
     } finally {
       setStatus(service.status);
@@ -377,98 +369,24 @@ class SyncController {
 
   /// A pull that failed for some items still changed the rest on this device.
   Future<void> _refreshAfterIncompletePull(Object error) async {
-    if (error is SyncPullIncompleteException && isMounted()) {
+    if (error is SyncPullIncompleteException) {
       await refreshDataProvidersAfterPull();
     }
   }
 
-  static String _errorText(Object error) => error is SyncPullIncompleteException
-      ? '${'sync_error_pull_incomplete'.plural(error.errors.length)}\n$error'
-      : error.toString();
-
-  Future<void> refreshDataProvidersAfterPull() async {
-    final prefs = await _ref.read(sharedPreferencesProvider.future);
-    await prefs.reload();
-    _ref.invalidate(appSettingsProvider);
-    await _ref.read(appSettingsProvider.future);
-    await _ref.read(pipelineSettingsProvider.notifier).load();
-
-    // Evict all cached avatar images so that Image.file widgets re-read the
-    // updated files from disk immediately (without a full app restart).
-    _evictAvatarImageCache();
-
-    // Chat sessions are replaced directly in the database during pull. Drop
-    // both in-memory layers before rebuilding providers so ownership changes
-    // (for example a Card Rewriter variant fork) become visible immediately.
-    ChatSessionService.clearCache();
-    _ref.invalidate(chatProvider, asReload: true);
-
-    _ref.invalidate(charactersProvider);
-    _ref.invalidate(personaListProvider);
-    _ref.invalidate(apiListProvider);
-    _ref.invalidate(lorebooksProvider);
-    // Read once at startup; a stale copy would also write itself back.
-    await loadLorebookActivations(_ref);
-    _ref.invalidate(galleryProvider);
-    _ref.invalidate(chatSessionOpsProvider);
-    _ref.invalidate(chatHistoryProvider);
-    _ref.invalidate(activeStudioPresetProvider);
-    _ref.invalidate(studioPresetProvider);
-    // Both preset libraries are read once and cached — neither is a Drift
-    // stream — and the pull writes straight through their repositories. Without
-    // these two the Presets screen kept showing the list it had read at
-    // startup: a preset synced from another device was invisible until the app
-    // was restarted, and so was a cover image, whose file the pull drops next
-    // to the path the preset already points at.
-    _ref.invalidate(presetListProvider);
-    _ref.invalidate(studioPresetListProvider);
-    _ref.invalidate(globalRegexProvider);
-    _ref.invalidate(studioRegexProvider);
-    // The chat layout lives in preferences read once into these notifiers.
-    _ref.invalidate(hiddenComposerActionsProvider);
-    _ref.invalidate(composerEmptyActionProvider);
-    _ref.invalidate(quickRepliesProvider);
-    _ref.invalidate(magicDrawerLayoutCacheProvider);
-    // Plugins are files on disk the pull replaced; the library reads them
-    // once.
-    _ref.invalidate(pluginLibraryProvider);
-    await _ref.read(themeProvider.notifier).reload();
-
-    // Bump the version counter so widgets that watch avatarVersionProvider
-    // (chat_header, character_list) rebuild and pick up the new paths.
-    bumpAvatarVersion(_ref);
-  }
-
-  void _evictAvatarImageCache() {
-    try {
-      // Collect avatar paths from characters currently in the provider.
-      final chars = _ref.read(charactersProvider).value ?? [];
-      for (final c in chars) {
-        if (c.avatarPath != null && c.avatarPath!.isNotEmpty) {
-          FileImage(File(c.avatarPath!)).evict();
-        }
-      }
-      // Also clear live images (includes images whose path hasn't changed but
-      // whose bytes on disk have been replaced by the sync pull).
-      PaintingBinding.instance.imageCache.clearLiveImages();
-    } catch (_) {}
-  }
+  /// Not tied to the screen: it also runs when that was left meanwhile.
+  Future<void> refreshDataProvidersAfterPull() => _refresh.everything();
 
   Future<void> setAutoSync(bool val) async {
     final service = _ref.read(syncServiceProvider).value;
-    if (service != null) {
-      await service.setAutoSync(
-        val,
-        messageCount: service.autoSyncMessageCount,
-      );
-      _ref.read(syncAutoEnabledProvider.notifier).state = val;
-    }
+    if (service == null) return;
+    await service.setAutoSync(val);
+    _ref.read(syncAutoEnabledProvider.notifier).state = val;
   }
 
-  Future<void> updateAutoSyncThreshold(int count) async {
-    final service = _ref.read(syncServiceProvider).value;
-    if (service != null) {
-      await service.setAutoSync(service.autoSyncEnabled, messageCount: count);
-    }
+  /// The button on the screen while Automatic is on.
+  Future<void> syncNow() {
+    _syncResult = null;
+    return _ref.read(autoSyncProvider).now();
   }
 }

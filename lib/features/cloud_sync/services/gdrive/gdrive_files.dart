@@ -26,9 +26,33 @@ class GDriveFiles {
 
   void clearFileIdCache() => _fileIdCache.clear();
 
+  static const _versionFields = 'id,md5Checksum';
+
+  static String? _versionIn(Object? file) =>
+      file is Map ? file['md5Checksum'] as String? : null;
+
+  /// The checksum of the file at [path]; null when there is none. Looks the
+  /// file up again: another device may have put a new one there.
+  Future<String?> versionOf(String path) async {
+    final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+    final parentId = await _folders.findFolder(
+      '/${parts.sublist(0, parts.length - 1).join('/')}',
+    );
+    if (parentId == null) return null;
+    final file = await _findFile(parts.last, parentId, await _getToken());
+    final id = file?['id'];
+    if (id is! String) {
+      _fileIdCache.remove(path);
+      return null;
+    }
+    _fileIdCache[path] = id;
+    return _versionIn(file);
+  }
+
   Future<String> _getToken() async => await _getAccessToken();
 
-  Future<void> upload(String path, String data) async {
+  /// Writes the file and returns its version, see [versionOf].
+  Future<String?> upload(String path, String data) async {
     final token = await _getToken();
     final parentId = await _folders.resolvePathToParent(path);
     final fileName = path.split('/').last;
@@ -37,8 +61,8 @@ class GDriveFiles {
     final existingId = _fileIdCache[cacheKey];
     if (existingId != null) {
       try {
-        await _dio.patch<void>(
-          'https://www.googleapis.com/upload/drive/v3/files/$existingId?uploadType=media',
+        final response = await _dio.patch<Map<String, dynamic>>(
+          'https://www.googleapis.com/upload/drive/v3/files/$existingId?uploadType=media&fields=$_versionFields',
           data: data,
           options: Options(
             headers: {
@@ -47,7 +71,7 @@ class GDriveFiles {
             },
           ),
         );
-        return;
+        return _versionIn(response.data);
       } on DioException catch (e) {
         if (e.response?.statusCode != 404) rethrow;
         _fileIdCache.remove(cacheKey);
@@ -56,8 +80,8 @@ class GDriveFiles {
 
     final fileId = await _findFileByName(fileName, parentId, token);
     if (fileId != null) {
-      await _dio.patch<void>(
-        'https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media',
+      final response = await _dio.patch<Map<String, dynamic>>(
+        'https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media&fields=$_versionFields',
         data: data,
         options: Options(
           headers: {
@@ -67,7 +91,7 @@ class GDriveFiles {
         ),
       );
       _fileIdCache[cacheKey] = fileId;
-      return;
+      return _versionIn(response.data);
     }
 
     final boundary = 'glaze_boundary_${DateTime.now().millisecondsSinceEpoch}';
@@ -86,7 +110,7 @@ class GDriveFiles {
         '--$boundary--';
 
     final response = await _dio.post<Map<String, dynamic>>(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=$_versionFields',
       data: body,
       options: Options(
         headers: {
@@ -97,6 +121,7 @@ class GDriveFiles {
     );
     final newId = response.data?['id'] as String?;
     if (newId != null) _fileIdCache[cacheKey] = newId;
+    return _versionIn(response.data);
   }
 
   Future<void> uploadBinary(String path, Uint8List data) async {
@@ -224,17 +249,28 @@ class GDriveFiles {
     String name,
     String parentId,
     String token,
+  ) async => (await _findFile(name, parentId, token))?['id'] as String?;
+
+  Future<Map<String, dynamic>?> _findFile(
+    String name,
+    String parentId,
+    String token,
   ) async {
     try {
       final query = "name='$name' and '$parentId' in parents and trashed=false";
       final response = await _dio.get<Map<String, dynamic>>(
         'https://www.googleapis.com/drive/v3/files',
-        queryParameters: {'q': query, 'fields': 'files(id,name)'},
+        queryParameters: {
+          'q': query,
+          'fields': 'files($_versionFields)',
+          // Two devices can create a file of the same name at the same moment.
+          // All of them then use the first one.
+          'orderBy': 'createdTime',
+        },
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
       final files = response.data?['files'] as List? ?? [];
-      if (files.isEmpty) return null;
-      return files[0]['id'] as String;
+      return files.isEmpty ? null : files.first as Map<String, dynamic>;
     } on DioException catch (e) {
       // The parent folder itself is gone.
       if (e.response?.statusCode == 404) return null;

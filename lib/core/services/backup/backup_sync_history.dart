@@ -16,6 +16,7 @@ abstract final class BackupSyncHistory {
     'gz_sync_pending_pull_manifest',
     'gz_sync_own_publication_paths',
     'gz_sync_last',
+    'gz_sync_seen_manifest',
     'gz_sync_folder_scopes_v1',
     'gz_sync_theme_folders_v1',
     'gz_sync_theme_folders_v1_mirror',

@@ -316,48 +316,40 @@ class SyncTransferRow extends StatelessWidget {
   );
 }
 
-/// How many messages pass between two automatic uploads.
-class SyncThresholdRow extends StatelessWidget {
-  final int count;
-  final ValueChanged<int> onChanged;
+/// What was kept twice, by name, so that nobody wonders where the second one
+/// came from.
+class SyncCopiesNote extends StatelessWidget {
+  final List<String> names;
 
-  const SyncThresholdRow({
-    super.key,
-    required this.count,
-    required this.onChanged,
-  });
+  const SyncCopiesNote({super.key, required this.names});
+
+  static const _shown = 3;
 
   @override
-  Widget build(BuildContext context) {
-    final label = 'sync_every_n'.plural(count);
-    Widget step(IconData icon, String tooltip, int? next) => IconButton(
-      icon: Icon(icon, size: 20),
-      tooltip: tooltip,
-      color: context.cs.primary,
-      onPressed: next == null ? null : () => onChanged(next),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 4, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 15, color: context.cs.onSurface),
-            ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'sync_copies_n'.plural(names.length),
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.4,
+            color: context.cs.onSurface,
           ),
-          step(
-            Icons.remove_rounded,
-            'sync_every_less'.tr(),
-            count > 1 ? count - 1 : null,
+        ),
+        const SizedBox(height: 4),
+        for (final name in names.take(_shown))
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: syncNoteStyle(context),
           ),
-          step(
-            Icons.add_rounded,
-            'sync_every_more'.tr(),
-            count < 50 ? count + 1 : null,
-          ),
-        ],
-      ),
-    );
-  }
+        if (names.length > _shown)
+          Text('+${names.length - _shown}', style: syncNoteStyle(context)),
+      ],
+    ),
+  );
 }

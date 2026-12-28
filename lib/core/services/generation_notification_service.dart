@@ -191,6 +191,10 @@ class GenerationNotificationService {
     return sessionId == null || _activeSessionId == sessionId;
   }
 
+  /// Whether that character's chat is the open one, even while another window
+  /// has the focus.
+  bool isOpenChat(String charId) => _activeCharId == charId;
+
   /// Call when the user opens / focuses a chat screen to suppress redundant
   /// notifications for that character+session. Pass nulls when leaving.
   ///
