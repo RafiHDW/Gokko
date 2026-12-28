@@ -11,7 +11,7 @@ import '../utils/platform_paths.dart';
 
 /// The preferences file `shared_preferences` keeps on Windows, in the
 /// application support folder (`%APPDATA%\<CompanyName>\<ProductName>`).
-const _prefsFile = 'shared_preferences.json';
+const preferencesFileName = 'shared_preferences.json';
 
 /// The Windows product name before the Gokko rename. It named the folder the
 /// preferences were kept in.
@@ -19,7 +19,7 @@ const _legacyProductName = 'Glaze-R';
 
 /// Left in the support folder once the preferences have been looked for, so
 /// the copy happens once and never overwrites settings made after it.
-const _prefsMarker = '.glaze-r-preferences-copied';
+const legacyPreferencesMarker = '.glaze-r-preferences-copied';
 
 /// The executable before the Gokko rename; WebView2 keeps its profile in
 /// `<exe>.WebView2` next to it.
@@ -69,19 +69,31 @@ Future<bool> moveLegacyDataFolder(
 /// update would start with defaults.
 @visibleForTesting
 Future<bool> copyLegacyPreferences(String supportDir) async {
-  final marker = File(p.join(supportDir, _prefsMarker));
+  final marker = File(p.join(supportDir, legacyPreferencesMarker));
   if (await marker.exists()) return false;
   final legacyDir = p.join(p.dirname(supportDir), _legacyProductName);
   if (p.equals(legacyDir, supportDir)) return false;
-  final legacy = File(p.join(legacyDir, _prefsFile));
+  final legacy = File(p.join(legacyDir, preferencesFileName));
   var copied = false;
   if (await legacy.exists()) {
     await Directory(supportDir).create(recursive: true);
-    await legacy.copy(p.join(supportDir, _prefsFile));
+    await legacy.copy(p.join(supportDir, preferencesFileName));
     copied = true;
   }
   await marker.create(recursive: true);
   return copied;
+}
+
+/// Deletes the preferences [copyLegacyPreferences] copied from, and makes sure
+/// it does not look for them again.
+Future<void> deleteLegacyPreferences(String supportDir) async {
+  await File(p.join(supportDir, legacyPreferencesMarker)).create(
+    recursive: true,
+  );
+  final legacyDir = p.join(p.dirname(supportDir), _legacyProductName);
+  if (p.equals(legacyDir, supportDir)) return;
+  final legacy = File(p.join(legacyDir, preferencesFileName));
+  if (await legacy.exists()) await legacy.delete();
 }
 
 /// Renames the WebView2 profile (catalog logins, cookies) a Glaze-R.exe left

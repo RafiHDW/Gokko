@@ -7,6 +7,7 @@ import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../chat/widgets/message_scripts_prompt_sheet.dart';
+import '../../erase/erase_everything.dart';
 import '../app_settings_provider.dart';
 import 'build_watermark_toggle.dart';
 import 'settings_group_base.dart';
@@ -234,6 +235,16 @@ class AdvancedGroup extends SettingsGroup {
             label: 'settings_reset_title'.tr(),
             subtitle: 'settings_reset_hint'.tr(),
             onTap: onReset,
+          ),
+        ),
+        highlightIf(
+          'erase_everything',
+          highlightId,
+          MenuItem(
+            icon: Icons.delete_forever_rounded,
+            label: 'erase_title'.tr(),
+            subtitle: 'erase_hint'.tr(),
+            onTap: () => eraseEverything(context, ref),
           ),
         ),
       ],

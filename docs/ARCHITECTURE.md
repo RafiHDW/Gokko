@@ -207,6 +207,7 @@ lib/
 │   │   ├── generation_notification_service.dart # When to notify: lifecycle, active chat, foreground leases
 │   │   ├── notifications/
 │   │   │   └── message_notification_presenter.dart # How to notify: plugin init + one notification, per platform
+│   │   ├── erase/app_eraser.dart     # Deletes the data folder's content + preferences, resumable
 │   │   ├── memory_prompt_presets.dart           # Built-in memory prompt templates
 │   │   └── onboarding_service.dart   # Completion check + showOnboarding (UI in features/onboarding/)
 │   ├── import/
@@ -326,6 +327,7 @@ lib/
 │   ├── character_list/               # Character list/detail/editor screens + widgets
 │   ├── character_gallery/            # Gallery screen + provider
 │   ├── regex/                        # Global regex list screen
+│   ├── erase/                        # Erase everything: confirm, sign out, tear down, start over
 │   ├── cloud_sync/                   # Cloud sync UI + provider
 │   │   ├── sync_provider.dart
 │   │   ├── sync_config.dart / sync_models.dart / sync_repo_interfaces.dart
@@ -941,6 +943,27 @@ relevant migration context, not descriptions of the complete current schema.
 one that needs an upgrade to `glaze-before-upgrade.db`, and upgrades it in one
 transaction. Details and how to put the copy back: `docs/rules/database.md`,
 "Schema migrations".
+
+**Erase everything** (Settings → Advanced, `features/erase/`).
+`eraseEverything` asks twice and signs out of the cloud, after a running sync
+has ended, so that no sync can take the emptied library for deleted items.
+`main.dart` then takes the app and its providers down, and `eraseInstall` waits
+for the database to close and hands over to `AppEraser`
+(`core/services/erase/`), which empties the data folder and clears the
+preferences. The app starts again in place, as on a first start.
+
+- `AppEraser` leaves `.erase-pending` before the first deletion and removes it
+  last; `main` finishes a pending erase before it opens anything. While the
+  library cannot be deleted, `EraseFailedApp` is shown instead of the app.
+- The library goes first. While something holds it nothing else is deleted: a
+  second window would sync the missing pictures as deleted ones.
+- On Windows the WebView2 profile is in use until the app closes. Its cookies
+  go at once, the rest at the next start, which tries only that one time.
+- The data folder itself stays, and so does the marker of the copied
+  preferences: without them the pre-Gokko data would be moved in again.
+- Something new that the app stores outside the data folder and the
+  preferences has to be added to `eraseInstall`, and so has a buffer that
+  writes on its own later (`PluginStorageBuffer`).
 
 ### Write Rule
 **Never** commit a mutation with `getChat -> copyWith -> put`. Use the narrowest

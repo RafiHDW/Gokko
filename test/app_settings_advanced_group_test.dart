@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Localization is not initialized, so `tr()` returns the key itself.
 void main() {
-  testWidgets('Advanced holds scripts, build info and, last, reset', (
+  testWidgets('Advanced holds scripts, build info, reset and, last, erase', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -39,6 +39,7 @@ void main() {
       top('menu_show_build_watermark'),
       lessThan(top('settings_reset_title')),
     );
+    expect(top('settings_reset_title'), lessThan(top('erase_title')));
     expect(find.text('menu_about'), findsNothing);
 
     // Build info starts hidden, and one tap shows it.

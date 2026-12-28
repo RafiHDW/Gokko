@@ -47,6 +47,7 @@ void main() {
       'battery_saver_ui',
       'language',
       'reset_settings',
+      'erase_everything',
     };
     expect(
       ids.containsAll(expected),
