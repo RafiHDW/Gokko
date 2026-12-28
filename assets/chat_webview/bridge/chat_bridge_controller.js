@@ -1834,6 +1834,11 @@ export class Bridge {
     this.batterySaver = !!s.batterySaver;
     this.disableSwipeRegeneration = !!s.disableSwipeRegeneration;
     this.disableStreamAutoScroll = !!s.disableStreamAutoScroll;
+    // Picks the letter shapes for text the fonts leave to the system: the same
+    // character is drawn differently in Chinese and Japanese.
+    if (typeof s.languageTag === 'string' && s.languageTag) {
+      document.documentElement.lang = s.languageTag;
+    }
     if (setControlLabels(s.controlLabels)) {
       this._allMessageSections().forEach(relabelControls);
     }

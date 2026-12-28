@@ -31,16 +31,17 @@ abstract final class SwipeRegenerationDefault {
 
   /// Runs at every start, before anything else writes a preference or opens
   /// the database. Only an install with neither is new; any doubt means it is
-  /// not, which changes nothing for its user.
-  static Future<void> markNewInstall({
+  /// not, which changes nothing for its user. Returns whether it is new.
+  static Future<bool> markNewInstall({
     SharedPreferences? preferences,
     String? dataDir,
   }) async {
     final prefs = preferences ?? await SharedPreferences.getInstance();
-    if (prefs.getKeys().isNotEmpty) return;
+    if (prefs.getKeys().isNotEmpty) return false;
     final database = File(p.join(dataDir ?? await getAppDataDir(), 'glaze.db'));
-    if (await database.exists()) return;
+    if (await database.exists()) return false;
     await prefs.setBool(markerKey, true);
+    return true;
   }
 
   /// A backup says how the gesture was, chosen or not.

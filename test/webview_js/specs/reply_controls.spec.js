@@ -278,6 +278,14 @@ test('a new language renames the controls on screen', async ({ page }) => {
   await expect(section(page, 'r').locator('.msg-switcher-count')).toHaveAccessibleName('1 von 1');
 });
 
+test('the page carries the app language, and keeps it when a push has none', async ({ page }) => {
+  await open(page, chat());
+  await page.evaluate(() => window.bridge.setMessageSettings({ languageTag: 'zh-Hans' }));
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans');
+  await page.evaluate(() => window.bridge.setMessageSettings({}));
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans');
+});
+
 test('message content and scripts cannot set the controls off', async ({ page }) => {
   const actions = ['regenerate', 'swipe-right', 'toggle-guided', 'edit-message', 'delete-message'];
   await open(page, chat({

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../constants/build_channel.dart';
 import '../notifications/keep_writing_ask.dart';
+import '../start_language.dart';
 import '../swipe_regeneration_default.dart';
 
 /// A restore replaces local data, not the cloud versions this installation
@@ -27,6 +28,7 @@ abstract final class BackupSyncHistory {
       key == 'gz_sync_device_id' ||
       key == ownerKey ||
       key == SwipeRegenerationDefault.markerKey ||
+      key == StartLanguage.markerKey ||
       // The battery limit belongs to the phone, so a new one asks again.
       key == KeepWritingAsk.prefsKey ||
       _history.contains(key);

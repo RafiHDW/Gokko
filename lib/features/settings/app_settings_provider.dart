@@ -2,13 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/constants/app_languages.dart';
 import '../../core/platform/haptics.dart';
+import '../../core/services/start_language.dart';
 import '../../core/services/swipe_regeneration_default.dart';
 import '../../core/state/shared_prefs_provider.dart';
 
 part 'app_settings_provider.freezed.dart';
-
-const supportedAppLanguages = {'en', 'ru'};
 
 /// Default for [AppSettings.lorebookBuildChunkTokens]. The model copies every
 /// entry body back out inside its JSON, so a build reply runs at least as long
@@ -326,9 +326,9 @@ abstract final class AppSettingsPreferences {
       deleteFollowingMessages:
           _coerceBool(prefs.get('deleteFollowingMessages')) ??
           defaults.deleteFollowingMessages,
-      language: supportedAppLanguages.contains(savedLanguage)
+      language: appLanguages.containsKey(savedLanguage)
           ? savedLanguage!
-          : defaults.language,
+          : StartLanguage.of(prefs),
       virtualKeyboardSend:
           _coerceBool(prefs.get('virtualKeyboardSend')) ??
           defaults.virtualKeyboardSend,
@@ -429,6 +429,9 @@ abstract final class AppSettingsPreferences {
     if (SwipeRegenerationDefault.isUnchosenNewDefault(prefs)) {
       values.remove(SwipeRegenerationDefault.settingKey);
     }
+    if (StartLanguage.isUnchosen(prefs)) {
+      values.remove(StartLanguage.settingKey);
+    }
     return values;
   }
 
@@ -496,8 +499,7 @@ abstract final class AppSettingsPreferences {
           final parsed = BatterySaverMode.parse(incoming);
           if (parsed != null) merged[key] = parsed.name;
         } else {
-          merged[key] =
-              key == 'language' && !supportedAppLanguages.contains(incoming)
+          merged[key] = key == 'language' && !appLanguages.containsKey(incoming)
               ? 'en'
               : incoming;
         }
@@ -508,6 +510,10 @@ abstract final class AppSettingsPreferences {
     if (SwipeRegenerationDefault.isUnchosenNewDefault(prefs) &&
         _coerceBool(values[SwipeRegenerationDefault.settingKey]) == null) {
       result.remove(SwipeRegenerationDefault.settingKey);
+    }
+    if (StartLanguage.isUnchosen(prefs) &&
+        values[StartLanguage.settingKey] is! String) {
+      result.remove(StartLanguage.settingKey);
     }
     await _writeValues(prefs, result);
   }
@@ -531,7 +537,7 @@ abstract final class AppSettingsPreferences {
   }
 
   static AppSettings _normalize(AppSettings settings) =>
-      supportedAppLanguages.contains(settings.language)
+      appLanguages.containsKey(settings.language)
       ? settings
       : settings.copyWith(language: 'en');
 
@@ -612,7 +618,7 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     if (!state.hasValue) await future;
     final before = state.requireValue;
     final edited = edit(before);
-    final after = supportedAppLanguages.contains(edited.language)
+    final after = appLanguages.containsKey(edited.language)
         ? edited
         : edited.copyWith(language: 'en');
     state = AsyncData(after);
