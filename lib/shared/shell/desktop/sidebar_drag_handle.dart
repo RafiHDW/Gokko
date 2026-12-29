@@ -102,9 +102,7 @@ class _SidebarDragHandleState extends ConsumerState<SidebarDragHandle> {
             width: SidebarDragHandle.width,
             height: double.infinity,
             color: lit
-                ? Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.16)
+                ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.16)
                 : Colors.transparent,
           ),
         ),
