@@ -122,6 +122,7 @@ void closeSheet(BuildContext context) {
 /// inside the right sidebar, where "back" must dismiss the panel instead of
 /// navigating the whole app.
 void closeExpandedToolScreen(BuildContext context, WidgetRef ref) {
+  if (popDesktopWindow(context)) return;
   if (ref.read(rightSidebarPanelProvider) != null) {
     closeRightSidebarPanel(ref);
     return;

@@ -10,6 +10,8 @@ import 'package:glaze_flutter/features/lorebooks/lorebook_editor_screen.dart';
 import 'package:glaze_flutter/features/menu/about_screen.dart';
 import 'package:glaze_flutter/features/menu/search/menu_search_index.dart';
 import 'package:glaze_flutter/features/menu/settings_list_pane.dart';
+import 'package:glaze_flutter/features/lorebooks/lorebook_list_screen.dart';
+import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/features/presets/preset_editor_screen.dart';
 import 'package:glaze_flutter/features/settings/api_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
@@ -17,6 +19,8 @@ import 'package:glaze_flutter/features/settings/theme_library.dart';
 import 'package:glaze_flutter/features/settings/theme_preset_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_window_view.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_room.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_place.dart';
 
@@ -58,13 +62,26 @@ void main() {
         expect(layout.listWidth, list);
       }
     });
-    test('a chat keeps its width, or the page covers it', () {
-      for (final width in [880.0, 1212.0, 2280.0]) {
-        final layout = DockLayout.of(kChatPlace, width);
-        expect(layout.mode, DockMode.beside);
-        expect(width - layout.paneWidth, greaterThanOrEqualTo(480));
+    test('a chat keeps its place while there is a margin to use', () {
+      ChatRoom room(double width, {bool shown = true, bool editor = false}) =>
+          ChatRoom.of(width, columnWidth: 680, shown: shown, editor: editor);
+      for (final width in [1440.0, 1640.0, 2280.0]) {
+        expect(room(width).pageWidth, width);
+        expect(room(width).paneLeft, (width + 680) / 2);
+        expect(
+          room(width, editor: true).paneLeft +
+              room(width, editor: true).paneWidth,
+          lessThanOrEqualTo(width),
+        );
       }
-      expect(DockLayout.of(kChatPlace, 700).mode, DockMode.cover);
+      // Without one the page makes room, and never drops below a phone's.
+      for (final width in [860.0, 1212.0]) {
+        expect(room(width).pageWidth, width - kChatToolsWidth);
+        expect(room(width, editor: true).pageWidth, greaterThanOrEqualTo(480));
+        expect(room(width, shown: false).pageWidth, width);
+      }
+      expect(room(700).over, isTrue);
+      expect(room(700).pageWidth, 700);
     });
     test('an empty preset list has the page to itself', () {
       expect(
@@ -186,6 +203,85 @@ void main() {
     await app.settle();
     expect(editor, findsNothing);
     expect(app.container.read(desktopWindowsProvider), isEmpty);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets('a screen that edits in place offers the way back', (t) async {
+    final app = await workspaceApp(t, characters: 1);
+    await app.open(size: _size, desktop: true, location: '/settings');
+    await app.tap(inList('Personas'));
+    expect(arrow, findsNothing);
+    final page = find.byType(PersonaListScreen);
+    await app.tap(find.text('New Persona'));
+    // Its menu has the same name for it.
+    await app.tap(find.text('New Persona').last);
+    expect(arrow, findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    expect(arrow, findsNothing);
+    expect(page, findsOneWidget);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets('a chat tool takes the place of the list and gives it back', (
+    t,
+  ) async {
+    FakeChatPage.install();
+    final app = await workspaceApp(t, characters: 2);
+    await app.open(
+      size: const Size(1920, 1080),
+      desktop: true,
+      location: '/chat/c0?session=0',
+    );
+    await app.settle();
+    await app.settle();
+    final chat = find.byType(ChatInputBar);
+    final before = t.getRect(chat);
+    final tools = find.byType(ChatToolsPane);
+    expect(t.getRect(tools).left, greaterThanOrEqualTo(before.right - 16));
+
+    Finder tool(String label) =>
+        find.descendant(of: tools, matching: find.text(label));
+    await app.tap(tool('Lorebooks'));
+    expect(find.byType(LorebookListScreen), findsOneWidget);
+    expect(tools, findsNothing);
+    expect(t.getRect(chat), before);
+    await app.tap(arrow);
+    expect(find.byType(LorebookListScreen), findsNothing);
+    expect(tools, findsOneWidget);
+
+    // A tool is about its own chat.
+    await app.tap(tool('Memory'));
+    app.container.read(routerProvider).go('/chat/c1?session=0');
+    await app.settle();
+    await app.settle();
+    expect(app.container.read(desktopWindowsProvider), isEmpty);
+
+    await app.tap(find.byType(ChatToolsButton));
+    expect(tools, findsNothing);
+    expect(t.takeException(), isNull);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets('a small window opens the tools over the chat', (t) async {
+    FakeChatPage.install();
+    final app = await workspaceApp(t, characters: 1);
+    await app.open(
+      size: const Size(900, 700),
+      desktop: true,
+      location: '/chat/c0?session=0',
+    );
+    await app.settle();
+    await app.settle();
+    final tools = find.byType(ChatToolsPane);
+    final before = t.getRect(find.byType(ChatInputBar));
+    expect(tools, findsNothing);
+    await app.tap(find.byType(ChatToolsButton));
+    expect(tools, findsOneWidget);
+    expect(t.getRect(find.byType(ChatInputBar)), before);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    expect(tools, findsNothing);
     await app.finish();
   }, variant: _windows);
 

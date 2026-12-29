@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../desktop_floating_provider.dart';
@@ -33,11 +31,9 @@ enum DockMode {
   cover,
 }
 
-/// The narrowest a chat stays while a page is open beside it.
-const double _chatMinWidth = 480;
-
+/// The room at any place but a chat, which has rules of its own (`ChatRoom`).
 class DockLayout {
-  const DockLayout(this.mode, {this.listWidth = 0, this.paneWidth = 0});
+  const DockLayout(this.mode, {this.listWidth = 0});
 
   /// [width] is the room beside the sidebar.
   factory DockLayout.of(String place, double width, {bool hasPresets = true}) {
@@ -52,21 +48,11 @@ class DockLayout {
             : 272,
       );
     }
-    if (place == kChatPlace && width >= _chatMinWidth + 400) {
-      return DockLayout(
-        DockMode.beside,
-        paneWidth: math.min(
-          (width * .42).clamp(400.0, 620.0),
-          width - _chatMinWidth,
-        ),
-      );
-    }
     return const DockLayout(DockMode.cover);
   }
 
   final DockMode mode;
   final double listWidth;
-  final double paneWidth;
 }
 
 /// The page docked at a place, on top of any other still closing there.

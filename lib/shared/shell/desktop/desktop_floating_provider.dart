@@ -201,6 +201,25 @@ class DesktopWindowsNotifier extends Notifier<List<DesktopWindow>> {
     );
   }
 
+  /// One step back in docked page [id]: inside its screen, then to the page
+  /// under it, then away.
+  void stepBack(int id) {
+    final inner = _innerBack(id);
+    inner == null ? requestClose(id, back: true) : inner();
+  }
+
+  /// Whether the screen of docked page [id] has a step back of its own.
+  bool hasInnerBack(int id) => _innerBack(id) != null;
+
+  void Function()? _innerBack(int id) {
+    final window = byId(id);
+    if (window == null) return null;
+    return resolveShellHeader(
+      ref.read(shellHeaderProvider),
+      dockedHeaderBranch(id, window.stack.length - 1),
+    )?.config.innerBack;
+  }
+
   /// User-initiated close, distinct from a completed save or discard.
   void requestClose(int id, {bool back = false}) {
     final window = byId(id);
@@ -392,7 +411,12 @@ int desktopWindowHeaderBranch(int windowId) => -1000 - windowId;
 /// The same for level [depth] of docked page [windowId]: its levels stay
 /// mounted together, and each keeps a header of its own.
 int dockedHeaderBranch(int windowId, int depth) =>
-    -1000000 - windowId * 100 - depth;
+    _firstDockedBranch - windowId * 100 - depth;
+
+const int _firstDockedBranch = -1000000;
+
+bool isDockedHeaderBranch(int? branch) =>
+    branch != null && branch <= _firstDockedBranch;
 
 /// The topmost window of [windows] (back to front) that is not minimized.
 DesktopWindow? topmostVisibleWindow(List<DesktopWindow> windows) {
@@ -441,6 +465,8 @@ const _dockedOnlyViews = {
   'lorebooks',
   'regex',
   'glossary',
+  // `?id=<tool>&char=<character>&preset=<preset>`; see `chatToolScreen`.
+  'chat-tool',
   'stats',
   'images',
   // `?id=<preset>`, or `?new=1`.

@@ -12,7 +12,7 @@ import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/setup_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_left_sidebar.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_navigation_bar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_right_sidebar.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/new_layout_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav_item.dart';
@@ -155,7 +155,7 @@ void main() {
     expect(path(app), '/chat/c1');
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(find.byType(DesktopRecentChats), findsNothing);
-    expect(find.byType(DesktopRightSidebar), findsOneWidget);
+    expect(find.byType(ChatToolsPane), findsOneWidget);
     expect(
       inHeader(find.textContaining('Oswin Thatch', findRichText: true)),
       findsOneWidget,
