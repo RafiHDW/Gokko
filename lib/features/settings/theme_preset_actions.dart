@@ -154,7 +154,7 @@ mixin ThemePresetActions on ConsumerState<ThemeLibrary> {
         ),
         BottomSheetItem(
           icon: Icons.file_download_outlined,
-          label: 'hint_import_file'.tr(),
+          label: 'theme_import_theme'.tr(),
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
             unawaited(_importTheme());

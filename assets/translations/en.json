@@ -675,7 +675,6 @@
   "action_add_script": "Add a script",
   "action_import": "Import from File",
   "import_unsupported_file": "Unsupported file type",
-  "hint_import_file": "Import from JSON or PNG (v2 card)",
   "action_import_by_link": "Import",
   "placeholder_janitor_url": "Character pages on:\n• JanitorAI\n• JannyAI\n• Chub and CharacterHub\n• Saucepan\n• Pygmalion\n• RisuAI\n• Perchance\n• AICharacterCards\n\nLinks straight to a .png or .json card file",
   "import_link_hint": "A character page, for example on JanitorAI, Chub or RisuAI, or a link to a card file.",

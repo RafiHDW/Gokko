@@ -726,7 +726,6 @@
   "action_add_script": "添加脚本",
   "action_import": "从文件导入",
   "import_unsupported_file": "不支持的文件类型",
-  "hint_import_file": "从 JSON 或 PNG 导入（v2 角色卡）",
   "action_import_by_link": "导入",
   "placeholder_janitor_url": "以下网站的角色页面：\n• JanitorAI\n• JannyAI\n• Chub 和 CharacterHub\n• Saucepan\n• Pygmalion\n• RisuAI\n• Perchance\n• AICharacterCards\n\n直接指向 .png 或 .json 角色卡文件的链接",
   "import_link_hint": "角色页面（例如 JanitorAI、Chub 或 RisuAI），或指向角色卡文件的链接。",
