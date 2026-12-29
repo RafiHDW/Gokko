@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_bridge_controller.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_message_sync.dart';
@@ -122,6 +123,9 @@ void main() {
 }
 
 class _BaselineBridge implements ChatBridgeController {
+  @override
+  List<PresetRegex> get displayRegexes => const [];
+
   int setMessagesCalls = 0;
   int clearAllCalls = 0;
   int prependCalls = 0;

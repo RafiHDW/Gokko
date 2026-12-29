@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_bridge_controller.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_message_sync.dart';
 
@@ -73,6 +74,9 @@ ChatMessage _msg(String id) =>
     ChatMessage(id: id, role: 'assistant', content: id, timestamp: 1);
 
 class _RecordingBridge implements ChatBridgeController {
+  @override
+  List<PresetRegex> get displayRegexes => const [];
+
   final calls = <String>[];
 
   String _ids(List<ChatMessage> messages) => messages.map((m) => m.id).join(',');

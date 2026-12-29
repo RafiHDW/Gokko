@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/debug/perf_debug.dart';
 import '../../../core/llm/display_regex_worker.dart';
+import '../../../core/llm/regex_depth.dart';
 import '../../../core/models/chat_message.dart';
 import '../../regex/stopped_regex_sheet.dart';
 import 'chat_message_mapper.dart';
@@ -48,7 +49,9 @@ class MessageBridgeCommands {
     bool preserveScroll = false,
   }) async {
     _host.clearCachedTriggeredRegexes();
-    final regexed = await _regexed(messages);
+    // The batch runs to the end of the chat, so it is its own measure of depth.
+    final depths = regexDisplayDepths(messages);
+    final regexed = await _regexed(messages, depths);
     final List<Map<String, dynamic>> mapped = [];
     PerfDebug.slowPhase('map ${messages.length} messages for the page', () {
       for (int i = 0; i < messages.length; i++) {
@@ -63,6 +66,7 @@ class MessageBridgeCommands {
           sessionVars: _host.regexSessionVars,
           globalVars: _host.regexGlobalVars,
           regexed: regexed?[i],
+          regexDepth: depths[messages[i].id] ?? 0,
         );
         _resolveMappedFileUrls(map);
         _host.cacheMappedTriggeredRegexes(map);
@@ -102,7 +106,8 @@ class MessageBridgeCommands {
   }
 
   Future<void> appendMessage(ChatMessage message) async {
-    final regexed = await _regexed([message]);
+    final depths = _host.regexDepths();
+    final regexed = await _regexed([message], depths);
     final map = ChatMessageMapper.toMap(
       message,
       _host.mapperContext,
@@ -112,6 +117,7 @@ class MessageBridgeCommands {
       sessionVars: _host.regexSessionVars,
       globalVars: _host.regexGlobalVars,
       regexed: regexed?.single,
+      regexDepth: depths[message.id] ?? 0,
     );
     _resolveMappedFileUrls(map);
     _host.cacheMappedTriggeredRegexes(map);
@@ -124,7 +130,8 @@ class MessageBridgeCommands {
     List<ChatMessage> messages, {
     int startIndex = 0,
   }) async {
-    final regexed = await _regexed(messages);
+    final depths = _host.regexDepths();
+    final regexed = await _regexed(messages, depths);
     final List<Map<String, dynamic>> mapped = [];
     for (int i = 0; i < messages.length; i++) {
       final map = ChatMessageMapper.toMap(
@@ -138,6 +145,7 @@ class MessageBridgeCommands {
         sessionVars: _host.regexSessionVars,
         globalVars: _host.regexGlobalVars,
         regexed: regexed?[i],
+        regexDepth: depths[messages[i].id] ?? 0,
       );
       _resolveMappedFileUrls(map);
       _host.cacheMappedTriggeredRegexes(map);
@@ -157,7 +165,8 @@ class MessageBridgeCommands {
     List<ChatMessage> messages, {
     int visibleStartIndex = 0,
   }) async {
-    final regexed = await _regexed(messages);
+    final depths = _host.regexDepths();
+    final regexed = await _regexed(messages, depths);
     final List<Map<String, dynamic>> mapped = [];
     for (int i = 0; i < messages.length; i++) {
       final map = ChatMessageMapper.toMap(
@@ -170,6 +179,7 @@ class MessageBridgeCommands {
         sessionVars: _host.regexSessionVars,
         globalVars: _host.regexGlobalVars,
         regexed: regexed?[i],
+        regexDepth: depths[messages[i].id] ?? 0,
       );
       _resolveMappedFileUrls(map);
       _host.cacheMappedTriggeredRegexes(map);
@@ -203,7 +213,8 @@ class MessageBridgeCommands {
     bool isStreamingUpdate = false,
     bool isLast = false,
   }) async {
-    final regexed = await _regexed([message]);
+    final depths = _host.regexDepths();
+    final regexed = await _regexed([message], depths);
     final map = ChatMessageMapper.toMap(
       message,
       _host.mapperContext,
@@ -215,6 +226,7 @@ class MessageBridgeCommands {
       sessionVars: _host.regexSessionVars,
       globalVars: _host.regexGlobalVars,
       regexed: regexed?.single,
+      regexDepth: depths[message.id] ?? 0,
     );
     _resolveMappedFileUrls(map);
     _host.cacheMappedTriggeredRegexes(map);
@@ -256,7 +268,13 @@ class MessageBridgeCommands {
   ///
   /// A script stopped for running too long is named in a sheet once; it stays
   /// off until the app restarts (see [DisplayRegexWorker]).
-  Future<List<DisplayRegexResult>?> _regexed(List<ChatMessage> messages) async {
+  ///
+  /// [depths] is by message id; one the chat does not hold yet (the streaming
+  /// bubble) is the newest.
+  Future<List<DisplayRegexResult>?> _regexed(
+    List<ChatMessage> messages,
+    Map<String, int> depths,
+  ) async {
     final scripts = _host.displayRegexes;
     if (scripts.isEmpty || messages.isEmpty) return null;
     final character = _host.regexCharacter;
@@ -274,6 +292,7 @@ class MessageBridgeCommands {
             globalVars: globalVars,
           ),
           placement: ChatMessageMapper.regexPlacement(m),
+          depth: depths[m.id] ?? 0,
         ),
     ];
     try {

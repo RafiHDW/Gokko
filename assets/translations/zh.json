@@ -707,6 +707,8 @@
   "label_first_messages": "开场白",
   "label_first_message_n": "开场白 #{}",
   "label_mes_example": "示例消息",
+  "script_link_title": "打开此链接？",
+  "script_link_open": "打开",
   "btn_cancel": "取消",
   "label_role": "角色",
   "role_system": "系统",

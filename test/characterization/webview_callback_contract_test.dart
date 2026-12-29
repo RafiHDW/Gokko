@@ -81,6 +81,7 @@ void main() {
         'onLoadMore',
         'onScrollToTopVisibility',
         'onLinkClick',
+        'onScriptLink',
         'onImageClick',
         'onMessageContext',
         'onSwipe',
@@ -136,7 +137,8 @@ void main() {
       expect(
         callbacksAdapterSource,
         allOf(contains('openExternalLink('), isNot(contains('launchUrl'))),
-        reason: 'onLinkClick must be handled internally by the shared link opener',
+        reason:
+            'onLinkClick must be handled internally by the shared link opener',
       );
     });
 
@@ -166,6 +168,7 @@ void main() {
           'onLoadMore',
           'onScrollToTopVisibility',
           'onLinkClick',
+          'onScriptLink',
           'onImageClick',
           'onMessageContext',
           'onSwipe',

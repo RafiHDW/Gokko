@@ -656,6 +656,8 @@
   "label_first_messages": "First messages",
   "label_first_message_n": "First message #{}",
   "label_mes_example": "Example messages",
+  "script_link_title": "Open this link?",
+  "script_link_open": "Open",
   "btn_cancel": "Cancel",
   "label_role": "Role",
   "role_system": "System",

@@ -18,7 +18,7 @@ Future<PluginLinkAnswer?> showPluginLinkSheet(
   return GlazeBottomSheet.show<PluginLinkAnswer>(
     context,
     title: 'plugins_link_title'.tr(namedArgs: {'name': pluginName}),
-    child: _Destination(link: link),
+    child: LinkDestination(link: link),
     items: [
       BottomSheetItem(
         label: 'plugins_link_once'.tr(),
@@ -45,8 +45,9 @@ Future<PluginLinkAnswer?> showPluginLinkSheet(
   );
 }
 
-class _Destination extends StatelessWidget {
-  const _Destination({required this.link});
+/// Where a link leads, for a sheet that asks before opening it.
+class LinkDestination extends StatelessWidget {
+  const LinkDestination({super.key, required this.link});
 
   final PluginLink link;
 

@@ -665,6 +665,8 @@
   "label_first_messages": "Первые сообщения",
   "label_first_message_n": "Первое сообщение #{}",
   "label_mes_example": "Примеры сообщений",
+  "script_link_title": "Открыть ссылку?",
+  "script_link_open": "Открыть",
   "btn_cancel": "Отмена",
   "label_role": "Роль",
   "role_system": "Система",

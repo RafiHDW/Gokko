@@ -572,6 +572,14 @@ long _t_ = a * b * c;</pre>`,
 
 <span style="color: inherit">"Inheriting"</span>`,
   },
+  {
+    id: 'hidden-data',
+    note: 'A tracker card whose script reads its data out of a hidden element line by line; the same lines also stand in the open.',
+    text: `<div class="hud"><div class="raw" style="display:none;"><b>Time: 21:40
+Date: 14.11</b>
+Place: the pier</div><b>Time: 21:40
+Date: 14.11</b></div>`,
+  },
 ];
 
 /** Cards whose first chunks must already render as a card, not as raw tags. */

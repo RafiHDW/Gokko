@@ -118,6 +118,7 @@ class ChatMessageMapper {
     Map<String, String> sessionVars = const {},
     Map<String, String> globalVars = const {},
     DisplayRegexResult? regexed,
+    int? regexDepth,
   }) {
     final isAssistant = m.role == 'assistant' || m.role == 'character';
     final isUser = m.role == 'user';
@@ -146,7 +147,7 @@ class ChatMessageMapper {
             persona: persona,
             sessionVars: sessionVars,
             globalVars: globalVars,
-          ),
+          ).atDepth(regexDepth),
           isMarkdown: true,
           triggered: triggeredRegexes,
         );
