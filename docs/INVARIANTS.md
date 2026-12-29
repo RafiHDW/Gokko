@@ -317,7 +317,8 @@ specificity war could never win (a card's `!important` beats any selector in
 `SHADOW_STYLE`). Two leaks are closed by hand: the host still lives in the
 message tree, so its geometry is pinned as inline `!important`; and inherited
 properties cross a shadow boundary, so the wrapper inside starts from
-`all: initial`. The nested root is **open** — `InteractionDispatch` finds the
+`all: initial`. The theme's text colour, accent and font are pinned on the host
+as `--imggen-*`, so the line follows the theme and not the card. The nested root is **open** — `InteractionDispatch` finds the
 stop button through `composedPath()` and `ImgGenTimer` descends into it for the
 elapsed-time ticker, both of which a closed root would break.
 

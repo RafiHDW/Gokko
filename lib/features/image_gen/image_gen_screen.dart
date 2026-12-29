@@ -7,16 +7,18 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
-import '../settings/widgets/api_slot_group.dart';
+import '../settings/widgets/settings_content.dart';
 import 'image_gen_settings.dart';
 import 'services/image_gen_service.dart';
+import 'widgets/image_gen_advanced_section.dart';
+import 'widgets/image_gen_field.dart';
 
 Future<void> openImageGenScreen(BuildContext context) => showGlazePage<void>(
   context: context,
   builder: (_) => const ImageGenScreen(),
 );
 
-/// Where SwarmUI is, what it draws by itself, and how.
+/// What SwarmUI draws by itself, where it is, and how it draws.
 class ImageGenScreen extends ConsumerWidget {
   const ImageGenScreen({super.key});
 
@@ -25,37 +27,37 @@ class ImageGenScreen extends ConsumerWidget {
     final settings = ref.watch(imageGenSettingsProvider).value;
     return SheetView(
       title: 'images_title'.tr(),
+      showBack: true,
       showRouteBackground: false,
-      // The header inset is only known below the sheet.
       body: settings == null
           ? const SizedBox.shrink()
-          : Builder(
-              builder: (context) => ListView(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 12,
-                  bottom: MediaQuery.paddingOf(context).bottom + 24,
-                ),
-                children: [
-                  _ServerGroup(initial: settings),
-                  const _AutomaticGroup(),
-                  _LookGroup(initial: settings),
-                  ApiSlotGroup(
-                    header: 'images_writer'.tr(),
-                    description: 'images_writer_desc'.tr(),
-                    apiConfigId: settings.apiConfigId,
-                    onApiConfigChanged: (id) => _change(
-                      ref,
-                      (s) => s.copyWith(apiConfigId: id, writerModel: ''),
-                    ),
-                    modelRows: [
-                      ApiSlotModelRow(
-                        value: settings.writerModel,
-                        onChanged: (model) =>
-                            _change(ref, (s) => s.copyWith(writerModel: model)),
-                      ),
-                    ],
+          : SettingsContent(
+              // The header inset is only known below the sheet.
+              child: Builder(
+                builder: (context) => ListView(
+                  padding: EdgeInsets.only(
+                    top: MediaQuery.paddingOf(context).top,
+                    bottom: MediaQuery.paddingOf(context).bottom + 24,
                   ),
-                ],
+                  children: [
+                    _AutomaticGroup(settings: settings),
+                    _ServerGroup(settings: settings),
+                    MenuGroup(
+                      header: 'images_look'.tr(),
+                      items: [
+                        ImageGenField(
+                          label: 'images_style'.tr(),
+                          initial: settings.style,
+                          placeholder: 'masterpiece, best quality',
+                          helper: 'images_style_hint'.tr(),
+                          maxLines: 3,
+                          update: (s, text) => s.copyWith(style: text),
+                        ),
+                      ],
+                    ),
+                    ImageGenAdvancedSection(settings: settings),
+                  ],
+                ),
               ),
             ),
     );
@@ -68,25 +70,16 @@ Future<void> _change(
 ) => ref.read(imageGenSettingsProvider.notifier).change(update);
 
 class _ServerGroup extends ConsumerStatefulWidget {
-  const _ServerGroup({required this.initial});
+  const _ServerGroup({required this.settings});
 
-  final ImageGenSettings initial;
+  final ImageGenSettings settings;
 
   @override
   ConsumerState<_ServerGroup> createState() => _ServerGroupState();
 }
 
 class _ServerGroupState extends ConsumerState<_ServerGroup> {
-  late final _endpoint = TextEditingController(text: widget.initial.endpoint);
-  late final _token = TextEditingController(text: widget.initial.token);
   bool _loading = false;
-
-  @override
-  void dispose() {
-    _endpoint.dispose();
-    _token.dispose();
-    super.dispose();
-  }
 
   /// Also the connection test: the list only comes from a SwarmUI that
   /// answers.
@@ -136,20 +129,18 @@ class _ServerGroupState extends ConsumerState<_ServerGroup> {
 
   @override
   Widget build(BuildContext context) {
-    final model = ref.watch(
-      imageGenSettingsProvider.select((s) => s.value?.model ?? ''),
-    );
+    final model = widget.settings.model;
     return MenuGroup(
       header: 'SwarmUI',
       description: 'images_server_desc'.tr(),
       items: [
-        MenuFieldItem(
+        ImageGenField(
           label: 'images_address'.tr(),
-          controller: _endpoint,
+          initial: widget.settings.endpoint,
           placeholder: ImageGenSettings.defaultEndpoint,
           keyboardType: TextInputType.url,
           helper: 'images_address_hint'.tr(),
-          onChanged: (text) => _change(ref, (s) => s.copyWith(endpoint: text)),
+          update: (s, text) => s.copyWith(endpoint: text),
         ),
         MenuSelectorItem(
           label: 'images_model'.tr(),
@@ -160,25 +151,18 @@ class _ServerGroupState extends ConsumerState<_ServerGroup> {
               : _modelName(model),
           onTap: _pickModel,
         ),
-        MenuFieldItem(
-          label: 'images_token'.tr(),
-          controller: _token,
-          obscure: true,
-          helper: 'images_token_hint'.tr(),
-          onChanged: (text) => _change(ref, (s) => s.copyWith(token: text)),
-        ),
       ],
     );
   }
 }
 
 class _AutomaticGroup extends ConsumerWidget {
-  const _AutomaticGroup();
+  const _AutomaticGroup({required this.settings});
+
+  final ImageGenSettings settings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(imageGenSettingsProvider).value;
-    if (settings == null) return const SizedBox.shrink();
     void set(bool on, ImageGenSettings Function(ImageGenSettings) update) {
       if (on && !settings.isReady) {
         GlazeToast.show(context, 'images_model_first'.tr(), isWarning: true);
@@ -202,75 +186,6 @@ class _AutomaticGroup extends ConsumerWidget {
           description: 'images_replies_desc'.tr(),
           value: settings.replyPictures,
           onChanged: (on) => set(on, (s) => s.copyWith(replyPictures: on)),
-        ),
-      ],
-    );
-  }
-}
-
-class _LookGroup extends ConsumerStatefulWidget {
-  const _LookGroup({required this.initial});
-
-  final ImageGenSettings initial;
-
-  @override
-  ConsumerState<_LookGroup> createState() => _LookGroupState();
-}
-
-class _LookGroupState extends ConsumerState<_LookGroup> {
-  late final _style = TextEditingController(text: widget.initial.style);
-  late final _negative = TextEditingController(
-    text: widget.initial.negativePrompt,
-  );
-
-  @override
-  void dispose() {
-    _style.dispose();
-    _negative.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = ref.watch(imageGenSettingsProvider).value;
-    if (settings == null) return const SizedBox.shrink();
-    return MenuGroup(
-      header: 'images_look'.tr(),
-      description: 'images_look_desc'.tr(),
-      items: [
-        MenuRangeItem(
-          label: 'images_steps'.tr(),
-          value: settings.steps.toDouble(),
-          min: ImageGenSettings.minSteps.toDouble(),
-          max: ImageGenSettings.maxSteps.toDouble(),
-          divisions: ImageGenSettings.maxSteps - ImageGenSettings.minSteps,
-          decimalPlaces: 0,
-          onChanged: (v) => _change(ref, (s) => s.copyWith(steps: v.round())),
-        ),
-        MenuRangeItem(
-          label: 'images_cfg'.tr(),
-          value: settings.cfgScale,
-          min: ImageGenSettings.minCfgScale,
-          max: ImageGenSettings.maxCfgScale,
-          divisions: 22,
-          decimalPlaces: 1,
-          onChanged: (v) => _change(ref, (s) => s.copyWith(cfgScale: v)),
-        ),
-        MenuFieldItem(
-          label: 'images_style'.tr(),
-          controller: _style,
-          placeholder: 'masterpiece, best quality',
-          maxLines: 3,
-          onChanged: (text) => _change(ref, (s) => s.copyWith(style: text)),
-        ),
-        MenuFieldItem(
-          label: 'images_negative'.tr(),
-          controller: _negative,
-          placeholder: 'worst quality, low quality',
-          maxLines: 3,
-          helper: 'images_negative_hint'.tr(),
-          onChanged: (text) =>
-              _change(ref, (s) => s.copyWith(negativePrompt: text)),
         ),
       ],
     );
