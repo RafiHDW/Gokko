@@ -28,7 +28,7 @@ class ChatDrawerPanel extends ConsumerStatefulWidget {
   final bool disableEffects;
 
   /// Hides the drawer. Null when the host keeps it permanently visible (the
-  /// desktop right sidebar), which also makes the drag handle decorative.
+  /// desktop chat's tools), which also makes the drag handle decorative.
   final VoidCallback? onClose;
 
   /// Scrolls the chat webview to a message id, for Ledger diagnostics.
@@ -41,17 +41,9 @@ class ChatDrawerPanel extends ConsumerStatefulWidget {
   final bool showTopBorder;
 
   /// Lays both tabs out as a full-width list instead of a three-column grid,
-  /// and drops the drag handle — the desktop right sidebar, where the drawer
-  /// is a column that is always there rather than a sheet over the keyboard.
-  /// Opening a card there shrinks the list to its icons, beside the card's
-  /// screen (see [rail]).
+  /// and drops the drag handle: beside the desktop chat, where the drawer is a
+  /// column that is always there rather than a sheet over the keyboard.
   final bool listLayout;
-
-  /// Shrinks the [listLayout] drawer to the Tools tab's icons alone, without
-  /// the header — the desktop sidebar's strip, beside an open card's screen or
-  /// as the whole collapsed sidebar. Toggled on a mounted drawer, so the list
-  /// keeps its rows and its scroll and every icon stays where it was.
-  final bool rail;
 
   const ChatDrawerPanel({
     super.key,
@@ -62,7 +54,6 @@ class ChatDrawerPanel extends ConsumerStatefulWidget {
     this.beforeGeneration,
     this.showTopBorder = true,
     this.listLayout = false,
-    this.rail = false,
   });
 
   @override
@@ -86,7 +77,6 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
     // one pencil, one meaning — so it lives in a provider rather than here:
     // the row is a sibling of this panel, out of reach of local state.
     final editing = ref.watch(chatDrawerEditingProvider);
-    final rail = widget.listLayout && widget.rail;
 
     final solid = ref.watch(
       themeProvider.select((theme) => theme.activePreset.usesSolidSurfaces),
@@ -96,49 +86,38 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
       onDismiss: widget.onClose,
       showTopBorder: widget.showTopBorder,
       showHandle: !widget.listLayout,
-      // No room for the tabs in the strip. Their space stays empty, so the
-      // icons below keep their place.
-      header: rail
-          ? null
-          : _ChatDrawerHeader(
-              order: order,
-              active: tab,
-              editing: editing,
-              onTabChanged: (tab) =>
-                  ref.read(chatDrawerTabProvider.notifier).state = tab,
-              onToggleEditing: () =>
-                  ref.read(chatDrawerEditingProvider.notifier).state = !editing,
-            ),
+      header: _ChatDrawerHeader(
+        order: order,
+        active: tab,
+        editing: editing,
+        onTabChanged: (tab) =>
+            ref.read(chatDrawerTabProvider.notifier).state = tab,
+        onToggleEditing: () =>
+            ref.read(chatDrawerEditingProvider.notifier).state = !editing,
+      ),
       // IndexedStack, not a switcher that discards the hidden tab: Tools
       // computes prompt/token stats on build, and rebuilding it on every tab
       // flip would re-run that work for nothing.
       content: IndexedStack(
-        // The strip is the Tools tab's: its cards are the ones that open a
-        // screen beside it.
-        index: rail ? ChatDrawerTab.tools.index : tab.index,
+        index: tab.index,
         sizing: StackFit.expand,
         children: [
           MagicDrawerPanel(
             charId: widget.charId,
-            // The strip has nothing to edit, and its icons must still open.
-            editing: editing && !rail,
+            editing: editing,
             onEditingRequested: _startEditing,
             onClose: widget.onClose,
             onScrollToMessage: widget.onScrollToMessage,
             listLayout: widget.listLayout,
-            iconOnly: rail,
           ),
-          // Not built for the strip: never shown there, an IndexedStack would
-          // still lay it out, and its rows do not fit a strip's width.
-          if (!rail)
-            QuickRepliesPanel(
-              charId: widget.charId,
-              editing: editing,
-              onEditingRequested: _startEditing,
-              onClose: widget.onClose,
-              beforeGeneration: widget.beforeGeneration,
-              listLayout: widget.listLayout,
-            ),
+          QuickRepliesPanel(
+            charId: widget.charId,
+            editing: editing,
+            onEditingRequested: _startEditing,
+            onClose: widget.onClose,
+            beforeGeneration: widget.beforeGeneration,
+            listLayout: widget.listLayout,
+          ),
         ],
       ),
     );
@@ -171,40 +150,34 @@ class _ChatDrawerHeader extends StatelessWidget {
       // instead of starting on its edge, which is what made the handle read as
       // a seam across the old full-width track.
       padding: const EdgeInsets.fromLTRB(20, 18, 14, 0),
-      child: LayoutBuilder(
-        // The desktop sidebar slides the list open from its icon strip; until
-        // the edit toggle fits there is nothing here to show.
-        builder: (context, constraints) => constraints.maxWidth < 60
-            ? const SizedBox.shrink()
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: GlazeTabBar(
-                      // Underline, not the app-default pill: this strip heads the
-                      // panel rather than sitting inside it, and a filled accent
-                      // segment outweighed every card it was introducing.
-                      style: GlazeTabBarStyle.underline,
-                      tabs: [
-                        for (final tab in order)
-                          tab == ChatDrawerTab.tools
-                              ? GlazeTabItem(
-                                  label: 'drawer_tab_tools'.tr(),
-                                  icon: Icons.auto_awesome,
-                                )
-                              : GlazeTabItem(
-                                  label: 'drawer_tab_actions'.tr(),
-                                  icon: Icons.bolt,
-                                ),
-                      ],
-                      activeIndex: order.indexOf(active),
-                      onChanged: (i) => onTabChanged(order[i]),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _EditToggle(editing: editing, onTap: onToggleEditing),
-                ],
-              ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Flexible(
+            child: GlazeTabBar(
+              // Underline, not the app-default pill: this strip heads the
+              // panel rather than sitting inside it, and a filled accent
+              // segment outweighed every card it was introducing.
+              style: GlazeTabBarStyle.underline,
+              tabs: [
+                for (final tab in order)
+                  tab == ChatDrawerTab.tools
+                      ? GlazeTabItem(
+                          label: 'drawer_tab_tools'.tr(),
+                          icon: Icons.auto_awesome,
+                        )
+                      : GlazeTabItem(
+                          label: 'drawer_tab_actions'.tr(),
+                          icon: Icons.bolt,
+                        ),
+              ],
+              activeIndex: order.indexOf(active),
+              onChanged: (i) => onTabChanged(order[i]),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _EditToggle(editing: editing, onTap: onToggleEditing),
+        ],
       ),
     );
   }

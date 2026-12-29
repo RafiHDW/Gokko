@@ -17,7 +17,7 @@ import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/theme/banner_crop.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../../shared/widgets/banner_crop_sheet.dart';
@@ -31,16 +31,14 @@ import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../lorebooks/widgets/character_lorebooks_field.dart';
 
-/// Opens the editor for character [charId]: on desktop in a floating window of
-/// its own, which leaves the rest of the app usable and can sit beside other
-/// editors (opening one already open brings it to the front); on phones as the
-/// editor's route.
+/// Opens the editor for character [charId]: on desktop as a docked
+/// page, on phones as the editor's route.
 Future<void> openCharacterEditor(BuildContext context, String charId) async {
   final view = Uri(
     path: 'character-editor',
     queryParameters: {'id': charId},
   ).toString();
-  if (floatOnDesktop(context, view)) return;
+  if (openDocked(context, view)) return;
   await context.push<void>('/character/$charId/edit');
 }
 
@@ -51,7 +49,7 @@ Future<void> openCharacterCreator(BuildContext context) async {
     path: 'character-editor',
     queryParameters: {'new': generateId()},
   ).toString();
-  if (floatOnDesktop(context, view)) return;
+  if (openDocked(context, view)) return;
   await context.push<void>('/character/create');
 }
 
@@ -263,7 +261,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
 
   void _goBack() {
     // A desktop window: close it.
-    if (popDesktopWindow(context)) return;
+    if (popDockedPage(context)) return;
     if (context.canPop()) {
       context.pop();
     } else {

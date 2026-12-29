@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../shell/desktop/desktop_floating_provider.dart';
+import '../shell/desktop/workspace/docked_pages_provider.dart';
 import '../shell/shell_header_provider.dart';
 import '../shell/title_bar_header.dart';
 import '../theme/app_colors.dart';
@@ -155,7 +155,7 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
     final fallbackBack =
         widget.onBack ?? () => Navigator.of(context).maybePop();
     void backHandler() {
-      if (inWindow && popDesktopWindow(context)) return;
+      if (inWindow && popDockedPage(context)) return;
       fallbackBack();
     }
 
@@ -416,11 +416,6 @@ class GlazeAppBar extends ConsumerWidget {
   /// Outline of the bar; all four sides when null.
   final BoxBorder? border;
 
-  /// False drops the leading slot — back button, [leading] or logo — and the
-  /// title starts at the edge gutter. For a header whose back button is drawn
-  /// beside it: a desktop sidebar panel's, at the top of the strip.
-  final bool showLeading;
-
   /// Called on a tap on the plain-text [title]; ignored with [titleWidget].
   final VoidCallback? onTitleTap;
 
@@ -440,7 +435,6 @@ class GlazeAppBar extends ConsumerWidget {
     this.blurViaWebView = false,
     this.backdropKey,
     this.border,
-    this.showLeading = true,
     this.flat = false,
   });
 
@@ -453,13 +447,13 @@ class GlazeAppBar extends ConsumerWidget {
           height: 56,
           child: Row(
             children: [
-              if (showLeading && showBack)
+              if (showBack)
                 IconButton(
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   onPressed: onBack ?? () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              else if (showLeading && leading != null)
+              else if (leading != null)
                 leading!,
               Expanded(
                 child:
@@ -498,10 +492,8 @@ class GlazeAppBar extends ConsumerWidget {
           children: [
             // Left: back button OR logo
             SizedBox(
-              width: showLeading ? 52 : 16,
-              child: !showLeading
-                  ? null
-                  : showBack
+              width: 52,
+              child: showBack
                   ? IconButton(
                       tooltip: MaterialLocalizations.of(
                         context,

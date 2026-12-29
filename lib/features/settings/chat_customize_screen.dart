@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/messenger_palette.dart';
@@ -26,7 +26,7 @@ import 'widgets/settings_content.dart';
 import 'widgets/theme_color_picker.dart';
 
 Future<void> openChatCustomize(BuildContext context) async {
-  if (floatOnDesktop(context, 'chat-customize', push: true)) return;
+  if (openDocked(context, 'chat-customize')) return;
   await Navigator.of(context, rootNavigator: true).push<void>(
     glazePageRoute<void>(builder: (_) => const ChatCustomizeScreen()),
   );
@@ -74,7 +74,7 @@ class ChatCustomizeScreen extends ConsumerWidget {
       extendBodyBehindHeader: true,
       showBackground: false,
       onBack: () {
-        if (!popDesktopWindow(context)) Navigator.pop(context);
+        if (!popDockedPage(context)) Navigator.pop(context);
       },
       body: SettingsContent(
         child: Padding(

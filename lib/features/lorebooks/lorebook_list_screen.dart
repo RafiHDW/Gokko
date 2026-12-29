@@ -6,7 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../core/import/st_lorebook_importer.dart';
 import '../../core/models/folder.dart';
@@ -157,7 +157,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       return;
     }
     if (widget.startExpanded) {
-      closeExpandedToolScreen(context, ref);
+      closeExpandedToolScreen(context);
     } else {
       Navigator.of(context).pop();
     }

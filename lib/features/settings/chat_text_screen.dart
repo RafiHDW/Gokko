@@ -4,7 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/google_font_cache_service.dart';
@@ -21,7 +21,7 @@ import 'widgets/settings_content.dart';
 import 'widgets/theme_color_picker.dart';
 
 Future<void> openChatText(BuildContext context) async {
-  if (floatOnDesktop(context, 'chat-text', push: true)) return;
+  if (openDocked(context, 'chat-text')) return;
   await Navigator.of(
     context,
     rootNavigator: true,
@@ -94,7 +94,7 @@ class ChatTextScreen extends ConsumerWidget {
       extendBodyBehindHeader: true,
       showBackground: false,
       onBack: () {
-        if (!popDesktopWindow(context)) Navigator.pop(context);
+        if (!popDockedPage(context)) Navigator.pop(context);
       },
       body: SettingsContent(
         child: Padding(

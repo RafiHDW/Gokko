@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/ui_scale.dart';
 import 'menu_group.dart';
@@ -15,8 +14,7 @@ import 'menu_group.dart';
 /// row is active or picked.
 ///
 /// Where [menuRowsFlat] the row drops its card: no margin, no rounding,
-/// no rule, and the highlight drawn as a fill. A sidebar panel adds a bar down
-/// the leading edge.
+/// no rule, and the highlight drawn as a fill.
 class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   /// Leading mark, usually a 32 px icon tile. Omitted when null.
   final Widget? leading;
@@ -73,9 +71,8 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   Widget build(BuildContext context) {
     final highlighted = selected || isActive;
     final idleBorder = accent ?? context.cs.outlineVariant;
-    // Full width on a phone the row is a Material list tile; in a panel or a
-    // card it stays compact.
-    final roomy = menuRowsFlat(context) && !inSidebarPanel(context);
+    // Full width the row is a Material list tile; in a card it stays compact.
+    final roomy = menuRowsFlat(context);
 
     final content = child != null
         ? child!
@@ -124,11 +121,8 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
       ],
     );
 
-    if (menuRowsFlat(context)) {
+    if (roomy) {
       final primary = context.cs.primary;
-      // The bar down the edge belongs to the sidebar; a full-width list marks
-      // the row with its fill alone.
-      final bar = inSidebarPanel(context);
       return TweenAnimationBuilder<double>(
         tween: Tween<double>(end: highlighted ? 1.0 : 0.0),
         duration: const Duration(milliseconds: 150),
@@ -138,7 +132,7 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
           onTap: onTap,
           onLongPress: onLongPress,
           child: Padding(
-            // Flat, the text lines up with every other row of the panel.
+            // Flat, the text lines up with every other row of the page.
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: row,
           ),
@@ -147,7 +141,7 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
           color: primary.withValues(alpha: 0.12 * t),
           accent: Color.lerp(
             accent?.withValues(alpha: 0.6) ?? Colors.transparent,
-            bar ? primary : accent ?? Colors.transparent,
+            accent ?? Colors.transparent,
             t,
           ),
           child: child!,

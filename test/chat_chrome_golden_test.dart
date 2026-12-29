@@ -136,7 +136,6 @@ void main() {
           left: 0,
           right: 0,
           child: ChatPageHeader(
-            desktop: false,
             blurViaWebView: false,
             onBack: () {},
             title: searching
@@ -156,19 +155,9 @@ void main() {
                     ),
                   ),
             actions: [
-              ChatHeaderSwitchPill(
-                icon: Icons.description_outlined,
-                label: 'Default',
-                tooltip: 'Preset',
-                iconOnly: true,
-                flat: true,
-                onTap: () {},
-              ),
-              ChatHeaderSwitchPill(
-                icon: Icons.cloud_outlined,
-                label: 'Connection',
-                tooltip: 'Connection',
-                iconOnly: true,
+              ChatHeaderIconButton(
+                icon: Icons.more_vert_rounded,
+                tooltip: 'Menu',
                 flat: true,
                 onTap: () {},
               ),

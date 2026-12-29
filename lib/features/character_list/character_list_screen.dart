@@ -7,14 +7,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/shell/header_scroll_hider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/phone_landscape.dart';
 import '../../shared/shell/scroll_to_top.dart';
 import '../../shared/shell/shell_header_provider.dart';
-import '../../shared/shell/title_bar_header.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
@@ -59,18 +57,11 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
   bool _searchOpen = false;
   String _search = '';
 
-  /// Under the app's title bar (Windows desktop) the search is not an icon in
-  /// the header but a strip that always leads the column. Kept up to date by
-  /// [didChangeDependencies].
-  bool _searchInStrip = false;
-
-  /// In the rebuilt desktop layout, whose header has room for Add as well.
-  bool _workspace = false;
-
   /// One per tab, so a re-tap scrolls the open tab and no other.
   final _scrolls = <String, ScrollController>{};
   final _headerScrollHider = HeaderScrollHider();
   bool _landscape = false;
+  bool _desktop = false;
 
   String? _lastOpenedInitialCharacterId;
   bool _openingInitialCharacter = false;
@@ -93,15 +84,13 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // The window crossing between the desktop and mobile layouts moves this
-    // screen in or out of the title bar with its state kept; the published
-    // header has to follow, or the mobile header comes up without its search.
-    _workspace = ref.read(newDesktopLayoutProvider) && isDesktopLayout(context);
-    final inStrip = TitleBarHeaderScope.of(context) && !_workspace;
+    // Turning a phone sideways starts from a visible header, and the desktop
+    // layout's header has an Add of its own.
     final landscape = isPhoneLandscape(context);
-    if (inStrip != _searchInStrip || landscape != _landscape) {
-      _searchInStrip = inStrip;
+    final desktop = isDesktopLayout(context);
+    if (landscape != _landscape || desktop != _desktop) {
       _landscape = landscape;
+      _desktop = desktop;
       // Deferred: the registry cannot change while the tree is building.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -203,7 +192,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
 
   @override
   ShellHeaderConfig buildShellHeader() {
-    final searchInTitle = _searchOpen && !_searchInStrip;
+    final searchInTitle = _searchOpen;
     return ShellHeaderConfig(
       flat: true,
       title: 'header_characters'.tr(),
@@ -223,7 +212,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
             onPressed: _clearSearch,
             icon: const Icon(Icons.close_rounded),
           )
-        else if (!_searchInStrip)
+        else
           IconButton(
             tooltip: MaterialLocalizations.of(context).searchFieldLabel,
             onPressed: _openSearch,
@@ -246,7 +235,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
           onPressed: _showMenu,
           icon: const Icon(Icons.more_vert_rounded),
         ),
-        if (_workspace)
+        if (isDesktopLayout(context))
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 8),
             child: GlazeActionButton(
@@ -461,13 +450,6 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildTopBarSpace(context),
-                  if (_searchInStrip)
-                    LibrarySearchStrip(
-                      controller: _searchCtrl,
-                      focusNode: _searchFocus,
-                      onChanged: _onSearchChanged,
-                      onClear: _closeSearch,
-                    ),
                   _buildTabRow(context, tabs, tab),
                   Divider(height: 1, color: context.cs.outlineVariant),
                   Expanded(
@@ -520,27 +502,13 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     List<LibraryTab> tabs,
     LibraryTab tab,
   ) {
-    final tabBar = LibraryTabBar(
+    return LibraryTabBar(
       tabs: tabs,
       activeIndex: tabs.indexOf(tab),
       onSelected: (t) => _selectTab(t.id),
       onMenu: _showTabMenu,
       onNewFolder: () =>
           promptCreateFolder(context, ref, onCreated: _selectTab),
-    );
-    if (!isDesktopLayout(context) || _workspace) return tabBar;
-    return Row(
-      children: [
-        Expanded(child: tabBar),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
-          child: GlazeActionButton(
-            icon: Icons.add_rounded,
-            label: 'btn_add'.tr(),
-            onTap: _addCharacter,
-          ),
-        ),
-      ],
     );
   }
 

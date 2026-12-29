@@ -24,27 +24,22 @@ List<SettingsSection> appSettingsGroups({
 }) => [
   (
     label: 'settings_group_chat'.tr(),
-    icon: Icons.forum_outlined,
     child: ChatGroup(settings: settings, highlightId: highlightId),
   ),
   (
     label: 'settings_group_input'.tr(),
-    icon: Icons.keyboard_outlined,
     child: InputGroup(settings: settings, highlightId: highlightId),
   ),
   (
     label: 'settings_group_performance'.tr(),
-    icon: Icons.speed_rounded,
     child: PerformanceGroup(settings: settings, highlightId: highlightId),
   ),
   (
     label: 'settings_group_general'.tr(),
-    icon: Icons.tune_rounded,
     child: _GeneralGroup(settings: settings, highlightId: highlightId),
   ),
   (
     label: 'settings_group_advanced'.tr(),
-    icon: Icons.science_outlined,
     child: AdvancedGroup(
       settings: settings,
       highlightId: highlightId,

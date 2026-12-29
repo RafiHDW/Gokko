@@ -71,8 +71,12 @@ void main() {
     expect(find.byType(CharacterEditorScreen), findsNothing);
     expect(profile, findsOneWidget);
 
+    // Both go at once when another tab is picked.
+    unawaited(openCharacterEditor(t.element(profile), 'c0'));
+    await app.settle();
     await app.tap(inNav('Browse'));
     await app.settle();
+    expect(find.byType(CharacterEditorScreen), findsNothing);
     expect(profile, findsNothing);
     expect(path(app), '/browse');
     expect(app.container.read(placedPagesProvider), isEmpty);

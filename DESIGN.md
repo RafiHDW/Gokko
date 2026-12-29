@@ -29,7 +29,7 @@ Sizes are logical pixels at the default interface size.
 | The screen is… | Pattern | Model to copy |
 |---|---|---|
 | A page of links | Quiet groups of rows | More |
-| A page of options | Quiet groups of controls, section rail on desktop | Gokko Settings, Appearance |
+| A page of options | Quiet groups of controls | Gokko Settings, Appearance |
 | A list the user manages | Edge-to-edge rows, `GlazeListScreen` | Presets list |
 | An editor for one item | Quiet groups of fields, same as a settings page | None yet; build it from the settings pattern |
 | A menu, a confirm or 1–3 fields | `GlazeBottomSheet` | Chat session actions |
@@ -52,7 +52,7 @@ on one screen.
 |---|---|---|
 | Control | 10 | Inputs, selectors, small tiles |
 | Card | 16 | Quiet groups, image cards |
-| Sheet | 22 | Top corners of sheets, floating windows |
+| Sheet | 22 | Top corners of sheets, dialogs |
 | Pill | 999 | Buttons, chips, search bar, composer |
 
 Take these from `ui_scale.dart`, never as literals: the user can scale corner
@@ -104,7 +104,7 @@ One header for every page and sheet: the **flat header**.
 - Plain arrow in the normal text colour, then the title aligned left.
 - Up to three actions at the end, each 44 × 44. Anything more goes under ⋮.
 - Content never shows through behind the title while scrolling.
-- **Arrow** = go back one level. **X** = close a floating window or a login
+- **Arrow** = go back one level. **X** = close a dialog or a login
   page. Never both, never two back buttons.
 - No header check mark: changes save as you make them (section 8).
 
@@ -168,8 +168,12 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 - `GlazeBottomSheet` for a menu, a confirm or a short form. Its height follows
   the content.
 - `SheetView` for anything with its own scrolling content or tabs.
-- Max width 640. On desktop, `showGlazePage` opens a floating window instead.
-- One title bar per window. If the window has one, the page inside has none.
+- Max width 640.
+- On desktop nothing floats. `showGlazePage` and `showGlazeSheet` open a page
+  where the user is (section 13), with an arrow back. Only a quick pick that
+  closes on choice stays a dialog, centred over a dimmed page
+  (`windowDialog: true`).
+- One title row per page. If the frame draws one, the page inside has none.
 - Confirm in a sheet, never in an alert dialog. Name the thing being deleted.
 - Do not open a sheet from a sheet from a sheet: two levels at most.
 - In a menu sheet: common actions first, destructive last, at most seven rows.
@@ -198,16 +202,30 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 
 ## 13. Phone and desktop
 
-The breakpoint is 768.
+The desktop layout starts at 720 wide on a computer. A tablet has it while it
+is held sideways; phones, and tablets held upright, have the phone layout.
 
 | | Phone | Desktop |
 |---|---|---|
-| Navigation | Bottom bar, five tabs | Same five as pills in the title bar |
-| Settings | One continuous list | 220 rail on the left, content at the side |
+| Navigation | Bottom bar, five tabs | Sidebar on the left, full height, with recent chats |
+| Settings, Setup | A list, then its page | The list stays, the open item beside it |
 | Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar replaces the list controls |
-| Pages over a chat | Full page or sheet | Right panel or floating window |
-| Content width | Full, minus gutters | At most 900 (1152 with the rail) |
+| Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |
+| Other pages opened from a page | Full page or sheet | Take that page's place until left |
+| Content width | Full, minus gutters | See below |
+
+**Desktop widths.** Big screens get more columns, never wider lines.
+
+- Sidebar: 228, or 280 from 1900 wide. It folds to an 80 rail of icons, on its
+  own below 1100.
+- Lists beside their open item: 272 to 360. The item: 752, starting at the
+  list's edge.
+- Chat: one centred column, 680 unless the user sets another. It does not move
+  when the tools open, if there is room.
+- Character editor: 960. Characters and Browse fill the width with cards.
+
+**On both:**
 
 - Same order, names and options on both. Only the arrangement changes.
 - Desktop shows one way back, not a title-bar button and a page arrow.

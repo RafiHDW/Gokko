@@ -20,15 +20,12 @@ class ChatHistoryList extends ConsumerStatefulWidget {
     this.selectable = false,
     this.onPick,
     this.excludedSessionIds = const {},
-    this.embedded = false,
-    this.activeId,
   });
 
   final String searchQuery;
   final double topPadding, bottomPadding;
   final ScrollController? controller;
-  final bool selectable, embedded;
-  final String? activeId;
+  final bool selectable;
   final ValueChanged<ChatSessionInfo>? onPick;
   final Set<String> excludedSessionIds;
 
@@ -107,8 +104,6 @@ class _ChatHistoryListState extends ConsumerState<ChatHistoryList> {
                 return HistoryRow(
                   key: row.key,
                   entry: row,
-                  embedded: widget.embedded,
-                  activeId: widget.activeId,
                   selectable: widget.selectable,
                   onPick: widget.onPick,
                   toggleGroup: () => setState(() {

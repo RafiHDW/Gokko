@@ -336,7 +336,10 @@ class StreamGenerationService {
         reasoningHistoryCount: apiConfig.reasoningHistoryCount,
         noAssistant: noAssistant,
       );
-      final previousApiMessages = _lastRequests.replace(session.id, apiMessages);
+      final previousApiMessages = _lastRequests.replace(
+        session.id,
+        apiMessages,
+      );
       _log(
         'base prompt ready char=$_charId session=${session.id} '
         'messages=${apiMessages.length} model=${apiConfig.model} '

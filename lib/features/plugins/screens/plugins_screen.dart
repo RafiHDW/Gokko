@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
@@ -35,10 +35,10 @@ import 'plugin_detail_screen.dart';
 import 'plugin_hub_link_offer.dart';
 import 'plugin_hub_sheet.dart';
 
-/// Opens the plugin list: a floating window on desktop, a pushed route on
+/// Opens the plugin list: a docked page on desktop, a pushed route on
 /// phones.
 Future<void> openPluginsScreen(BuildContext context) async {
-  if (floatOnDesktop(context, 'plugins', push: true)) return;
+  if (openDocked(context, 'plugins')) return;
   await Navigator.of(
     context,
     rootNavigator: true,

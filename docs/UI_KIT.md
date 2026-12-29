@@ -83,6 +83,23 @@ The same widget also renders as a full-screen route (it detects whether it is
 inside a `ModalBottomSheetRoute`), which is why sheets and pushed sub-screens
 share one class.
 
+### On desktop
+
+Nothing floats there. Which call to use:
+
+- **`openDocked(context, 'view-id')`** or `goOrDock` for a page with an id in
+  `dockedViews` (`shell/desktop/workspace/docked_pages_provider.dart`). It
+  stands beside the Settings or preset list, beside the chat, or over the page
+  it came from. It returns false on phones, where the caller opens the route or
+  the sheet.
+- **`showGlazeSheet` / `showGlazePage`** for everything else. On desktop they
+  open as a page in place, with an arrow back.
+- **`showGlazeSheet(windowDialog: true)`** only for a quick pick that closes
+  on choice: a fixed dialog in the middle of a dimmed page.
+
+To leave from inside a screen, call `closeSheet(context)`: it works for a sheet,
+a docked page and a route alike.
+
 ### The header
 
 `SheetView` and `GlazeScaffold` draw the same flat header: page background, plain
@@ -90,8 +107,8 @@ arrow, actions in the normal text colour. A page's title is 22 and a sheet's 18,
 so a title with a help button beside it is a `HeaderTitle` (`header_title.dart`),
 which takes the size of the header it is in. Never style a title by hand.
 
-On a page and in a desktop window the body stops at 900 (`ContentWidth`) while
-the header runs across. A screen with its own wide layout passes
+On a page the body stops at 900 (`ContentWidth`), or at the width the desktop
+layout gives a docked page (`PaneContent`), while the header runs across. A screen with its own wide layout passes
 `maxBodyWidth: double.infinity`.
 
 ### The header inset
@@ -148,7 +165,7 @@ the whole body above the keyboard, so a body that insets itself by
   4.5:1 on the neutral surfaces without changing the saved swatch.
 - Read the accent from `context.cs`, not from the theme preset: a character's
   profile and chat may be drawn in the accent of its portrait (`CharacterColors`).
-  Something handed to the title bar or a window's bar is drawn outside that
+  Something handed to the desktop page header is drawn outside that
   theme and has to bring its color along.
 - Use the radius constants in `lib/shared/theme/ui_scale.dart` for
   controls (10), cards (16), and sheets (22). `GlassSurface` applies the

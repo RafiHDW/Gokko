@@ -9,9 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../core/models/folder.dart';
 import '../../core/models/item_edits.dart';
 import '../../core/models/preset.dart';
@@ -153,7 +153,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
   void _goBackFromList() {
     if (widget.startExpanded) {
-      closeExpandedToolScreen(context, ref);
+      closeExpandedToolScreen(context);
     } else {
       Navigator.of(context).pop();
     }
@@ -2004,17 +2004,16 @@ class _RegexScriptEditorState extends ConsumerState<_RegexScriptEditor> {
   }
 }
 
-// ── Desktop window ─────────────────────────────────────────────────────────────
+// ── Desktop page ───────────────────────────────────────────────────────────────
 
-/// Opens script [scriptId]'s editor in a desktop floating window of its own
-/// (opening one already open brings it to the front).
+/// Opens script [scriptId]'s editor as a docked desktop page.
 void openRegexEditorWindow(
   BuildContext context,
   String scriptId,
   RegexScope scope, {
   String? presetId,
 }) {
-  floatOnDesktop(
+  openDocked(
     context,
     Uri(
       path: 'regex-editor',
@@ -2027,7 +2026,7 @@ void openRegexEditorWindow(
   );
 }
 
-/// A regex script's editor in a desktop floating window (`regex-editor`). It
+/// A regex script's editor as a docked desktop page (`regex-editor`). It
 /// reads the script from where it lives and writes edits back there, so it
 /// needs nothing from the list it was opened from.
 class RegexEditorWindow extends ConsumerStatefulWidget {

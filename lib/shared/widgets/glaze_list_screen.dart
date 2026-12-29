@@ -45,8 +45,7 @@ class GlazeListSelection {
 /// * While [selection] is set the selection bar takes over: in the header on
 ///   desktop (in the controls' place), floating over the list on phones.
 /// * The add action is a floating button on phones; on desktop it moves into
-///   the header (the sidebar panel's app bar, or the window's title bar), so
-///   nothing floats over the list there.
+///   the header, so nothing floats over the list there.
 /// * While [editing], the list's chrome steps aside: [editorHeaderBottom],
 ///   [editorActions] and [editorFab] are the editor's own.
 ///

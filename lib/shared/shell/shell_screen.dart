@@ -60,7 +60,7 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     });
   }
 
-  /// Publishes the shell so widgets outside it (the desktop sidebars) can
+  /// Publishes the shell so widgets outside it (the desktop sidebar) can
   /// drive branch navigation. Deferred: mutating a provider during build is
   /// forbidden.
   void _publishShell() {

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/diagnostics/app_log.dart';
 import '../../core/diagnostics/diagnostics_store.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
@@ -27,14 +27,13 @@ class LogViewerScreen extends ConsumerStatefulWidget {
   /// A route of its own under Logs (a window view on desktop), so it gets the
   /// shell header — the file name and the copy / share actions — rather than
   /// sitting under the Logs screen's.
-  static void open(BuildContext context, DiagnosticsFile file) => goOrFloat(
+  static void open(BuildContext context, DiagnosticsFile file) => goOrDock(
     context,
     Uri(path: 'log-view', queryParameters: {'path': file.path}).toString(),
     route: Uri(
       path: '/settings/about/logs/view',
       queryParameters: {'path': file.path},
     ).toString(),
-    push: true,
   );
 
   @override

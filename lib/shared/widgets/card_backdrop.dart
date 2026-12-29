@@ -72,7 +72,7 @@ class CardBackdrop extends StatefulWidget {
   /// Closes any enclosing [CardBackdrop] for [child]: surfaces inside go back
   /// to their own [BackdropFilter]. Use it in anything that paints a surface of
   /// its own between the app background and its content — a sheet's fill, a
-  /// floating window, a scrim.
+  /// window, a scrim.
   static Widget closed({Key? key, required Widget child}) =>
       _CardBackdropScope(key: key, data: null, child: child);
 

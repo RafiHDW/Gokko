@@ -209,7 +209,7 @@ Color _borderFor(Color bg, bool isDark) {
 ///
 /// Phones are narrower than this, so the cap only takes effect on tablets and
 /// desktop, where a full-width sheet reads as a mobile app pretending to be a
-/// desktop one. Matches the desktop right sidebar's usable width band.
+/// desktop one.
 const BoxConstraints kSheetMaxWidthConstraints = BoxConstraints(maxWidth: 640);
 
 /// Hand pointer while a control is enabled, plain arrow while disabled.

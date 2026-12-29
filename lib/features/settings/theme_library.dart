@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/folder.dart';
 import '../../core/state/folder_provider.dart';
 import '../../shared/state/preset_sort.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
@@ -31,7 +31,7 @@ import 'theme_preset_sort.dart';
 import 'widgets/theme_preset_tile.dart';
 
 Future<void> openThemeLibrary(BuildContext context) async {
-  if (floatOnDesktop(context, 'theme-library', push: true)) return;
+  if (openDocked(context, 'theme-library')) return;
   await Navigator.of(
     context,
     rootNavigator: true,
@@ -126,7 +126,7 @@ class _ThemeLibraryState extends ConsumerState<ThemeLibrary>
       _leaveFolder();
       return;
     }
-    if (!popDesktopWindow(context)) Navigator.pop(context);
+    if (!popDockedPage(context)) Navigator.pop(context);
   }
 
   String? _folderName(String id) {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../../shared/shell/phone_landscape.dart';
 import '../../settings/app_settings_provider.dart';
 
@@ -14,9 +13,7 @@ final desktopChatColumnProvider = Provider<double>((ref) {
   final saved =
       ref.watch(appSettingsProvider.select((s) => s.value?.chatMaxWidth)) ?? 0;
   final untouched = saved == const AppSettings().chatMaxWidth;
-  return ref.watch(newDesktopLayoutProvider) && untouched
-      ? kWorkspaceChatColumn
-      : saved;
+  return untouched ? kWorkspaceChatColumn : saved;
 });
 
 /// Caps the chat column's width on desktop and lets it be dragged by its edges.
@@ -34,8 +31,7 @@ final desktopChatColumnProvider = Provider<double>((ref) {
 /// column inside the page. The child reads the cap from [ChatColumnScope] and
 /// narrows what it lays over the WebView (the input bar, the buttons) to match.
 ///
-/// The rebuilt desktop layout starts from [kWorkspaceChatColumn] instead of the
-/// old default; a width the user dragged to is kept.
+/// It starts from [kWorkspaceChatColumn]; a width the user dragged to is kept.
 class ChatColumnWidth extends ConsumerStatefulWidget {
   final Widget child;
 

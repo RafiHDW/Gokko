@@ -3,17 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_sheet_provider.dart';
 import 'package:glaze_flutter/shared/shell/shell_header_provider.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_background.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_scaffold.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_sheet.dart';
 import 'package:glaze_flutter/shared/widgets/sheet_view.dart';
 
-/// The desktop floating window draws its own title bar, so a [SheetView] shown
+/// A docked desktop page's frame draws the title row, so a [SheetView] shown
 /// inside it (Cloud sync, Backups) must not draw a second header below that
-/// bar — it hands its title and actions to the window instead. The right
-/// sidebar has no title bar and its panels keep their own headers.
+/// row: it hands its title and actions to the frame instead. A host without
+/// chrome leaves the header alone.
 Widget _host({
   required bool hasChrome,
   List<SheetViewAction> actions = const [],
@@ -109,11 +108,11 @@ void main() {
     expect(_chromeClaim(tester), isNull);
   });
 
-  // A sheet hosted in the right sidebar fills a fixed column, so its header
-  // runs edge to edge with square corners like the desktop shell's tab header.
+  // A sheet hosted outside the branches fills a fixed column, so its header
+  // runs edge to edge with square corners.
   // The inset, 20px-rounded pill is the phone treatment and read as a bar
   // floating loose inside the column.
-  testWidgets('a sheet hosted in the sidebar draws a flush header', (
+  testWidgets('a sheet hosted in a column draws a flush header', (
     tester,
   ) async {
     await tester.pumpWidget(_host(hasChrome: false));
@@ -127,86 +126,6 @@ void main() {
     final bar = tester.getRect(find.byType(GlazeAppBar));
     expect(bar.left, moreOrLessEquals(host.left, epsilon: 0.5));
     expect(bar.right, moreOrLessEquals(host.right, epsilon: 0.5));
-  });
-
-  // A panel's back button is drawn over the strip beside it (Vue's sheet
-  // header ran across the strip), so the panel's own header draws none and
-  // hands the strip its back step instead.
-  group('in a sidebar panel', () {
-    Future<SidebarPanelBack> pumpPanel(
-      WidgetTester tester, {
-      VoidCallback? onBack,
-      VoidCallback? onClose,
-    }) async {
-      final back = SidebarPanelBack();
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: ThemeData.dark(),
-            home: Scaffold(
-              body: DetachedShellHost(
-                child: SidebarPanelScope(
-                  onClose: onClose ?? () {},
-                  back: back,
-                  child: SheetView(
-                    title: 'Memory',
-                    onBack: onBack,
-                    body: const Text('sheet body'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      return back;
-    }
-
-    testWidgets('the header has no back button and no logo slot', (
-      tester,
-    ) async {
-      await pumpPanel(tester);
-
-      expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
-      // The title starts at the edge gutter, not after an empty 52px slot.
-      final bar = tester.getRect(find.byType(GlazeAppBar));
-      final title = tester.getRect(find.text('Memory'));
-      expect(title.left - bar.left, moreOrLessEquals(16, epsilon: 0.5));
-    });
-
-    testWidgets('the strip runs the sheet back step', (tester) async {
-      var steps = 0;
-      var closes = 0;
-      final back = await pumpPanel(
-        tester,
-        onBack: () => steps++,
-        onClose: () => closes++,
-      );
-
-      back.run(() => fail('the sheet claimed the back step'));
-      expect(steps, 1);
-      expect(closes, 0);
-    });
-
-    testWidgets('without a back step of its own, back closes the panel', (
-      tester,
-    ) async {
-      var closes = 0;
-      final back = await pumpPanel(tester, onClose: () => closes++);
-
-      back.run(() => fail('the sheet claimed the back step'));
-      expect(closes, 1);
-    });
-
-    testWidgets('the claim goes with the sheet', (tester) async {
-      final back = await pumpPanel(tester);
-      await tester.pumpWidget(const SizedBox());
-
-      var fallbacks = 0;
-      back.run(() => fallbacks++);
-      expect(fallbacks, 1);
-    });
   });
 
   testWidgets('an ordinary route keeps the inset pill header', (tester) async {

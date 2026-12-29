@@ -11,7 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/folder.dart';
 import '../../core/services/file_export_service.dart';
 import '../../core/state/folder_provider.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -206,9 +206,8 @@ mixin ThemePresetActions on ConsumerState<ThemeLibrary> {
   /// The library may have been opened from there or from a search hit, so the
   /// page is brought up either way.
   void _openAppearance() {
-    final windows = ref.read(desktopWindowsProvider.notifier);
-    if (popDesktopWindow(context)) {
-      windows.open('theme-settings');
+    if (popDockedPage(context)) {
+      openDocked(context, 'theme-settings');
       return;
     }
     final router = GoRouter.of(context);

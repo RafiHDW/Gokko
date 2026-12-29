@@ -34,7 +34,7 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
-/// Marks a page of the rebuilt desktop layout whose lists and forms start at
+/// Marks a page of the desktop layout whose lists and forms start at
 /// its edge and stop at [maxWidth], next to the list they were opened from,
 /// instead of sitting in the middle of the room that is left.
 class PaneContent extends InheritedWidget {

@@ -52,15 +52,12 @@ class HistoryRow extends ConsumerWidget {
   const HistoryRow({
     super.key,
     required this.entry,
-    required this.embedded,
-    required this.activeId,
     required this.selectable,
     required this.onPick,
     required this.toggleGroup,
   });
   final HistoryEntry entry;
-  final bool embedded, selectable;
-  final String? activeId;
+  final bool selectable;
   final ValueChanged<ChatSessionInfo>? onPick;
   final VoidCallback toggleGroup;
 
@@ -74,11 +71,6 @@ class HistoryRow extends ConsumerWidget {
     final generating = ref.watch(generatingSessionsProvider.select(matches));
     final unread =
         !generating && ref.watch(unreadSessionsProvider.select(matches));
-    final active =
-        activeId != null &&
-        (ids == null
-            ? info.sessionId == activeId
-            : !entry.expanded && ids.contains(activeId));
     final selecting =
         selectable &&
         ref.watch(chatHistorySelectionProvider.select((s) => s.active));
@@ -123,35 +115,30 @@ class HistoryRow extends ConsumerWidget {
 
     final cs = context.cs;
     final sub = group == null ? sessionTitle(info) : _groupTitle(group);
-    final highlighted = active || selected;
     return LayoutBuilder(
       builder: (context, box) {
-        final strip = box.maxWidth < 120;
-        final narrow = box.maxWidth < 220;
         final art = HistoryPortrait(
           name: info.characterName,
           path: group == null
               ? info.avatarPath
               : info.groupAvatarPath ?? info.avatarPath,
-          width: embedded || narrow ? 34 : 42,
+          width: 42,
           selected: selected,
           unread: unread,
           generating: generating,
         );
-        final label = '${info.fullCharacterName}, $sub';
         final showGroupMenu =
-            entry.standaloneGroup && !selecting && onPick == null && !strip;
+            entry.standaloneGroup && !selecting && onPick == null;
         return Semantics(
           button: true,
-          selected: highlighted,
+          selected: selected,
           expanded: group == null ? null : entry.expanded,
           label: [
             if (entry.nested) info.characterName,
-            if (generating && strip) 'model_typing'.tr(),
             if (unread) 'character_unread_chat'.tr(),
           ].join(', '),
           child: Material(
-            color: highlighted
+            color: selected
                 ? cs.primary.withValues(alpha: .16)
                 : Colors.transparent,
             child: InkWell(
@@ -165,79 +152,59 @@ class HistoryRow extends ConsumerWidget {
                   border: BorderDirectional(
                     start: BorderSide(
                       width: 3,
-                      color: highlighted ? cs.primary : Colors.transparent,
+                      color: selected ? cs.primary : Colors.transparent,
                     ),
                   ),
                 ),
                 padding: EdgeInsetsDirectional.only(
-                  start: strip
-                      ? 0
-                      : entry.nested && !narrow
-                      ? embedded
-                            ? 14
-                            : 24
-                      : embedded
-                      ? 7
-                      : 13,
-                  end: strip || showGroupMenu
-                      ? 0
-                      : embedded
-                      ? 10
-                      : 16,
-                  top: embedded ? 7 : 9,
-                  bottom: embedded ? 7 : 9,
+                  start: entry.nested ? 24 : 13,
+                  end: showGroupMenu ? 0 : 16,
+                  top: 9,
+                  bottom: 9,
                 ),
-                child: strip
-                    ? Tooltip(
-                        message: label,
-                        child: Center(child: art),
-                      )
-                    : Row(
-                        children: [
-                          if (entry.nested && !narrow) ...[
-                            SizedBox(
-                              width: embedded ? 37 : 43,
-                              child: Icon(
-                                selected
-                                    ? Icons.check_circle_rounded
-                                    : Icons.subdirectory_arrow_right_rounded,
-                                size: 20,
-                                color: highlighted || unread
-                                    ? cs.primary
-                                    : cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ] else if (!narrow) ...[
-                            art,
-                            SizedBox(width: embedded ? 10 : 12),
-                          ],
-                          Expanded(
-                            child: _HistoryLabels(
-                              entry: entry,
-                              sub: sub,
-                              active: active,
-                              embedded: embedded,
-                              unread: unread,
-                              generating: generating,
-                              dateWidth: box.maxWidth * .3,
-                              narrow: narrow,
-                            ),
-                          ),
-                          if (showGroupMenu)
-                            IconButton(
-                              tooltip: MaterialLocalizations.of(
-                                context,
-                              ).moreButtonTooltip,
-                              onPressed: () =>
-                                  showHistoryGroupActions(context, ref, info),
-                              icon: Icon(
-                                Icons.more_vert_rounded,
-                                size: 19,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
+                child: Row(
+                  children: [
+                    if (entry.nested) ...[
+                      SizedBox(
+                        width: 43,
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.subdirectory_arrow_right_rounded,
+                          size: 20,
+                          color: selected || unread
+                              ? cs.primary
+                              : cs.onSurfaceVariant,
+                        ),
                       ),
+                    ] else ...[
+                      art,
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: _HistoryLabels(
+                        entry: entry,
+                        sub: sub,
+                        unread: unread,
+                        generating: generating,
+                        dateWidth: box.maxWidth * .3,
+                      ),
+                    ),
+                    if (showGroupMenu)
+                      IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).moreButtonTooltip,
+                        onPressed: () =>
+                            showHistoryGroupActions(context, ref, info),
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          size: 19,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -259,16 +226,13 @@ class _HistoryLabels extends StatelessWidget {
   const _HistoryLabels({
     required this.entry,
     required this.sub,
-    required this.active,
-    required this.embedded,
     required this.unread,
     required this.generating,
     required this.dateWidth,
-    required this.narrow,
   });
   final HistoryEntry entry;
   final String sub;
-  final bool active, embedded, unread, generating, narrow;
+  final bool unread, generating;
   final double dateWidth;
   @override
   Widget build(BuildContext context) {
@@ -291,18 +255,14 @@ class _HistoryLabels extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: entry.nested
-                      ? 14
-                      : embedded
-                      ? 15
-                      : 16,
+                  fontSize: entry.nested ? 14 : 16,
                   height: 1.25,
                   fontWeight: FontWeight.w500,
-                  color: active ? cs.primary : cs.onSurface,
+                  color: cs.onSurface,
                 ),
               ),
             ),
-            if (date != null && !narrow) ...[
+            if (date != null) ...[
               const SizedBox(width: 6),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: dateWidth),

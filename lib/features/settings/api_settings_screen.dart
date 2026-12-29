@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/api_config.dart';
 import '../../core/utils/error_format.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_error_block.dart';

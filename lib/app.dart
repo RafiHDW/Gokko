@@ -54,7 +54,6 @@ import 'features/chat/widgets/continue_failure_listener.dart';
 import 'shared/widgets/app_launch_splash.dart';
 import 'shared/shell/desktop/app_title_bar.dart';
 import 'shared/shell/desktop/desktop_layout_provider.dart';
-import 'shared/shell/desktop/desktop_glossary_popup.dart';
 import 'shared/widgets/build_watermark.dart';
 import 'shared/widgets/glaze_toast.dart' show toastOverlayKey;
 import 'shared/widgets/root_overlay.dart';
@@ -579,11 +578,11 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         // anchor (see [showDesktopPopup]).
         // Above the navigator, so routes outside the shell (dialogs, sheet
         // windows, root-pushed pages) know the layout too and open their
-        // sheets as windows on desktop.
+        // sheets the desktop way.
         return AppDesktopScope(
           child: PointerPositionTracker(
-            // The title bar and the glossary window sit outside the navigator;
-            // this gives their tooltips and text fields an overlay to open in.
+            // The title bar sits outside the navigator; this gives its
+            // tooltips an overlay to open in.
             child: RootOverlay(
               child: AppWindowFrame(
                 child: AppLaunchSplash(
@@ -591,10 +590,6 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
                   child: Stack(
                     children: [
                       Positioned.fill(child: appChild),
-                      // Above the router, so the glossary window a help tip opens
-                      // floats over every route, sheet and dialog rather than
-                      // being buried by the one it was opened from.
-                      const DesktopGlossaryPopup(),
                       const BuildWatermark(),
                     ],
                   ),

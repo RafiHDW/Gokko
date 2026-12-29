@@ -7,10 +7,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../core/import/silly_tavern_preset_parser.dart';
 import '../../core/models/preset.dart';
@@ -129,10 +128,9 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
   /// keeps rendering them, shrinking and untappable, until then.
   final Set<String> _exitingKeys = {};
 
-  /// The list is the narrow column of the rebuilt desktop layout, with the
-  /// open preset beside it.
-  bool get _besideEditor =>
-      widget.inSetup && ref.read(newDesktopLayoutProvider);
+  /// On desktop, Setup's list is a narrow column with the open preset beside
+  /// it.
+  bool get _besideEditor => widget.inSetup && isDesktopLayout(context);
 
   bool get _inEditor => _isCreating || _editingPreset != null;
   bool get _inAnyEditor => _inEditor;
@@ -155,7 +153,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     // Beside the list where the layout has room for both. In the chat's tools
     // it stays in the list's place, next to the messages.
     if (widget.inSetup &&
-        floatOnDesktop(
+        openDocked(
           context,
           preset == null ? 'preset-editor?new=1' : presetEditorView(preset.id),
         )) {
@@ -198,7 +196,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       return;
     }
     if (widget.startExpanded) {
-      closeExpandedToolScreen(context, ref);
+      closeExpandedToolScreen(context);
     } else {
       Navigator.of(context).pop();
     }
@@ -303,7 +301,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
           : !_inAnyEditor && !selection.active
           ? _listActions(context)
           : const [],
-      // On desktop the sheet lives in the sidebar, where a bar pinned to the
+      // On desktop the list is a narrow column, where a bar pinned to the
       // bottom ends up far from the list it acts on: the selection sits under the
       // title instead.
       headerBottom: _inAnyEditor
@@ -462,7 +460,6 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
           child: _PsCard(
             item: item,
             isActive: active,
-            edgeBar: inSidebarPanel(context),
             compact: _besideEditor,
             selectionMode: selection.active,
             isSelected: selection.contains(item.id, item.kind),
@@ -1145,9 +1142,6 @@ class _PsCard extends ConsumerWidget {
   final PresetItem item;
   final bool isActive;
 
-  /// Whether the row marks the highlight with a bar down its edge.
-  final bool edgeBar;
-
   /// Leaves the row's width to the name: a tap opens the preset, so the edit
   /// button goes, and the badge shows only for a preset tied to something.
   final bool compact;
@@ -1169,7 +1163,6 @@ class _PsCard extends ConsumerWidget {
   const _PsCard({
     required this.item,
     required this.isActive,
-    required this.edgeBar,
     required this.compact,
     required this.selectionMode,
     required this.isSelected,
@@ -1225,8 +1218,7 @@ class _PsCard extends ConsumerWidget {
       );
     }
 
-    // No card, no rounding, no rule: the highlight is a fill (and in a sidebar
-    // panel a bar down its edge).
+    // No card, no rounding, no rule: the highlight is a fill.
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(
         begin: highlighted ? 1.0 : 0.0,
@@ -1242,7 +1234,6 @@ class _PsCard extends ConsumerWidget {
       ),
       builder: (context, t, child) => FlatGroupSurface(
         color: context.cs.primary.withValues(alpha: 0.12 * t),
-        accent: edgeBar ? context.cs.primary.withValues(alpha: t) : null,
         child: child!,
       ),
     );
@@ -1327,10 +1318,8 @@ class _PsCard extends ConsumerWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              // Without the bar the active preset needs a mark besides tint.
-              isActive && !edgeBar
-                  ? Icons.check_rounded
-                  : Icons.description_outlined,
+              // The active preset needs a mark besides tint.
+              isActive ? Icons.check_rounded : Icons.description_outlined,
               size: 20,
               color: context.cs.primary,
             ),

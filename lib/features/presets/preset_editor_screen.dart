@@ -16,7 +16,7 @@ import '../../core/state/db_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
@@ -206,7 +206,7 @@ class _DockedPresetEditorState extends ConsumerState<DockedPresetEditor> {
     }
     return PresetEditorScreen(
       preset: _opened,
-      onClose: () => popDesktopWindow(context),
+      onClose: () => popDockedPage(context),
     );
   }
 }
@@ -245,8 +245,8 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   static final Map<String, PresetEditorBodyState> _mounted = {};
 
   /// Cached for [dispose], where reading `ref` is unsafe. Set once a block
-  /// window has been opened from here.
-  DesktopWindowsNotifier? _windows;
+  /// page has been opened from here.
+  DockedPagesNotifier? _docked;
 
   late final _nameCtrl = TextEditingController(text: widget.preset?.name ?? '');
   late String _author = widget.preset?.author ?? '';
@@ -372,11 +372,12 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     // Its block windows have nothing left to edit. Deferred: the window list
     // is a provider, which cannot change while the tree is being torn down.
     final presetId = _currentId;
-    final windows = _windows;
-    if (windows != null) {
+    final docked = _docked;
+    if (docked != null) {
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => windows.closeWhere(
-          (w) => w.stack.any((view) => _blockWindowPreset(view) == presetId),
+        (_) => docked.closeWhere(
+          (page) =>
+              page.stack.any((view) => _blockWindowPreset(view) == presetId),
         ),
       );
     }
@@ -437,21 +438,18 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     _publishBlockEditorActions();
   }
 
-  /// The desktop block editor: a floating window, so the rest of the app stays
-  /// usable and several blocks can be open side by side (opening one already
-  /// open brings its window to the front).
+  /// The desktop block editor, stacked on the page the preset editor is on.
   ///
-  /// Floating windows sit under anything pushed over the whole app, so a
-  /// preset editor in such a route — the chat's preset sheet or editor page —
-  /// opens it as a sheet window over itself instead.
+  /// Docked pages sit under anything pushed over the whole app, so a preset
+  /// editor in such a route opens it over itself instead.
   void _openBlockEditorWindow(PresetBlock block) {
     final view = Uri(
       path: 'preset-block',
       queryParameters: {'preset': _currentId, 'block': block.id},
     ).toString();
     _mounted[_currentId] = this;
-    _windows ??= ref.read(desktopWindowsProvider.notifier);
-    if (floatingWindowsVisibleFrom(context) && floatOnDesktop(context, view)) {
+    _docked ??= ref.read(dockedPagesProvider.notifier);
+    if (dockedPagesVisibleFrom(context) && openDocked(context, view)) {
       return;
     }
     unawaited(
@@ -467,7 +465,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     );
   }
 
-  /// [block]'s editor in a window: its title bar carries the block's name and
+  /// [block]'s editor on a page of its own, whose header carries the block's name and
   /// the stash and delete buttons a phone gets in the host's header. Edits land
   /// on the block list as they are made, so its row follows along.
   Widget _blockEditorView(
@@ -1670,7 +1668,7 @@ String? _blockWindowPreset(String view) {
   return uri.path == 'preset-block' ? uri.queryParameters['preset'] : null;
 }
 
-/// A prompt block's editor in a desktop floating window (`preset-block`). It
+/// A prompt block's editor as a docked desktop page (`preset-block`). It
 /// works on the preset editor it was opened from, which closes it when it goes
 /// away, so edits land on that editor's block list like the inline ones do.
 class PresetBlockEditorWindow extends StatelessWidget {
@@ -1691,7 +1689,7 @@ class PresetBlockEditorWindow extends StatelessWidget {
     return editor._blockEditorView(
       context,
       block,
-      close: () => popDesktopWindow(context),
+      close: () => popDockedPage(context),
     );
   }
 }

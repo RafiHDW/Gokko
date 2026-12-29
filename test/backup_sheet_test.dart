@@ -10,7 +10,7 @@ import 'package:glaze_flutter/core/services/backup_service.dart';
 import 'package:glaze_flutter/features/backup/backup_provider.dart';
 import 'package:glaze_flutter/features/backup/backup_screen.dart';
 import 'package:glaze_flutter/features/backup/backup_views.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
 
 /// Without EasyLocalization `.tr()` returns the key, which is what these
 /// assertions read: the question is *which* string the button asks for.
@@ -29,9 +29,7 @@ void main() {
             (ref) => Completer<BackupService>().future,
           ),
         ],
-        child: MaterialApp(
-          home: BackupScreen(fromOnboarding: fromOnboarding),
-        ),
+        child: MaterialApp(home: BackupScreen(fromOnboarding: fromOnboarding)),
       ),
     );
     await tester.pump();
@@ -116,7 +114,7 @@ void main() {
 
   group('reload after restore', () {
     testWidgets(
-      'desktop floating window reload closes window without popping GoRouter root',
+      'docked page reload closes the page without popping GoRouter root',
       (tester) async {
         final container = ProviderContainer(
           overrides: [
@@ -127,15 +125,14 @@ void main() {
         );
         addTearDown(container.dispose);
 
-        final windowId = container
-            .read(desktopWindowsProvider.notifier)
-            .open('backup');
+        container.read(dockedPagesProvider.notifier).dock('backup', 'settings');
+        final pageId = container.read(dockedPagesProvider).single.id;
         final router = GoRouter(
           routes: [
             GoRoute(
               path: '/',
-              builder: (_, _) => DesktopWindowScope(
-                windowId: windowId,
+              builder: (_, _) => DockedPageScope(
+                pageId: pageId,
                 child: const BackupScreen(initialImportComplete: true),
               ),
             ),
@@ -156,59 +153,57 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(container.read(desktopWindowsProvider), isEmpty);
+        expect(container.read(dockedPagesProvider), isEmpty);
       },
     );
 
-    testWidgets(
-      'modal sheet reload pops sheet without popping GoRouter root',
-      (tester) async {
-        final router = GoRouter(
-          routes: [
-            GoRoute(
-              path: '/',
-              builder: (context, _) => Scaffold(
-                body: Center(
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context, rootNavigator: true)
-                        .push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const BackupScreen(
-                              initialImportComplete: true,
-                            ),
-                          ),
+    testWidgets('modal sheet reload pops sheet without popping GoRouter root', (
+      tester,
+    ) async {
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      Navigator.of(context, rootNavigator: true).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const BackupScreen(initialImportComplete: true),
                         ),
-                    child: const Text('open'),
-                  ),
+                      ),
+                  child: const Text('open'),
                 ),
               ),
             ),
-          ],
-        );
-        addTearDown(router.dispose);
-
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              backupServiceProvider.overrideWith(
-                (ref) => Completer<BackupService>().future,
-              ),
-            ],
-            child: MaterialApp.router(routerConfig: router),
           ),
-        );
-        await tester.pumpAndSettle();
+        ],
+      );
+      addTearDown(router.dispose);
 
-        await tester.tap(find.text('open'));
-        await tester.pumpAndSettle();
-        expect(find.text('btn_reload'), findsOneWidget);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            backupServiceProvider.overrideWith(
+              (ref) => Completer<BackupService>().future,
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.text('btn_reload'));
-        await tester.pumpAndSettle();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('btn_reload'), findsOneWidget);
 
-        expect(tester.takeException(), isNull);
-        expect(find.text('open'), findsOneWidget);
-      },
-    );
+      await tester.tap(find.text('btn_reload'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('open'), findsOneWidget);
+    });
   });
 }

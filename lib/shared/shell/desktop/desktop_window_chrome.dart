@@ -1,37 +1,34 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/ui_scale.dart';
 import '../../widgets/glass_surface.dart';
-import 'desktop_window_geometry.dart';
+
+/// Height of a [DesktopWindowTitleBar].
+const double kDesktopWindowTitleBarHeight = 52;
 
 const Duration _kActiveFade = Duration(milliseconds: 150);
 
-/// The frame every window drawn over the desktop layout shares — floating
-/// windows, sheet windows and the glossary — so they read as one kind of
-/// thing: a glass panel with a [titleBar] on top of [child].
+/// The frame of the small window a quick pick opens in on desktop: a panel with
+/// a [titleBar] on top of [child].
 ///
-/// The [active] window (see `desktopSurfaceActiveProvider`) gets a deeper
-/// shadow and full-strength title text; the others recede. The outline stays
-/// the same quiet grey either way, like every other edge in the layout.
+/// Its title dims with the rest of the app while another app is in front
+/// ([active] off).
 class DesktopWindowFrame extends StatelessWidget {
   final bool active;
-  final bool maximized;
   final Widget titleBar;
   final Widget child;
 
   const DesktopWindowFrame({
     super.key,
     required this.active,
-    this.maximized = false,
     required this.titleBar,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(maximized ? 0 : 16);
+    final radius = BorderRadius.circular(16);
     return GlassSurface(
       borderRadius: radius,
       border: Border.all(color: context.cs.outlineVariant),
@@ -60,20 +57,14 @@ class DesktopWindowFrame extends StatelessWidget {
 }
 
 /// Title bar of a [DesktopWindowFrame]: back button, title, the hosted
-/// screen's [actions], then whichever window buttons have a callback.
-///
-/// Wrap it in a [DesktopWindowMoveArea] to make it drag the window.
+/// screen's [actions] and the close button.
 class DesktopWindowTitleBar extends StatelessWidget {
   final String title;
   final Widget? titleWidget;
   final List<Widget> actions;
   final bool active;
-  final bool maximized;
   final VoidCallback? onBack;
-  final VoidCallback? onDetach;
-  final VoidCallback? onMinimize;
-  final VoidCallback? onToggleMaximize;
-  final VoidCallback? onClose;
+  final VoidCallback onClose;
 
   const DesktopWindowTitleBar({
     super.key,
@@ -81,12 +72,8 @@ class DesktopWindowTitleBar extends StatelessWidget {
     this.titleWidget,
     this.actions = const [],
     required this.active,
-    this.maximized = false,
     this.onBack,
-    this.onDetach,
-    this.onMinimize,
-    this.onToggleMaximize,
-    this.onClose,
+    required this.onClose,
   });
 
   @override
@@ -94,19 +81,6 @@ class DesktopWindowTitleBar extends StatelessWidget {
     final buttonColor = active
         ? context.cs.onSurfaceVariant
         : context.cs.onSurfaceVariant.withValues(alpha: 0.55);
-
-    Widget windowButton(
-      IconData icon,
-      String tooltip,
-      VoidCallback onPressed, {
-      double size = 18,
-    }) => IconButton(
-      icon: Icon(icon, size: size),
-      color: buttonColor,
-      tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      onPressed: onPressed,
-    );
 
     return SizedBox(
       height: kDesktopWindowTitleBarHeight,
@@ -144,35 +118,13 @@ class DesktopWindowTitleBar extends StatelessWidget {
                 ),
           ),
           ...actions,
-          if (onDetach != null)
-            windowButton(
-              Icons.open_in_new_rounded,
-              'desktop_window_detach'.tr(),
-              onDetach!,
-            ),
-          if (onMinimize != null)
-            windowButton(
-              Icons.minimize_rounded,
-              'desktop_window_minimize'.tr(),
-              onMinimize!,
-            ),
-          if (onToggleMaximize != null)
-            windowButton(
-              maximized
-                  ? Icons.fullscreen_exit_rounded
-                  : Icons.crop_square_rounded,
-              maximized
-                  ? 'desktop_window_restore'.tr()
-                  : 'desktop_window_maximize'.tr(),
-              onToggleMaximize!,
-            ),
-          if (onClose != null)
-            windowButton(
-              Icons.close_rounded,
-              MaterialLocalizations.of(context).closeButtonTooltip,
-              onClose!,
-              size: 20,
-            ),
+          IconButton(
+            icon: const Icon(Icons.close_rounded, size: 20),
+            color: buttonColor,
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            visualDensity: VisualDensity.compact,
+            onPressed: onClose,
+          ),
           const SizedBox(width: 4),
         ],
       ),

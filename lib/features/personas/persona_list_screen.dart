@@ -10,7 +10,7 @@ import '../../core/services/persona_character_converter.dart';
 import '../../core/state/active_selection_provider.dart';
 import '../../core/state/folder_provider.dart';
 import '../../core/utils/platform_paths.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/state/preset_sort.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/utils/sized_picture.dart';
@@ -38,7 +38,7 @@ class PersonaListScreen extends ConsumerStatefulWidget {
   /// Opened from a chat: the active row is the persona that chat speaks as,
   /// and picking one rebinds the chat when a binding of its own or its
   /// character's overrides the global persona. Follows [lastOpenChatProvider],
-  /// so a sidebar panel kept open across a session switch stays on the chat.
+  /// so a page kept open beside the chat across a session switch stays on the chat.
   final bool forChat;
 
   const PersonaListScreen({
@@ -138,7 +138,7 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
       return;
     }
     if (widget.startExpanded) {
-      closeExpandedToolScreen(context, ref);
+      closeExpandedToolScreen(context);
     } else {
       Navigator.of(context).pop();
     }

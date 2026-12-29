@@ -514,43 +514,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         : 'chat_menu_api'.tr();
 
     final flatChrome = preset.usesSolidSurfaces;
-    final flatHeader = !externalHeader && (desktop || flatChrome);
-    List<Widget> switchers({required bool iconOnly}) => [
-      ChatHeaderSwitchPill(
-        icon: Icons.description_outlined,
-        label: activePresetName,
-        tooltip: '${'tab_presets'.tr()}: $activePresetName',
-        iconOnly: iconOnly,
-        inTitleBar: externalHeader,
-        flat: flatHeader && iconOnly,
-        onTap: () => unawaited(
-          showChatPresetSwitcher(
-            context,
-            ref,
-            charId: charId,
-            sessionId: session?.id,
-          ),
-        ),
-      ),
-      if (!iconOnly && !externalHeader) const SizedBox(width: 6),
-      ChatHeaderSwitchPill(
-        icon: Icons.cloud_outlined,
-        label: activeModelName,
-        tooltip: '${'chat_menu_api'.tr()}: $activeModelName',
-        iconOnly: iconOnly,
-        inTitleBar: externalHeader,
-        flat: flatHeader && iconOnly,
-        onTap: () =>
-            unawaited(showChatModelPicker(context, ref, charId: charId)),
-      ),
-    ];
+    final flatHeader = !externalHeader && flatChrome;
     final menu = ChatMenuButton(
       charId: charId,
       sessionId: session?.id,
-      inTitleBar: externalHeader,
       flat: flatHeader,
     );
-    final actions = [if (desktop) ...switchers(iconOnly: false), menu];
+    final actions = [
+      if (externalHeader) ...[
+        ChatHeaderIconButton(
+          icon: Icons.description_outlined,
+          tooltip: '${'tab_presets'.tr()}: $activePresetName',
+          onTap: () => unawaited(
+            showChatPresetSwitcher(
+              context,
+              ref,
+              charId: charId,
+              sessionId: session?.id,
+            ),
+          ),
+        ),
+        ChatHeaderIconButton(
+          icon: Icons.cloud_outlined,
+          tooltip: '${'chat_menu_api'.tr()}: $activeModelName',
+          onTap: () =>
+              unawaited(showChatModelPicker(context, ref, charId: charId)),
+        ),
+      ],
+      menu,
+    ];
     final headerTitle = character == null
         ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)
         : ChatHeaderSearch(
@@ -575,14 +567,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ? null
         : ChatPageHeader(
             key: _headerKey,
-            desktop: desktop,
             blurViaWebView: blurChrome && !desktop,
             onBack: _handleBack,
             title: headerTitle,
             actions: actions,
-            compactActions: desktop
-                ? [...switchers(iconOnly: true), menu]
-                : null,
             flat: flatChrome,
           );
 

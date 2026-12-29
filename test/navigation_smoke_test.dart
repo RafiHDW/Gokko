@@ -36,13 +36,10 @@ import 'package:glaze_flutter/features/settings/api_settings_screen.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
 import 'package:glaze_flutter/shared/widgets/glass_nav_bar.dart';
 import 'package:glaze_flutter/shared/widgets/nav_tab_button.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_left_sidebar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_navigation_bar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_right_sidebar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_shell.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_resizer.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_sheet_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_place.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav_item.dart';
 import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/features/presets/preset_list_screen.dart';
 
@@ -235,22 +232,27 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(720, 620));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await pumpGlazeApp(tester, container: container);
+      await pumpGlazeApp(
+        tester,
+        container: container,
+        prefsSeed: {'gz_force_mobile_layout': false},
+      );
+      Finder tab(String label) =>
+          find.byWidgetPredicate((w) => w is SideNavItem && w.label == label);
       router().go('/setup?section=api');
       await pumpNavigation(tester);
       router().go('/chat/fixture');
       await pumpNavigation(tester);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(DesktopRecentChats), findsOneWidget);
-      await tester.tap(find.byType(NavTabButton).at(1));
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await tester.tap(tab('Setup'));
       await pumpNavigation(tester);
       await tester.pump(const Duration(milliseconds: 500));
       expect(
         router().routerDelegate.currentConfiguration.uri.toString(),
         '/setup?section=api',
       );
-      expect(find.byType(DesktopRecentChats), findsNothing);
-      await tester.tap(find.byType(NavTabButton).at(2));
+      await tester.tap(tab('Chats'));
       await pumpNavigation(tester);
       expect(router().routerDelegate.currentConfiguration.uri.path, '/');
     },
@@ -370,17 +372,23 @@ void main() {
           },
         );
 
-        final chrome = find.byType(
-          desktop ? DesktopNavigationBar : GlassNavBar,
-        );
+        const labels = ['Characters', 'Setup', 'Chats', 'Browse', 'More'];
+        final chrome = find.byType(desktop ? DesktopSideNav : GlassNavBar);
         expect(chrome, findsOneWidget);
-        final tabs = find.descendant(
-          of: chrome,
-          matching: find.byType(NavTabButton),
-        );
-        expect(tabs, findsNWidgets(5));
+        // The sidebar names More for what it opens beside itself.
+        Finder tab(int index) => desktop
+            ? find.byWidgetPredicate(
+                (w) =>
+                    w is SideNavItem &&
+                    w.label == (index == 4 ? 'Settings' : labels[index]),
+              )
+            : find
+                  .descendant(of: chrome, matching: find.byType(NavTabButton))
+                  .at(index);
+        bool active(int index) => desktop
+            ? tester.widget<SideNavItem>(tab(index)).selected
+            : tester.widget<NavTabButton>(tab(index)).isActive;
         expect(find.byType(ChatHistoryScreen), findsOneWidget);
-        expect(find.byType(DesktopRecentChats), findsNothing);
 
         final screens = [
           CharacterListScreen,
@@ -389,10 +397,9 @@ void main() {
           BrowseScreen,
           MenuScreen,
         ];
-        const labels = ['Characters', 'Setup', 'Chats', 'Browse', 'More'];
-        expect(tester.widget<NavTabButton>(tabs.at(2)).isActive, isTrue);
+        expect(active(2), isTrue);
         for (final index in [0, 1, 3, 4, 2, 3]) {
-          await tester.tap(tabs.at(index));
+          await tester.tap(tab(index));
           await pumpNavigation(tester);
           expect(find.byType(screens[index]), findsOneWidget);
           if (screens[index] == SetupScreen) {
@@ -402,11 +409,18 @@ void main() {
               isNot(TextDecoration.underline),
             );
           }
-          expect(tester.widget<NavTabButton>(tabs.at(index)).isActive, isTrue);
+          expect(active(index), isTrue);
           expect(
-            tester.getSemantics(tabs.at(index)),
+            tester.getSemantics(
+              desktop
+                  ? find.descendant(
+                      of: tab(index),
+                      matching: find.byType(InkWell),
+                    )
+                  : tab(index),
+            ),
             isSemantics(
-              label: labels[index],
+              label: desktop && index == 4 ? 'Settings' : labels[index],
               isButton: true,
               isSelected: true,
               hasTapAction: true,
@@ -420,95 +434,31 @@ void main() {
   }
 
   testWidgets(
-    'Windows docks recent chats below the navigation pills during a conversation',
-    (tester) async {
-      const conversation = Key('conversation');
-      final route = GoRouter(
-        routes: [
-          ShellRoute(
-            builder: (_, _, child) => DesktopShell(child: child),
-            routes: [
-              GoRoute(path: '/', builder: (_, _) => const SizedBox.expand()),
-              GoRoute(
-                path: '/chat/:charId',
-                // Keep the native WebView out of this shell geometry test.
-                builder: (_, _) => const SizedBox.expand(key: conversation),
-              ),
-            ],
-          ),
-        ],
-      );
-      final testContainer = ProviderContainer(
-        parent: container,
-        overrides: [routerProvider.overrideWithValue(route)],
-      );
-      addTearDown(testContainer.dispose);
-      addTearDown(route.dispose);
-      await tester.binding.setSurfaceSize(const Size(800, 620));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await pumpGlazeApp(
-        tester,
-        container: testContainer,
-        prefsSeed: {
-          'gz_force_mobile_layout': false,
-          'catalog_onboarding_shown': true,
-        },
-      );
-
-      final navigation = find.byType(DesktopNavigationBar);
-      final recents = find.byType(DesktopRecentChats);
-      expect(navigation, findsOneWidget);
-      expect(recents, findsNothing);
-
-      route.go('/chat/example');
-      await pumpNavigation(tester);
-      expect(find.byKey(conversation), findsOneWidget);
-      expect(recents, findsOneWidget);
-      expect(tester.getRect(recents).top, tester.getRect(navigation).bottom);
-      expect(
-        tester.getRect(recents).right,
-        tester.getRect(find.byKey(conversation)).left,
-      );
-
-      final chatsTab = find
-          .descendant(of: navigation, matching: find.byType(NavTabButton))
-          .at(2);
-      expect(tester.widget<NavTabButton>(chatsTab).isActive, isTrue);
-      await tester.tap(chatsTab);
-      await pumpNavigation(tester);
-      expect(route.routeInformationProvider.value.uri.path, '/');
-      expect(recents, findsNothing);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.windows}),
-  );
-
-  testWidgets(
-    'Windows shortcuts only close the active floating window',
+    'Windows Ctrl+W closes the docked page, then does nothing',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 720));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await pumpGlazeApp(tester, container: container);
-      final windows = container.read(desktopWindowsProvider.notifier);
-      final id = windows.open('backup');
+      await pumpGlazeApp(
+        tester,
+        container: container,
+        prefsSeed: {'gz_force_mobile_layout': false},
+      );
+      router().go('/characters');
       await pumpNavigation(tester);
-      expect(container.read(activeDesktopWindowProvider)?.id, id);
+      container
+          .read(dockedPagesProvider.notifier)
+          .dock('about', dockPlaceOf(Uri.parse('/characters')));
+      await pumpNavigation(tester);
+      expect(find.byType(AboutScreen), findsOneWidget);
 
-      Future<void> shortcut(LogicalKeyboardKey key) async {
+      for (var i = 0; i < 2; i++) {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        await tester.sendKeyEvent(key);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await pumpNavigation(tester);
+        expect(find.byType(AboutScreen), findsNothing);
       }
-
-      await tester.tap(find.byType(NavTabButton).first);
-      await pumpNavigation(tester);
-      expect(container.read(activeDesktopWindowProvider), isNull);
-      await shortcut(LogicalKeyboardKey.keyW);
-      expect(windows.isOpen, isTrue);
-      await shortcut(LogicalKeyboardKey.tab);
-      expect(container.read(activeDesktopWindowProvider)?.id, id);
-      await shortcut(LogicalKeyboardKey.keyW);
-      expect(windows.isOpen, isFalse);
+      expect(router().routeInformationProvider.value.uri.path, '/characters');
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );
@@ -534,62 +484,6 @@ void main() {
       await pumpNavigation(tester);
       expect(router().routeInformationProvider.value.uri.path, '/setup');
       expect(search, findsNothing);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.windows}),
-  );
-
-  testWidgets(
-    'Windows settings section navigation stays pinned while content scrolls',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1100, 620));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await pumpGlazeApp(tester, container: container);
-      router().go('/settings/app');
-      await pumpNavigation(tester);
-
-      final advanced = find.widgetWithText(OutlinedButton, 'Advanced');
-      final fixedPosition = tester.getTopLeft(advanced);
-      await tester.tap(advanced);
-      await pumpNavigation(tester);
-
-      expect(tester.getTopLeft(advanced), fixedPosition);
-      final reset = find.text('Reset Gokko Settings');
-      expect(reset.hitTestable(), findsOneWidget);
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.windows}),
-  );
-
-  testWidgets(
-    'Closing a desktop Tools panel restores the collapsed sidebar preference',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 720));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await pumpGlazeApp(
-        tester,
-        container: container,
-        prefsSeed: {
-          'gz_force_mobile_layout': false,
-          'gz_right_sidebar_width_collapsed': '1',
-        },
-      );
-      router().go('/tools');
-      await pumpNavigation(tester);
-
-      container.read(rightSidebarPanelProvider.notifier).state = SidebarPanel(
-        id: 'test',
-        builder: (_) => const SizedBox.expand(),
-      );
-      await pumpNavigation(tester);
-      final sidebar = find.byType(DesktopRightSidebar);
-      final controller = ProviderScope.containerOf(
-        tester.element(sidebar),
-      ).read(rightSidebarControllerProvider);
-      expect(controller.collapsed, isFalse);
-
-      container.read(rightSidebarPanelProvider.notifier).state = null;
-      await pumpNavigation(tester);
-      expect(sidebar, findsNothing);
-      expect(controller.collapsed, isTrue);
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );

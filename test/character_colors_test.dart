@@ -17,6 +17,7 @@ import 'package:glaze_flutter/features/chat_history/chat_history_screen.dart';
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav_item.dart';
 
 import 'character_accent_test.dart' show paint;
 import 'helpers/character_library_fixture.dart';
@@ -245,7 +246,7 @@ void main() {
   });
 
   testWidgets(
-    'Windows: the inspector follows the chat, the recents do not',
+    'Windows: the tools follow the chat, the sidebar does not',
     (t) async {
       final f = await LiveChatFixture.create(
         t,
@@ -257,7 +258,7 @@ void main() {
         hueAt(find.byType(MagicDrawerPanel), t),
         closeTo(hue(Colors.teal), 12),
       );
-      expect(schemeAt(find.byType(ChatHistoryScreen), t).primary, amber);
+      expect(schemeAt(find.byType(SideNavItem).first, t).primary, amber);
       await f.library.finish();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

@@ -10,10 +10,7 @@ import 'package:glaze_flutter/features/chat_history/chat_history_screen.dart';
 import 'package:glaze_flutter/features/menu/menu_screen.dart';
 import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/setup_screen.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_left_sidebar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_navigation_bar.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
-import 'package:glaze_flutter/shared/shell/desktop/workspace/new_layout_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav_item.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav_recents.dart';
@@ -79,21 +76,11 @@ void main() {
     });
   });
 
-  testWidgets('the switch is off unless a build asks for it', (t) async {
-    final app = LibraryFixture.create(t);
-    expect(app.container.read(newDesktopLayoutProvider), isFalse);
-    await app.open(size: const Size(1440, 900), desktop: true);
-    expect(find.byType(DesktopNavigationBar), findsOneWidget);
-    expect(find.byType(DesktopSideNav), findsNothing);
-    await app.finish();
-  }, variant: _windows);
-
   testWidgets('the sidebar reaches every page and each has one header', (
     t,
   ) async {
     final app = await workspaceApp(t);
     await app.open(size: const Size(1440, 900), desktop: true);
-    expect(find.byType(DesktopNavigationBar), findsNothing);
     expect(find.byType(CharacterListScreen), findsOneWidget);
     expect(inHeader(find.text('Characters')), findsOneWidget);
     expect(inHeader(find.byIcon(Icons.arrow_back_rounded)), findsNothing);
@@ -154,7 +141,6 @@ void main() {
     await app.settle();
     expect(path(app), '/chat/c1');
     expect(find.byType(ChatScreen), findsOneWidget);
-    expect(find.byType(DesktopRecentChats), findsNothing);
     expect(find.byType(ChatToolsPane), findsOneWidget);
     expect(
       inHeader(find.textContaining('Oswin Thatch', findRichText: true)),

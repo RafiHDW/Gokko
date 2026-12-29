@@ -17,12 +17,14 @@ import 'package:glaze_flutter/features/settings/api_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/theme_library.dart';
 import 'package:glaze_flutter/features/settings/theme_preset_screen.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_window_view.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_room.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_place.dart';
+
+import 'package:glaze_flutter/shared/shell/desktop/workspace/workspace_header.dart';
+import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
 import 'helpers/character_library_fixture.dart';
 import 'helpers/desktop_workspace_fixture.dart';
@@ -96,7 +98,6 @@ void main() {
   ) async {
     final app = await workspaceApp(t, characters: 1);
     await app.open(size: _size, desktop: true, location: '/settings');
-    expect(find.byType(DesktopWindowView), findsNothing);
     expect(find.byType(AppSettingsScreen), findsOneWidget);
     expect(arrow, findsNothing);
     final list = t.getRect(find.byType(SettingsListPane));
@@ -202,7 +203,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.settle();
     expect(editor, findsNothing);
-    expect(app.container.read(desktopWindowsProvider), isEmpty);
+    expect(app.container.read(dockedPagesProvider), isEmpty);
     await app.finish();
   }, variant: _windows);
 
@@ -255,7 +256,7 @@ void main() {
     app.container.read(routerProvider).go('/chat/c1?session=0');
     await app.settle();
     await app.settle();
-    expect(app.container.read(desktopWindowsProvider), isEmpty);
+    expect(app.container.read(dockedPagesProvider), isEmpty);
 
     await app.tap(find.byType(ChatToolsButton));
     expect(tools, findsNothing);
@@ -306,10 +307,62 @@ void main() {
       await app.tap(inList(label));
       expect(t.takeException(), isNull, reason: label);
       expect(path(app), '/settings', reason: label);
-      expect(app.container.read(desktopWindowsProvider), hasLength(1));
+      expect(app.container.read(dockedPagesProvider), hasLength(1));
       expect(arrow, findsNothing, reason: label);
     }
     expect(find.byType(AboutScreen), findsOneWidget);
     await app.finish();
   }, variant: _windows);
+
+  testWidgets('editing a theme leaves the library for Appearance', (t) async {
+    final app = await workspaceApp(t, characters: 1);
+    await app.open(size: _size, desktop: true, location: '/settings');
+    await app.tap(inList('Appearance'));
+    await t.runAsync(
+      () => app.container
+          .read(themeProvider.notifier)
+          .createPreset('Dusk', accent: '#F2B544'),
+    );
+    app.container
+        .read(dockedPagesProvider.notifier)
+        .push(
+          app.container.read(dockedPagesProvider).single.id,
+          'theme-library',
+        );
+    await app.settle();
+    await app.tap(
+      find
+          .descendant(
+            of: find.byType(ThemeLibrary),
+            matching: find.byIcon(Icons.more_vert_rounded),
+          )
+          .last,
+    );
+    await app.tap(find.text('Edit Theme'));
+    expect(find.byType(ThemeLibrary), findsNothing);
+    expect(find.byType(ThemePresetScreen), findsOneWidget);
+    expect(app.container.read(dockedPagesProvider).single.stack, [
+      'theme-settings',
+    ]);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets(
+    'the header gains Add when a window grows past the phone layout',
+    (t) async {
+      final app = await workspaceApp(t, characters: 2);
+      await app.open(size: const Size(700, 800), desktop: true);
+      final add = find.descendant(
+        of: find.byType(WorkspaceHeader),
+        matching: find.text('Add'),
+      );
+      expect(find.byType(WorkspaceHeader), findsNothing);
+      t.view.physicalSize = _size;
+      await app.settle();
+      expect(find.byType(WorkspaceHeader), findsOneWidget);
+      expect(add, findsOneWidget);
+      await app.finish();
+    },
+    variant: _windows,
+  );
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/menu/more_groups.dart';
-import 'package:glaze_flutter/features/tools/tools_workspace.dart';
+import 'package:glaze_flutter/features/tools/tool_tile.dart';
 
 /// Localization is not initialized, so `tr()` returns the key itself.
 void main() {

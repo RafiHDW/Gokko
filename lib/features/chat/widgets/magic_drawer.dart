@@ -10,7 +10,6 @@ import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/summary_providers.dart';
 
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../chat_provider.dart';
 import '../composer_pins_provider.dart';
@@ -32,27 +31,15 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
   final String charId;
 
   /// Edit mode, owned by the hosting [ChatDrawerPanel] so one pencil toggles
-  /// both tabs at once. Ignored in [iconOnly] mode, which has nothing to edit.
+  /// both tabs at once.
   final bool editing;
 
   /// Asks the host to turn edit mode on — a long-press drag starts a reorder,
   /// which only makes sense in edit mode, so the gesture switches into it.
   final VoidCallback? onEditingRequested;
 
-  /// Renders the panel as a narrow vertical strip of icons instead of the
-  /// cards — the desktop right sidebar's collapsed state, and the strip that
-  /// sits beside an open panel there.
-  ///
-  /// The strip is the [listLayout] list with its labels gone: the same rows at
-  /// the same height in the same scroll view, so turning it on or off on a
-  /// mounted panel leaves every icon where it was.
-  ///
-  /// Taps run through the very same handler as the cards, so the strip cannot
-  /// drift out of sync with the grid the way a hand-copied icon list would.
-  final bool iconOnly;
-
   /// Renders the cards as a full-width list instead of the three-column grid —
-  /// the desktop right sidebar's layout. See [ChatDrawerPanel.listLayout].
+  /// the desktop chat's tools. See [ChatDrawerPanel.listLayout].
   final bool listLayout;
 
   /// Called when the drawer wants to dismiss itself: on a swipe-down of the
@@ -73,7 +60,6 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
     this.onClose,
     this.editing = false,
     this.onEditingRequested,
-    this.iconOnly = false,
     this.listLayout = false,
     this.onScrollToMessage,
   });
@@ -85,9 +71,8 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
 class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   final List<MagicDrawerItemDef> _allItems = buildMagicDrawerItems();
 
-  /// Cards the desktop chat drawer drops. Glossary has its own entry in the
-  /// desktop left sidebar, so listing it here too would offer it twice. Mobile
-  /// keeps it: there is no left sidebar to fall back to.
+  /// Cards the desktop chat drops. Glossary has its own entry in Settings, one
+  /// click away in the sidebar.
   static const Set<String> _desktopHiddenIds = {'glossary'};
 
   /// The catalog minus whatever the current layout hides. Composer pins still
@@ -223,8 +208,8 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
     try {
       await _loadStats();
     } catch (e) {
-      // A tap that opened a desktop sidebar panel swaps this drawer for the
-      // strip mid-refresh; its stats service is gone then, and that is fine.
+      // The drawer can close mid-refresh; its stats service is gone then, and
+      // that is fine.
       if (mounted) debugPrint('[MagicDrawer] _refreshStats error: $e');
     }
     if (!mounted) return;
@@ -379,11 +364,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
     final defs = _visibleItems(context);
     final items = _displayItems(defs);
     final canAdd = _canAddMore(defs);
-    final strip = widget.iconOnly;
-    // Flush with the edges: the list's rows, and the strip that replaces them.
-    final list = widget.listLayout || strip;
-    // The card whose screen is open beside the strip, in the sidebar's panel.
-    final activeId = strip ? ref.watch(rightSidebarPanelProvider)?.id : null;
+    final list = widget.listLayout;
 
     final scrollable = RawScrollbar(
       controller: _scrollController,
@@ -409,16 +390,12 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
                 list ? 0 : 12,
                 16 + MediaQuery.of(context).padding.bottom,
               ),
-              // The strip goes in this same scroll view rather than one of
-              // its own, so the scroll offset carries over too.
-              child: strip
-                  ? _buildIconStrip(items, canAdd: canAdd, activeId: activeId)
-                  : _buildCardGrid(
-                      items,
-                      canAdd: canAdd,
-                      list: list,
-                      itemWidth: itemWidth,
-                    ),
+              child: _buildCardGrid(
+                items,
+                canAdd: canAdd,
+                list: list,
+                itemWidth: itemWidth,
+              ),
             );
           },
         ),
@@ -431,7 +408,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   }
 
   /// The cards, as the three-column grid or, with [list], the desktop
-  /// sidebar's list; [itemWidth] is one card's width in either.
+  /// chat's list; [itemWidth] is one card's width in either.
   Widget _buildCardGrid(
     List<MagicDrawerCardItem> items, {
     required bool canAdd,
@@ -530,33 +507,6 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
             width: itemWidth,
             child: AddMagicCard(onTap: _showAddItemSheet, listRow: list),
           ),
-      ],
-    );
-  }
-
-  /// Vue's `.tools-strip.magic-drawer-sidebar.icon-only`: the list's rows with
-  /// only their icons left, each a tinted rounded square with the card's label
-  /// as its tooltip, at the list rows' height.
-  Widget _buildIconStrip(
-    List<MagicDrawerCardItem> items, {
-    required bool canAdd,
-    String? activeId,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final item in items)
-          MagicDrawerStripIcon(
-            icon: item.def.icon,
-            label: item.def.label,
-            height: kMagicDrawerRowHeight,
-            active: item.def.id == activeId,
-            onTap: () => _handleTap(item.def),
-          ),
-        // The list's add row has no place in the strip, but its height does:
-        // without it, a list scrolled to its end would lose that much scroll
-        // range and every icon would shift down by it.
-        if (canAdd) const SizedBox(height: kMagicDrawerRowHeight),
       ],
     );
   }

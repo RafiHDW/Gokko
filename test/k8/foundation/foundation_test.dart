@@ -75,7 +75,8 @@ void main() {
   for (final size in [
     const Size(320, 640),
     const Size(412, 840),
-    const Size(1280, 800),
+    // Tall enough for the whole Settings list.
+    const Size(1280, 1100),
   ]) {
     final desktop = size.width > 700;
     final tag = size.width.toInt();
@@ -170,13 +171,11 @@ void main() {
       expect(find.byType(ThirdPartyProvidersScreen), findsOneWidget);
       await capture('providers-$tag');
       expect(tester.takeException(), isNull);
-      if (!desktop) {
-        await Scrollable.ensureVisible(
-          tester.element(find.text('Chub').first),
-          alignment: 0.5,
-        );
-        await pumpNavigation(tester);
-      }
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Chub').first),
+        alignment: 0.5,
+      );
+      await pumpNavigation(tester);
       await tester.tap(find.text('Chub').first.hitTestable());
       await pumpNavigation(tester);
       expect(find.text('Chub').last.hitTestable(), findsWidgets);

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import '../../core/platform/haptics.dart';
 import '../theme/app_colors.dart';
 import '../theme/surface_colors.dart';
-import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../shell/shell_header_provider.dart';
 import 'glass_surface.dart';
 import 'glow_ripple.dart';
@@ -32,18 +31,14 @@ class QuietMenuGroups extends InheritedWidget {
 }
 
 /// Whether menu groups at [context] drop their cards and run flat: inside a
-/// host that already frames them — a desktop window ([DetachedShellHost]'s
-/// chrome) or a right-sidebar panel. A card there reads as a card inside a
-/// card, so groups render as plain runs of rows.
+/// host that already frames them ([DetachedShellHost]'s chrome). A card there
+/// reads as a card inside a card, so groups render as plain runs of rows.
 bool menuGroupsFlat(BuildContext context) =>
-    QuietMenuGroups.of(context) ||
-    DetachedShellHost.drawsChrome(context) ||
-    inSidebarPanel(context);
+    QuietMenuGroups.of(context) || DetachedShellHost.drawsChrome(context);
 
-/// Whether list rows at [context] run edge to edge instead of as cards: in a
-/// sidebar panel, or on a screen of quiet groups.
-bool menuRowsFlat(BuildContext context) =>
-    QuietMenuGroups.of(context) || inSidebarPanel(context);
+/// Whether list rows at [context] run edge to edge instead of as cards: on a
+/// screen of quiet groups.
+bool menuRowsFlat(BuildContext context) => QuietMenuGroups.of(context);
 
 // ── Collapsible section ────────────────────────────────────────────────────────
 
@@ -199,8 +194,7 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
 /// out a lighter band exactly as tall as the groups, with the bare host
 /// showing below the last one.
 ///
-/// Also the surface of a list card laid out flat in a sidebar panel, so a row
-/// of the list and a group of a settings screen read the same there.
+/// Also the surface of a list card laid out flat, so a row of the list and a group of a settings screen read the same there.
 class FlatGroupSurface extends StatelessWidget {
   final Widget child;
 
@@ -310,8 +304,7 @@ const double _kQuietGutter = 16;
 /// drop their own surface, gutters and rounding and render as plain runs of
 /// rows.
 ///
-/// The same thing [DetachedShellHost] does for a screen hosted in the floating
-/// window, scoped to one widget: a card drawn inside a card reads as a mistake
+/// The same thing [DetachedShellHost] does for a docked page, scoped to one widget: a card drawn inside a card reads as a mistake
 /// either way. The difference is that a nested group paints no glass of its
 /// own — the enclosing card already did, and a second pass of tint and blur
 /// over the same pixels only muddies them.
@@ -422,7 +415,7 @@ class MenuGroup extends StatelessWidget {
     // else — no gutters, no rounding, and no second pane of glass.
     if (MenuGroupNesting.of(context)) return body;
 
-    // Inside a window or a sidebar panel the host already draws a frame, so a
+    // On a docked page or in a window the host already draws a frame, so a
     // group that keeps its own card reads as a card inside a card. There it
     // runs edge to edge, and only its title and the space around it separate
     // one group from the next.

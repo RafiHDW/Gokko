@@ -13,7 +13,6 @@ import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/features/catalog/widgets/third_party_providers_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
 import 'package:glaze_flutter/shared/shell/shell_header_pills.dart';
-import 'package:glaze_flutter/shared/shell/shell_header_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
@@ -57,14 +56,14 @@ void main() {
       });
     }
 
-    test('keeps Android mobile and iOS landscape-tablet rules intact', () {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      expect(isDesktopViewportSize(const Size(1280, 800)), isFalse);
-
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      expect(isDesktopViewportSize(const Size(1024, 768)), isTrue);
-      expect(isDesktopViewportSize(const Size(768, 1024)), isFalse);
-      debugDefaultTargetPlatformOverride = null;
+    test('gives a tablet the desktop layout only in landscape', () {
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        expect(isDesktopViewportSize(const Size(1024, 768)), isTrue);
+        expect(isDesktopViewportSize(const Size(768, 1024)), isFalse);
+        expect(isDesktopViewportSize(const Size(915, 412)), isFalse);
+      }
     });
   });
 
@@ -146,14 +145,9 @@ void main() {
         container.read(routerProvider).go('/settings');
         await pumpNavigation(tester);
 
-        // Only DesktopNavigationBar shows the Glaze-R brand mark, never a second
-        // brand mark inside _DesktopHeader.
+        // Only the sidebar shows the brand mark, never the page header.
         expect(find.byType(ShellBrandMark), findsOneWidget);
-        final desktopPills = tester.widget<ShellHeaderPills>(
-          find.byType(ShellHeaderPills),
-        );
-        expect(desktopPills.config.flat, isTrue);
-        expect(desktopPills.showBrandMark, isFalse);
+        expect(find.byType(ShellHeaderPills), findsNothing);
 
         await tester.runAsync(
           () => container
@@ -172,35 +166,14 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(720, 560));
         await pumpNavigation(tester);
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.byType(ShellBrandMark), findsOneWidget);
+        // The sidebar folds to icons here, with no room for the mark.
+        expect(find.byType(ShellBrandMark), findsNothing);
         await _capturePreview('more-720-narrow-desktop-after');
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 30));
       },
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
-    );
-
-    testWidgets(
-      'ShellHeaderPills suppresses ShellBrandMark when showBrandMark is false (glass theme)',
-      (tester) async {
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: AppTheme.dark(kGlazeDefault),
-              home: const Scaffold(
-                body: ShellHeaderPills(
-                  config: ShellHeaderConfig(title: 'More', flat: false),
-                  showBrandMark: false,
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(find.byType(ShellBrandMark), findsNothing);
-        expect(find.text('More'), findsOneWidget);
-      },
     );
 
     for (final width in [320.0, 412.0]) {
