@@ -7,7 +7,7 @@ import 'package:glaze_flutter/features/cloud_sync/services/oauth_local_server.da
 
 /// A redirect back into the app, the shape Dropbox sends on Android.
 Uri _dropboxCallback({required String code, String? state}) => Uri.parse(
-  'com.hydall.glaze://oauth/dropbox?code=$code${state == null ? '' : '&state=$state'}',
+  'app.gokko://oauth/dropbox?code=$code${state == null ? '' : '&state=$state'}',
 );
 
 const _short = Duration(milliseconds: 50);
@@ -162,7 +162,7 @@ void main() {
         final callback = service.awaitOAuthCallback('dropbox', timeout: _short);
 
         service.handleDeepLink(
-          Uri.parse('com.hydall.glaze://oauth/dropbox?error=access_denied'),
+          Uri.parse('app.gokko://oauth/dropbox?error=access_denied'),
         );
 
         expect((await callback).queryParameters['error'], 'access_denied');
@@ -222,7 +222,7 @@ void main() {
       final callback = service.awaitOAuthCallback('dropbox', timeout: _short);
 
       service.handleDeepLink(
-        Uri.parse('com.hydall.glaze://oauth/gdrive?code=c&state=S'),
+        Uri.parse('app.gokko://oauth/gdrive?code=c&state=S'),
       );
 
       await expectLater(callback, throwsA(isA<TimeoutException>()));

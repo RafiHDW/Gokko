@@ -58,3 +58,11 @@ const glazeDataFolderName = isStableChannel
 const legacyDataFolderName = isStableChannel
     ? 'Glaze-R'
     : 'Glaze-R-$buildChannel';
+
+/// The address a phone's browser returns to after a cloud sign-in
+/// (`<scheme>://oauth/dropbox`): the app's own id, so neither another channel
+/// nor Glaze can answer for it.
+///
+/// Android and iOS register theirs from the application id and the bundle
+/// identifier, which end in `.dev` for every channel but stable.
+const signInScheme = isStableChannel ? 'app.gokko' : 'app.gokko.dev';

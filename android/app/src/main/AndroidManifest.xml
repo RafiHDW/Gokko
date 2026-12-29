@@ -55,7 +55,8 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="com.hydall.glaze"/>
+                <!-- signInScheme in lib/core/constants/build_channel.dart -->
+                <data android:scheme="${applicationId}"/>
             </intent-filter>
             <!-- Plugin pages of Tavo's hub open as an install sheet. The
                  domain is not ours to verify, so Android asks the user (or

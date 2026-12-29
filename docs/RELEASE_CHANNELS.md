@@ -174,9 +174,11 @@ The key comes from an app registered at
 https://www.dropbox.com/developers/apps with **App folder** access:
 
 - Redirect URIs, compared exactly, port included:
-  `com.hydall.glaze://oauth/dropbox` (phones) and `http://localhost:47811`,
-  `http://localhost:47812`, `http://localhost:47813` (desktop,
-  `SyncConfig.dropboxDesktopPorts`).
+  `app.gokko://oauth/dropbox` (phones, stable), `app.gokko.dev://oauth/dropbox`
+  (phones, dev) and `http://localhost:47811`, `http://localhost:47812`,
+  `http://localhost:47813` (desktop, `SyncConfig.dropboxDesktopPorts`). The
+  phone addresses are the app's own id (`signInScheme`), which Android and iOS
+  register by themselves, so a sign-in never opens another channel or Glaze.
 - Permissions: `account_info.read`, `files.metadata.read`,
   `files.metadata.write`, `files.content.read`, `files.content.write`.
 - A new app only connects its owner's account until "Enable additional users"
@@ -227,11 +229,6 @@ trade rather than a gap worth closing.
 
 ### Known limitations
 
-- **The `com.hydall.glaze://` OAuth scheme is still shared.** Both Android builds
-  register it, so a Dropbox/Google Drive callback can raise an app chooser.
-  Making it per-channel means registering the extra redirect URI
-  (`com.hydall.glaze.nightly://oauth/…`) in the Google and Dropbox consoles
-  first, otherwise sync auth breaks outright on that channel.
 - **macOS and Linux bundle identities are not split** — CI produces no builds
   for them, so only the data folder is channel-aware there.
 - Switching an existing desktop install to `nightly` starts from an empty data

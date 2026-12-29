@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import '../../core/constants/build_channel.dart';
+
 class SyncConfig {
   static String? _dropboxAppKey;
   static String? _gdriveClientId;
@@ -19,7 +21,9 @@ class SyncConfig {
   }
 
   static String? get dropboxAppKey => _dropboxAppKey;
-  static String get dropboxRedirectNative => 'com.hydall.glaze://oauth/dropbox';
+
+  /// Registered with Dropbox too, once per channel.
+  static String get dropboxRedirectNative => '$signInScheme://oauth/dropbox';
 
   /// Dropbox only returns to an address registered with it, port included, so
   /// `http://localhost:<port>` is registered for each of these. See "Dropbox"
@@ -32,7 +36,7 @@ class SyncConfig {
     if (Platform.isIOS && _gdriveIosClientId != null) {
       return 'com.googleusercontent.apps.${_gdriveIosClientId!.split('-').first}:/oauth2redirect';
     }
-    return 'com.hydall.glaze://oauth/gdrive';
+    return '$signInScheme://oauth/gdrive';
   }
 
   static bool canStartSyncAuth(String provider) {
