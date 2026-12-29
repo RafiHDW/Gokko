@@ -69,7 +69,7 @@ class ImageServiceGroup extends ConsumerWidget {
               ],
               onSelect: (api) => change(
                 (s) => s.connecting(
-                  s.connectionOf(service).speaking(api as ImageApi),
+                  s.connectionOf(service).copyWith(api: api as ImageApi),
                 ),
               ),
             ),
@@ -85,6 +85,29 @@ class ImageServiceGroup extends ConsumerWidget {
             keyboardType: TextInputType.url,
             helper: service.onOwnComputer ? 'images_address_hint'.tr() : null,
             update: (c, text) => c.copyWith(endpoint: text),
+          ),
+        if (service.mirrors.isNotEmpty)
+          MenuSelectorItem(
+            label: 'images_address'.tr(),
+            description: 'images_mirror_hint'.tr(),
+            currentValue: Uri.parse(connection.endpoint).host,
+            onTap: () => showGlazePickerSheet(
+              context,
+              title: 'images_address'.tr(),
+              items: [
+                for (final address in [service.endpoint, ...service.mirrors])
+                  GlazePickerItem(
+                    label: Uri.parse(address).host,
+                    value: address,
+                    isActive: address == connection.endpoint,
+                  ),
+              ],
+              onSelect: (address) => change(
+                (s) => s.connecting(
+                  s.connectionOf(service).copyWith(endpoint: '$address'),
+                ),
+              ),
+            ),
           ),
         if (!service.onOwnComputer) _key(connection),
         ImageModelRow(key: ValueKey(service), connection: connection),

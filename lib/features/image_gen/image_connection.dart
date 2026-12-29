@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'image_model_rules.dart';
 import 'image_service.dart';
 
 /// Where one [ImageService] is, and how it draws.
@@ -15,8 +16,10 @@ class ImageConnection {
 
   final String model;
 
-  /// One of [ImageApi.details].
-  final String detail;
+  /// What the service's own list says of [model], where it says so.
+  final bool? listedReference;
+
+  final String _detail;
 
   final int steps;
   final double cfgScale;
@@ -27,7 +30,8 @@ class ImageConnection {
     required this.endpoint,
     required this.key,
     required this.model,
-    required this.detail,
+    required this.listedReference,
+    required this._detail,
     required this.steps,
     required this.cfgScale,
   });
@@ -38,7 +42,8 @@ class ImageConnection {
       endpoint = service.endpoint,
       key = '',
       model = service.model,
-      detail = service.detail,
+      listedReference = null,
+      _detail = service.detail,
       steps = 10,
       cfgScale = 1;
 
@@ -63,18 +68,25 @@ class ImageConnection {
       ? 'images_key_first'
       : null;
 
-  /// Whether [model] can be shown a picture to draw from.
-  bool get takesReference => switch (api) {
-    ImageApi.swarm => false,
-    ImageApi.openai => !model.toLowerCase().contains('dall-e-3'),
-    ImageApi.gemini => true,
-  };
+  /// How fine [model] can be asked to draw.
+  List<String> get details => imageDetails(api, model);
 
+  /// One of [details]; empty leaves it to the service.
+  String get detail =>
+      details.contains(_detail) ? _detail : details.firstOrNull ?? '';
+
+  /// Whether [model] can be shown a picture to draw from.
+  bool get takesReference => listedReference ?? imageTakesReference(api, model);
+
+  bool get takesNegative => imageTakesNegative(api, model);
+
+  /// What the list said of one model says nothing of another.
   ImageConnection copyWith({
     ImageApi? api,
     String? endpoint,
     String? key,
     String? model,
+    bool? listedReference,
     String? detail,
     int? steps,
     double? cfgScale,
@@ -84,21 +96,21 @@ class ImageConnection {
     endpoint: endpoint ?? this.endpoint,
     key: key ?? this.key,
     model: model ?? this.model,
-    detail: detail ?? this.detail,
+    listedReference:
+        listedReference ??
+        (model == null && api == null ? this.listedReference : null),
+    detail: detail ?? _detail,
     steps: steps ?? this.steps,
     cfgScale: cfgScale ?? this.cfgScale,
   );
 
-  /// A custom address that turned out to work like [api].
-  ImageConnection speaking(ImageApi api) =>
-      copyWith(api: api, detail: api.details.firstOrNull);
-
   /// Everything but [key], which is stored sealed on its own.
   Map<String, dynamic> toJson() => {
-    if (service.hasAddress) 'endpoint': endpoint,
+    if (service.hasAddress || service.mirrors.isNotEmpty) 'endpoint': endpoint,
     'model': model,
+    'takesReference': ?listedReference,
     if (service == ImageService.custom) 'api': api.name,
-    if (api.details.isNotEmpty) 'detail': detail,
+    if (details.isNotEmpty) 'detail': detail,
     if (service == ImageService.swarm) ...{
       'steps': steps,
       'cfgScale': cfgScale,
@@ -115,18 +127,20 @@ class ImageConnection {
         json[name] is String ? json[name] as String : fallback;
     num number(String name, num fallback) =>
         json[name] is num ? json[name] as num : fallback;
-    final api = service == ImageService.custom
-        ? ImageService.customApis.asNameMap()[json['api']] ?? base.api
-        : base.api;
-    final detail = text('detail', base.detail);
+    final endpoint = text('endpoint', base.endpoint);
     return base.copyWith(
-      api: api,
-      endpoint: service.hasAddress ? text('endpoint', base.endpoint) : null,
+      api: service == ImageService.custom
+          ? ImageService.customApis.asNameMap()[json['api']]
+          : null,
+      endpoint: service.hasAddress || service.mirrors.contains(endpoint)
+          ? endpoint
+          : null,
       key: key,
       model: text('model', base.model),
-      detail: api.details.contains(detail)
-          ? detail
-          : api.details.firstOrNull ?? '',
+      listedReference: json['takesReference'] is bool
+          ? json['takesReference'] as bool
+          : null,
+      detail: text('detail', service.detail),
       steps: number('steps', base.steps).toInt().clamp(minSteps, maxSteps),
       cfgScale: number(
         'cfgScale',

@@ -4054,7 +4054,7 @@
   "images_custom": "自定义地址",
   "images_service_own": "在你自己的电脑上，免费。",
   "images_service_online": "在线服务，需要 API 密钥，图片会收费。",
-  "images_service_custom": "与 OpenAI 或 Gemini 用法相同的其他服务。",
+  "images_service_custom": "与上面某项服务用法相同的其他服务。",
   "images_online_desc": "{service} 可能会按图片收费，因此每条回复最多自动绘制一张。",
   "images_custom_desc": "该服务可能会按图片收费，因此每条回复最多自动绘制一张。",
   "images_works_like": "用法类似",
@@ -4067,6 +4067,7 @@
   "images_automatic_desc_online": "无需修改预设。两项都开启时，新背景会代替该回复中的图片。",
   "images_avatar": "保持角色外貌",
   "images_avatar_desc": "每次绘制故事图片时，都会把角色头像上传到 {service}。背景不会用到它。",
+  "images_avatar_desc_custom": "每次绘制故事图片时，都会把角色头像上传到你的服务。背景不会用到它。",
   "images_detail": "图片精细度",
   "images_detail_desc": "越精细，费用越高，耗时也越长。",
   "images_detail_auto": "由服务决定",
@@ -4074,5 +4075,7 @@
   "images_detail_medium": "中",
   "images_detail_high": "高",
   "images_offline": "无法连接 {service}。请检查网络连接。",
-  "images_none_returned": "没有收到图片"
+  "images_none_returned": "没有收到图片",
+  "images_mirror_hint": "如果其中一个地址打不开，请换另一个。",
+  "images_model_gone": "这个模型已不存在，请另选一个。"
 }

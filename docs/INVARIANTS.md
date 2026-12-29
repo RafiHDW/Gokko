@@ -197,12 +197,14 @@ Every `ImageService` has an `ImageConnection` of its own, with a key sealed
 under its own preference (`ImageService.keyPref`, listed in
 `SecretPrefs.logins`, so backups to share and cloud sync leave it out). The
 address of a service without an address field is a constant: a stored one is
-ignored. Requests that carry a key follow no redirect, and a picture on
-another host is downloaded without it. Failures reach the reader and the log only through
-`imageFailure` and `imageFailureForLog`, which take the key out. Addresses stay
-on their device when the settings are synced (`SyncedSettings`).
+ignored unless it is one of the service's own `mirrors`. Requests that carry a
+key follow no redirect, and a picture on another host is downloaded without it.
+Failures reach the reader and the log only through `imageFailure` and
+`imageFailureForLog`, which take the key out. Addresses stay on their device
+when the settings are synced (`SyncedSettings`).
 
-Covered by `image_gen_settings_test.dart`, `image_clients_test.dart`.
+Covered by `image_gen_settings_test.dart`, `image_clients_test.dart`,
+`image_online_clients_test.dart`.
 
 ### INV-IG17: A service that may cost money draws one picture per reply by itself
 

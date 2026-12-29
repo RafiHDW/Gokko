@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 
+import '../../../../core/llm/transport/endpoint_normalizer.dart';
 import 'image_client.dart';
 
 /// The requests every image service is made of.
@@ -12,6 +14,14 @@ class ImageHttp {
     this.headers = const {},
     this.connectTimeout = const Duration(seconds: 20),
   }) : _dio = dio ?? Dio();
+
+  ImageHttp.bearer(String key, {Dio? dio})
+    : this(
+        dio: dio,
+        headers: {
+          if (key.trim().isNotEmpty) 'Authorization': 'Bearer ${key.trim()}',
+        },
+      );
 
   final Dio _dio;
 
@@ -67,19 +77,77 @@ class ImageHttp {
     return Uint8List.fromList(response.data ?? const []);
   }
 
+  /// Throws unless there is a service at [url] that takes the key. A key
+  /// allowed to draw need not be allowed to look at [url], and a proxy need not
+  /// have it. Both have answered, so they are there.
+  Future<void> probe(
+    String url, {
+    bool badRequestIsBadKey = false,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      await get(url, cancelToken: cancelToken);
+    } on DioException catch (e) {
+      final refused = switch (e.response?.statusCode) {
+        null || 401 || >= 500 => true,
+        400 => badRequestIsBadKey,
+        _ => false,
+      };
+      if (refused) rethrow;
+    } on ImageServiceException {
+      // Same: an answer, only not in JSON.
+    }
+  }
+
+  /// The picture in an answer of the shape OpenAI gave it, and most others
+  /// took over.
+  Future<Uint8List> pictureIn(
+    Map<String, dynamic> json, {
+    CancelToken? cancelToken,
+  }) async {
+    if (json case {'data': [final Map<dynamic, dynamic> picture, ...]}) {
+      if (picture case {'b64_json': final String data} when data.isNotEmpty) {
+        return decode(data);
+      }
+      if (picture case {'url': final String url} when url.isNotEmpty) {
+        return download(url, cancelToken: cancelToken);
+      }
+    }
+    throw ImageServiceException('images_none_returned'.tr());
+  }
+
+  /// [fields] as a form that uploads [reference] with them.
+  static FormData form(Map<String, Object> fields, ImageReference reference) =>
+      FormData.fromMap({
+        for (final MapEntry(:key, :value) in fields.entries) key: '$value',
+        'image': MultipartFile.fromBytes(
+          reference.jpeg,
+          filename: 'reference.jpg',
+          contentType: DioMediaType('image', 'jpeg'),
+        ),
+      });
+
+  /// [route] of the API at [endpoint], which somebody may have typed.
+  static String url(String endpoint, String route) {
+    final url = EndpointNormalizer.parse(endpoint).join(route);
+    return url.isNotEmpty
+        ? url
+        : throw ImageServiceException('settings_endpoint_invalid'.tr());
+  }
+
+  /// The entries of a model [list], by their id.
+  static Map<String, Map<dynamic, dynamic>> byId(Object? list) => {
+    if (list is List)
+      for (final entry in list)
+        if (entry case {'id': final String id}) id: entry,
+  };
+
   /// Base64, with or without the `data:` in front.
   static Uint8List decode(String base64) => base64Decode(
     base64.startsWith('data:')
         ? base64.substring(base64.indexOf(',') + 1)
         : base64,
   );
-
-  /// Whether [error] still means that the service is there and knows the key.
-  static bool answered(DioException error) =>
-      switch (error.response?.statusCode) {
-        null || 401 || >= 500 => false,
-        _ => true,
-      };
 
   Options _options(Duration receiveTimeout) => Options(
     connectTimeout: connectTimeout,

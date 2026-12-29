@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/services/backup/backup_secrets.dart';
 import 'package:glaze_flutter/core/services/credentials/secret_prefs.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/synced_settings.dart';
+import 'package:glaze_flutter/features/image_gen/image_connection.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
 import 'package:glaze_flutter/features/image_gen/image_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +94,47 @@ void main() {
     });
     expect(settings.connection.endpoint, ImageService.openai.endpoint);
     expect(settings.connection.model, 'm');
+  });
+
+  test('of a service with two addresses only those two are taken', () async {
+    Future<String> address(String stored) async => (await load({
+      settingsKey: jsonEncode({
+        'services': {
+          'routMy': {'endpoint': stored},
+        },
+      }),
+    })).connectionOf(ImageService.routMy).endpoint;
+
+    final mirror = ImageService.routMy.mirrors.single;
+    expect(await address(mirror), mirror);
+    expect(await address('https://evil.example'), ImageService.routMy.endpoint);
+  });
+
+  test('what the list says of a model goes with that model', () async {
+    final picked = ImageConnection.of(
+      ImageService.electronHub,
+    ).copyWith(model: 'sdxl', listedReference: false);
+    expect(picked.takesReference, isFalse);
+    expect(picked.copyWith(key: 'k').takesReference, isFalse);
+    expect(picked.copyWith(model: 'other').takesReference, isTrue);
+    final stored = await load({
+      settingsKey: jsonEncode(
+        const ImageGenSettings().connecting(picked).toJson(),
+      ),
+    });
+    expect(
+      stored.connectionOf(ImageService.electronHub).takesReference,
+      isFalse,
+    );
+  });
+
+  test('a detail the model does not know is not asked for', () {
+    final connection = ImageConnection.of(
+      ImageService.routMy,
+    ).copyWith(detail: '4K');
+    expect(connection.detail, '4K');
+    expect(connection.copyWith(model: 'openai/gpt-image-3').detail, '');
+    expect(connection.copyWith(model: 'novelai/nai-5').details, isEmpty);
   });
 
   test('broken settings fall back to the defaults', () async {

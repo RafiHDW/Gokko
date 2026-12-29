@@ -53,7 +53,7 @@ class SwarmClient implements ImageClient {
     return [
       if (files is List)
         for (final file in files)
-          if (file case {'name': final String id}) (id: id, name: null),
+          if (file case {'name': final String id}) ImageModel(id),
     ];
   }
 
@@ -63,11 +63,6 @@ class SwarmClient implements ImageClient {
     CancelToken? cancelToken,
   }) async {
     final session = await _session;
-    final (width, height) = switch (request.shape) {
-      ImageShape.square => (1024, 1024),
-      ImageShape.landscape => (1216, 832),
-      ImageShape.portrait => (832, 1216),
-    };
     try {
       final json = await _post(
         'GenerateText2Image',
@@ -81,8 +76,8 @@ class SwarmClient implements ImageClient {
           'steps': _connection.steps,
           'cfgscale': _connection.cfgScale,
           'seed': -1,
-          'width': width,
-          'height': height,
+          'width': request.shape.width,
+          'height': request.shape.height,
         },
         receiveTimeout: ImageHttp.drawTimeout,
         cancelToken: cancelToken,

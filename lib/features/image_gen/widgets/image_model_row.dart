@@ -86,22 +86,25 @@ class _ImageModelRowState extends ConsumerState<ImageModelRow> {
           GlazePickerItem(
             label: _nameOf(model.id),
             hint: model.name,
-            value: model.id,
+            value: model,
             isActive: model.id == connection.model,
           ),
       ],
-      onSelect: (id) {
-        _typed.text = '$id';
-        _save('$id');
+      onSelect: (model) {
+        model as ImageModel;
+        _typed.text = model.id;
+        _save(model.id, takesReference: model.takesReference);
       },
     );
   }
 
-  void _save(String model) => ref
+  void _save(String model, {bool? takesReference}) => ref
       .read(imageGenSettingsProvider.notifier)
       .change(
         (s) => s.connecting(
-          s.connectionOf(widget.connection.service).copyWith(model: model),
+          s
+              .connectionOf(widget.connection.service)
+              .copyWith(model: model, listedReference: takesReference),
         ),
       );
 
@@ -127,7 +130,7 @@ class _ImageModelRowState extends ConsumerState<ImageModelRow> {
       label: 'images_model'.tr(),
       controller: _typed,
       placeholder: 'gpt-image-2.6-flare',
-      onChanged: _save,
+      onChanged: (text) => _save(text),
       suffix: _loading
           ? const Padding(
               padding: EdgeInsets.all(12),

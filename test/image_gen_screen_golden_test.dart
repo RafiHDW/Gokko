@@ -178,6 +178,7 @@ void main() {
     'no_model': swarm(''),
     'long_model': swarm(long),
     'no_key': online(ImageService.openai, key: ''),
+    'mirrors': online(ImageService.routMy),
     'custom': online(
       ImageService.custom,
       endpoint: 'http://127.0.0.1:1',
@@ -191,6 +192,26 @@ void main() {
       await app.finish();
     }, skip: !_runGoldens);
   }
+
+  testWidgets('phone, a model with only a negative prompt', (tester) async {
+    final app = await openPictures(
+      tester,
+      mode: 'dark',
+      settings: online(ImageService.naistera, model: 'novelai-v5'),
+    );
+    final page = find.descendant(
+      of: find.byType(ImageGenScreen),
+      matching: find.byType(ListView),
+    );
+    await tester.drag(page, const Offset(0, -2000));
+    await app.settle();
+    await tester.tap(find.text('Advanced'));
+    await app.settle();
+    await tester.drag(page, const Offset(0, -2000));
+    await app.settle();
+    await shoot('phone_negative');
+    await app.finish();
+  }, skip: !_runGoldens);
 
   testWidgets('phone, an error', (tester) async {
     final app = await openPictures(

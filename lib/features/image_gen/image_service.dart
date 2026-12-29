@@ -3,16 +3,22 @@ import 'package:easy_localization/easy_localization.dart';
 /// How a service is talked to.
 enum ImageApi {
   swarm('SwarmUI'),
-  openai('OpenAI', details: ['', 'low', 'medium', 'high']),
-  gemini('Gemini', details: ['1K', '2K', '4K']);
+  openai('OpenAI'),
+  gemini('Gemini'),
+  xai('xAI'),
+  openRouter('OpenRouter'),
 
-  const ImageApi(this.label, {this.details = const []});
+  /// A chat that answers with a picture, which is what OpenRouter was before
+  /// it had an images API, and what others copied from it.
+  chat('OpenRouter'),
+  electronHub('Electron Hub'),
+  routMy('rout.my'),
+  naistera('Naistera'),
+  tensorArt('Tensor Art');
+
+  const ImageApi(this.label);
 
   final String label;
-
-  /// How fine a picture can be asked for, starting with what an unknown
-  /// service gets. Empty leaves it to the service.
-  final List<String> details;
 }
 
 /// Who draws the pictures.
@@ -42,8 +48,56 @@ enum ImageService {
     keyPref: 'gz_images_gemini_key',
     endpoint: 'https://generativelanguage.googleapis.com',
     model: 'gemini-nano-banana-3',
-    detail: '1K',
     keyPage: 'aistudio.google.com/apikey',
+  ),
+  xai(
+    'xAI',
+    ImageApi.xai,
+    keyPref: 'gz_images_xai_key',
+    endpoint: 'https://api.x.ai/v1',
+    model: 'grok-imagine-image-2.0',
+    keyPage: 'console.x.ai',
+  ),
+  openRouter(
+    'OpenRouter',
+    ImageApi.openRouter,
+    keyPref: 'gz_images_openrouter_key',
+    endpoint: 'https://openrouter.ai/api/v1',
+    model: 'google/gemini-nano-banana-3',
+    keyPage: 'openrouter.ai/settings/keys',
+  ),
+  electronHub(
+    'Electron Hub',
+    ImageApi.electronHub,
+    keyPref: 'gz_images_electronhub_key',
+    endpoint: 'https://api.electronhub.ai/v1',
+    model: 'nano-banana-2.1',
+    keyPage: 'app.electronhub.ai',
+  ),
+  routMy(
+    'rout.my',
+    ImageApi.routMy,
+    keyPref: 'gz_images_routmy_key',
+    endpoint: 'https://api.rout.my',
+    mirrors: ['https://ru-api.rout.my'],
+    model: 'google/nano-banana-3',
+    keyPage: 'rout.my/dashboard/keys',
+  ),
+  naistera(
+    'Naistera',
+    ImageApi.naistera,
+    keyPref: 'gz_images_naistera_key',
+    endpoint: 'https://naistera.org',
+    model: 'nano-banana-2',
+    keyPage: 'account.naistera.org',
+  ),
+  tensorArt(
+    'Tensor Art',
+    ImageApi.tensorArt,
+    keyPref: 'gz_images_tensorart_key',
+    endpoint: 'https://openapi.tensor.art/openworks/v1',
+    model: 'anime_lab_wai_illustrious',
+    keyPage: 'tensor.art/settings/access-key',
   ),
 
   /// Any address that answers like one of [customApis].
@@ -54,13 +108,19 @@ enum ImageService {
     this.api, {
     required this.keyPref,
     this.endpoint = '',
+    this.mirrors = const [],
     this.model = '',
     this.detail = '',
     this.keyPage,
     this.onOwnComputer = false,
   });
 
-  static const customApis = [ImageApi.openai, ImageApi.gemini];
+  static const customApis = [
+    ImageApi.openai,
+    ImageApi.gemini,
+    ImageApi.xai,
+    ImageApi.chat,
+  ];
 
   final String? _brand;
 
@@ -71,6 +131,9 @@ enum ImageService {
   final String keyPref;
 
   final String endpoint;
+
+  /// More addresses of the same service, for where the first is blocked.
+  final List<String> mirrors;
 
   /// What a new connection starts with.
   final String model;
@@ -86,7 +149,7 @@ enum ImageService {
   String get label => _brand ?? 'images_custom'.tr();
 
   /// Whether the reader says where it is. The others only ever get their key
-  /// at the address above, whatever the stored settings say.
+  /// at the addresses above, whatever the stored settings say.
   bool get hasAddress => onOwnComputer || this == custom;
 
   /// Whether nothing works without a key.

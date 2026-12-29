@@ -31,14 +31,13 @@ void main() {
 
   /// The custom address speaks the same as the service it is named after.
   ImageConnection at(ImageApi api, {String model = '', String detail = ''}) =>
-      ImageConnection.of(ImageService.custom)
-          .speaking(api)
-          .copyWith(
-            endpoint: server.endpoint,
-            key: ' sk-secret ',
-            model: model,
-            detail: detail.isEmpty ? null : detail,
-          );
+      ImageConnection.of(ImageService.custom).copyWith(
+        api: api,
+        endpoint: server.endpoint,
+        key: ' sk-secret ',
+        model: model,
+        detail: detail.isEmpty ? null : detail,
+      );
 
   Future<Uint8List> draw(
     ImageConnection connection, {
@@ -368,9 +367,8 @@ void main() {
           ],
         },
       );
-      expect(await ImageClient(connection()).listModels(), [
-        (id: 'gemini-nano-banana-3', name: 'Nano Banana 3'),
-      ]);
+      final model = (await ImageClient(connection()).listModels()).single;
+      expect((model.id, model.name), ('gemini-nano-banana-3', 'Nano Banana 3'));
     });
   });
 

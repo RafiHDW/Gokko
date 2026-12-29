@@ -3998,7 +3998,7 @@
   "images_custom": "Custom address",
   "images_service_own": "On your own computer. Free.",
   "images_service_online": "Online. Needs an API key, and pictures cost money.",
-  "images_service_custom": "Another service that works like OpenAI or Gemini.",
+  "images_service_custom": "Another service that works like one of these.",
   "images_online_desc": "{service} may charge you for every picture, so it draws at most one per reply by itself.",
   "images_custom_desc": "The service may charge you for every picture, so it draws at most one per reply by itself.",
   "images_works_like": "Works like",
@@ -4011,6 +4011,7 @@
   "images_automatic_desc_online": "No preset changes needed. With both on, a new background takes the place of that reply's picture.",
   "images_avatar": "Keep the character's look",
   "images_avatar_desc": "Uploads the character's avatar to {service} with every picture of the story. Backgrounds never use it.",
+  "images_avatar_desc_custom": "Uploads the character's avatar to your service with every picture of the story. Backgrounds never use it.",
   "images_detail": "Picture detail",
   "images_detail_desc": "More detail costs more and takes longer.",
   "images_detail_auto": "Up to the service",
@@ -4018,5 +4019,7 @@
   "images_detail_medium": "Medium",
   "images_detail_high": "High",
   "images_offline": "Can't reach {service}. Check your internet connection.",
-  "images_none_returned": "No picture came back"
+  "images_none_returned": "No picture came back",
+  "images_mirror_hint": "If one doesn't open where you are, pick the other.",
+  "images_model_gone": "This model is gone. Pick another one."
 }

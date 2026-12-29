@@ -20,7 +20,7 @@ class _Client extends Fake implements ImageClient {
   Future<List<ImageModel>> listModels() async => [
     for (final id
         in models ?? (throw const ImageServiceException('Sign in first')))
-      (id: id, name: null),
+      ImageModel(id),
   ];
 }
 
