@@ -369,7 +369,9 @@ lib/
 │   │       ├── desktop_window_view.dart     # Floating windows (non-modal) + switcher dock
 │   │       ├── desktop_floating_provider.dart # Window manager: per-window stack, z-order, geometry
 │   │       ├── desktop_window_geometry.dart   # Move/resize math + drag/resize widgets
-│   │       └── desktop_glossary_popup.dart
+│   │       ├── desktop_glossary_popup.dart
+│   │       └── workspace/            # Rebuilt layout: sidebar + one header. Off unless built with
+│   │                                 # --dart-define=GOKKO_NEW_DESKTOP=true (newDesktopLayoutProvider)
 │   ├── theme/                        # ThemePreset, storage, provider, fonts, app_colors, app_theme
 │   ├── utils/
 │   │   └── color_utils.dart

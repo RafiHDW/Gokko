@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/platform/haptics.dart';
-import '../../../core/state/db_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/variation_chip.dart';
 import '../../chat/generating_sessions_provider.dart';
@@ -107,20 +105,7 @@ class HistoryRow extends ConsumerWidget {
         toggle();
         return;
       }
-      final location = '/chat/${info.characterId}?session=${info.sessionIndex}';
-      // ChatProvider reads the character's current session index when it first
-      // builds. Recording this row's session before navigating lets that
-      // first build load the session the reader actually tapped instead of
-      // loading the previous one and switching afterwards.
-      try {
-        await ref
-            .read(characterRepoProvider)
-            .setCurrentSessionIndex(info.characterId, info.sessionIndex);
-      } catch (error) {
-        debugPrint('[history] could not preselect session: $error');
-      }
-      if (!context.mounted) return;
-      context.go(location);
+      await openHistorySession(context, ref, info);
     }
 
     void actions() {

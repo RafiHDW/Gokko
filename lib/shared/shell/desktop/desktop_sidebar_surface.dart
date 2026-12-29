@@ -21,6 +21,9 @@ class DesktopSidebarSurface extends StatelessWidget {
   /// False while the grip is dragged, so the edge tracks the cursor exactly.
   final bool animate;
 
+  /// False for a column that starts at the window's own top edge.
+  final bool topHighlight;
+
   static const Duration animationDuration = Duration(milliseconds: 220);
   static const Curve animationCurve = Cubic(0.2, 0.8, 0.2, 1);
 
@@ -30,6 +33,7 @@ class DesktopSidebarSurface extends StatelessWidget {
     required this.edge,
     required this.child,
     this.animate = true,
+    this.topHighlight = true,
   });
 
   @override
@@ -48,6 +52,7 @@ class DesktopSidebarSurface extends StatelessWidget {
         // Over the content: an opaque panel inside (the chat drawer, the
         // tools hub) otherwise painted the divider away.
         borderOnTop: true,
+        topHighlight: topHighlight,
         // Sidebars never scroll as a whole and are the full height of the
         // window; clip so a child's overflow cannot paint over the divider.
         child: ClipRect(child: child),

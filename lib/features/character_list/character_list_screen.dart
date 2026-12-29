@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/shell/header_scroll_hider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
@@ -63,6 +64,9 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
   /// [didChangeDependencies].
   bool _searchInStrip = false;
 
+  /// In the rebuilt desktop layout, whose header has room for Add as well.
+  bool _workspace = false;
+
   /// One per tab, so a re-tap scrolls the open tab and no other.
   final _scrolls = <String, ScrollController>{};
   final _headerScrollHider = HeaderScrollHider();
@@ -92,7 +96,8 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     // The window crossing between the desktop and mobile layouts moves this
     // screen in or out of the title bar with its state kept; the published
     // header has to follow, or the mobile header comes up without its search.
-    final inStrip = TitleBarHeaderScope.of(context);
+    _workspace = ref.read(newDesktopLayoutProvider) && isDesktopLayout(context);
+    final inStrip = TitleBarHeaderScope.of(context) && !_workspace;
     final landscape = isPhoneLandscape(context);
     if (inStrip != _searchInStrip || landscape != _landscape) {
       _searchInStrip = inStrip;
@@ -241,6 +246,16 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
           onPressed: _showMenu,
           icon: const Icon(Icons.more_vert_rounded),
         ),
+        if (_workspace)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8),
+            child: GlazeActionButton(
+              icon: Icons.add_rounded,
+              label: 'btn_add'.tr(),
+              tone: GlazeActionTone.primary,
+              onTap: _addCharacter,
+            ),
+          ),
       ],
     );
   }
@@ -513,7 +528,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
       onNewFolder: () =>
           promptCreateFolder(context, ref, onCreated: _selectTab),
     );
-    if (!isDesktopLayout(context)) return tabBar;
+    if (!isDesktopLayout(context) || _workspace) return tabBar;
     return Row(
       children: [
         Expanded(child: tabBar),
