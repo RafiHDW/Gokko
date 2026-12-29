@@ -29,6 +29,7 @@ import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
 import '../../shared/widgets/glaze_sheet.dart';
+import 'popup_routes.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -171,15 +172,19 @@ const _legacyLocations = {
 };
 
 /// Constructs a router with its own navigator key so tests can isolate it.
-GoRouter buildRouter(GlobalKey<NavigatorState> navigatorKey) =>
-    _buildRouter(navigatorKey, GlobalKey<NavigatorState>());
+GoRouter buildRouter(
+  GlobalKey<NavigatorState> navigatorKey, {
+  PopupRoutes? popupRoutes,
+}) => _buildRouter(navigatorKey, GlobalKey<NavigatorState>(), popupRoutes);
 
 // Keep the branch navigators alive below chat, within the desktop workspace.
 GoRouter _buildRouter(
   GlobalKey<NavigatorState> navigatorKey,
   GlobalKey<NavigatorState> workspaceKey,
+  PopupRoutes? popupRoutes,
 ) => GoRouter(
   navigatorKey: navigatorKey,
+  observers: [?popupRoutes?.observer()],
   redirect: (context, state) {
     final uri = state.uri;
     final discover =
@@ -224,6 +229,7 @@ GoRouter _buildRouter(
   routes: [
     ShellRoute(
       navigatorKey: workspaceKey,
+      observers: [?popupRoutes?.observer()],
       builder: (_, state, child) => DesktopShell(child: child),
       routes: [
         StatefulShellRoute(
@@ -425,5 +431,8 @@ GoRouter _buildRouter(
 );
 
 final routerProvider = Provider<GoRouter>(
-  (ref) => buildRouter(rootNavigatorKey),
+  (ref) => buildRouter(
+    rootNavigatorKey,
+    popupRoutes: ref.watch(popupRoutesProvider),
+  ),
 );
