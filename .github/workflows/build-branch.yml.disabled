@@ -168,7 +168,6 @@ jobs:
           BUILD_CHANNEL: ${{ needs.metadata.outputs.build_channel }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_KEY_NIGHTLY: ${{ secrets.DROPBOX_APP_KEY_NIGHTLY }}
-          DROPBOX_REDIRECT_NATIVE: ${{ secrets.DROPBOX_REDIRECT_NATIVE }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
         run: |
           set -euo pipefail
@@ -183,9 +182,7 @@ jobs:
           esac
           {
             echo "DROPBOX_APP_KEY=${CHANNEL_DROPBOX_KEY:-$DROPBOX_APP_KEY}"
-            echo "DROPBOX_REDIRECT_NATIVE=$DROPBOX_REDIRECT_NATIVE"
             echo "GDRIVE_CLIENT_ID=$GDRIVE_CLIENT_ID"
-            echo "GDRIVE_REDIRECT_NATIVE=com.hydall.glaze://oauth/gdrive"
           } >> .env
 
       - name: Set up Java 21
@@ -376,7 +373,6 @@ jobs:
           BUILD_CHANNEL: ${{ needs.metadata.outputs.build_channel }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_KEY_NIGHTLY: ${{ secrets.DROPBOX_APP_KEY_NIGHTLY }}
-          DROPBOX_REDIRECT_NATIVE: ${{ secrets.DROPBOX_REDIRECT_NATIVE }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
         run: |
           set -euo pipefail
@@ -391,9 +387,7 @@ jobs:
           esac
           {
             echo "DROPBOX_APP_KEY=${CHANNEL_DROPBOX_KEY:-$DROPBOX_APP_KEY}"
-            echo "DROPBOX_REDIRECT_NATIVE=$DROPBOX_REDIRECT_NATIVE"
             echo "GDRIVE_CLIENT_ID=$GDRIVE_CLIENT_ID"
-            echo "GDRIVE_REDIRECT_NATIVE=com.hydall.glaze://oauth/gdrive"
           } >> .env
 
       - name: Install Flutter
@@ -493,7 +487,6 @@ jobs:
           BUILD_CHANNEL: ${{ needs.metadata.outputs.build_channel }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_KEY_NIGHTLY: ${{ secrets.DROPBOX_APP_KEY_NIGHTLY }}
-          DROPBOX_REDIRECT_NATIVE: ${{ secrets.DROPBOX_REDIRECT_NATIVE }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
         run: |
           set -euo pipefail
@@ -508,9 +501,7 @@ jobs:
           esac
           {
             echo "DROPBOX_APP_KEY=${CHANNEL_DROPBOX_KEY:-$DROPBOX_APP_KEY}"
-            echo "DROPBOX_REDIRECT_NATIVE=$DROPBOX_REDIRECT_NATIVE"
             echo "GDRIVE_CLIENT_ID=$GDRIVE_CLIENT_ID"
-            echo "GDRIVE_REDIRECT_NATIVE=com.hydall.glaze://oauth/gdrive"
           } >> .env
 
       - name: Install Flutter
@@ -643,7 +634,6 @@ jobs:
           BUILD_CHANNEL: ${{ needs.metadata.outputs.build_channel }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_KEY_NIGHTLY: ${{ secrets.DROPBOX_APP_KEY_NIGHTLY }}
-          DROPBOX_REDIRECT_NATIVE: ${{ secrets.DROPBOX_REDIRECT_NATIVE }}
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
         run: |
           set -euo pipefail
@@ -653,9 +643,7 @@ jobs:
           esac
           {
             echo "DROPBOX_APP_KEY=${CHANNEL_DROPBOX_KEY:-$DROPBOX_APP_KEY}"
-            echo "DROPBOX_REDIRECT_NATIVE=$DROPBOX_REDIRECT_NATIVE"
             echo "GDRIVE_CLIENT_ID=$GDRIVE_CLIENT_ID"
-            echo "GDRIVE_REDIRECT_NATIVE=com.hydall.glaze://oauth/gdrive"
           } >> .env
 
       - name: Install Flutter

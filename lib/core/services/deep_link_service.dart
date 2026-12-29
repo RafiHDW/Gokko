@@ -88,7 +88,7 @@ class DeepLinkService {
     if (uri.host == 'oauth') return uri.path.replaceFirst('/', '');
     if (uri.scheme.startsWith('db-') && uri.host == 'auth') return 'dropbox';
     // Both halves are load-bearing. Android and desktop get
-    // `com.hydall.glaze://oauth/gdrive`, caught above; iOS is handed a reversed
+    // `app.gokko://oauth/gdrive`, caught above; iOS is handed a reversed
     // client id with a *single* slash — `com.googleusercontent.apps.123:/…` —
     // which parses to an empty host, so matching on the host alone never saw
     // it. (Untestable end to end while the shipped Drive client is revoked.)
