@@ -1,0 +1,89 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:glaze_flutter/core/navigation/router.dart';
+import 'package:glaze_flutter/shared/theme/theme_preset.dart';
+import 'package:glaze_flutter/shared/theme/theme_provider.dart';
+
+import 'helpers/character_library_fixture.dart';
+import 'helpers/desktop_workspace_fixture.dart';
+import 'helpers/fake_chat_page.dart';
+import 'helpers/golden_fonts.dart';
+import 'helpers/pump_glaze_app.dart';
+
+/// Renders the rebuilt desktop layout to PNG for design review.
+///
+/// Run with:
+///   GLAZE_GOLDENS=1 flutter test --update-goldens \
+///     test/desktop_workspace_golden_test.dart
+void main() {
+  late Directory art;
+
+  setUpAll(() async {
+    await initLocalizationOnce();
+    if (!runGoldens) return;
+    await loadGoldenFonts();
+    art = Directory.systemTemp.createTempSync('gokko_workspace_art');
+  });
+  tearDownAll(() {
+    if (!runGoldens) return;
+    // Windows may still hold the last picture open.
+    try {
+      art.deleteSync(recursive: true);
+    } on FileSystemException catch (_) {}
+  });
+
+  Future<void> shoot(LibraryFixture app, String name) async {
+    for (var i = 0; i < 4; i++) {
+      await app.settle();
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/workspace_$name.png'),
+    );
+  }
+
+  const pages = {
+    'characters': '/characters',
+    'chats': '/',
+    'setup': '/setup',
+    'settings': '/settings',
+    'settings_app': '/settings/app',
+    'chat': '/chat/c0?session=0',
+  };
+
+  for (final (name, size, brightness) in const [
+    ('1440_dark', Size(1440, 900), Brightness.dark),
+    ('1440_light', Size(1440, 900), Brightness.light),
+    ('1920_dark', Size(1920, 1080), Brightness.dark),
+    ('2560_dark', Size(2560, 1440), Brightness.dark),
+    ('1000_dark', Size(1000, 700), Brightness.dark),
+  ]) {
+    testWidgets(
+      name,
+      (tester) async {
+        FakeChatPage.install();
+        final app = await workspaceApp(tester, art: art);
+        await app.open(size: size, desktop: true);
+        if (brightness == Brightness.light) {
+          // Not awaited: the save runs on a clock that only settling moves.
+          unawaited(
+            app.container
+                .read(themeProvider.notifier)
+                .setThemeMode(kThemeModeLight),
+          );
+        }
+        for (final MapEntry(:key, :value) in pages.entries) {
+          app.container.read(routerProvider).go(value);
+          await shoot(app, '${name}_$key');
+        }
+        await app.finish();
+      },
+      skip: !runGoldens,
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
+}

@@ -1,12 +1,35 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/state/db_provider.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../chat/chat_actions_service.dart';
 import '../chat/widgets/session_actions.dart' show exportChatItem, sessionTitle;
 import 'chat_history_provider.dart';
 import 'chat_history_selection_provider.dart';
+
+/// Opens [info]'s chat from a list of chats.
+Future<void> openHistorySession(
+  BuildContext context,
+  WidgetRef ref,
+  ChatSessionInfo info,
+) async {
+  // ChatProvider reads the character's current session index when it first
+  // builds. Recording this row's session before navigating lets that first
+  // build load the session the reader actually tapped instead of loading the
+  // previous one and switching afterwards.
+  try {
+    await ref
+        .read(characterRepoProvider)
+        .setCurrentSessionIndex(info.characterId, info.sessionIndex);
+  } catch (error) {
+    debugPrint('[history] could not preselect session: $error');
+  }
+  if (!context.mounted) return;
+  context.go('/chat/${info.characterId}?session=${info.sessionIndex}');
+}
 
 /// The dialogs-list action menu, shared by a row's own context menu and by the
 /// header's overflow button while a multi-selection is running — they are the

@@ -1,0 +1,193 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../../../../core/platform/desktop_window.dart';
+import '../../../theme/app_colors.dart';
+import '../../../widgets/glaze_scaffold.dart' show tappableHeaderTitle;
+import '../../../widgets/header_title.dart';
+import '../../../widgets/nav_tab_button.dart';
+import '../../shell_header_provider.dart';
+import '../../title_bar_header.dart';
+import '../app_title_bar.dart' show kAppCaptionButtonsWidth;
+
+/// The strip pages already keep clear for their title row.
+const double kWorkspaceHeaderHeight = kTitleBarHiddenHeaderHeight;
+
+/// How wide the page at [path] lays out its content, so the header can start
+/// and end on the same edges. Infinite for a page that uses the full width.
+double workspacePageWidth(String path) => path == '/' ? 800 : double.infinity;
+
+/// Pages whose cards fill the window. Their actions follow the title instead of
+/// sitting at the far end, a whole screen away from it.
+bool _wide(String path) => path == '/characters' || path == '/browse';
+
+/// A search field in place of the title stops here.
+const double _nearTitleMaxWidth = 480;
+
+/// The one header of the desktop layout: arrow, title and actions of whichever
+/// page is open. Pages publish theirs (see [TitleBarHeaderScope]) and draw
+/// none of their own.
+class WorkspaceHeader extends ConsumerWidget {
+  const WorkspaceHeader({
+    super.key,
+    required this.path,
+    required this.currentIndex,
+  });
+
+  final String path;
+  final int? currentIndex;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entry = ref.watch(
+      shellHeaderProvider.select(
+        (entries) =>
+            resolveShellHeader(entries, titleBarHeaderBranchForLocation(path)),
+      ),
+    );
+    final config = entry?.config;
+    final isRoot = kNavTabItems.any((item) => item.location == path);
+    final back = config?.showBack == true || !isRoot;
+
+    return SizedBox(
+      height: kWorkspaceHeaderHeight,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            // A press that no title or button takes moves the window.
+            if (usesCustomAppTitleBar)
+              const Positioned.fill(
+                child: DragToMoveArea(child: SizedBox.expand()),
+              ),
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final width = math.min(
+                    box.maxWidth,
+                    workspacePageWidth(path),
+                  );
+                  final gutter = (box.maxWidth - width) / 2;
+                  final captions = usesCustomAppTitleBar
+                      ? kAppCaptionButtonsWidth
+                      : 0.0;
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      left: gutter + (back ? 4 : 16),
+                      // Only a header that reaches the window buttons has to
+                      // stop short of them.
+                      right: math.max(gutter, captions) + 8,
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [...previous, ?current],
+                      ),
+                      child: config == null || config.hidden
+                          ? const SizedBox.expand(key: ValueKey('empty'))
+                          : KeyedSubtree(
+                              key: ObjectKey(entry!.key),
+                              child: _HeaderRow(
+                                config: config,
+                                near: _wide(path),
+                                onBack: back
+                                    ? () => _goBack(context, config)
+                                    : null,
+                              ),
+                            ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _goBack(BuildContext context, ShellHeaderConfig config) {
+    final onBack = config.showBack ? config.onBack : null;
+    if (onBack != null) {
+      onBack();
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(currentIndex == null ? '/' : navRoot(currentIndex!));
+    }
+  }
+}
+
+class _HeaderRow extends StatelessWidget {
+  const _HeaderRow({
+    required this.config,
+    required this.onBack,
+    required this.near,
+  });
+
+  final ShellHeaderConfig config;
+  final VoidCallback? onBack;
+
+  /// Whether the actions follow the title rather than end the row.
+  final bool near;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = config.title;
+    final titleBox =
+        config.titleWidget ??
+        (title == null ? const SizedBox.shrink() : _title(context, title));
+    return HeaderTitleSize(
+      size: HeaderTitleSize.page,
+      child: Row(
+        children: [
+          if (onBack != null)
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              color: context.cs.onSurface,
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_rounded),
+            )
+          else
+            ?config.leading,
+          if (near) ...[
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _nearTitleMaxWidth),
+                child: titleBox,
+              ),
+            ),
+            const SizedBox(width: 12),
+          ] else
+            Expanded(child: titleBox),
+          ...?config.actions,
+        ],
+      ),
+    );
+  }
+
+  Widget _title(BuildContext context, String title) {
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: context.cs.onSurface,
+        fontSize: HeaderTitleSize.page,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    final onTap = config.onTitleTap;
+    // Plain text lets a drag through to the empty bar behind it.
+    return onTap == null
+        ? IgnorePointer(child: text)
+        : tappableHeaderTitle(onTap: onTap, child: text);
+  }
+}

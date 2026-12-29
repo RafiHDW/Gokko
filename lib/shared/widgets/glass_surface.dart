@@ -77,6 +77,10 @@ class GlassSurface extends ConsumerWidget {
   /// or the texture is not baked yet.
   final bool backdropSample;
 
+  /// The light line along the top edge. Off for a surface that starts at the
+  /// window's own edge, where there is no rim to catch it.
+  final bool topHighlight;
+
   const GlassSurface({
     super.key,
     required this.child,
@@ -95,6 +99,7 @@ class GlassSurface extends ConsumerWidget {
     this.blurViaWebView = false,
     this.backdropKey,
     this.backdropSample = false,
+    this.topHighlight = true,
   });
 
   @override
@@ -240,7 +245,7 @@ class GlassSurface extends ConsumerWidget {
     // Drawn last, on top of the child, when the caller asked for it. Borders
     // paint inside their box, so this covers exactly the same pixels the
     // background border would have.
-    final highlighted = primary
+    final highlighted = primary || !topHighlight
         ? withNoise
         : CustomPaint(
             foregroundPainter: _SpecularEdge(

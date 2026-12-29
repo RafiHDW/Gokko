@@ -12,12 +12,16 @@ import 'app_window_state_provider.dart';
 import 'desktop_active_surface_provider.dart';
 import 'desktop_layout_provider.dart';
 import 'title_bar_screen_header.dart';
+import 'workspace/new_layout_provider.dart';
 
 /// Height of the app's own title bar.
 const double kAppTitleBarHeight = 40;
 
 /// Width of each of the minimize / maximize / close buttons.
 const double _kCaptionButtonWidth = 46;
+
+/// Width of the three of them together.
+const double kAppCaptionButtonsWidth = 3 * _kCaptionButtonWidth;
 
 /// Draws the app's own title bar across the top of its OS window where the
 /// system one is hidden (see [usesCustomAppTitleBar]), in the style of the
@@ -103,6 +107,45 @@ class _AppTitleBar extends ConsumerWidget {
       ),
     );
 
+    final captionButtons = [
+      _CaptionButton(
+        icon: Icons.minimize_rounded,
+        tooltip: 'desktop_window_minimize',
+        color: foreground,
+        onPressed: windowManager.minimize,
+      ),
+      _CaptionButton(
+        icon: maximized
+            ? Icons.fullscreen_exit_rounded
+            : Icons.crop_square_rounded,
+        tooltip: maximized
+            ? 'desktop_window_restore'
+            : 'desktop_window_maximize',
+        color: foreground,
+        onPressed: maximized
+            ? windowManager.unmaximize
+            : windowManager.maximize,
+      ),
+      _CaptionButton(
+        icon: Icons.close_rounded,
+        color: foreground,
+        onPressed: windowManager.close,
+        isClose: true,
+      ),
+    ];
+    if (ref.watch(desktopWorkspaceShownProvider)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: SizedBox(
+          height: kAppTitleBarHeight,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: captionButtons,
+          ),
+        ),
+      );
+    }
+
     return Listener(
       onPointerDown: (_) => ref
           .read(desktopActiveSurfaceProvider.notifier)
@@ -122,7 +165,7 @@ class _AppTitleBar extends ConsumerWidget {
                       ? TitleBarScreenHeader(
                           // The caption buttons, so the title centres on the
                           // whole window.
-                          endInset: 3 * _kCaptionButtonWidth,
+                          endInset: kAppCaptionButtonsWidth,
                         )
                       : Row(
                           children: [
@@ -140,30 +183,7 @@ class _AppTitleBar extends ConsumerWidget {
                           ],
                         ),
                 ),
-                _CaptionButton(
-                  icon: Icons.minimize_rounded,
-                  tooltip: 'desktop_window_minimize',
-                  color: foreground,
-                  onPressed: windowManager.minimize,
-                ),
-                _CaptionButton(
-                  icon: maximized
-                      ? Icons.fullscreen_exit_rounded
-                      : Icons.crop_square_rounded,
-                  tooltip: maximized
-                      ? 'desktop_window_restore'
-                      : 'desktop_window_maximize',
-                  color: foreground,
-                  onPressed: maximized
-                      ? windowManager.unmaximize
-                      : windowManager.maximize,
-                ),
-                _CaptionButton(
-                  icon: Icons.close_rounded,
-                  color: foreground,
-                  onPressed: windowManager.close,
-                  isClose: true,
-                ),
+                ...captionButtons,
               ],
             ),
           ),

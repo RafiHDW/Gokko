@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateController;
 import 'package:go_router/go_router.dart';
 
 import '../../../core/platform/desktop_window.dart';
@@ -14,6 +15,7 @@ import '../nav_retap_provider.dart';
 import '../shell_header_provider.dart';
 import '../shell_header_pills.dart';
 import '../title_bar_header.dart';
+import 'app_title_bar.dart' show kAppTitleBarHeight;
 import 'desktop_active_surface_provider.dart';
 import 'desktop_file_drop.dart';
 import 'desktop_floating_provider.dart';
@@ -26,6 +28,10 @@ import 'desktop_search.dart';
 import 'desktop_window_view.dart';
 import 'sidebar_resizer.dart';
 import 'sidebar_sheet_provider.dart';
+import 'workspace/new_layout_provider.dart';
+import 'workspace/side_nav.dart';
+import 'workspace/side_nav_state.dart';
+import 'workspace/workspace_header.dart';
 
 class DesktopShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -40,9 +46,13 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   late LeftSidebarController _leftController;
   late RightSidebarController _rightController;
 
+  /// Kept for [dispose], where `ref` can no longer be read.
+  late final StateController<bool> _workspaceShown;
+
   @override
   void initState() {
     super.initState();
+    _workspaceShown = ref.read(desktopWorkspaceShownProvider.notifier);
     // Prefs are usually already resolved by the time the first frame builds, so
     // read them synchronously when we can: awaiting here rendered a frame of
     // the *phone* layout before the sidebars appeared, which read as a jump on
@@ -77,6 +87,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
   @override
   void dispose() {
+    // A page outside the shell needs the whole title bar back.
+    final shown = _workspaceShown;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (shown.mounted) shown.state = false;
+    });
     _leftController.dispose();
     _rightController.dispose();
     super.dispose();
@@ -87,8 +102,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final forceMobile = ref.watch(forceMobileLayoutProvider);
     final hasPanel = ref.watch(rightSidebarOccupiedProvider);
 
-    final location = GoRouterState.of(context).uri.path;
+    final uri = GoRouterState.of(context).uri;
+    final location = uri.path;
     final inChat = location.startsWith('/chat/');
+    final newLayout = ref.watch(newDesktopLayoutProvider);
+    final navState = ref.watch(sideNavStateProvider);
 
     // Resizing either chat panel changes the room available to the conversation.
     return ListenableBuilder(
@@ -100,15 +118,24 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               isDesktopViewportSize(Size(width, constraints.maxHeight)) &&
               !forceMobile;
 
+          _publishWorkspaceShown(isDesktop && newLayout);
           if (!isDesktop) {
             return DesktopScope(isDesktop: false, child: widget.child);
           }
 
-          final widths = _sidebarWidths(
-            math.min(width, _workspaceMaxWidth),
-            inChat,
-            hasPanel,
-          );
+          final navCollapsed = sideNavCollapsed(navState, width);
+          final widths = newLayout
+              ? _sidebarWidths(
+                  width - sideNavWidth(width, collapsed: navCollapsed),
+                  inChat,
+                  hasPanel,
+                  recents: false,
+                )
+              : _sidebarWidths(
+                  math.min(width, _workspaceMaxWidth),
+                  inChat,
+                  hasPanel,
+                );
           return DesktopScope(
             isDesktop: true,
             child: ProviderScope(
@@ -123,10 +150,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
               child: Builder(
                 builder: (context) => _buildDesktopLayout(
                   context,
-                  location: location,
-                  currentIndex: _currentIndex(location, inChat),
-                  recentWidth: widths.recent,
-                  rightWidth: widths.right,
+                  columns: newLayout
+                      ? _workspaceColumns(
+                          context,
+                          uri: uri,
+                          currentIndex: _currentIndex(location, inChat),
+                          windowWidth: width,
+                          navCollapsed: navCollapsed,
+                          rightWidth: widths.right,
+                        )
+                      : _classicColumns(
+                          context,
+                          location: location,
+                          currentIndex: _currentIndex(location, inChat),
+                          recentWidth: widths.recent,
+                          rightWidth: widths.right,
+                        ),
                 ),
               ),
             ),
@@ -204,22 +243,24 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   ({double recent, double right}) _sidebarWidths(
     double total,
     bool inChat,
-    bool hasPanel,
-  ) {
+    bool hasPanel, {
+    bool recents = true,
+  }) {
     if (!inChat && !hasPanel) return (recent: 0, right: 0);
     final available = total - _middleMinWidth;
-    final preferredRecent = inChat ? _leftController.width : 0.0;
+    final showRecent = inChat && recents;
+    final preferredRecent = showRecent ? _leftController.width : 0.0;
     final preferredRight = hasPanel
         ? math.max(
             _rightController.width,
             RightSidebarController.widthWithPanel,
           )
         : _rightController.width;
-    final recentReserve = inChat && hasPanel
+    final recentReserve = showRecent && hasPanel
         ? kSidebarCollapsedWidth
         : preferredRecent;
     final right = _fitSidebar(preferredRight, available - recentReserve);
-    final recent = inChat
+    final recent = showRecent
         ? _fitSidebar(preferredRecent, available - right)
         : 0.0;
     return (recent: recent, right: right);
@@ -230,18 +271,19 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     return fitted < kSidebarCollapseThreshold ? kSidebarCollapsedWidth : fitted;
   }
 
-  Widget _buildDesktopLayout(
-    BuildContext context, {
-    required String location,
-    required int? currentIndex,
-    required double recentWidth,
-    required double rightWidth,
-  }) {
+  Widget _buildDesktopLayout(BuildContext context, {required Widget columns}) {
     // The app draws edge-to-edge, so the status bar floats over the content.
     // Inset the desktop chrome by its height — on a tablet held in landscape it
     // would otherwise cover the header row. [GlazeBackground] stays full-bleed
     // behind the inset.
-    final topInset = MediaQuery.paddingOf(context).top;
+    //
+    // The rebuilt layout reaches up under the app's own title bar, which only
+    // draws the window buttons over it.
+    final underTitleBar =
+        usesCustomAppTitleBar && ref.read(newDesktopLayoutProvider);
+    final topInset =
+        MediaQuery.paddingOf(context).top -
+        (underTitleBar ? kAppTitleBarHeight : 0);
     return FocusScope(
       autofocus: true,
       skipTraversal: true,
@@ -273,36 +315,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                     onPointerDown: (_) => ref
                         .read(desktopActiveSurfaceProvider.notifier)
                         .activate(kDesktopMainSurface),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: _workspaceMaxWidth,
-                        ),
-                        child: Column(
-                          children: [
-                            DesktopNavigationBar(
-                              location: location,
-                              currentIndex: currentIndex,
-                              onSearch: () => openDesktopSearch(context, ref),
-                            ),
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  if (recentWidth > 0)
-                                    DesktopRecentChats(width: recentWidth),
-                                  Expanded(
-                                    key: const ValueKey('desktop-content'),
-                                    child: _buildWorkspace(),
-                                  ),
-                                  if (rightWidth > 0)
-                                    DesktopRightSidebar(width: rightWidth),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: columns,
                   ),
                   // Floating windows. Not modal: presses outside a window fall
                   // through to the columns underneath.
@@ -314,6 +327,92 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         ),
       ),
     );
+  }
+
+  Widget _classicColumns(
+    BuildContext context, {
+    required String location,
+    required int? currentIndex,
+    required double recentWidth,
+    required double rightWidth,
+  }) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _workspaceMaxWidth),
+      child: Column(
+        children: [
+          DesktopNavigationBar(
+            location: location,
+            currentIndex: currentIndex,
+            onSearch: () => openDesktopSearch(context, ref),
+          ),
+          Expanded(
+            child: Row(
+              children: [
+                if (recentWidth > 0) DesktopRecentChats(width: recentWidth),
+                Expanded(
+                  key: const ValueKey('desktop-content'),
+                  child: _buildWorkspace(),
+                ),
+                if (rightWidth > 0) DesktopRightSidebar(width: rightWidth),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The rebuilt layout: a full-height sidebar, then the page under its own
+  /// header.
+  Widget _workspaceColumns(
+    BuildContext context, {
+    required Uri uri,
+    required int? currentIndex,
+    required double windowWidth,
+    required bool navCollapsed,
+    required double rightWidth,
+  }) => Row(
+    children: [
+      DesktopSideNav(
+        location: uri,
+        currentIndex: currentIndex,
+        windowWidth: windowWidth,
+        collapsed: navCollapsed,
+        onSearch: () => openDesktopSearch(context, ref),
+      ),
+      Expanded(
+        child: MediaQuery.removePadding(
+          context: context,
+          removeLeft: true,
+          removeTop: true,
+          child: Column(
+            children: [
+              WorkspaceHeader(path: uri.path, currentIndex: currentIndex),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      key: const ValueKey('desktop-content'),
+                      child: _buildWorkspace(),
+                    ),
+                    if (rightWidth > 0) DesktopRightSidebar(width: rightWidth),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// Tells the title bar, which is built outside this shell, which layout is
+  /// up. Deferred: a provider cannot change while the tree is building.
+  void _publishWorkspaceShown(bool shown) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_workspaceShown.state != shown) _workspaceShown.state = shown;
+    });
   }
 
   Widget _buildWorkspace() => RepaintBoundary(
@@ -340,7 +439,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   /// They still lay out around that row, so the column keeps its strip but
   /// moves it above its top edge, out of sight under the title bar.
   Widget _middleColumn(Widget column) {
-    if (!usesCustomAppTitleBar) return column;
+    if (!_headerOutside(ref)) return column;
     return TitleBarHeaderScope(
       child: _HiddenTopStrip(
         height: kTitleBarHiddenHeaderHeight,
@@ -349,6 +448,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     );
   }
 }
+
+/// Whether the page's title row is drawn above the middle column rather than in
+/// it: by the app's title bar, or by [WorkspaceHeader] in the rebuilt layout.
+bool _headerOutside(WidgetRef ref) =>
+    usesCustomAppTitleBar || ref.watch(newDesktopLayoutProvider);
 
 /// Lays [child] out [height] taller than the space it gets and aligns it to
 /// the bottom, clipped, so its top [height] pixels sit above the visible area.
@@ -403,7 +507,7 @@ class _DesktopHeader extends ConsumerWidget {
         alignment: Alignment.topCenter,
         children: [...previousChildren, ?currentChild],
       ),
-      child: usesCustomAppTitleBar
+      child: _headerOutside(ref)
           // The title bar draws the row; its height stays so the slot under
           // it sits where the screens expect it.
           ? const SizedBox(height: kTitleBarHiddenHeaderHeight)

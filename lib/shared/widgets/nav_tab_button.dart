@@ -87,6 +87,15 @@ void handleNavTabTap(
   onTap(index);
 }
 
+/// The accent on a selected destination's [ColorScheme.primaryContainer].
+///
+/// Legacy and imported themes leave that container at its default, which is
+/// primary itself: an accent icon on it would vanish.
+Color navSelectedColor(ColorScheme colors) =>
+    contrastRatio(colors.primary, colors.primaryContainer) >= 3
+    ? colors.primary
+    : colors.onPrimaryContainer;
+
 class NavTabButton extends StatelessWidget {
   final NavTabItem item;
   final bool isActive;
@@ -111,12 +120,7 @@ class NavTabButton extends StatelessWidget {
     final label = context.tr(item.labelKey);
     const radius = BorderRadius.all(Radius.circular(999));
     final foreground = isActive ? colors.onSurface : colors.onSurfaceVariant;
-    // Legacy and imported themes leave primaryContainer at its default,
-    // which is primary itself: an accent icon on that pill would vanish.
-    final accent =
-        contrastRatio(colors.primary, colors.primaryContainer) >= 3
-        ? colors.primary
-        : colors.onPrimaryContainer;
+    final accent = navSelectedColor(colors);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final motion = reduceMotion
         ? Duration.zero
