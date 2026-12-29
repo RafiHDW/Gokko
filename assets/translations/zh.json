@@ -3654,7 +3654,7 @@
   "plugins_ask_submit": "发送",
   "tools_plugins_subtitle": "聊天扩展",
   "plugins_permission_composer": "读取和修改输入框，在消息发送前改写消息",
-  "plugins_permission_messages": "读取和修改当前聊天的消息与记忆，跟踪其中发生的事件",
+  "plugins_permission_messages": "读取和修改当前聊天的消息、记忆和世界书关联，查看其世界书名称，跟踪其中发生的事件",
   "plugins_permission_variables": "读写它自己的变量：按聊天、按消息和全局",
   "plugins_permission_files": "存储和读取它自己的文件",
   "plugins_permission_images": "Gokko 不支持",
