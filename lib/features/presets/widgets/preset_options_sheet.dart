@@ -23,6 +23,10 @@ void showPresetOptions(
   required VoidCallback onDelete,
   VoidCallback? onAddToFolder,
 
+  /// Only where the row has no buttons of its own for these.
+  VoidCallback? onEdit,
+  VoidCallback? onConnections,
+
   /// Starts multi-select on this row. Only the list passes it — and it is the
   /// only way in while the list is drag-ordered, where a long press drags.
   VoidCallback? onSelect,
@@ -36,6 +40,18 @@ void showPresetOptions(
     context,
     title: 'preset_options'.tr(),
     items: [
+      if (onEdit != null)
+        BottomSheetItem(
+          icon: Icons.edit_outlined,
+          label: 'action_edit'.tr(),
+          onTap: () => run(onEdit),
+        ),
+      if (onConnections != null)
+        BottomSheetItem(
+          icon: Icons.link,
+          label: 'header_connections'.tr(),
+          onTap: () => run(onConnections),
+        ),
       if (onSelect != null)
         BottomSheetItem(
           icon: Icons.check_circle_outline,

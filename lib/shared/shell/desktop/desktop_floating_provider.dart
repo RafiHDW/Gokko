@@ -6,6 +6,8 @@ import 'desktop_active_surface_provider.dart';
 import 'desktop_layout_provider.dart';
 import '../shell_header_provider.dart';
 import 'desktop_window_geometry.dart';
+import 'workspace/docked_place.dart';
+import 'workspace/new_layout_provider.dart';
 
 /// Views that open as desktop floating windows instead of taking over the
 /// middle column or the whole app, each with the route it corresponds to on
@@ -66,6 +68,10 @@ class DesktopWindow {
   final bool minimized;
   final bool maximized;
 
+  /// Where this page is docked in the rebuilt layout (see `dockPlaceOf`); null
+  /// for a floating window.
+  final String? place;
+
   const DesktopWindow({
     required this.id,
     required this.stack,
@@ -73,6 +79,7 @@ class DesktopWindow {
     this.cascade = 0,
     this.minimized = false,
     this.maximized = false,
+    this.place,
   }) : assert(stack.length > 0);
 
   String get rootView => stack.first;
@@ -93,6 +100,7 @@ class DesktopWindow {
     cascade: cascade,
     minimized: minimized ?? this.minimized,
     maximized: maximized ?? this.maximized,
+    place: place,
   );
 }
 
@@ -147,6 +155,26 @@ class DesktopWindowsNotifier extends Notifier<List<DesktopWindow>> {
     return window.id;
   }
 
+  /// Opens [viewId] as the one page docked at [place], closing what was there.
+  /// Asking for the page that is already open steps back to its root.
+  void dock(String viewId, String place) {
+    final here = state.where((w) => w.place == place).toList();
+    final open = here.where((w) => w.rootView == viewId).firstOrNull;
+    if (open != null) {
+      _replace(open.copyWith(stack: [viewId]), toFront: true);
+    } else {
+      state = [
+        ...state,
+        DesktopWindow(id: _nextId++, stack: [viewId], place: place),
+      ];
+    }
+    // A running backup or an unsaved new character may refuse to close. It
+    // then waits underneath and shows again when this page is closed.
+    for (final window in here) {
+      if (window.id != open?.id) requestClose(window.id);
+    }
+  }
+
   /// Pushes [viewId] on top of window [id]'s stack and focuses it.
   void push(int id, String viewId) {
     final window = byId(id);
@@ -184,7 +212,9 @@ class DesktopWindowsNotifier extends Notifier<List<DesktopWindow>> {
     if (newCharacter || _transferViews.contains(view.path)) {
       final entry = resolveShellHeader(
         ref.read(shellHeaderProvider),
-        desktopWindowHeaderBranch(id),
+        window.place == null
+            ? desktopWindowHeaderBranch(id)
+            : dockedHeaderBranch(id, window.stack.length - 1),
       );
       // These sheets own their discard/busy checks. Wait for the sheet
       // to publish its handler rather than closing during its first frame.
@@ -359,6 +389,11 @@ class DesktopWindowScope extends InheritedWidget {
 /// `kDetachedChromeBranch` so it cannot collide with it or a real branch.
 int desktopWindowHeaderBranch(int windowId) => -1000 - windowId;
 
+/// The same for level [depth] of docked page [windowId]: its levels stay
+/// mounted together, and each keeps a header of its own.
+int dockedHeaderBranch(int windowId, int depth) =>
+    -1000000 - windowId * 100 - depth;
+
 /// The topmost window of [windows] (back to front) that is not minimized.
 DesktopWindow? topmostVisibleWindow(List<DesktopWindow> windows) {
   for (final window in windows.reversed) {
@@ -382,13 +417,13 @@ bool isDesktopFloatingView(String viewId) =>
 /// drilling in); otherwise the view is brought up in a window of its own.
 /// Holding Ctrl (Cmd on macOS) requests a new window.
 bool floatOnDesktop(BuildContext context, String viewId, {bool push = false}) {
-  if (!isDesktopLayout(context) || !isDesktopFloatingView(viewId)) {
-    return false;
+  if (!isDesktopLayout(context)) return false;
+  final container = ProviderScope.containerOf(context, listen: false);
+  if (container.read(newDesktopLayoutProvider)) {
+    return _dockPage(context, container, viewId);
   }
-  final windows = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(desktopWindowsProvider.notifier);
+  if (!isDesktopFloatingView(viewId)) return false;
+  final windows = container.read(desktopWindowsProvider.notifier);
   final windowId = DesktopWindowScope.idOf(context);
   final newWindow = isNewWindowModifierPressed;
   if (push && windowId != null && !newWindow) {
@@ -396,6 +431,60 @@ bool floatOnDesktop(BuildContext context, String viewId, {bool push = false}) {
   } else {
     windows.open(viewId, newWindow: newWindow);
   }
+  return true;
+}
+
+/// Pages that only the rebuilt layout opens this way; elsewhere each is a route
+/// or a sheet of its own.
+const _dockedOnlyViews = {
+  'personas',
+  'lorebooks',
+  'regex',
+  'glossary',
+  'stats',
+  'images',
+  // `?id=<preset>`, or `?new=1`.
+  'preset-editor',
+};
+
+String presetEditorView(String presetId) =>
+    Uri(path: 'preset-editor', queryParameters: {'id': presetId}).toString();
+
+/// Editors open over the page they were opened from. Everything else belongs
+/// to Settings, and opens there unless a chat is up.
+const _editorViews = {
+  'character-editor',
+  'preset-editor',
+  'preset-block',
+  'lorebook-editor',
+  'regex-editor',
+};
+
+/// [floatOnDesktop] in the rebuilt layout: one page at a time, docked where
+/// the user is, with anything opened from inside it stacked on top.
+bool _dockPage(
+  BuildContext context,
+  ProviderContainer container,
+  String viewId,
+) {
+  final name = desktopViewName(viewId);
+  if (!isDesktopFloatingView(viewId) && !_dockedOnlyViews.contains(name)) {
+    return false;
+  }
+  final windows = container.read(desktopWindowsProvider.notifier);
+  final windowId = DesktopWindowScope.idOf(context);
+  final host = windowId == null ? null : windows.byId(windowId);
+  if (host != null) {
+    if (host.activeView != viewId) windows.push(host.id, viewId);
+    return true;
+  }
+  final router = GoRouter.of(context);
+  var place = dockPlaceOf(router.routerDelegate.currentConfiguration.uri);
+  if (place != kChatPlace && !_editorViews.contains(name)) {
+    if (place != kSettingsPlace) router.go('/settings');
+    place = kSettingsPlace;
+  }
+  windows.dock(viewId, place);
   return true;
 }
 

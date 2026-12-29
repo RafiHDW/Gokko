@@ -36,10 +36,14 @@ class WorkspaceHeader extends ConsumerWidget {
     super.key,
     required this.path,
     required this.currentIndex,
+    this.reachesWindowEdge = true,
   });
 
   final String path;
   final int? currentIndex;
+
+  /// Whether the window's own buttons sit over the end of this header.
+  final bool reachesWindowEdge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -72,7 +76,7 @@ class WorkspaceHeader extends ConsumerWidget {
                     workspacePageWidth(path),
                   );
                   final gutter = (box.maxWidth - width) / 2;
-                  final captions = usesCustomAppTitleBar
+                  final captions = usesCustomAppTitleBar && reachesWindowEdge
                       ? kAppCaptionButtonsWidth
                       : 0.0;
                   return Padding(
@@ -94,7 +98,7 @@ class WorkspaceHeader extends ConsumerWidget {
                           ? const SizedBox.expand(key: ValueKey('empty'))
                           : KeyedSubtree(
                               key: ObjectKey(entry!.key),
-                              child: _HeaderRow(
+                              child: WorkspaceHeaderRow(
                                 config: config,
                                 near: _wide(path),
                                 onBack: back
@@ -125,11 +129,13 @@ class WorkspaceHeader extends ConsumerWidget {
   }
 }
 
-class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({
+/// Arrow, title and actions of one page, in the size every page shares.
+class WorkspaceHeaderRow extends StatelessWidget {
+  const WorkspaceHeaderRow({
+    super.key,
     required this.config,
     required this.onBack,
-    required this.near,
+    this.near = false,
   });
 
   final ShellHeaderConfig config;

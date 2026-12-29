@@ -23,6 +23,7 @@ import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/folder_name_dialog.dart';
@@ -121,7 +122,11 @@ List<SheetViewAction> presetBlockEditorSheetActions(
 class PresetEditorScreen extends StatefulWidget {
   final Preset? preset;
   final String? charId;
-  const PresetEditorScreen({super.key, this.preset, this.charId});
+
+  /// Leaves the editor where it is not a route of its own.
+  final VoidCallback? onClose;
+
+  const PresetEditorScreen({super.key, this.preset, this.charId, this.onClose});
 
   @override
   State<PresetEditorScreen> createState() => _PresetEditorScreenState();
@@ -135,9 +140,13 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
 
   void _onBack() {
     final handled = _editorKey.currentState?.handleBack() ?? false;
-    if (!handled) {
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (!handled) _close();
+  }
+
+  void _close() {
+    if (!mounted) return;
+    final onClose = widget.onClose;
+    onClose == null ? Navigator.of(context).pop() : onClose();
   }
 
   @override
@@ -162,12 +171,42 @@ class _PresetEditorScreenState extends State<PresetEditorScreen> {
             key: _editorKey,
             preset: widget.preset,
             charId: widget.charId,
-            onDeleted: () => Navigator.of(context).pop(),
+            onDeleted: _close,
             onBlockEditorChanged: (actions) =>
                 setState(() => _blockActions = actions),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The preset editor as a desktop page beside the preset list. Finds its preset
+/// by id; without one it starts a new preset.
+class DockedPresetEditor extends ConsumerStatefulWidget {
+  final String? presetId;
+
+  const DockedPresetEditor({super.key, required this.presetId});
+
+  @override
+  ConsumerState<DockedPresetEditor> createState() => _DockedPresetEditorState();
+}
+
+class _DockedPresetEditorState extends ConsumerState<DockedPresetEditor> {
+  /// As it was found when the page opened; the editor follows later changes.
+  Preset? _opened;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.presetId;
+    if (id != null) {
+      final presets = ref.watch(presetListProvider).value;
+      _opened ??= presets?.where((p) => p.id == id).firstOrNull;
+      if (_opened == null) return const Center(child: GlazeSpinner());
+    }
+    return PresetEditorScreen(
+      preset: _opened,
+      onClose: () => popDesktopWindow(context),
     );
   }
 }

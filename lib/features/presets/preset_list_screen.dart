@@ -7,7 +7,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../core/import/silly_tavern_preset_parser.dart';
@@ -127,6 +129,11 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
   /// keeps rendering them, shrinking and untappable, until then.
   final Set<String> _exitingKeys = {};
 
+  /// The list is the narrow column of the rebuilt desktop layout, with the
+  /// open preset beside it.
+  bool get _besideEditor =>
+      widget.inSetup && ref.read(newDesktopLayoutProvider);
+
   bool get _inEditor => _isCreating || _editingPreset != null;
   bool get _inAnyEditor => _inEditor;
 
@@ -145,6 +152,15 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
   // them and are disposed with them — see [_ScrollHost].
 
   void _openEditor(Preset? preset) {
+    // Beside the list where the layout has room for both. In the chat's tools
+    // it stays in the list's place, next to the messages.
+    if (widget.inSetup &&
+        floatOnDesktop(
+          context,
+          preset == null ? 'preset-editor?new=1' : presetEditorView(preset.id),
+        )) {
+      return;
+    }
     setState(() {
       _editingPreset = preset;
       _isCreating = preset == null;
@@ -447,6 +463,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
             item: item,
             isActive: active,
             edgeBar: inSidebarPanel(context),
+            compact: _besideEditor,
             selectionMode: selection.active,
             isSelected: selection.contains(item.id, item.kind),
             onTap: () => _onCardTap(item, active),
@@ -606,6 +623,9 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       ref.read(presetSelectionProvider.notifier).toggle(item.id, item.kind);
       return;
     }
+    if (_besideEditor) {
+      _openEditor(item.preset);
+    }
     if (isActive) return;
     setActivePreset(ref, item.preset.id);
   }
@@ -706,6 +726,10 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       context,
       hasImage: preset.imagePath != null && preset.imagePath!.isNotEmpty,
       canDelete: true,
+      onEdit: _besideEditor ? () => _openEditor(preset) : null,
+      onConnections: _besideEditor
+          ? () => showPresetConnections(context, preset.id)
+          : null,
       onSelect: () => _startSelection(preset.id, PresetKind.normal),
       onRename: () => showPresetRename(
         context,
@@ -1123,6 +1147,10 @@ class _PsCard extends ConsumerWidget {
   /// Whether the row marks the highlight with a bar down its edge.
   final bool edgeBar;
 
+  /// Leaves the row's width to the name: a tap opens the preset, so the edit
+  /// button goes, and the badge shows only for a preset tied to something.
+  final bool compact;
+
   /// While the list is multi-selecting, the row's action buttons give way to a
   /// check mark and a tap anywhere on the card toggles it.
   final bool selectionMode;
@@ -1141,6 +1169,7 @@ class _PsCard extends ConsumerWidget {
     required this.item,
     required this.isActive,
     required this.edgeBar,
+    required this.compact,
     required this.selectionMode,
     required this.isSelected,
     required this.onTap,
@@ -1172,7 +1201,7 @@ class _PsCard extends ConsumerWidget {
     // While selecting, the highlight tracks the checkbox rather than which
     // preset is in effect.
     final highlighted = selectionMode ? isSelected : isActive;
-    const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
+    final rowPadding = EdgeInsets.fromLTRB(16, 10, compact ? 4 : 16, 10);
 
     final Widget content;
     if (cover == null) {
@@ -1290,8 +1319,8 @@ class _PsCard extends ConsumerWidget {
         if (!onCover) ...[
           // Circular icon
           Container(
-            width: 40,
-            height: 40,
+            width: compact ? 32 : 40,
+            height: compact ? 32 : 40,
             decoration: BoxDecoration(
               color: context.cs.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
@@ -1351,19 +1380,22 @@ class _PsCard extends ConsumerWidget {
           _SelectionCheck(selected: isSelected, onCover: onCover)
         else ...[
           // Connection badge — tappable, colour shows binding type
-          _ConnBadge(
-            isActive: isActive,
-            hasChatBinding: hasChatBinding,
-            hasCharBinding: hasCharBinding,
-            onTap: onConnections ?? () {},
-          ),
-          const SizedBox(width: 4),
-          _RowIconButton(
-            icon: Icons.edit_outlined,
-            tooltip: 'action_edit'.tr(),
-            color: secondaryText,
-            onTap: onEdit,
-          ),
+          if (!compact || hasChatBinding || hasCharBinding) ...[
+            _ConnBadge(
+              isActive: isActive,
+              hasChatBinding: hasChatBinding,
+              hasCharBinding: hasCharBinding,
+              onTap: onConnections ?? () {},
+            ),
+            const SizedBox(width: 4),
+          ],
+          if (!compact)
+            _RowIconButton(
+              icon: Icons.edit_outlined,
+              tooltip: 'action_edit'.tr(),
+              color: secondaryText,
+              onTap: onEdit,
+            ),
           _RowIconButton(
             icon: Icons.more_vert,
             tooltip: 'selection_more'.tr(),

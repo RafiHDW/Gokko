@@ -372,6 +372,8 @@ lib/
 │   │       ├── desktop_glossary_popup.dart
 │   │       └── workspace/            # Rebuilt layout: sidebar + one header. Off unless built with
 │   │                                 # --dart-define=GOKKO_NEW_DESKTOP=true (newDesktopLayoutProvider)
+│   │                                 # Desktop windows dock there as pages (docked_pages.dart) instead
+│   │                                 # of floating: beside a list, beside the chat, or over the page
 │   ├── theme/                        # ThemePreset, storage, provider, fonts, app_colors, app_theme
 │   ├── utils/
 │   │   └── color_utils.dart

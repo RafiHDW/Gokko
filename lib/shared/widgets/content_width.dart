@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// The widest a list or a form gets on a desktop.
@@ -16,11 +18,35 @@ class ContentWidth extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final pane = PaneContent.widthOf(context);
+    return Align(
+      alignment: pane == null
+          ? Alignment.topCenter
+          : AlignmentDirectional.topStart,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: pane == null ? maxWidth : math.min(maxWidth, pane),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Marks a page of the rebuilt desktop layout whose lists and forms start at
+/// its edge and stop at [maxWidth], next to the list they were opened from,
+/// instead of sitting in the middle of the room that is left.
+class PaneContent extends InheritedWidget {
+  /// Null leaves the page to its own widths.
+  final double? maxWidth;
+
+  const PaneContent({super.key, required this.maxWidth, required super.child});
+
+  static double? widthOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaneContent>()?.maxWidth;
+
+  @override
+  bool updateShouldNotify(PaneContent oldWidget) =>
+      maxWidth != oldWidget.maxWidth;
 }

@@ -16,6 +16,7 @@ import '../../core/services/generation_notification_service.dart';
 import '../../core/state/dev_mode_provider.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
@@ -41,6 +42,7 @@ import 'search/menu_search_index.dart';
 import 'search/menu_search_results.dart';
 import 'update_dialog.dart';
 import 'more_groups.dart';
+import 'settings_list_pane.dart';
 import '../../core/services/update_check_service.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
@@ -68,8 +70,15 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
   int get headerBranchIndex => kSettingsBranchIndex;
 
   @override
-  ShellHeaderConfig buildShellHeader() =>
-      ShellHeaderConfig(flat: true, title: 'tab_more'.tr());
+  ShellHeaderConfig buildShellHeader() => ShellHeaderConfig(
+    flat: true,
+    title: (_isListPane ? 'title_settings' : 'tab_more').tr(),
+  );
+
+  /// In the rebuilt desktop layout this page is the list column, and what it
+  /// opens is docked beside it.
+  bool get _isListPane =>
+      ref.read(newDesktopLayoutProvider) && isDesktopLayout(context);
 
   @override
   void dispose() {
@@ -126,6 +135,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                 label: 'section_appearance'.tr(),
                 subtitle: themeName,
                 showSummary: true,
+                view: 'theme-settings',
                 onTap: () => goOrFloat(context, 'theme-settings', push: true),
               ),
               backups: backups,
@@ -139,6 +149,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
             final searchBar = _MoreSearchField(
               key: _searchKey,
               controller: _search,
+              gutter: _isListPane ? 12 : 24,
               onChanged: () => setState(() {}),
               onClear: _clear,
             );
@@ -156,46 +167,58 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                       children: [
                         Offstage(
                           offstage: searching,
-                          child: SettingsSections(
-                            controller: _scrollController,
-                            leading: pinSearch
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: searchBar,
-                                  ),
-                            padding: pinSearch
-                                ? padding
-                                : padding.copyWith(top: topPad),
-                            sections: [
-                              for (final group in groups)
-                                (
-                                  label: group.title ?? group.rows.first.label,
-                                  icon: group.icon,
-                                  child: MenuGroup(
-                                    header: group.title,
-                                    items: [
-                                      for (final row in group.rows)
-                                        MenuItem(
-                                          icon: row.icon,
-                                          iconWidget: row.iconWidget,
-                                          label: row.label,
-                                          subtitle: row.showSummary
-                                              ? row.subtitle
-                                              : null,
-                                          onTap: row.onTap,
+                          child: _isListPane
+                              ? SettingsListPane(
+                                  groups: groups,
+                                  controller: _scrollController,
+                                  footer: developer
+                                      ? const _DevelopmentSettings()
+                                      : null,
+                                )
+                              : SettingsSections(
+                                  controller: _scrollController,
+                                  leading: pinSearch
+                                      ? null
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 8,
+                                          ),
+                                          child: searchBar,
                                         ),
-                                    ],
-                                  ),
+                                  padding: pinSearch
+                                      ? padding
+                                      : padding.copyWith(top: topPad),
+                                  sections: [
+                                    for (final group in groups)
+                                      (
+                                        label:
+                                            group.title ??
+                                            group.rows.first.label,
+                                        icon: group.icon,
+                                        child: MenuGroup(
+                                          header: group.title,
+                                          items: [
+                                            for (final row in group.rows)
+                                              MenuItem(
+                                                icon: row.icon,
+                                                iconWidget: row.iconWidget,
+                                                label: row.label,
+                                                subtitle: row.showSummary
+                                                    ? row.subtitle
+                                                    : null,
+                                                onTap: row.onTap,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (developer)
+                                      (
+                                        label: 'menu_dev_header'.tr(),
+                                        icon: Icons.developer_mode_rounded,
+                                        child: const _DevelopmentSettings(),
+                                      ),
+                                  ],
                                 ),
-                              if (developer)
-                                (
-                                  label: 'menu_dev_header'.tr(),
-                                  icon: Icons.developer_mode_rounded,
-                                  child: const _DevelopmentSettings(),
-                                ),
-                            ],
-                          ),
                         ),
                         if (searching)
                           Builder(
@@ -247,15 +270,17 @@ class _MoreSearchField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     required this.onClear,
+    this.gutter = 24,
   });
 
   final TextEditingController controller;
   final VoidCallback onChanged;
   final VoidCallback onClear;
+  final double gutter;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+    padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 4),
     child: CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClear},
       child: Row(

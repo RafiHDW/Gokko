@@ -27,7 +27,7 @@ class SideNavItem extends StatelessWidget {
   /// The marked item is one of this destination's own, shown further down.
   final bool holdsSelection;
 
-  /// Muted text at the end of the row, such as a keyboard shortcut.
+  /// Muted text at the end of the row: a shortcut, or the value in use.
   final String? hint;
 
   @override
@@ -84,11 +84,18 @@ class SideNavItem extends StatelessWidget {
               ),
             ),
           ),
-          if (hint != null)
-            Text(
-              hint!,
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          if (hint != null) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 96),
+              child: Text(
+                hint!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
             ),
+          ],
         ],
       ),
     ),

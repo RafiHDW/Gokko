@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
@@ -13,10 +14,13 @@ import 'widgets/image_gen_advanced_section.dart';
 import 'widgets/image_gen_field.dart';
 import 'widgets/image_service_group.dart';
 
-Future<void> openImageGenScreen(BuildContext context) => showGlazePage<void>(
-  context: context,
-  builder: (_) => const ImageGenScreen(),
-);
+Future<void> openImageGenScreen(BuildContext context) async {
+  if (floatOnDesktop(context, 'images')) return;
+  await showGlazePage<void>(
+    context: context,
+    builder: (_) => const ImageGenScreen(),
+  );
+}
 
 /// What is drawn by itself, who draws it, and how.
 class ImageGenScreen extends ConsumerWidget {

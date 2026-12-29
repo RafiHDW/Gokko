@@ -12,7 +12,12 @@ import '../../../features/plugins/screens/plugin_detail_screen.dart';
 import '../../../features/plugins/screens/plugins_screen.dart';
 import '../../../features/diagnostics/logs_screen.dart';
 import '../../../features/menu/about_screen.dart';
+import '../../../features/chat/widgets/chat_stats_sheet.dart';
+import '../../../features/glossary/glossary_sheet.dart';
+import '../../../features/image_gen/image_gen_screen.dart';
 import '../../../features/lorebooks/lorebook_editor_screen.dart';
+import '../../../features/lorebooks/lorebook_list_screen.dart';
+import '../../../features/personas/persona_list_screen.dart';
 import '../../../features/menu/menu_screen.dart';
 import '../../../features/presets/preset_editor_screen.dart';
 import '../../../features/regex/regex_sheet.dart';
@@ -392,6 +397,13 @@ String desktopWindowTitle(String viewId) => switch (desktopViewName(viewId)) {
   'logs' || 'log-view' => 'logs_title'.tr(),
   'sync' => 'menu_cloud_sync'.tr(),
   'backup' => 'menu_backup'.tr(),
+  'personas' => 'menu_personas'.tr(),
+  'lorebooks' => 'menu_lorebooks'.tr(),
+  'regex' => 'menu_regex'.tr(),
+  'glossary' => 'menu_glossary'.tr(),
+  'stats' => 'stats_title'.tr(),
+  'images' => 'images_title'.tr(),
+  'preset-editor' => 'preset_edit'.tr(),
   _ => '',
 };
 
@@ -460,6 +472,14 @@ Widget desktopWindowContent(String viewId) {
     'log-view' => LogViewerScreen(path: view.queryParameters['path'] ?? ''),
     'sync' => const SyncSheet(),
     'backup' => const BackupScreen(),
+    'personas' => const PersonaListScreen(startExpanded: true),
+    'lorebooks' => const LorebookListScreen(startExpanded: true),
+    'regex' => const RegexSheet(startExpanded: true),
+    // Its header walks the glossary's own levels; at the top it stays open.
+    'glossary' => GlossarySheet(startExpanded: true, onDismiss: () {}),
+    'stats' => const ChatStatsSheet(initialCharId: ''),
+    'images' => const ImageGenScreen(),
+    'preset-editor' => DockedPresetEditor(presetId: view.queryParameters['id']),
     _ => const SizedBox.shrink(),
   };
 }
