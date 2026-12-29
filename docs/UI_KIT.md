@@ -1,5 +1,8 @@
 # UI Kit
 
+How a Gokko screen should look is in [DESIGN.md](../DESIGN.md); read it first.
+This file says which widget to build it from.
+
 Glaze has its own widget set in `lib/shared/widgets/`. **Build screens, sheets
 and dialogs out of it — do not reach for the raw Material equivalent when a
 Glaze widget already covers the case.**
@@ -148,7 +151,7 @@ the whole body above the keyboard, so a body that insets itself by
   Something handed to the title bar or a window's bar is drawn outside that
   theme and has to bring its color along.
 - Use the radius constants in `lib/shared/theme/ui_scale.dart` for
-  controls (12), cards (16), and sheets (20). `GlassSurface` applies the
+  controls (10), cards (16), and sheets (22). `GlassSurface` applies the
   preset's corner scale itself. Use `context.glazeBorderRadius` when painting
   a corner outside it.
 - Always through `context.cs` (`ColorScheme`) or `context.colors`

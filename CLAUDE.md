@@ -103,6 +103,7 @@ flutter analyze 2>&1 | Tee-Object -FilePath analyze_full.txt -Encoding UTF8; Get
 ## Code Conventions
 
 ### Flutter Widgets
+- **Follow `DESIGN.md`** for how a Gokko screen looks and behaves, and the steps in § UI work below
 - **Build on the Glaze UI kit** (`lib/shared/widgets/`) — `GlazeScaffold`, `SheetView` / `GlazeBottomSheet`, `GlazeTabBar`, `GlassSurface`, `MenuGroup`, `GlazeToast`… Reach for bare Material only when the kit has no equivalent. What-instead-of-what table: `docs/UI_KIT.md`
 - **ConsumerWidget / ConsumerStatefulWidget** for anything that reads Riverpod
 - **StatelessWidget / StatefulWidget** for pure UI with no state
@@ -222,11 +223,39 @@ When editing files matching a pattern below, READ the corresponding rule file FI
 | Custom `==...==` markdown markers | `docs/markdown-markers.md` |
 | Windows/build failures, dependency overrides | `docs/BUILD_NOTES.md` |
 | Class/file organization, decomposition | `docs/CODE_STYLE.md` |
-| Any screen, sheet or dialog — which widget to reach for | `docs/UI_KIT.md` |
+| Any screen, sheet, dialog or chat-page styling | `DESIGN.md` (the look) + `docs/UI_KIT.md` (which widget), then § UI work below |
 | Plugins (`.glzp`, `plugin.json`), `glaze.*` bridge, consent, plugin frames and hooks, Tavo `.tpg` compatibility — `lib/features/plugins/`, `assets/chat_webview/plugins/` | `docs/ARCHITECTURE.md` § 9.1 + `docs/INVARIANTS.md` (INV-JS3, INV-JS7, INV-JS8) |
 | Variable storage (`chat` / `character` / `global` / `message` scopes) | `docs/rules/database.md` (atomic repo methods) |
 | Build channels, dev-mode / watermark defaults, `--dart-define` wiring | `docs/RELEASE_CHANNELS.md` |
 | Windows installer (`windows/installer/`), in-app updates (`lib/core/services/installer_update/`) | `docs/WINDOWS_INSTALLER.md` |
+
+## UI work
+
+For anything the user will see, in Flutter or in `assets/chat_webview/`. These
+steps are for this repository only and add to any personal workflow.
+
+1. **Read first.** Read `DESIGN.md` and `docs/UI_KIT.md` in full, not cut short
+   with `head` or a line limit. Pick the pattern in `DESIGN.md` § 2, read the
+   closest existing Gokko screen in full, and tell the user which one you are
+   copying. Settings pages and editors use quiet groups: wrap them in
+   `SettingsContent` or `QuietMenuGroups`, because a bare `MenuGroup` draws
+   Glaze's older outlined card on phones.
+2. **From upstream, take behavior, not looks.** Before porting from
+   `hydall/Glaze`, list the behavior being kept. Then build every visible part
+   from Gokko's own screens, including loading boxes, menus and error states
+   that already exist here as leftovers from Glaze.
+3. **After the conversation is summarized,** read `DESIGN.md`,
+   `docs/UI_KIT.md` and the files being edited again before changing more UI.
+   A summary does not carry the rules.
+4. **Show it before calling it done.** Render the new or changed screen at
+   390 × 844 in dark and light, next to the screen it copies, and show the user
+   the pictures. Model for the test: `test/theme_preset_screen_golden_test.dart`.
+   Run only your own file, since `--update-goldens` overwrites pictures:
+   `$env:GLAZE_GOLDENS='1'; flutter test --update-goldens test/<name>_golden_test.dart`.
+   For what a render cannot show, say so and ask the user to look in the app.
+5. **Check again before the PR.** Compare the result with `DESIGN.md` § 15. Do
+   not open the PR while something does not match, or before the user has said
+   the pictures look right.
 
 ## Workflow
 
