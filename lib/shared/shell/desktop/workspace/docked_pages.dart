@@ -4,14 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/platform/desktop_window.dart';
+import '../../../../features/character_list/character_colors.dart';
 import '../../../../features/character_list/widgets/library_message.dart';
-import '../../../theme/surface_colors.dart';
 import '../../../widgets/content_width.dart';
 import '../../../widgets/glaze_background.dart';
 import '../../shell_header_provider.dart';
 import '../app_title_bar.dart' show kAppCaptionButtonsWidth;
 import '../desktop_floating_provider.dart';
 import '../desktop_window_view.dart';
+import 'chat_tools_pane.dart';
 import 'docked_place.dart';
 import 'workspace_header.dart';
 
@@ -119,14 +120,12 @@ class _DockedPage extends ConsumerWidget {
     final back =
         config?.innerBack ??
         // The glossary steps through its own levels (see [GlossarySheet]).
-        (desktopViewName(viewId) == 'glossary' && (config?.showBack ?? false)
+        (_isGlossary(viewId) && (config?.showBack ?? false)
             ? config?.onBack
             : null) ??
         (mode == DockMode.list && !window.canGoBack
             ? null
-            : () => ref
-                  .read(desktopWindowsProvider.notifier)
-                  .requestClose(id, back: true));
+            : () => ref.read(desktopWindowsProvider.notifier).stepBack(id));
     // Beside a list the page stands off its edge; on its own it lines up with
     // every other page.
     final gutter = mode == DockMode.list
@@ -136,7 +135,7 @@ class _DockedPage extends ConsumerWidget {
         ? double.infinity
         : gutter + _maxWidth(viewId);
 
-    final page = Column(
+    Widget page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
@@ -150,8 +149,11 @@ class _DockedPage extends ConsumerWidget {
                     child: DragToMoveArea(child: SizedBox.expand()),
                   ),
                 Positioned.fill(
-                  // The window buttons sit over the end of every docked page.
-                  right: usesCustomAppTitleBar ? kAppCaptionButtonsWidth : 0,
+                  // The window buttons sit over the end of a docked page, but
+                  // for one beside the chat, which starts below them.
+                  right: usesCustomAppTitleBar && mode != DockMode.beside
+                      ? kAppCaptionButtonsWidth
+                      : 0,
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: ConstrainedBox(
@@ -207,20 +209,21 @@ class _DockedPage extends ConsumerWidget {
         ),
       ],
     );
+    final charId = Uri.parse(window.rootView).queryParameters['char'];
+    if (charId != null) {
+      // A chat's own tool is drawn in the chat's colours.
+      page = CharacterColors(charId: charId, child: page);
+    }
     return switch (mode) {
       DockMode.list => page,
       DockMode.cover => GlazeBackground(child: page),
-      DockMode.beside => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: BorderDirectional(
-            start: BorderSide(color: context.surfaces.hairlineBorder),
-          ),
-        ),
-        child: ColoredBox(color: context.surfaces.elevatedSurface, child: page),
-      ),
+      DockMode.beside => SidePaneSurface(child: page),
     };
   }
+
+  static bool _isGlossary(String viewId) =>
+      desktopViewName(viewId) == 'glossary' ||
+      Uri.parse(viewId).queryParameters['id'] == 'glossary';
 
   /// The character editor lays its fields out beside a list of sections.
   static double _maxWidth(String viewId) =>

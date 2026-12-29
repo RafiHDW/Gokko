@@ -9,8 +9,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/services/chat_import_export.dart';
 import '../../../core/state/active_selection_provider.dart';
+import '../../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_place.dart';
+import '../../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../character_list/character_detail_launcher.dart';
@@ -59,12 +62,15 @@ class DrawerItemLauncher {
     // On desktop the drawer lives in the right sidebar, and a card opens there
     // too: as a panel beside the strip, which a second tap on the card closes.
     // Editors inside those screens open in windows of their own.
-    if (isDesktopLayout(context)) {
-      final panel = _sidebarPanel(itemId);
-      if (panel != null) {
-        togglePanelInRightSidebar(ref, panel);
-        return;
-      }
+    if (isDesktopLayout(context) &&
+        toggleChatTool(
+          context,
+          ref,
+          itemId,
+          charId: charId,
+          presetId: _chatPresetId(),
+        )) {
+      return;
     }
     switch (itemId) {
       case 'inspector':
@@ -120,39 +126,6 @@ class DrawerItemLauncher {
     }
   }
 
-  /// The card's screen as a desktop right-sidebar panel, or null for one that
-  /// stays a window there: the character card, with its own actions and its
-  /// editor to open.
-  ///
-  /// Everything read here is read now: the builders run once the panel mounts,
-  /// by which time the drawer that launched it may be gone, and [ref] with it.
-  SidebarPanel? _sidebarPanel(String itemId) {
-    final charId = this.charId;
-    final presetId = _chatPresetId();
-    final WidgetBuilder? builder = switch (itemId) {
-      'inspector' => (_) => PromptInspectorSheet(charId: charId),
-      'memory' => (_) => MemorySheet(charId: charId),
-      'sessions' => (_) => SessionPickerPanel(
-        charId: charId,
-        onPicked: (context, panelRef, result) =>
-            applySessionPick(context, panelRef, charId, result),
-      ),
-      'lorebooks' => (_) => const LorebookListScreen(startExpanded: true),
-      'regex' => (_) => RegexSheet(startExpanded: true, presetId: presetId),
-      'api' => (_) => const ApiSettingsScreen(startExpanded: true),
-      'presets' => (_) => PresetListScreen(startExpanded: true, charId: charId),
-      'personas' => (_) => const PersonaListScreen(
-        startExpanded: true,
-        forChat: true,
-      ),
-      'authors-note' => (_) => AuthorsNoteSheet(charId: charId),
-      'glossary' => (_) => const GlossarySheet(startExpanded: true),
-      'plugins' => (_) => const PluginsSheet(startExpanded: true),
-      _ => null,
-    };
-    return builder == null ? null : SidebarPanel(id: itemId, builder: builder);
-  }
-
   /// The preset this chat uses when it is not the one the regex sheet shows by
   /// itself, so the sheet lists the scripts that run here. Null otherwise.
   String? _chatPresetId() {
@@ -183,6 +156,64 @@ class DrawerItemLauncher {
     await applySessionPick(context, ref, charId, result);
   }
 }
+
+/// Opens tool [id] beside the chat on desktop, or closes it when it is the one
+/// open there. False for a card that has no screen of that kind: the character
+/// card, with its own actions and its editor to open.
+bool toggleChatTool(
+  BuildContext context,
+  WidgetRef ref,
+  String id, {
+  String? charId,
+  String? presetId,
+}) {
+  if (chatToolScreen(id, charId: charId, presetId: presetId) == null) {
+    return false;
+  }
+  if (!ref.read(newDesktopLayoutProvider)) {
+    // Everything read here is read now: the builder runs once the panel
+    // mounts, by which time the drawer that launched it may be gone.
+    togglePanelInRightSidebar(
+      ref,
+      SidebarPanel(
+        id: id,
+        builder: (_) => chatToolScreen(id, charId: charId, presetId: presetId)!,
+      ),
+    );
+    return true;
+  }
+  final view = Uri(
+    path: 'chat-tool',
+    queryParameters: {'id': id, 'char': ?charId, 'preset': ?presetId},
+  ).toString();
+  final open = ref.read(dockedPageProvider(kChatPlace));
+  if (open?.rootView == view) {
+    ref.read(desktopWindowsProvider.notifier).requestClose(open!.id);
+    return true;
+  }
+  return floatOnDesktop(context, view);
+}
+
+/// The screen of chat tool [id] on desktop, or null for one without.
+Widget? chatToolScreen(String id, {String? charId, String? presetId}) =>
+    switch (id) {
+      'inspector' when charId != null => PromptInspectorSheet(charId: charId),
+      'memory' when charId != null => MemorySheet(charId: charId),
+      'sessions' when charId != null => SessionPickerPanel(
+        charId: charId,
+        onPicked: (context, ref, result) =>
+            applySessionPick(context, ref, charId, result),
+      ),
+      'lorebooks' => const LorebookListScreen(startExpanded: true),
+      'regex' => RegexSheet(startExpanded: true, presetId: presetId),
+      'api' => const ApiSettingsScreen(startExpanded: true),
+      'presets' => PresetListScreen(startExpanded: true, charId: charId),
+      'personas' => const PersonaListScreen(startExpanded: true, forChat: true),
+      'authors-note' when charId != null => AuthorsNoteSheet(charId: charId),
+      'glossary' => const GlossarySheet(startExpanded: true),
+      'plugins' => const PluginsSheet(startExpanded: true),
+      _ => null,
+    };
 
 /// Carries out what was picked in the session picker for [charId]'s chat:
 /// switches to that session, starts a new one, or imports a chat file.

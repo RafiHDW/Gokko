@@ -7,6 +7,8 @@ import '../theme/surface_colors.dart';
 import '../theme/theme_preset.dart';
 import '../theme/theme_provider.dart';
 import '../theme/ui_scale.dart';
+import '../shell/desktop/desktop_floating_provider.dart'
+    show isDockedHeaderBranch;
 import '../shell/desktop/desktop_layout_provider.dart';
 import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../shell/nav_height_provider.dart';
@@ -608,7 +610,7 @@ class _SheetViewState extends ConsumerState<SheetView>
           // title bar (the glossary window); read live, like the actions.
           showBack: widget.showBack,
           onBack: widget.showBack ? _onChromeBack : null,
-          innerBack: widget.innerBack == null ? null : _onChromeInnerBack,
+          innerBack: _hasInnerBack ? _onChromeInnerBack : null,
           actions: [
             for (var i = 0; i < widget.actions.length; i++)
               _ChromeHeaderAction(owner: this, index: i),
@@ -618,6 +620,15 @@ class _SheetViewState extends ConsumerState<SheetView>
     });
   }
 
+  /// Whether the host's title bar has a step back to offer inside this sheet.
+  /// A docked page has no close button beside its arrow, so there every sheet
+  /// that cannot be left yet (see [SheetView.canPop]) offers its own back step.
+  bool get _hasInnerBack =>
+      widget.innerBack != null ||
+      (!widget.canPop &&
+          widget.showBack &&
+          isDockedHeaderBranch(DetachedShellHost.chromeBranchOf(context)));
+
   /// What the host's title bar shows, flattened. Only a change here is worth a
   /// republish; the callbacks themselves are read live by
   /// [_ChromeHeaderAction], so they never go stale between publishes.
@@ -625,7 +636,7 @@ class _SheetViewState extends ConsumerState<SheetView>
     final buffer = StringBuffer(widget.title ?? '')
       ..write(
         '|${widget.titleWidget?.runtimeType}|${widget.showBack}'
-        '|${widget.innerBack != null}',
+        '|$_hasInnerBack',
       );
     for (final action in widget.actions) {
       final icon = action.icon;
@@ -640,7 +651,7 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// The back button of a host's title bar: the sheet's current [onBack], or
   /// popping its route, exactly like its own header's back button.
   void _onChromeInnerBack() {
-    if (mounted) widget.innerBack?.call();
+    if (mounted) (widget.innerBack ?? _onChromeBack)();
   }
 
   /// Back from the strip beside the sidebar panel this sheet is open in: the

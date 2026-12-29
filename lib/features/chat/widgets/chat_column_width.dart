@@ -2,8 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../../shared/shell/phone_landscape.dart';
 import '../../settings/app_settings_provider.dart';
+
+/// About 80 characters a line at the default text size.
+const double kWorkspaceChatColumn = 680;
+
+/// The width the chat's messages keep to on desktop; 0 for all of it.
+final desktopChatColumnProvider = Provider<double>((ref) {
+  final saved =
+      ref.watch(appSettingsProvider.select((s) => s.value?.chatMaxWidth)) ?? 0;
+  final untouched = saved == const AppSettings().chatMaxWidth;
+  return ref.watch(newDesktopLayoutProvider) && untouched
+      ? kWorkspaceChatColumn
+      : saved;
+});
 
 /// Caps the chat column's width on desktop and lets it be dragged by its edges.
 /// On a phone held sideways it caps the column too, to a fixed readable width
@@ -19,6 +33,9 @@ import '../../settings/app_settings_provider.dart';
 /// so its background is one surface edge to edge, and the messages keep to the
 /// column inside the page. The child reads the cap from [ChatColumnScope] and
 /// narrows what it lays over the WebView (the input bar, the buttons) to match.
+///
+/// The rebuilt desktop layout starts from [kWorkspaceChatColumn] instead of the
+/// old default; a width the user dragged to is kept.
 class ChatColumnWidth extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -67,9 +84,7 @@ class _ChatColumnWidthState extends ConsumerState<ChatColumnWidth> {
 
   @override
   Widget build(BuildContext context) {
-    final configured =
-        ref.watch(appSettingsProvider.select((s) => s.value?.chatMaxWidth)) ??
-        0;
+    final configured = ref.watch(desktopChatColumnProvider);
     final desktop = isDesktopLayout(context);
     final phoneLandscape = isPhoneLandscape(context);
     final padding = MediaQuery.paddingOf(context);
@@ -204,7 +219,9 @@ class _GripState extends State<_Grip> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             color: _lit
-                ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.16)
+                ? Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.16)
                 : Colors.transparent,
           ),
         ),

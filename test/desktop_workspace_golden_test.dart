@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_editor_screen.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
@@ -63,6 +64,7 @@ void main() {
     ('1920_dark', Size(1920, 1080), Brightness.dark),
     ('2560_dark', Size(2560, 1440), Brightness.dark),
     ('1000_dark', Size(1000, 700), Brightness.dark),
+    ('900_dark', Size(900, 700), Brightness.dark),
   ]) {
     testWidgets(
       name,
@@ -99,6 +101,17 @@ void main() {
             await shoot(app, '${name}_settings_appearance');
           }
         }
+        if (find.byType(ChatToolsPane).evaluate().isEmpty) {
+          await app.tap(find.byType(ChatToolsButton));
+          await shoot(app, '${name}_chat_tools');
+        }
+        await app.tap(
+          find.descendant(
+            of: find.byType(ChatToolsPane),
+            matching: find.text('Presets'),
+          ),
+        );
+        await shoot(app, '${name}_chat_tool');
         unawaited(
           openLorebookEditor(
             tester.element(find.byType(ChatInputBar)),

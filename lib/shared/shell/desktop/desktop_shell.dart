@@ -31,6 +31,7 @@ import 'sidebar_sheet_provider.dart';
 import 'workspace/new_layout_provider.dart';
 import 'workspace/side_nav.dart';
 import 'workspace/side_nav_state.dart';
+import 'workspace/chat_tools_state.dart';
 import 'workspace/docked_place.dart';
 import 'workspace/workspace_main.dart';
 
@@ -126,12 +127,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
           final navCollapsed = sideNavCollapsed(navState, width);
           final widths = newLayout
-              ? _sidebarWidths(
-                  width - sideNavWidth(width, collapsed: navCollapsed),
-                  inChat,
-                  hasPanel,
-                  recents: false,
-                )
+              ? (recent: 0.0, right: 0.0)
               : _sidebarWidths(
                   math.min(width, _workspaceMaxWidth),
                   inChat,
@@ -158,7 +154,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                           currentIndex: _currentIndex(location, inChat),
                           windowWidth: width,
                           navCollapsed: navCollapsed,
-                          rightWidth: widths.right,
                         )
                       : _classicColumns(
                           context,
@@ -252,10 +247,22 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final place = dockPlaceOf(GoRouterState.of(context).uri);
     final page = ref.read(dockedPageProvider(place));
     final list = place == kSettingsPlace || place == kPresetsPlace;
-    if (page == null || (list && !page.canGoBack)) return false;
-    ref
-        .read(desktopWindowsProvider.notifier)
-        .requestClose(page.id, back: escape || list);
+    final windows = ref.read(desktopWindowsProvider.notifier);
+    if (page == null) {
+      final tools = ref.read(chatToolsStateProvider);
+      if (place != kChatPlace || !tools.over) return false;
+      ref.read(chatToolsStateProvider.notifier).show(false, width: 0);
+      return true;
+    }
+    if (escape || list) {
+      // The item open beside its list stays; its own inner levels do not.
+      if (list && !page.canGoBack && !windows.hasInnerBack(page.id)) {
+        return false;
+      }
+      windows.stepBack(page.id);
+    } else {
+      windows.requestClose(page.id);
+    }
     return true;
   }
 
@@ -266,12 +273,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
   ({double recent, double right}) _sidebarWidths(
     double total,
     bool inChat,
-    bool hasPanel, {
-    bool recents = true,
-  }) {
+    bool hasPanel,
+  ) {
     if (!inChat && !hasPanel) return (recent: 0, right: 0);
     final available = total - _middleMinWidth;
-    final showRecent = inChat && recents;
+    final showRecent = inChat;
     final preferredRecent = showRecent ? _leftController.width : 0.0;
     final preferredRight = hasPanel
         ? math.max(
@@ -394,7 +400,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     required int? currentIndex,
     required double windowWidth,
     required bool navCollapsed,
-    required double rightWidth,
   }) => Row(
     children: [
       DesktopSideNav(
@@ -412,7 +417,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           child: WorkspaceMain(
             location: uri,
             currentIndex: currentIndex,
-            rightWidth: rightWidth,
             page: _buildWorkspace(),
           ),
         ),

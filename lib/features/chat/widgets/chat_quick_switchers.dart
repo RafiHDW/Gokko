@@ -10,7 +10,6 @@ import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 import '../../../shared/widgets/preset_switcher.dart';
 import '../../presets/preset_list_provider.dart';
@@ -105,13 +104,7 @@ void _applyPresetSelection(
 
 void _openPresetManager(BuildContext context, WidgetRef ref, String charId) {
   if (isDesktopLayout(context)) {
-    togglePanelInRightSidebar(
-      ref,
-      SidebarPanel(
-        id: 'presets',
-        builder: (_) => PresetListScreen(startExpanded: true, charId: charId),
-      ),
-    );
+    toggleChatTool(context, ref, 'presets', charId: charId);
     return;
   }
   unawaited(
@@ -144,13 +137,7 @@ Future<void> showChatModelPicker(
 /// Opens the connection form over the chat, or beside it on desktop.
 void openConnectionSettings(BuildContext context, WidgetRef ref) {
   if (isDesktopLayout(context)) {
-    togglePanelInRightSidebar(
-      ref,
-      SidebarPanel(
-        id: 'api',
-        builder: (_) => const ApiSettingsScreen(startExpanded: true),
-      ),
-    );
+    toggleChatTool(context, ref, 'api');
     return;
   }
   unawaited(

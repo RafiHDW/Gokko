@@ -12,6 +12,7 @@ import '../../../features/plugins/screens/plugin_detail_screen.dart';
 import '../../../features/plugins/screens/plugins_screen.dart';
 import '../../../features/diagnostics/logs_screen.dart';
 import '../../../features/menu/about_screen.dart';
+import '../../../features/chat/services/drawer_item_launcher.dart';
 import '../../../features/chat/widgets/chat_stats_sheet.dart';
 import '../../../features/glossary/glossary_sheet.dart';
 import '../../../features/image_gen/image_gen_screen.dart';
@@ -478,6 +479,13 @@ Widget desktopWindowContent(String viewId) {
     // Its header walks the glossary's own levels; at the top it stays open.
     'glossary' => GlossarySheet(startExpanded: true, onDismiss: () {}),
     'stats' => const ChatStatsSheet(initialCharId: ''),
+    'chat-tool' =>
+      chatToolScreen(
+            view.queryParameters['id'] ?? '',
+            charId: view.queryParameters['char'],
+            presetId: view.queryParameters['preset'],
+          ) ??
+          const SizedBox.shrink(),
     'images' => const ImageGenScreen(),
     'preset-editor' => DockedPresetEditor(presetId: view.queryParameters['id']),
     _ => const SizedBox.shrink(),

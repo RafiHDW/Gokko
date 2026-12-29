@@ -509,6 +509,8 @@
   "desktop_window_maximize": "Maximize",
   "desktop_window_restore": "Restore",
   "desktop_recent_chats": "Recent chats",
+  "desktop_chat_tools_show": "Show chat tools",
+  "desktop_chat_tools_hide": "Hide chat tools",
   "desktop_pick_preset": "No preset picked",
   "desktop_pick_preset_hint": "Pick one from the list to use it and change it here.",
   "desktop_sidebar_collapse": "Collapse sidebar",

@@ -37,6 +37,8 @@ class WorkspaceHeader extends ConsumerWidget {
     required this.path,
     required this.currentIndex,
     this.reachesWindowEdge = true,
+    this.contentWidth,
+    this.trailing,
   });
 
   final String path;
@@ -44,6 +46,13 @@ class WorkspaceHeader extends ConsumerWidget {
 
   /// Whether the window's own buttons sit over the end of this header.
   final bool reachesWindowEdge;
+
+  /// Width of the page's centred content, where [workspacePageWidth] does not
+  /// know it.
+  final double? contentWidth;
+
+  /// Follows the page's own actions.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,7 +82,7 @@ class WorkspaceHeader extends ConsumerWidget {
                 builder: (context, box) {
                   final width = math.min(
                     box.maxWidth,
-                    workspacePageWidth(path),
+                    contentWidth ?? workspacePageWidth(path),
                   );
                   final gutter = (box.maxWidth - width) / 2;
                   final captions = usesCustomAppTitleBar && reachesWindowEdge
@@ -101,6 +110,7 @@ class WorkspaceHeader extends ConsumerWidget {
                               child: WorkspaceHeaderRow(
                                 config: config,
                                 near: _wide(path),
+                                trailing: trailing,
                                 onBack: back
                                     ? () => _goBack(context, config)
                                     : null,
@@ -136,6 +146,7 @@ class WorkspaceHeaderRow extends StatelessWidget {
     required this.config,
     required this.onBack,
     this.near = false,
+    this.trailing,
   });
 
   final ShellHeaderConfig config;
@@ -143,6 +154,7 @@ class WorkspaceHeaderRow extends StatelessWidget {
 
   /// Whether the actions follow the title rather than end the row.
   final bool near;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +186,7 @@ class WorkspaceHeaderRow extends StatelessWidget {
           ] else
             Expanded(child: titleBox),
           ...?config.actions,
+          ?trailing,
         ],
       ),
     );
