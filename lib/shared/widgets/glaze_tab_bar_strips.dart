@@ -454,6 +454,16 @@ class _ScrollingUnderlineTabStripState
     super.dispose();
   }
 
+  double? _room;
+
+  /// A narrower strip can leave the active tab out of view.
+  bool _onRoomChanged(ScrollMetricsNotification notification) {
+    final room = notification.metrics.viewportDimension;
+    if (_room != null && room < _room!) _revealActiveTab();
+    _room = room;
+    return false;
+  }
+
   void _revealActiveTab() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.activeIndex >= _keys.length) return;
@@ -499,22 +509,25 @@ class _ScrollingUnderlineTabStripState
       height: stripHeight,
       child: Listener(
         onPointerSignal: _onPointerSignal,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              for (final (index, tab) in widget.tabs.indexed)
-                _ScrollingUnderlineTab(
-                  key: _keys[index],
-                  label: tab.label,
-                  icon: tab.icon,
-                  active: index == widget.activeIndex,
-                  onTap: () => widget.onChanged(index),
-                  onMenu: onTabMenu == null ? null : () => onTabMenu(index),
-                ),
-            ],
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onRoomChanged,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                for (final (index, tab) in widget.tabs.indexed)
+                  _ScrollingUnderlineTab(
+                    key: _keys[index],
+                    label: tab.label,
+                    icon: tab.icon,
+                    active: index == widget.activeIndex,
+                    onTap: () => widget.onChanged(index),
+                    onMenu: onTabMenu == null ? null : () => onTabMenu(index),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

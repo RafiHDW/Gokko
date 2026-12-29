@@ -5,7 +5,8 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,6 +54,7 @@ import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/banner_crop_sheet.dart';
 import '../../shared/widgets/image_viewer.dart';
+import '../../shared/widgets/resize_cover.dart';
 import '../character_list/character_colors.dart';
 import '../character_list/character_detail_launcher.dart';
 import '../personas/persona_list_provider.dart';
@@ -78,6 +80,7 @@ import 'bridge/chat_overlay_blur_region.dart';
 import 'widgets/chat_blur_region_tracker.dart';
 import 'widgets/chat_chrome_layout.dart';
 import 'widgets/chat_header.dart';
+import 'widgets/chat_header_tools.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_load_error.dart';
 import 'widgets/chat_menu_button.dart';
@@ -521,7 +524,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       sessionId: session?.id,
       flat: flatHeader,
     );
-    final actions = [
+    final icons = [
       if (externalHeader) ...[
         ChatHeaderIconButton(
           icon: Icons.description_outlined,
@@ -544,6 +547,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ],
       menu,
     ];
+    // The tools beside the chat hold all of this.
+    final actions = externalHeader && desktop
+        ? [ChatHeaderTools(children: icons)]
+        : icons;
     final headerTitle = character == null
         ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)
         : ChatHeaderSearch(
@@ -1785,444 +1792,461 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                   bottom: 0,
                   child: KeyedSubtree(
                     key: _webViewBoxKey,
-                    child: RepaintBoundary(
-                      child: ChatWebViewWidget(
-                        key: _webViewStateKey,
-                        messages: widget.state.visibleMessages,
-                        charId: widget.charId,
-                        isGenerating: widget.state.isGenerating,
-                        isGeneratingImage: widget.state.isGeneratingImage,
-                        isPostGenRunning: widget.state.isPostGenRunning,
-                        isSendPending: widget.state.isSendPending,
-                        regenTargetId: widget.state.regenTargetId,
-                        continuationTargetId: widget.state.continuationTargetId,
-                        bottomInset: _lastMessageListBottom,
-                        viewportHeight: _webViewBoxHeight,
-                        nonScrollingInset: _lastNonScrollingInset,
-                        blurRegions: widget.blurChrome
-                            ? _blurRegions
-                            : const [],
-                        topInset: effectiveTopInset,
-                        chromeChannel: widget.chrome,
-                        charName: character?.name,
-                        charColor: character?.color,
-                        personaName: effectivePersona?.name,
-                        greetingTotal: greetingTotal,
-                        chatLayout: preset.chatLayout,
-                        themeLayout: switch (preset.messageLayoutPayload) {
-                          null => null,
-                          final layout => jsonEncode(layout),
-                        },
-                        themeSyncKey: _chatWebViewThemeSyncKey(
-                          preset,
-                          preset.chatLayout,
-                          ref.watch(themeProvider.select((t) => t.brightness)),
-                          preset.avatarRoundness,
-                          avatarBannerCrop,
-                          CharacterAccent.of(context),
-                        ),
-                        elementOpacity: preset.surfaceOpacity,
-                        elementBlur: preset.surfaceBlur,
-                        uiFontWeight: preset.uiFontWeight,
-                        userMessageFontWeight: preset.userMessageFontWeight,
-                        charMessageFontWeight: preset.charMessageFontWeight,
-                        userBubbleRadius: preset.userBubbleRadius,
-                        charBubbleRadius: preset.charBubbleRadius,
-                        userBubbleGradient: preset.userBubbleGradientParsed,
-                        charBubbleGradient: preset.charBubbleGradientParsed,
-                        textBgOpacity: preset.textBgOpacity,
-                        showUserAvatar: preset.showUserAvatar,
-                        showCharAvatar: preset.showCharAvatar,
-                        showUserName: preset.showUserName,
-                        showCharName: preset.showCharName,
-                        avatarRoundness: preset.avatarRoundness,
-                        avatarScale: preset.avatarScale,
-                        avatarStyle: preset.avatarStyle,
-                        avatarBannerCrop: avatarBannerCrop,
-                        charAvatarPath: character?.avatarPath,
-                        personaAvatarPath: effectivePersona?.avatarPath,
-                        bgImagePath: bgPath,
-                        bgBlur: bgBlur,
-                        bgNoiseOpacity: preset.backgroundNoiseOpacity,
-                        bgNoiseIntensity: preset.bgNoiseIntensity,
-                        bgDim: preset.bgDim.clamp(0.0, 1.0),
-                        chatBgMode: sceneBg != null
-                            ? 'scene'
-                            : preset.chatBgMode,
-                        chatBgColor: preset.chatBgColorParsed,
-                        chatFontName: fontStyle.fontFamily,
-                        chatFontDataUrl: fontDataUrl,
-                        chatFontSize: fontStyle.fontSize * textScale,
-                        chatLetterSpacing: fontStyle.letterSpacing,
-                        chatColumnWidth: column?.columnWidth ?? 0,
-                        chatColumnStart: column != null && !column.centred
-                            ? gutter
-                            : null,
-                        memoryEntries: memBook.value?.entries ?? [],
-                        memoryDrafts: memBook.value?.pendingDrafts ?? [],
-                        sessionId: widget.state.session?.id,
-                        visibleStartIndex: widget.state.visibleStartIndex,
-                        batterySaver: appSettings?.batterySaver ?? false,
-                        hideMessageId:
-                            preset.hideMessageId ??
-                            (appSettings?.hideMessageId ?? false),
-                        hideGenerationTime:
-                            preset.hideGenerationTime ??
-                            (appSettings?.hideGenerationTime ?? false),
-                        hideTokenCount:
-                            preset.hideTokenCount ??
-                            (appSettings?.hideTokenCount ?? false),
-                        hideTps:
-                            preset.hideTps ?? (appSettings?.hideTps ?? false),
-                        disableSwipeRegeneration:
-                            appSettings?.disableSwipeRegeneration ?? true,
-                        disableStreamAutoScroll:
-                            appSettings?.disableStreamAutoScroll ?? true,
-                        studioEnabled: false,
-                        messageActions: MessageActionsCallbacks(
-                          onMessageContext:
-                              (index, messageId, isUser, isSystem, content) {
-                                showMessageContextMenu(
+                    child: ResizeCover(
+                      // Elsewhere the page is part of the window itself, and
+                      // no picture of it can be taken.
+                      settle: defaultTargetPlatform == TargetPlatform.windows
+                          ? (width) async =>
+                                _webViewStateKey.currentState?.drawnAt(width)
+                          : null,
+                      child: RepaintBoundary(
+                        child: ChatWebViewWidget(
+                          key: _webViewStateKey,
+                          messages: widget.state.visibleMessages,
+                          charId: widget.charId,
+                          isGenerating: widget.state.isGenerating,
+                          isGeneratingImage: widget.state.isGeneratingImage,
+                          isPostGenRunning: widget.state.isPostGenRunning,
+                          isSendPending: widget.state.isSendPending,
+                          regenTargetId: widget.state.regenTargetId,
+                          continuationTargetId:
+                              widget.state.continuationTargetId,
+                          bottomInset: _lastMessageListBottom,
+                          viewportHeight: _webViewBoxHeight,
+                          nonScrollingInset: _lastNonScrollingInset,
+                          blurRegions: widget.blurChrome
+                              ? _blurRegions
+                              : const [],
+                          topInset: effectiveTopInset,
+                          chromeChannel: widget.chrome,
+                          charName: character?.name,
+                          charColor: character?.color,
+                          personaName: effectivePersona?.name,
+                          greetingTotal: greetingTotal,
+                          chatLayout: preset.chatLayout,
+                          themeLayout: switch (preset.messageLayoutPayload) {
+                            null => null,
+                            final layout => jsonEncode(layout),
+                          },
+                          themeSyncKey: _chatWebViewThemeSyncKey(
+                            preset,
+                            preset.chatLayout,
+                            ref.watch(
+                              themeProvider.select((t) => t.brightness),
+                            ),
+                            preset.avatarRoundness,
+                            avatarBannerCrop,
+                            CharacterAccent.of(context),
+                          ),
+                          elementOpacity: preset.surfaceOpacity,
+                          elementBlur: preset.surfaceBlur,
+                          uiFontWeight: preset.uiFontWeight,
+                          userMessageFontWeight: preset.userMessageFontWeight,
+                          charMessageFontWeight: preset.charMessageFontWeight,
+                          userBubbleRadius: preset.userBubbleRadius,
+                          charBubbleRadius: preset.charBubbleRadius,
+                          userBubbleGradient: preset.userBubbleGradientParsed,
+                          charBubbleGradient: preset.charBubbleGradientParsed,
+                          textBgOpacity: preset.textBgOpacity,
+                          showUserAvatar: preset.showUserAvatar,
+                          showCharAvatar: preset.showCharAvatar,
+                          showUserName: preset.showUserName,
+                          showCharName: preset.showCharName,
+                          avatarRoundness: preset.avatarRoundness,
+                          avatarScale: preset.avatarScale,
+                          avatarStyle: preset.avatarStyle,
+                          avatarBannerCrop: avatarBannerCrop,
+                          charAvatarPath: character?.avatarPath,
+                          personaAvatarPath: effectivePersona?.avatarPath,
+                          bgImagePath: bgPath,
+                          bgBlur: bgBlur,
+                          bgNoiseOpacity: preset.backgroundNoiseOpacity,
+                          bgNoiseIntensity: preset.bgNoiseIntensity,
+                          bgDim: preset.bgDim.clamp(0.0, 1.0),
+                          chatBgMode: sceneBg != null
+                              ? 'scene'
+                              : preset.chatBgMode,
+                          chatBgColor: preset.chatBgColorParsed,
+                          chatFontName: fontStyle.fontFamily,
+                          chatFontDataUrl: fontDataUrl,
+                          chatFontSize: fontStyle.fontSize * textScale,
+                          chatLetterSpacing: fontStyle.letterSpacing,
+                          chatColumnWidth: column?.columnWidth ?? 0,
+                          chatColumnStart: column != null && !column.centred
+                              ? gutter
+                              : null,
+                          memoryEntries: memBook.value?.entries ?? [],
+                          memoryDrafts: memBook.value?.pendingDrafts ?? [],
+                          sessionId: widget.state.session?.id,
+                          visibleStartIndex: widget.state.visibleStartIndex,
+                          batterySaver: appSettings?.batterySaver ?? false,
+                          hideMessageId:
+                              preset.hideMessageId ??
+                              (appSettings?.hideMessageId ?? false),
+                          hideGenerationTime:
+                              preset.hideGenerationTime ??
+                              (appSettings?.hideGenerationTime ?? false),
+                          hideTokenCount:
+                              preset.hideTokenCount ??
+                              (appSettings?.hideTokenCount ?? false),
+                          hideTps:
+                              preset.hideTps ?? (appSettings?.hideTps ?? false),
+                          disableSwipeRegeneration:
+                              appSettings?.disableSwipeRegeneration ?? true,
+                          disableStreamAutoScroll:
+                              appSettings?.disableStreamAutoScroll ?? true,
+                          studioEnabled: false,
+                          messageActions: MessageActionsCallbacks(
+                            onMessageContext:
+                                (index, messageId, isUser, isSystem, content) {
+                                  showMessageContextMenu(
+                                    context: context,
+                                    ref: ref,
+                                    charId: widget.charId,
+                                    sessionId: widget.state.session?.id,
+                                    messageIndex: index,
+                                    messageId: messageId,
+                                    message: widget.state.messages[index],
+                                    isUser: isUser,
+                                    isTyping:
+                                        widget.state.isGenerating &&
+                                        index ==
+                                            widget.state.messages.length - 1,
+                                    isError:
+                                        widget.state.messages[index].isError,
+                                    beforeContinue: _beforeQuickReply,
+                                    onRegenerateWithInstructions: () =>
+                                        unawaited(
+                                          _webViewStateKey.currentState
+                                                  ?.openGuidedRegenerate(
+                                                    messageId,
+                                                  ) ??
+                                              Future<void>.value(),
+                                        ),
+                                    isLast:
+                                        index ==
+                                        widget.state.messages.length - 1,
+                                    isGenerating: widget.state.isGenerating,
+                                    isHidden:
+                                        widget.state.messages[index].isHidden,
+                                    canDeleteSwipe:
+                                        !isUser &&
+                                        widget
+                                                .state
+                                                .messages[index]
+                                                .swipes
+                                                .length >
+                                            1,
+                                    canDeleteAgentSwipe:
+                                        !isUser &&
+                                        widget
+                                                .state
+                                                .messages[index]
+                                                .agentSwipes
+                                                .length >
+                                            1,
+                                  );
+                                },
+                            onEditMessage: (id) {
+                              startEditingMessage(ref, widget.charId, id);
+                            },
+                            onDeleteMessage: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              unawaited(
+                                deleteMessageWithConfirmation(
+                                  context,
+                                  ref,
+                                  charId: widget.charId,
+                                  sessionId: widget.state.session?.id,
+                                  messageIndex: idx,
+                                ),
+                              );
+                            },
+                            onSwipe: (id, direction) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final dir = direction == 'right' ? 1 : -1;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .changeSwipe(idx, dir, fromSwipe: true);
+                            },
+                            onAgentSwipe: (id, direction) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final dir = direction == 'right' ? 1 : -1;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .changeAgentSwipe(idx, dir, fromSwipe: true);
+                            },
+                            onChangeGreeting: (id, dir) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .setGreeting(idx, dir);
+                            },
+                            onOpenVariants: (id, kind) {
+                              unawaited(
+                                showVariantPickerSheet(
                                   context: context,
                                   ref: ref,
                                   charId: widget.charId,
-                                  sessionId: widget.state.session?.id,
-                                  messageIndex: index,
-                                  messageId: messageId,
-                                  message: widget.state.messages[index],
-                                  isUser: isUser,
-                                  isTyping:
-                                      widget.state.isGenerating &&
-                                      index == widget.state.messages.length - 1,
-                                  isError: widget.state.messages[index].isError,
-                                  beforeContinue: _beforeQuickReply,
-                                  onRegenerateWithInstructions: () => unawaited(
-                                    _webViewStateKey.currentState
-                                            ?.openGuidedRegenerate(messageId) ??
-                                        Future<void>.value(),
-                                  ),
-                                  isLast:
-                                      index == widget.state.messages.length - 1,
-                                  isGenerating: widget.state.isGenerating,
-                                  isHidden:
-                                      widget.state.messages[index].isHidden,
-                                  canDeleteSwipe:
-                                      !isUser &&
-                                      widget
-                                              .state
-                                              .messages[index]
-                                              .swipes
-                                              .length >
-                                          1,
-                                  canDeleteAgentSwipe:
-                                      !isUser &&
-                                      widget
-                                              .state
-                                              .messages[index]
-                                              .agentSwipes
-                                              .length >
-                                          1,
-                                );
-                              },
-                          onEditMessage: (id) {
-                            startEditingMessage(ref, widget.charId, id);
-                          },
-                          onDeleteMessage: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            unawaited(
-                              deleteMessageWithConfirmation(
-                                context,
-                                ref,
-                                charId: widget.charId,
-                                sessionId: widget.state.session?.id,
-                                messageIndex: idx,
-                              ),
-                            );
-                          },
-                          onSwipe: (id, direction) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final dir = direction == 'right' ? 1 : -1;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .changeSwipe(idx, dir, fromSwipe: true);
-                          },
-                          onAgentSwipe: (id, direction) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final dir = direction == 'right' ? 1 : -1;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .changeAgentSwipe(idx, dir, fromSwipe: true);
-                          },
-                          onChangeGreeting: (id, dir) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .setGreeting(idx, dir);
-                          },
-                          onOpenVariants: (id, kind) {
-                            unawaited(
-                              showVariantPickerSheet(
-                                context: context,
-                                ref: ref,
-                                charId: widget.charId,
-                                messageId: id,
-                                kind: kind,
-                              ),
-                            );
-                          },
-                          onRegenerate: (id, mode) async {
-                            await ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .writeNewVersion(
-                                  id,
-                                  pastLastVersion: mode == 'new_variant',
-                                );
-                          },
-                          onToggleHidden: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx >= 0) {
-                              ref
+                                  messageId: id,
+                                  kind: kind,
+                                ),
+                              );
+                            },
+                            onRegenerate: (id, mode) async {
+                              await ref
                                   .read(chatProvider(widget.charId).notifier)
-                                  .toggleMessageHidden(idx);
-                            }
-                          },
-                          onToggleImageHidden: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx >= 0) {
-                              ref
+                                  .writeNewVersion(
+                                    id,
+                                    pastLastVersion: mode == 'new_variant',
+                                  );
+                            },
+                            onToggleHidden: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx >= 0) {
+                                ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .toggleMessageHidden(idx);
+                              }
+                            },
+                            onToggleImageHidden: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx >= 0) {
+                                ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .toggleImageHidden(idx);
+                              }
+                            },
+                            onMemoryClick: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final msg = widget.state.messages[idx];
+                              if (msg.triggeredMemories.isNotEmpty) {
+                                _showTriggeredItemsSheet(
+                                  context,
+                                  memories: msg.triggeredMemories,
+                                );
+                              }
+                            },
+                            onGuidedSwipe: (id, guidanceText) async {
+                              await ref
                                   .read(chatProvider(widget.charId).notifier)
-                                  .toggleImageHidden(idx);
-                            }
-                          },
-                          onMemoryClick: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            if (msg.triggeredMemories.isNotEmpty) {
+                                  .writeNewVersion(
+                                    id,
+                                    guidanceText: guidanceText,
+                                  );
+                            },
+                            onInjectClick: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final msg = widget.state.messages[idx];
                               _showTriggeredItemsSheet(
                                 context,
+                                lorebooks: msg.triggeredLorebooks,
                                 memories: msg.triggeredMemories,
+                                regexes:
+                                    _webViewStateKey.currentState
+                                        ?.triggeredRegexesFor(id) ??
+                                    const [],
                               );
-                            }
-                          },
-                          onGuidedSwipe: (id, guidanceText) async {
-                            await ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .writeNewVersion(
-                                  id,
-                                  guidanceText: guidanceText,
-                                );
-                          },
-                          onInjectClick: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            _showTriggeredItemsSheet(
-                              context,
-                              lorebooks: msg.triggeredLorebooks,
-                              memories: msg.triggeredMemories,
-                              regexes:
-                                  _webViewStateKey.currentState
-                                      ?.triggeredRegexesFor(id) ??
-                                  const [],
-                            );
-                          },
-                          onOutputLimitClick: (_) =>
-                              showOutputLimitSheet(context),
-                          onErrorFixClick: (id) {
-                            final message = widget.state.messages
-                                .where((m) => m.id == id)
-                                .firstOrNull;
-                            if (message == null) return;
-                            switch (ReplyErrorFix.of(message)) {
-                              case ReplyErrorFix.connection:
-                                openConnectionSettings(context, ref);
-                              case ReplyErrorFix.model:
-                                unawaited(
-                                  showChatModelPicker(
-                                    context,
-                                    ref,
-                                    charId: widget.charId,
-                                  ),
-                                );
-                              case null:
-                            }
-                          },
-                          onMacroLimitClick: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            showMacroLimitSheet(
-                              context,
-                              macroLimitHitsOf(widget.state.messages[idx]),
-                            );
-                          },
-                        ),
-                        editActions: EditActionsCallbacks(
-                          onEditSave: (id, text) async {
-                            // Every way the edit can fail to land is said to
-                            // the reader: a refusal that only closed the
-                            // editor looked like a save that lost the text.
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            MessageEditOutcome outcome;
-                            String? notice;
-                            if (idx < 0) {
-                              debugPrint(
-                                '[edit] save refused: $id not in chat',
-                              );
-                              outcome = MessageEditOutcome.gone;
-                            } else if (text.isEmpty) {
-                              // The page found no text to send: an emptied
-                              // editor, or none left in the row.
-                              debugPrint(
-                                '[edit] save refused: no text for $id',
-                              );
-                              outcome = MessageEditOutcome.unchanged;
-                              notice = 'edit_refused_empty';
-                            } else {
-                              outcome = await ref
-                                  .read(chatProvider(widget.charId).notifier)
-                                  .editMessage(
-                                    idx,
-                                    text,
-                                    tagStart: '<think>',
-                                    tagEnd: '</think>',
+                            },
+                            onOutputLimitClick: (_) =>
+                                showOutputLimitSheet(context),
+                            onErrorFixClick: (id) {
+                              final message = widget.state.messages
+                                  .where((m) => m.id == id)
+                                  .firstOrNull;
+                              if (message == null) return;
+                              switch (ReplyErrorFix.of(message)) {
+                                case ReplyErrorFix.connection:
+                                  openConnectionSettings(context, ref);
+                                case ReplyErrorFix.model:
+                                  unawaited(
+                                    showChatModelPicker(
+                                      context,
+                                      ref,
+                                      charId: widget.charId,
+                                    ),
                                   );
-                            }
-                            if (!mounted ||
-                                !context.mounted ||
-                                ref.read(
-                                      editingMessageIdProvider(widget.charId),
-                                    ) !=
-                                    id) {
-                              return;
-                            }
-                            switch (outcome) {
-                              case MessageEditOutcome.busy:
-                                // The editor stays open with the text in it.
+                                case null:
+                              }
+                            },
+                            onMacroLimitClick: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              showMacroLimitSheet(
+                                context,
+                                macroLimitHitsOf(widget.state.messages[idx]),
+                              );
+                            },
+                          ),
+                          editActions: EditActionsCallbacks(
+                            onEditSave: (id, text) async {
+                              // Every way the edit can fail to land is said to
+                              // the reader: a refusal that only closed the
+                              // editor looked like a save that lost the text.
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              MessageEditOutcome outcome;
+                              String? notice;
+                              if (idx < 0) {
+                                debugPrint(
+                                  '[edit] save refused: $id not in chat',
+                                );
+                                outcome = MessageEditOutcome.gone;
+                              } else if (text.isEmpty) {
+                                // The page found no text to send: an emptied
+                                // editor, or none left in the row.
+                                debugPrint(
+                                  '[edit] save refused: no text for $id',
+                                );
+                                outcome = MessageEditOutcome.unchanged;
+                                notice = 'edit_refused_empty';
+                              } else {
+                                outcome = await ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .editMessage(
+                                      idx,
+                                      text,
+                                      tagStart: '<think>',
+                                      tagEnd: '</think>',
+                                    );
+                              }
+                              if (!mounted ||
+                                  !context.mounted ||
+                                  ref.read(
+                                        editingMessageIdProvider(widget.charId),
+                                      ) !=
+                                      id) {
+                                return;
+                              }
+                              switch (outcome) {
+                                case MessageEditOutcome.busy:
+                                  // The editor stays open with the text in it.
+                                  GlazeToast.show(
+                                    context,
+                                    'edit_refused_busy'.tr(),
+                                    isWarning: true,
+                                    duration: 4000,
+                                  );
+                                  return;
+                                case MessageEditOutcome.gone:
+                                  notice = 'edit_refused_gone';
+                                case MessageEditOutcome.saved:
+                                case MessageEditOutcome.unchanged:
+                                  break;
+                              }
+                              if (notice != null) {
                                 GlazeToast.show(
                                   context,
-                                  'edit_refused_busy'.tr(),
+                                  notice.tr(),
                                   isWarning: true,
                                   duration: 4000,
                                 );
-                                return;
-                              case MessageEditOutcome.gone:
-                                notice = 'edit_refused_gone';
-                              case MessageEditOutcome.saved:
-                              case MessageEditOutcome.unchanged:
-                                break;
-                            }
-                            if (notice != null) {
-                              GlazeToast.show(
-                                context,
-                                notice.tr(),
-                                isWarning: true,
-                                duration: 4000,
+                              }
+                              ref
+                                      .read(
+                                        editingMessageIdProvider(
+                                          widget.charId,
+                                        ).notifier,
+                                      )
+                                      .state =
+                                  null;
+                            },
+                            onEditCancel: (id) {
+                              ref
+                                      .read(
+                                        editingMessageIdProvider(
+                                          widget.charId,
+                                        ).notifier,
+                                      )
+                                      .state =
+                                  null;
+                            },
+                            onEditFocusChange: (id, focused) {
+                              if (!focused) return;
+                              final activeEditingId = ref.read(
+                                editingMessageIdProvider(widget.charId),
                               );
-                            }
-                            ref
-                                    .read(
-                                      editingMessageIdProvider(
-                                        widget.charId,
-                                      ).notifier,
-                                    )
-                                    .state =
-                                null;
-                          },
-                          onEditCancel: (id) {
-                            ref
-                                    .read(
-                                      editingMessageIdProvider(
-                                        widget.charId,
-                                      ).notifier,
-                                    )
-                                    .state =
-                                null;
-                          },
-                          onEditFocusChange: (id, focused) {
-                            if (!focused) return;
-                            final activeEditingId = ref.read(
-                              editingMessageIdProvider(widget.charId),
-                            );
-                            if (activeEditingId == id &&
-                                widget.keyboard.inputFocus.hasFocus) {
-                              widget.keyboard.inputFocus.unfocus();
-                            }
-                          },
+                              if (activeEditingId == id &&
+                                  widget.keyboard.inputFocus.hasFocus) {
+                                widget.keyboard.inputFocus.unfocus();
+                              }
+                            },
+                          ),
+                          imageGenActions: ImageGenCallbacks(
+                            onImgDownload: _downloadImage,
+                            onImgOptions: _showImageOptionsSheet,
+                            onImgVariant: _showDrawnVariant,
+                          ),
+                          scrollActions: ScrollCallbacks(
+                            onScrollToBottomVisibility: (visible) {
+                              if (!mounted || _showScrollToBottom == visible) {
+                                return;
+                              }
+                              setState(() => _showScrollToBottom = visible);
+                            },
+                            onScrollToTopVisibility: (visible) {
+                              if (!mounted || _showScrollToTop == visible) {
+                                return;
+                              }
+                              setState(() => _showScrollToTop = visible);
+                            },
+                          ),
+                          miscActions: MiscCallbacks(
+                            onStop: () {
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .abortGeneration();
+                            },
+                            onSelectionAction: (action, text) {
+                              if (action == 'copy') {
+                                Clipboard.setData(ClipboardData(text: text));
+                              }
+                            },
+                            onSelectionChange: (ids) {
+                              if (mounted) {
+                                setState(() {
+                                  _selectionCtrl.updateSelection(ids);
+                                });
+                              }
+                            },
+                            onImageClick: (imageUrl) {
+                              _showImageViewer(context, imageUrl);
+                            },
+                          ),
+                          isSelectionMode: _selectionCtrl.isSelectionMode,
+                          searchQuery: widget.search.searchQuery,
+                          // As the page numbers them: over the window it holds.
+                          searchCurrentIndex: widget.search.pageMatchIndex(
+                            widget.state.visibleStartIndex,
+                          ),
+                          searchActiveIndex: widget.search.searchCurrentIndex,
+                          searchRevision: widget.search.searchRevision,
                         ),
-                        imageGenActions: ImageGenCallbacks(
-                          onImgDownload: _downloadImage,
-                          onImgOptions: _showImageOptionsSheet,
-                          onImgVariant: _showDrawnVariant,
-                        ),
-                        scrollActions: ScrollCallbacks(
-                          onScrollToBottomVisibility: (visible) {
-                            if (!mounted || _showScrollToBottom == visible) {
-                              return;
-                            }
-                            setState(() => _showScrollToBottom = visible);
-                          },
-                          onScrollToTopVisibility: (visible) {
-                            if (!mounted || _showScrollToTop == visible) {
-                              return;
-                            }
-                            setState(() => _showScrollToTop = visible);
-                          },
-                        ),
-                        miscActions: MiscCallbacks(
-                          onStop: () {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .abortGeneration();
-                          },
-                          onSelectionAction: (action, text) {
-                            if (action == 'copy') {
-                              Clipboard.setData(ClipboardData(text: text));
-                            }
-                          },
-                          onSelectionChange: (ids) {
-                            if (mounted) {
-                              setState(() {
-                                _selectionCtrl.updateSelection(ids);
-                              });
-                            }
-                          },
-                          onImageClick: (imageUrl) {
-                            _showImageViewer(context, imageUrl);
-                          },
-                        ),
-                        isSelectionMode: _selectionCtrl.isSelectionMode,
-                        searchQuery: widget.search.searchQuery,
-                        // As the page numbers them: over the window it holds.
-                        searchCurrentIndex: widget.search.pageMatchIndex(
-                          widget.state.visibleStartIndex,
-                        ),
-                        searchActiveIndex: widget.search.searchCurrentIndex,
-                        searchRevision: widget.search.searchRevision,
                       ),
                     ),
                   ),

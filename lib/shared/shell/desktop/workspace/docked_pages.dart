@@ -11,6 +11,7 @@ import 'docked_pages_provider.dart';
 import 'docked_page_content.dart';
 import 'docked_page_frame.dart';
 import 'docked_place.dart';
+import 'out_of_sight.dart';
 import 'workspace_header.dart';
 
 /// The docked pages: the open item beside a list, a tool beside the chat, or
@@ -44,7 +45,7 @@ class DockedPages extends ConsumerWidget {
           if (shown == null && place == kPresetsPlace && mode == DockMode.list)
             const _NothingOpen(),
           for (final page in pages)
-            _OutOfSight(
+            OutOfSight(
               key: ValueKey(page.id),
               hidden: page.id != shown?.id,
               child: _DockedPageView(page: page, mode: mode),
@@ -81,23 +82,6 @@ class _NothingOpen extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// Keeps [child] mounted but unpainted, still and out of the focus order.
-class _OutOfSight extends StatelessWidget {
-  const _OutOfSight({super.key, required this.hidden, required this.child});
-
-  final bool hidden;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Offstage(
-    offstage: hidden,
-    child: TickerMode(
-      enabled: !hidden,
-      child: ExcludeFocus(excluding: hidden, child: child),
-    ),
   );
 }
 
@@ -142,7 +126,7 @@ class _DockedPageView extends ConsumerWidget {
             // Every level stays mounted: the page underneath keeps its place,
             // and an editor lives on under one of its parts.
             for (final (level, view) in page.stack.indexed)
-              _OutOfSight(
+              OutOfSight(
                 key: ValueKey('$level:$view'),
                 hidden: level != depth,
                 child: DetachedShellHost(

@@ -886,6 +886,34 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     };
   }
 
+  /// Completes once the page has drawn itself at [width].
+  Future<void> drawnAt(double width) async {
+    final bridge = _bridge;
+    if (bridge == null || !_ready) return;
+    await bridge.callAsyncJs(
+      _drawnAtJs,
+      arguments: {'w': width},
+      timeout: const Duration(seconds: 1),
+    );
+  }
+
+  /// The last frames are for Windows, which takes the first picture after a
+  /// resize at the old size and only then asks for the next one. Something has
+  /// to change in the page for there to be one.
+  static const _drawnAtJs = '''
+const frame = () => new Promise((done) => requestAnimationFrame(done));
+for (let i = 0; Math.abs(innerWidth - w) > 1 && i < 30; i++) await frame();
+const dot = document.createElement('div');
+dot.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;' +
+  'opacity:.01;background:#888;pointer-events:none';
+document.documentElement.appendChild(dot);
+for (let i = 0; i < 4; i++) {
+  dot.style.right = (i % 2) + 'px';
+  await frame();
+}
+dot.remove();
+''';
+
   Future<void> applyIdentity({
     Object? charName = _identityUnset,
     Object? charColor = _identityUnset,

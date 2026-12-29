@@ -8,7 +8,9 @@ import '../../../../features/chat/chat_provider.dart';
 import '../../../../features/chat_history/chat_history_screen.dart';
 import '../../../theme/app_colors.dart';
 import '../../shell_header_provider.dart';
+import 'chat_room.dart';
 import 'chats_strip.dart';
+import 'column_motion.dart';
 import 'workspace_header.dart';
 
 /// Pseudo-branch the chat list publishes its header under, beside a chat that
@@ -36,65 +38,93 @@ class ChatsPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeId = _openSession(ref);
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          // Kept as it was left, search and unfolded groups included.
-          Positioned.fill(
-            child: Offstage(
-              offstage: strip,
-              child: TickerMode(
-                enabled: !strip,
-                child: ExcludeFocus(
-                  excluding: strip,
-                  child: OverflowBox(
-                    alignment: AlignmentDirectional.topStart,
-                    minWidth: fullWidth,
-                    maxWidth: fullWidth,
-                    child: Column(
-                      children: [
-                        const _ListHeader(),
-                        Expanded(
-                          child: DetachedShellHost(
-                            hasChrome: true,
-                            headerBranch: kChatListHeaderBranch,
-                            child: ChatHistoryPage(
-                              pane: true,
-                              activeSessionId: activeId,
-                            ),
-                          ),
-                        ),
-                      ],
+    // Folding, the list fades out before the pictures come up, and back.
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: strip ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : ColumnMotion.duration,
+      builder: (context, fold, list) {
+        final listShown = 1 - const Interval(0, .4).transform(fold);
+        final stripShown = const Interval(.4, 1).transform(fold);
+        return Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: [
+              // Kept as it was left, search and unfolded groups included.
+              Positioned.fill(
+                child: Offstage(
+                  offstage: strip && listShown == 0,
+                  child: TickerMode(
+                    enabled: !strip,
+                    child: ExcludeFocus(
+                      excluding: strip,
+                      child: IgnorePointer(
+                        ignoring: strip,
+                        child: Opacity(opacity: listShown, child: list),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-          if (strip)
-            Positioned.fill(
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: kWorkspaceHeaderHeight,
-                    child: Center(
-                      child: IconButton(
-                        tooltip: 'desktop_chats_show'.tr(),
-                        color: context.cs.onSurface,
-                        onPressed: onUnfold,
-                        icon: const Icon(Icons.menu_rounded, size: 22),
+              if (strip || stripShown > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: !strip,
+                    child: Opacity(
+                      opacity: stripShown,
+                      child: Transform.scale(
+                        scale: .9 + .1 * stripShown,
+                        child: _strip(context, activeId),
                       ),
                     ),
                   ),
-                  Expanded(child: ChatsStrip(activeId: activeId)),
-                ],
+                ),
+            ],
+          ),
+        );
+      },
+      child: OverflowBox(
+        alignment: AlignmentDirectional.topStart,
+        minWidth: fullWidth,
+        maxWidth: fullWidth,
+        child: Column(
+          children: [
+            const _ListHeader(),
+            Expanded(
+              child: DetachedShellHost(
+                hasChrome: true,
+                headerBranch: kChatListHeaderBranch,
+                child: ChatHistoryPage(pane: true, activeSessionId: activeId),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _strip(BuildContext context, String? activeId) => OverflowBox(
+    alignment: AlignmentDirectional.topStart,
+    minWidth: kChatStripWidth,
+    maxWidth: kChatStripWidth,
+    child: Column(
+      children: [
+        SizedBox(
+          height: kWorkspaceHeaderHeight,
+          child: Center(
+            child: IconButton(
+              tooltip: 'desktop_chats_show'.tr(),
+              color: context.cs.onSurface,
+              onPressed: onUnfold,
+              icon: const Icon(Icons.menu_rounded, size: 22),
+            ),
+          ),
+        ),
+        Expanded(child: ChatsStrip(activeId: activeId)),
+      ],
+    ),
+  );
 
   /// The open chat, following switches made inside it. The address names the
   /// chat asked for while that one is still loading.

@@ -75,13 +75,16 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   /// click away in the sidebar.
   static const Set<String> _desktopHiddenIds = {'glossary'};
 
+  /// Cards the phone drops: its header has them, also while the drawer is up.
+  static const Set<String> _phoneHiddenIds = {'customize'};
+
   /// The catalog minus whatever the current layout hides. Composer pins still
   /// resolve against the full [_allItems], so a hidden card can stay pinned.
   List<MagicDrawerItemDef> _visibleItems(BuildContext context) {
-    if (!isDesktopLayout(context)) return _allItems;
-    return _allItems
-        .where((item) => !_desktopHiddenIds.contains(item.id))
-        .toList();
+    final hidden = isDesktopLayout(context)
+        ? _desktopHiddenIds
+        : _phoneHiddenIds;
+    return _allItems.where((item) => !hidden.contains(item.id)).toList();
   }
 
   final List<String> _itemIds = [];

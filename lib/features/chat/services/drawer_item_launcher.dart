@@ -24,6 +24,7 @@ import '../../presets/preset_list_provider.dart';
 import '../../presets/preset_list_screen.dart';
 import '../../regex/regex_sheet.dart';
 import '../../settings/api_settings_screen.dart';
+import '../../settings/chat_customize_screen.dart';
 import '../chat_actions_service.dart';
 import '../chat_provider.dart';
 import '../widgets/authors_note_sheet.dart';
@@ -120,6 +121,8 @@ class DrawerItemLauncher {
         );
       case 'images':
         await openImageGenScreen(context);
+      case 'customize':
+        await openChatCustomize(context);
     }
   }
 
