@@ -204,7 +204,8 @@ Failures reach the reader and the log only through `imageFailure` and
 when the settings are synced (`SyncedSettings`).
 
 Covered by `image_gen_settings_test.dart`, `image_clients_test.dart`,
-`image_online_clients_test.dart`.
+`image_online_clients_test.dart`, `image_own_computer_clients_test.dart`,
+`image_novel_ai_client_test.dart`.
 
 ### INV-IG17: A service that may cost money draws one picture per reply by itself
 
@@ -215,6 +216,16 @@ otherwise it is the first marker of the reply. A failure is not retried within
 the reply. What the reader asks for from the message menu does not count.
 
 Covered by `image_gen_test.dart`.
+
+### INV-IG18: With "Never spend Anlas" on, NovelAI is asked for nothing that could cost some
+
+It is on until the reader turns it off (`ImageConnection.neverSpendAnlas`). While
+it is, `NovelAiClient` reads the plan before every picture and draws only on an
+active Opus plan, with V5 only while its allowance lasts, and not at all when
+the answer does not say. Size and step count stay within what Opus draws for
+free. The avatar is not sent, because a reference costs Anlas on every plan.
+
+Covered by `image_novel_ai_client_test.dart`.
 
 The invariants below are about blocks inside the text, which only chats from
 older versions have. The generator they mention was removed.

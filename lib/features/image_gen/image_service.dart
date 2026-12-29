@@ -2,9 +2,12 @@ import 'package:easy_localization/easy_localization.dart';
 
 /// How a service is talked to.
 enum ImageApi {
-  swarm('SwarmUI'),
+  swarm('SwarmUI', runsModels: true),
+  comfy('ComfyUI', runsModels: true),
+  a1111('AUTOMATIC1111', runsModels: true),
   openai('OpenAI'),
   gemini('Gemini'),
+  novelAi('NovelAI'),
   xai('xAI'),
   openRouter('OpenRouter'),
 
@@ -16,9 +19,16 @@ enum ImageApi {
   naistera('Naistera'),
   tensorArt('Tensor Art');
 
-  const ImageApi(this.label);
+  const ImageApi(this.label, {this.runsModels = false});
 
   final String label;
+
+  /// Runs whatever model it is given, and has to be told how: in how many
+  /// steps, and how large.
+  final bool runsModels;
+
+  /// Whether its key is `user:password`.
+  bool get takesLogin => this == comfy || this == a1111;
 }
 
 /// Who draws the pictures.
@@ -31,6 +41,22 @@ enum ImageService {
     ImageApi.swarm,
     keyPref: 'gz_swarm_token',
     endpoint: 'http://127.0.0.1:7801',
+    steps: 10,
+    cfgScale: 1,
+    onOwnComputer: true,
+  ),
+  comfy(
+    'ComfyUI',
+    ImageApi.comfy,
+    keyPref: 'gz_images_comfy_login',
+    endpoint: 'http://127.0.0.1:8188',
+    onOwnComputer: true,
+  ),
+  a1111(
+    'AUTOMATIC1111 / Forge',
+    ImageApi.a1111,
+    keyPref: 'gz_images_a1111_login',
+    endpoint: 'http://127.0.0.1:7860',
     onOwnComputer: true,
   ),
   openai(
@@ -49,6 +75,14 @@ enum ImageService {
     endpoint: 'https://generativelanguage.googleapis.com',
     model: 'gemini-nano-banana-3',
     keyPage: 'aistudio.google.com/apikey',
+  ),
+  novelAi(
+    'NovelAI',
+    ImageApi.novelAi,
+    keyPref: 'gz_images_novelai_key',
+    endpoint: 'https://image.novelai.net',
+    model: 'nai-diffusion-4-5-full',
+    keyPage: 'novelai.net (Account, Persistent API Token)',
   ),
   xai(
     'xAI',
@@ -111,6 +145,8 @@ enum ImageService {
     this.mirrors = const [],
     this.model = '',
     this.detail = '',
+    this.steps = 20,
+    this.cfgScale = 5,
     this.keyPage,
     this.onOwnComputer = false,
   });
@@ -118,8 +154,11 @@ enum ImageService {
   static const customApis = [
     ImageApi.openai,
     ImageApi.gemini,
+    ImageApi.novelAi,
     ImageApi.xai,
     ImageApi.chat,
+    ImageApi.comfy,
+    ImageApi.a1111,
   ];
 
   final String? _brand;
@@ -138,6 +177,8 @@ enum ImageService {
   /// What a new connection starts with.
   final String model;
   final String detail;
+  final int steps;
+  final double cfgScale;
 
   /// Where its keys are made.
   final String? keyPage;

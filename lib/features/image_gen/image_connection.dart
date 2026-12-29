@@ -11,7 +11,8 @@ class ImageConnection {
   final ImageApi api;
   final String endpoint;
 
-  /// The key, or the access token of a SwarmUI that asks for an account.
+  /// The key. For a program on somebody's computer, what it takes to sign in:
+  /// the access token of a SwarmUI, or `user:password`.
   final String key;
 
   final String model;
@@ -24,6 +25,12 @@ class ImageConnection {
   final int steps;
   final double cfgScale;
 
+  /// The reader's own ComfyUI workflow, or empty for the built-in one.
+  final String workflow;
+
+  /// Whether NovelAI may only draw what the reader's plan includes.
+  final bool neverSpendAnlas;
+
   const ImageConnection._({
     required this.service,
     required this.api,
@@ -34,6 +41,8 @@ class ImageConnection {
     required this._detail,
     required this.steps,
     required this.cfgScale,
+    required this.workflow,
+    required this.neverSpendAnlas,
   });
 
   /// [service] as it is before anyone changed it.
@@ -44,8 +53,10 @@ class ImageConnection {
       model = service.model,
       listedReference = null,
       _detail = service.detail,
-      steps = 10,
-      cfgScale = 1;
+      steps = service.steps,
+      cfgScale = service.cfgScale,
+      workflow = '',
+      neverSpendAnlas = true;
 
   static const minSteps = 1;
   static const maxSteps = 60;
@@ -58,7 +69,8 @@ class ImageConnection {
 
   /// The text that asks for what is still missing; null when it can draw.
   String? get missing =>
-      missingToConnect ?? (model.trim().isEmpty ? 'images_model_first' : null);
+      missingToConnect ??
+      (takesModel && model.trim().isEmpty ? 'images_model_first' : null);
 
   /// The same for asking which models there are.
   String? get missingToConnect =>
@@ -69,16 +81,48 @@ class ImageConnection {
       : null;
 
   /// How fine [model] can be asked to draw.
-  List<String> get details => imageDetails(api, model);
+  List<String> get details =>
+      _asksFor('width') ? imageDetails(api, model) : const [];
 
   /// One of [details]; empty leaves it to the service.
   String get detail =>
       details.contains(_detail) ? _detail : details.firstOrNull ?? '';
 
   /// Whether [model] can be shown a picture to draw from.
-  bool get takesReference => listedReference ?? imageTakesReference(api, model);
+  /// Every one costs Anlas, so saving those leaves it out.
+  bool get takesReference =>
+      !savesAnlas && (listedReference ?? imageTakesReference(api, model));
 
   bool get takesNegative => imageTakesNegative(api, model);
+
+  bool get takesModel => _asksFor('model');
+  bool get takesSteps => api.runsModels && _asksFor('steps');
+  bool get takesCfgScale => api.runsModels && _asksFor('scale');
+
+  /// A workflow of the reader's own decides everything it does not ask for.
+  bool _asksFor(String word) =>
+      api != ImageApi.comfy || workflow.isEmpty || workflow.contains('%$word%');
+
+  /// Whether this is NovelAI and not a service that resells it. Only there
+  /// are Anlas spent.
+  bool get isNovelAiItself =>
+      api == ImageApi.novelAi && endpoint.toLowerCase().contains('novelai.net');
+
+  bool get savesAnlas => neverSpendAnlas && isNovelAiItself;
+
+  /// The address of a program on somebody's computer, however it was typed.
+  String get serverAddress {
+    var address = endpoint.trim();
+    if (address.isEmpty) address = service.endpoint;
+    if (!address.contains('://')) address = 'http://$address';
+    return address.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  /// How many pixels to draw, where that is the reader's choice.
+  int get pixels {
+    final side = int.tryParse(detail) ?? 1024;
+    return side * side;
+  }
 
   /// What the list said of one model says nothing of another.
   ImageConnection copyWith({
@@ -90,6 +134,8 @@ class ImageConnection {
     String? detail,
     int? steps,
     double? cfgScale,
+    String? workflow,
+    bool? neverSpendAnlas,
   }) => ImageConnection._(
     service: service,
     api: api ?? this.api,
@@ -102,6 +148,8 @@ class ImageConnection {
     detail: detail ?? _detail,
     steps: steps ?? this.steps,
     cfgScale: cfgScale ?? this.cfgScale,
+    workflow: workflow ?? this.workflow,
+    neverSpendAnlas: neverSpendAnlas ?? this.neverSpendAnlas,
   );
 
   /// Everything but [key], which is stored sealed on its own.
@@ -111,10 +159,9 @@ class ImageConnection {
     'takesReference': ?listedReference,
     if (service == ImageService.custom) 'api': api.name,
     if (details.isNotEmpty) 'detail': detail,
-    if (service == ImageService.swarm) ...{
-      'steps': steps,
-      'cfgScale': cfgScale,
-    },
+    if (api.runsModels) ...{'steps': steps, 'cfgScale': cfgScale},
+    if (workflow.isNotEmpty) 'workflow': workflow,
+    if (api == ImageApi.novelAi) 'neverSpendAnlas': neverSpendAnlas,
   };
 
   factory ImageConnection.fromJson(
@@ -146,6 +193,8 @@ class ImageConnection {
         'cfgScale',
         base.cfgScale,
       ).toDouble().clamp(minCfgScale, maxCfgScale),
+      workflow: text('workflow', ''),
+      neverSpendAnlas: json['neverSpendAnlas'] != false,
     );
   }
 }

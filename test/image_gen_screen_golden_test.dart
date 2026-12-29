@@ -179,6 +179,16 @@ void main() {
     'long_model': swarm(long),
     'no_key': online(ImageService.openai, key: ''),
     'mirrors': online(ImageService.routMy),
+    'novelai': online(ImageService.novelAi),
+    'a1111':
+        const ImageGenSettings(
+          service: ImageService.a1111,
+          backgrounds: true,
+        ).connecting(
+          ImageConnection.of(
+            ImageService.a1111,
+          ).copyWith(model: 'illustrious-xl.safetensors [1a2b3c4d5e]'),
+        ),
     'custom': online(
       ImageService.custom,
       endpoint: 'http://127.0.0.1:1',
@@ -212,6 +222,37 @@ void main() {
     await shoot('phone_negative');
     await app.finish();
   }, skip: !_runGoldens);
+
+  for (final (mode, workflow) in [('dark', ''), ('light', '{}')]) {
+    testWidgets('phone, comfyui, $mode', (tester) async {
+      final app = await openPictures(
+        tester,
+        mode: mode,
+        settings: const ImageGenSettings(service: ImageService.comfy)
+            .connecting(
+              ImageConnection.of(
+                ImageService.comfy,
+              ).copyWith(model: 'anima.safetensors', workflow: workflow),
+            ),
+      );
+      await shoot('phone_comfy_$mode');
+      final page = find.descendant(
+        of: find.byType(ImageGenScreen),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(page, const Offset(0, -2000));
+      await app.settle();
+      await tester.tap(find.text('Advanced'));
+      await app.settle();
+      await tester.drag(page, const Offset(0, -500));
+      await app.settle();
+      await shoot('phone_comfy_${mode}_advanced');
+      await tester.tap(find.text('Workflow'));
+      await app.settle();
+      await shoot('phone_comfy_${mode}_workflow');
+      await app.finish();
+    }, skip: !_runGoldens);
+  }
 
   testWidgets('phone, an error', (tester) async {
     final app = await openPictures(

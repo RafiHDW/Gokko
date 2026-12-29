@@ -108,9 +108,9 @@ class _ImageModelRowState extends ConsumerState<ImageModelRow> {
         ),
       );
 
-  /// SwarmUI's models are files.
+  /// On somebody's computer models are files, and AUTOMATIC1111 adds a hash.
   static String _nameOf(String id) =>
-      id.replaceFirst(RegExp(r'\.(safetensors|sft|gguf|ckpt)$'), '');
+      id.replaceFirst(RegExp(r'\.(safetensors|sft|gguf|ckpt)( \[\w+\])?$'), '');
 
   @override
   Widget build(BuildContext context) {

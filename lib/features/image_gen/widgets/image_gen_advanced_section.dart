@@ -8,10 +8,11 @@ import '../../settings/widgets/api_slot_group.dart';
 import '../image_connection.dart';
 import '../image_gen_settings.dart';
 import '../image_service.dart';
+import 'comfy_workflow_row.dart';
 import 'image_gen_field.dart';
 
 /// What most people leave alone: how the model runs, who writes the prompts
-/// and the sign-in of a shared SwarmUI.
+/// and the sign-in of a shared server.
 class ImageGenAdvancedSection extends ConsumerWidget {
   const ImageGenAdvancedSection({super.key, required this.settings});
 
@@ -21,16 +22,18 @@ class ImageGenAdvancedSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(imageGenSettingsProvider.notifier);
     final connection = settings.connection;
-    final ownComputer = connection.service.onOwnComputer;
+    final runsModels = connection.api.runsModels;
     final tuning = [
-      if (ownComputer) ..._running(connection, notifier),
+      if (connection.api == ImageApi.comfy)
+        ComfyWorkflowRow(connection: connection),
+      ..._running(connection, notifier),
       if (connection.details.isNotEmpty) _detail(context, connection, notifier),
       if (connection.takesNegative)
         ImageGenField(
           label: 'images_negative'.tr(),
           initial: settings.negativePrompt,
           placeholder: 'worst quality, low quality',
-          helper: ownComputer ? 'images_negative_hint'.tr() : null,
+          helper: runsModels ? 'images_negative_hint'.tr() : null,
           maxLines: 3,
           update: (s, text) => s.copyWith(negativePrompt: text),
         ),
@@ -41,7 +44,9 @@ class ImageGenAdvancedSection extends ConsumerWidget {
         if (tuning.isNotEmpty)
           MenuGroup(
             header: 'images_tuning'.tr(),
-            description: ownComputer ? 'images_tuning_desc'.tr() : null,
+            description: connection.takesSteps
+                ? 'images_tuning_desc'.tr()
+                : null,
             items: tuning,
           ),
         ApiSlotGroup(
@@ -59,16 +64,26 @@ class ImageGenAdvancedSection extends ConsumerWidget {
             ),
           ],
         ),
-        if (connection.service == ImageService.swarm)
+        if (connection.service.onOwnComputer)
           MenuGroup(
-            header: 'images_sign_in'.tr(),
+            header: 'images_sign_in'.tr(
+              namedArgs: {'service': connection.service.label},
+            ),
             items: [
               ImageGenField.of(
                 connection,
-                label: 'images_token'.tr(),
+                label:
+                    (connection.api.takesLogin
+                            ? 'images_login'
+                            : 'images_token')
+                        .tr(),
                 initial: connection.key,
                 obscure: true,
-                helper: 'images_token_hint'.tr(),
+                helper:
+                    (connection.api.takesLogin
+                            ? 'images_login_hint'
+                            : 'images_token_hint')
+                        .tr(),
                 update: (c, text) => c.copyWith(key: text),
               ),
             ],
@@ -81,49 +96,54 @@ class ImageGenAdvancedSection extends ConsumerWidget {
     ImageConnection connection,
     ImageGenSettingsNotifier notifier,
   ) => [
-    MenuRangeItem(
-      label: 'images_steps'.tr(),
-      value: connection.steps.toDouble(),
-      min: ImageConnection.minSteps.toDouble(),
-      max: ImageConnection.maxSteps.toDouble(),
-      divisions: ImageConnection.maxSteps - ImageConnection.minSteps,
-      decimalPlaces: 0,
-      onChanged: (v) => notifier.connect((c) => c.copyWith(steps: v.round())),
-    ),
-    MenuRangeItem(
-      label: 'images_cfg'.tr(),
-      value: connection.cfgScale,
-      min: ImageConnection.minCfgScale,
-      max: ImageConnection.maxCfgScale,
-      divisions: 22,
-      decimalPlaces: 1,
-      onChanged: (v) => notifier.connect((c) => c.copyWith(cfgScale: v)),
-    ),
+    if (connection.takesSteps)
+      MenuRangeItem(
+        label: 'images_steps'.tr(),
+        value: connection.steps.toDouble(),
+        min: ImageConnection.minSteps.toDouble(),
+        max: ImageConnection.maxSteps.toDouble(),
+        divisions: ImageConnection.maxSteps - ImageConnection.minSteps,
+        decimalPlaces: 0,
+        onChanged: (v) => notifier.connect((c) => c.copyWith(steps: v.round())),
+      ),
+    if (connection.takesCfgScale)
+      MenuRangeItem(
+        label: 'images_cfg'.tr(),
+        value: connection.cfgScale,
+        min: ImageConnection.minCfgScale,
+        max: ImageConnection.maxCfgScale,
+        divisions: 22,
+        decimalPlaces: 1,
+        onChanged: (v) => notifier.connect((c) => c.copyWith(cfgScale: v)),
+      ),
   ];
 
   Widget _detail(
     BuildContext context,
     ImageConnection connection,
     ImageGenSettingsNotifier notifier,
-  ) => MenuSelectorItem(
-    label: 'images_detail'.tr(),
-    description: 'images_detail_desc'.tr(),
-    currentValue: _detailName(connection.detail),
-    onTap: () => showGlazePickerSheet(
-      context,
-      title: 'images_detail'.tr(),
-      items: [
-        for (final detail in connection.details)
-          GlazePickerItem(
-            label: _detailName(detail),
-            value: detail,
-            isActive: detail == connection.detail,
-          ),
-      ],
-      onSelect: (detail) =>
-          notifier.connect((c) => c.copyWith(detail: '$detail')),
-    ),
-  );
+  ) {
+    final name = connection.api.runsModels ? 'images_size' : 'images_detail';
+    return MenuSelectorItem(
+      label: name.tr(),
+      description: '${name}_desc'.tr(),
+      currentValue: _detailName(connection.detail),
+      onTap: () => showGlazePickerSheet(
+        context,
+        title: name.tr(),
+        items: [
+          for (final detail in connection.details)
+            GlazePickerItem(
+              label: _detailName(detail),
+              value: detail,
+              isActive: detail == connection.detail,
+            ),
+        ],
+        onSelect: (detail) =>
+            notifier.connect((c) => c.copyWith(detail: '$detail')),
+      ),
+    );
+  }
 
   static String _detailName(String detail) => switch (detail) {
     '' => 'images_detail_auto'.tr(),
