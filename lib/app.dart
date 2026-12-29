@@ -19,6 +19,7 @@ import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
 import 'core/platform/battery_limit.dart';
 import 'core/platform/desktop_window.dart';
+import 'core/platform/stuck_keyboard_guard.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
 import 'core/services/notifications/keep_writing_ask.dart';
@@ -111,6 +112,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   /// Until then [_startupPrompts] makes the keep-writing offer itself, in turn.
   late bool _startupPromptsDone;
   AutomaticUpdateCheckController? _updateChecks;
+  final _stuckKeyboard = StuckKeyboardGuard();
 
   @override
   void initState() {
@@ -121,6 +123,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     GlazeApp._restart = widget.restart;
     GlazeApp._erase = widget.erase;
     WidgetsBinding.instance.addObserver(this);
+    _stuckKeyboard.attach();
     saveBeforeDesktopClose = _saveBeforeClose;
     ref.read(llmRequestCaptureInstallationProvider);
     _initInBackground(loadActiveSelections(ref.read), 'active selections');
@@ -192,6 +195,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stuckKeyboard.dispose();
     if (saveBeforeDesktopClose == _saveBeforeClose) {
       saveBeforeDesktopClose = null;
     }
