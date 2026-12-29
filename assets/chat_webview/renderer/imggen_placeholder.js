@@ -28,58 +28,48 @@ const PLACEHOLDER_CSS = `
   .imggen-root {
     /* Cuts every inherited property off at the boundary, so a card's
        font-size / color / letter-spacing stops here. Custom properties are
-       exempt from \`all\`, which is what lets the pinned theme colour below
+       exempt from \`all\`, which is what lets the pinned theme values below
        still reach in. */
     all: initial;
     display: block;
-    position: relative;
     box-sizing: border-box;
     width: 100%;
-    min-height: 120px;
-    border-radius: 12px;
-    overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    min-height: 44px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: rgba(var(--imggen-accent, 121, 150, 206), 0.1);
+    font-family: var(--imggen-font, sans-serif);
     font-size: 14px;
-    line-height: 1.4;
+    line-height: 20px;
     color: var(--imggen-fg, #e0e0e0);
-    text-align: left;
+    text-align: start;
+    cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
   }
-  /* Grey on grey rather than a white sheen: the same shimmer has to read on a
-     light theme and a dark one, and the block no longer inherits either. */
-  .imggen-surface {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: inherit;
-    background-color: rgba(128, 128, 128, 0.12);
-    background-image: linear-gradient(90deg,
-      rgba(128, 128, 128, 0.00) 25%,
-      rgba(128, 128, 128, 0.16) 50%,
-      rgba(128, 128, 128, 0.00) 75%);
-    background-size: 200% 100%;
-    animation: imggen-shimmer 1.5s infinite linear;
-    pointer-events: none;
-  }
   .imggen-head {
-    position: relative;
-    z-index: 1;
     display: flex;
-    align-items: baseline;
-    gap: 6px;
-    padding: 12px 44px 0 12px;
+    align-items: center;
+    gap: 12px;
+  }
+  .imggen-spinner {
+    flex: none;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 2px solid rgba(var(--imggen-accent, 121, 150, 206), 0.25);
+    border-top-color: rgb(var(--imggen-accent, 121, 150, 206));
+    border-radius: 50%;
+    animation: imggen-turn 1s infinite linear;
+  }
+  :host(.imggen-still) .imggen-spinner { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .imggen-spinner { animation: none; }
   }
   .imggen-loading-hint,
-  .imggen-queued-hint {
-    font-size: 14px;
-    font-weight: 600;
-    opacity: 0.9;
-  }
+  .imggen-queued-hint { font-weight: 500; }
   .imggen-loading-timer {
-    font-size: 14px;
-    font-weight: 600;
-    opacity: 0.65;
+    opacity: 0.7;
     font-variant-numeric: tabular-nums;
   }
   /* Queued: the reply is still streaming, or post-gen has not reached the
@@ -94,60 +84,47 @@ const PLACEHOLDER_CSS = `
   :host(.imggen-queued) .imggen-queued-hint { display: inline; }
   .imggen-stop-btn {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 2;
-    width: 26px;
-    height: 26px;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
     margin: 0;
     padding: 0;
     border: none;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.55);
-    color: #fff;
+    background: none;
+    color: inherit;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .imggen-stop-btn:active { background: rgba(0, 0, 0, 0.8); }
+  .imggen-stop-btn:active { opacity: 0.6; }
   .imggen-stop-btn svg {
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
     fill: currentColor;
     pointer-events: none;
   }
-  .imggen-loading-prompt {
-    position: absolute;
-    z-index: 1;
-    bottom: 10px;
-    left: 10px;
-    right: 10px;
-    font-size: 11px;
-    line-height: 1.4;
-    opacity: 0.6;
-    max-height: 2.8em;
-    overflow: hidden;
-    transition: max-height 0.25s ease;
+  /* Tapping the line opens what is being drawn; the class lands on the host. */
+  .imggen-loading-prompt { display: none; }
+  :host(.expanded) .imggen-loading-prompt {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 18px;
+    opacity: 0.75;
+    max-height: 144px;
+    overflow-y: auto;
     word-break: break-word;
   }
-  /* Tapping the block opens the full prompt; the class lands on the host. */
-  :host(.expanded) .imggen-loading-prompt {
-    top: 44px;
-    max-height: calc(100% - 54px);
-    overflow-y: auto;
-  }
-  @keyframes imggen-shimmer {
-    0% { background-position: 100% 0; }
-    100% { background-position: -100% 0; }
-  }
+  @keyframes imggen-turn { to { transform: rotate(360deg); } }
 `;
 
 /* Geometry pinned on the host, where message rules still apply. Inline
  * `!important` is the one declaration a message stylesheet cannot outrank, so
  * these are the properties a card must not be able to take away: the ones that
  * would hide the block outright, and the box the shadow tree is laid out in.
- * Painting is left to `.imggen-surface` inside, hence the transparent host. */
+ * Painting is left to `.imggen-root` inside, hence the transparent host. */
 const HOST_STYLE = [
   ['display', 'block'],
   ['position', 'relative'],
@@ -156,12 +133,12 @@ const HOST_STYLE = [
   ['width', 'auto'],
   ['max-width', '100%'],
   ['height', 'auto'],
-  ['min-height', '120px'],
+  ['min-height', '44px'],
   ['max-height', 'none'],
   ['margin', '8px 0'],
   ['padding', '0'],
   ['border', '0'],
-  ['border-radius', '12px'],
+  ['border-radius', '16px'],
   ['overflow', 'hidden'],
   ['background', 'transparent'],
   ['box-shadow', 'none'],
@@ -177,12 +154,15 @@ const HOST_STYLE = [
   ['cursor', 'pointer'],
 ];
 
-/* The one thing that *should* reach in: the app's own text colour, so the
- * placeholder reads on a light theme as well as a dark one. Custom properties
- * survive `all: initial`, and pinning the value the app set on the document
- * keeps a card from redefining it out from under the block. */
-const THEME_VARIABLE = '--text-color';
-const PINNED_FOREGROUND = '--imggen-fg';
+/* What *should* reach in: the app's own text colour, accent and font, so the
+ * line belongs to the theme on a light page as well as a dark one. Custom
+ * properties survive `all: initial`, and pinning the value the app set on the
+ * document keeps a card from redefining it out from under the block. */
+const PINNED_THEME = [
+  ['--text-color', '--imggen-fg'],
+  ['--primary-rgb', '--imggen-accent'],
+];
+const PINNED_FONT = '--imggen-font';
 
 /** Children that belong on the placeholder's header row, in that order. */
 const HEAD_CLASSES = [
@@ -190,6 +170,9 @@ const HEAD_CLASSES = [
   'imggen-queued-hint',
   'imggen-loading-timer',
 ];
+
+/** Holds the spinner still while Battery Saver is on. */
+const STILL_CLASS = 'imggen-still';
 
 /** Marks a block that is waiting its turn rather than generating. */
 const QUEUED_CLASS = 'imggen-queued';
@@ -382,12 +365,12 @@ function isolateOne(host, messageId) {
   const wrapper = host.ownerDocument.createElement('div');
   wrapper.className = 'imggen-root';
 
-  const surface = host.ownerDocument.createElement('div');
-  surface.className = 'imggen-surface';
-  wrapper.appendChild(surface);
-
   const head = host.ownerDocument.createElement('div');
   head.className = 'imggen-head';
+  const spinner = host.ownerDocument.createElement('span');
+  spinner.className = 'imggen-spinner';
+  spinner.setAttribute('aria-hidden', 'true');
+  head.appendChild(spinner);
   wrapper.appendChild(head);
 
   // The formatter emits the hint, the timer, the stop button and the prompt as
@@ -408,7 +391,8 @@ function isolateOne(host, messageId) {
   for (const [property, value] of HOST_STYLE) {
     host.style.setProperty(property, value, 'important');
   }
-  pinForeground(host);
+  pinTheme(host);
+  host.classList.toggle(STILL_CLASS, !!window.bridge?.batterySaver);
   // A freshly rendered block starts in whichever state the flags describe; a
   // render during streaming must not paint a running one for a frame.
   //
@@ -422,15 +406,20 @@ function isolateOne(host, messageId) {
   }
 }
 
-function pinForeground(host) {
-  let color = '';
+function pinTheme(host) {
+  let theme;
+  let font;
   try {
-    color = getComputedStyle(host.ownerDocument.documentElement)
-      .getPropertyValue(THEME_VARIABLE)
-      .trim();
+    theme = getComputedStyle(host.ownerDocument.documentElement);
+    font = getComputedStyle(host.ownerDocument.body).fontFamily;
   } catch (_) {
     // No computed style to read (a detached tree): the stylesheet's own
-    // fallback colour stands in.
+    // fallbacks stand in.
+    return;
   }
-  if (color) host.style.setProperty(PINNED_FOREGROUND, color, 'important');
+  for (const [source, pinned] of PINNED_THEME) {
+    const value = theme.getPropertyValue(source).trim();
+    if (value) host.style.setProperty(pinned, value, 'important');
+  }
+  if (font) host.style.setProperty(PINNED_FONT, font, 'important');
 }

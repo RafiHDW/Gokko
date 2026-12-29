@@ -148,101 +148,70 @@ const BASE_STYLE = `
   }
   .glaze-message .janitor-options-btn:active,
   .glaze-message .imggen-options-btn:active { background: rgba(0,0,0,0.75); }
+  /* The scrim stays small on the picture; the finger gets 44px. */
+  .glaze-message .imggen-options-btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
   .glaze-message .janitor-options-btn svg,
   .glaze-message .imggen-options-btn svg { width: 16px; height: 16px; fill: #fff; pointer-events: none; }
 
-  /* ── Imagen: loading shimmer ──
+  /* ── Imagen: drawing line ──
      Fallback only. The placeholder moves its content into a shadow root of its
      own right after insertion (renderer/imggen_placeholder.js), so message CSS
-     cannot restyle it; these rules are what paints the block on an engine that
+     cannot restyle it; these rules are what paints the line on an engine that
      refuses attachShadow. */
   .glaze-message .imggen-loading {
     display: block;
-    max-width: 100%;
-    min-height: 120px;
-    border-radius: 12px;
-    margin: 8px 0;
-    background: linear-gradient(90deg,
-      rgba(255,255,255,0.04) 25%,
-      rgba(255,255,255,0.10) 50%,
-      rgba(255,255,255,0.04) 75%);
-    background-size: 200% 100%;
-    animation: imggen-shimmer 1.5s infinite linear;
     position: relative;
-    overflow: hidden;
-    border: none;
-    cursor: pointer;
-  }
-  .glaze-message .imggen-loading-hint {
-    display: inline-block;
-    padding: 12px 0 0 12px;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 8px 0;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: rgba(var(--primary-rgb, 121, 150, 206), 0.1);
     font-size: 14px;
-    font-weight: 600;
-    color: rgba(255,255,255,0.9);
+    font-weight: 500;
+    line-height: 20px;
+    cursor: pointer;
     user-select: none;
   }
   .glaze-message .imggen-loading-timer {
-    display: inline-block;
-    padding: 12px 12px 0 4px;
-    font-size: 14px;
-    font-weight: 600;
-    color: rgba(255,255,255,0.7);
+    margin-inline-start: 12px;
+    opacity: 0.7;
     font-variant-numeric: tabular-nums;
-    user-select: none;
   }
   .glaze-message .imggen-stop-btn {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: rgba(0,0,0,0.55);
-    color: #fff;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     border: none;
-    font-size: 13px;
-    line-height: 1;
+    background: none;
+    color: inherit;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 3;
   }
-  .glaze-message .imggen-stop-btn:active { background: rgba(0,0,0,0.8); }
+  .glaze-message .imggen-stop-btn svg { width: 18px; height: 18px; fill: currentColor; pointer-events: none; }
   .glaze-message .imggen-queued-hint { display: none; }
   .glaze-message .imggen-loading.imggen-queued .imggen-loading-hint,
   .glaze-message .imggen-loading.imggen-queued .imggen-loading-timer,
   .glaze-message .imggen-loading.imggen-queued .imggen-stop-btn { display: none; }
-  .glaze-message .imggen-loading.imggen-queued .imggen-queued-hint {
-    display: inline-block;
-    padding: 12px 0 0 12px;
-    font-size: 14px;
-    font-weight: 600;
-    color: rgba(255,255,255,0.9);
-    user-select: none;
-  }
-  .glaze-message .imggen-stop-btn svg { width: 14px; height: 14px; fill: currentColor; pointer-events: none; }
-  .glaze-message .imggen-loading-prompt {
-    position: absolute;
-    bottom: 10px;
-    left: 10px;
-    right: 10px;
-    font-size: 11px;
-    color: rgba(128,128,128,0.85);
-    line-height: 1.4;
-    max-height: 2.8em;
-    overflow: hidden;
-    transition: max-height 0.25s ease;
-    user-select: none;
-  }
+  .glaze-message .imggen-loading.imggen-queued .imggen-queued-hint { display: inline; }
+  .glaze-message .imggen-loading-prompt { display: none; }
   .glaze-message .imggen-loading.expanded .imggen-loading-prompt {
-    top: 44px;
-    max-height: calc(100% - 54px);
-    overflow-y: auto;
-  }
-  @keyframes imggen-shimmer {
-    0% { background-position: 100% 0; }
-    100% { background-position: -100% 0; }
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 18px;
+    opacity: 0.75;
   }
 
   /* ── Broken message CSS: author-facing report ── */
@@ -267,64 +236,52 @@ const BASE_STYLE = `
   }
   .glaze-message .glaze-css-error-item { opacity: 0.85; }
 
-  /* ── Imagen: error card ── */
+  /* ── Imagen: error line, only in chats from before pictures were drawn
+     beside the reply ── */
   .glaze-message .imggen-error {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 240px;
+    gap: 4px 12px;
     max-width: 100%;
-    border-radius: 12px;
     margin: 8px 0;
-    padding: 14px 12px;
+    padding: 12px 16px;
     box-sizing: border-box;
-    background: rgba(var(--error-rgb, 255, 69, 58), 0.13);
-    border: 1px solid rgba(var(--error-rgb, 255, 69, 58), 0.32);
-  }
-  .glaze-message .imggen-error-icon { font-size: 20px; line-height: 1; flex-shrink: 0; }
-  .glaze-message .imggen-error-msg {
-    font-size: 11px;
-    color: rgba(var(--error-rgb, 255, 69, 58), 0.9);
-    text-align: center;
-    word-break: break-word;
-    line-height: 1.4;
-  }
-  .glaze-message .imggen-error-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-  .glaze-message .imggen-error-retry {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    border-radius: 12px;
-    padding: 2px 10px;
-    height: 24px;
-    font-size: 11px;
-    color: rgba(var(--error-rgb, 255, 69, 58), 0.95);
+    border-radius: 16px;
     background: rgba(var(--error-rgb, 255, 69, 58), 0.1);
-    border: 1px solid rgba(var(--error-rgb, 255, 69, 58), 0.3);
-    cursor: pointer;
+    font-size: 14px;
+    line-height: 20px;
   }
-  .glaze-message .imggen-error-retry:active { background: rgba(var(--error-rgb, 255, 69, 58), 0.2); }
-  /* Same actions menu as a finished image, on the block that has no image. */
+  .glaze-message .imggen-error-icon {
+    flex: none;
+    color: rgb(var(--error-rgb, 255, 69, 58));
+    font-size: 18px;
+    line-height: 20px;
+  }
+  .glaze-message .imggen-error-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .glaze-message .imggen-error-actions { display: flex; flex-basis: 100%; gap: 4px; margin: 0 -12px -8px; }
+  .glaze-message .imggen-error-retry,
   .glaze-message .imggen-error-options {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border-radius: 12px;
-    color: rgba(var(--error-rgb, 255, 69, 58), 0.95);
-    background: rgba(var(--error-rgb, 255, 69, 58), 0.1);
-    border: 1px solid rgba(var(--error-rgb, 255, 69, 58), 0.3);
+    min-width: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
     cursor: pointer;
   }
-  .glaze-message .imggen-error-options:active { background: rgba(var(--error-rgb, 255, 69, 58), 0.2); }
+  .glaze-message .imggen-error-retry:active,
+  .glaze-message .imggen-error-options:active { background: rgba(var(--error-rgb, 255, 69, 58), 0.12); }
   .glaze-message .imggen-error-options svg {
-    width: 14px;
-    height: 14px;
-    fill: rgba(var(--error-rgb, 255, 69, 58), 0.95);
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
     pointer-events: none;
   }
 
@@ -384,7 +341,7 @@ const BASE_STYLE = `
 
   .glaze-message .imggen-result {
     max-width: 100%;
-    border-radius: 10px;
+    border-radius: 16px;
     display: block;
     margin: 0;
     cursor: pointer;
