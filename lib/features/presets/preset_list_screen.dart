@@ -1006,6 +1006,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     if (targets.isEmpty) return;
     showGlazeSheet<void>(
       context: context,
+      windowDialog: true,
       isScrollControlled: true,
       useRootNavigator: true,
       useSafeArea: true,

@@ -7,11 +7,12 @@ import '../../features/glossary/glossary_sheet.dart';
 import '../../features/settings/app_settings_provider.dart';
 import '../shell/desktop/desktop_glossary_popup.dart';
 import '../shell/desktop/desktop_layout_provider.dart';
+import '../shell/desktop/workspace/new_layout_provider.dart';
 
 /// Opens the glossary at [term]: the floating glossary window on desktop, the
-/// modal [GlossarySheet] elsewhere.
+/// modal [GlossarySheet] elsewhere and in the rebuilt desktop layout.
 void openGlossaryTerm(BuildContext context, WidgetRef ref, String term) {
-  if (isDesktopLayout(context)) {
+  if (isDesktopLayout(context) && !ref.read(newDesktopLayoutProvider)) {
     openGlossaryPopup(ref, term: term);
   } else {
     unawaited(GlossarySheet.show(context, initialTerm: term));

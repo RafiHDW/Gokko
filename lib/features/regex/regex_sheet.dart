@@ -978,6 +978,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   void _showFilterSheet(BuildContext context) {
     showGlazeSheet<void>(
       context: context,
+      windowDialog: true,
       isScrollControlled: true,
       useRootNavigator: true,
       useSafeArea: true,

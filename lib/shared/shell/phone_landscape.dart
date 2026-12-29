@@ -16,7 +16,8 @@ bool isPhoneLandscapeSize(Size size) =>
 /// layout is active — a desktop window that happens to be short and wide keeps
 /// its desktop layout.
 bool isPhoneLandscape(BuildContext context) =>
-    !isDesktopLayout(context) && isPhoneLandscapeSize(MediaQuery.sizeOf(context));
+    !isDesktopLayout(context) &&
+    isPhoneLandscapeSize(MediaQuery.sizeOf(context));
 
 /// Widest the chat column grows on a phone held sideways. A full 900-pixel line
 /// runs past 120 characters, about twice a comfortable reading length.

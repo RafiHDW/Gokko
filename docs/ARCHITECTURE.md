@@ -374,6 +374,8 @@ lib/
 │   │                                 # --dart-define=GOKKO_NEW_DESKTOP=true (newDesktopLayoutProvider)
 │   │                                 # Desktop windows dock there as pages (docked_pages.dart) instead
 │   │                                 # of floating: beside a list, beside the chat, or over the page
+│   │                                 # and showGlazeSheet opens in place (page_in_place.dart), except for
+│   │                                 # quick picks marked windowDialog
 │   ├── theme/                        # ThemePreset, storage, provider, fonts, app_colors, app_theme
 │   ├── utils/
 │   │   └── color_utils.dart

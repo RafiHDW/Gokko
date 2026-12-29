@@ -135,6 +135,7 @@ void showSelectionActions(
         label: 'action_add_to_folder'.tr(),
         run: () => showGlazeSheet<void>(
           context: context,
+          windowDialog: true,
           isScrollControlled: true,
           useRootNavigator: true,
           useSafeArea: true,
@@ -349,6 +350,7 @@ void showVariationActions(
         label: 'action_add_to_folder'.tr(),
         run: () => showGlazeSheet<void>(
           context: context,
+          windowDialog: true,
           isScrollControlled: true,
           useRootNavigator: true,
           useSafeArea: true,

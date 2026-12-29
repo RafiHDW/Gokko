@@ -121,6 +121,7 @@ Future<String?> pickStatsSubject(
   required String? selectedId,
 }) => showGlazeSheet<String>(
   context: context,
+  windowDialog: true,
   useRootNavigator: true,
   isScrollControlled: true,
   backgroundColor: Colors.transparent,

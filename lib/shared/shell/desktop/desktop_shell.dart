@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ import 'workspace/side_nav.dart';
 import 'workspace/side_nav_state.dart';
 import 'workspace/chat_tools_state.dart';
 import 'workspace/docked_place.dart';
+import 'workspace/page_area.dart';
 import 'workspace/workspace_main.dart';
 
 class DesktopShell extends ConsumerStatefulWidget {
@@ -244,6 +246,12 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         event.logicalKey == LogicalKeyboardKey.keyW &&
         HardwareKeyboard.instance.isControlPressed;
     if (!escape && !ctrlW) return false;
+    // Reached from the chat beside a page that was opened in place.
+    final placed = ref.read(placedPagesProvider);
+    if (placed.isNotEmpty) {
+      unawaited(placed.last.leave());
+      return true;
+    }
     final place = dockPlaceOf(GoRouterState.of(context).uri);
     final page = ref.read(dockedPageProvider(place));
     final list = place == kSettingsPlace || place == kPresetsPlace;
