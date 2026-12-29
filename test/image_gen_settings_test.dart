@@ -181,4 +181,43 @@ void main() {
       jsonDecode(stored('http://here:1', 'http://here:2')),
     );
   });
+
+  test('what is special to NovelAI and ComfyUI survives a restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final before = await container.read(imageGenSettingsProvider.future);
+    // Nothing costs Anlas unless the reader says so.
+    expect(before.connectionOf(ImageService.novelAi).savesAnlas, isTrue);
+    await container
+        .read(imageGenSettingsProvider.notifier)
+        .change(
+          (s) => s
+              .connecting(
+                s
+                    .connectionOf(ImageService.novelAi)
+                    .copyWith(neverSpendAnlas: false),
+              )
+              .connecting(
+                s
+                    .connectionOf(ImageService.comfy)
+                    .copyWith(
+                      workflow: '{"1": "%prompt%"}',
+                      steps: 30,
+                      key: 'me:secret',
+                    ),
+              ),
+        );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(settingsKey), isNot(contains('me:secret')));
+    container.invalidate(imageGenSettingsProvider);
+    final after = await container.read(imageGenSettingsProvider.future);
+    expect(after.connectionOf(ImageService.novelAi).savesAnlas, isFalse);
+    final comfy = after.connectionOf(ImageService.comfy);
+    expect((comfy.workflow, comfy.steps), ('{"1": "%prompt%"}', 30));
+    expect(comfy.key, 'me:secret');
+    // SwarmUI keeps what it was made for.
+    final swarm = after.connectionOf(ImageService.swarm);
+    expect((swarm.steps, swarm.cfgScale), (10, 1));
+  });
 }

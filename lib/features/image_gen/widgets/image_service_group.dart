@@ -24,7 +24,8 @@ class ImageServiceGroup extends ConsumerWidget {
     return MenuGroup(
       header: 'images_service'.tr(),
       description: switch (service) {
-        ImageService.swarm => 'images_server_desc',
+        ImageService.swarm || ImageService.comfy => 'images_server_desc',
+        ImageService.a1111 => 'images_a1111_desc',
         ImageService.custom => 'images_custom_desc',
         _ => 'images_online_desc',
       }.tr(namedArgs: {'service': service.label}),
@@ -83,7 +84,7 @@ class ImageServiceGroup extends ConsumerWidget {
                 ? 'https://your-endpoint.example'
                 : service.endpoint,
             keyboardType: TextInputType.url,
-            helper: service.onOwnComputer ? 'images_address_hint'.tr() : null,
+            helper: service.onOwnComputer ? _onPhone(service) : null,
             update: (c, text) => c.copyWith(endpoint: text),
           ),
         if (service.mirrors.isNotEmpty)
@@ -110,10 +111,38 @@ class ImageServiceGroup extends ConsumerWidget {
             ),
           ),
         if (!service.onOwnComputer) _key(connection),
-        ImageModelRow(key: ValueKey(service), connection: connection),
+        if (connection.takesModel)
+          ImageModelRow(key: ValueKey(service), connection: connection),
+        if (connection.isNovelAiItself)
+          MenuSwitchItem(
+            label: 'images_anlas'.tr(),
+            description: 'images_anlas_desc'.tr(),
+            value: connection.neverSpendAnlas,
+            onChanged: (on) => change(
+              (s) => s.connecting(
+                s.connectionOf(service).copyWith(neverSpendAnlas: on),
+              ),
+            ),
+          ),
       ],
     );
   }
+
+  /// SwarmUI lets other devices in unless told not to, the others only when
+  /// told to.
+  static String _onPhone(ImageService service) =>
+      (service == ImageService.swarm
+              ? 'images_address_hint'
+              : 'images_address_hint_listen')
+          .tr(
+            namedArgs: {
+              'service': service.label,
+              'address': service.endpoint.replaceFirst(
+                '127.0.0.1',
+                '192.168.1.10',
+              ),
+            },
+          );
 
   Widget _key(ImageConnection connection) {
     final page = connection.service.keyPage;
@@ -129,7 +158,10 @@ class ImageServiceGroup extends ConsumerWidget {
       initial: connection.key,
       obscure: true,
       helper: page == null
-          ? 'images_key_optional'.tr()
+          ? (connection.api.takesLogin
+                    ? 'images_login_optional'
+                    : 'images_key_optional')
+                .tr()
           : (waiting ? 'images_key_needed' : 'images_key_hint').tr(
               namedArgs: {'page': page},
             ),

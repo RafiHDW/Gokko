@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../image_connection.dart';
-import '../../image_service.dart';
 import 'image_client.dart';
 import 'image_http.dart';
 
@@ -129,10 +128,5 @@ class SwarmClient implements ImageClient {
     return json;
   }
 
-  String get _base {
-    var endpoint = _connection.endpoint.trim();
-    if (endpoint.isEmpty) endpoint = ImageService.swarm.endpoint;
-    if (!endpoint.contains('://')) endpoint = 'http://$endpoint';
-    return endpoint.replaceFirst(RegExp(r'/+$'), '');
-  }
+  String get _base => _connection.serverAddress;
 }

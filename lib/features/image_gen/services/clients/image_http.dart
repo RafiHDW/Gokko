@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 import '../../../../core/llm/transport/endpoint_normalizer.dart';
+import '../../../../core/utils/error_format.dart';
 import 'image_client.dart';
 
 /// The requests every image service is made of.
@@ -23,6 +24,17 @@ class ImageHttp {
         },
       );
 
+  /// For a program on somebody's computer, where [login] is `user:password`.
+  ImageHttp.login(String login, {Dio? dio})
+    : this(
+        dio: dio,
+        connectTimeout: const Duration(seconds: 6),
+        headers: {
+          if (login.trim().isNotEmpty)
+            'Authorization': 'Basic ${base64Encode(utf8.encode(login.trim()))}',
+        },
+      );
+
   final Dio _dio;
 
   /// Sent with every request but [download], for they hold the key.
@@ -34,13 +46,18 @@ class ImageHttp {
   static const _timeout = Duration(seconds: 30);
 
   Future<Map<String, dynamic>> get(String url, {CancelToken? cancelToken}) =>
-      _json(
-        _dio.get<Object?>(
-          url,
-          cancelToken: cancelToken,
-          options: _options(_timeout),
-        ),
-      );
+      _get(url, cancelToken);
+
+  Future<List<Object?>> getList(String url, {CancelToken? cancelToken}) =>
+      _get(url, cancelToken);
+
+  Future<T> _get<T>(String url, CancelToken? cancelToken) => _json(
+    _dio.get<Object?>(
+      url,
+      cancelToken: cancelToken,
+      options: _options(_timeout),
+    ),
+  );
 
   /// [body] is JSON or a [FormData].
   Future<Map<String, dynamic>> post(
@@ -56,6 +73,29 @@ class ImageHttp {
       options: _options(receiveTimeout),
     ),
   );
+
+  /// For what is answered with nothing.
+  Future<void> send(String url, Object body) =>
+      _dio.post<Object?>(url, data: body, options: _options(_timeout));
+
+  /// For a service that answers with the picture itself.
+  Future<Uint8List> postForBytes(
+    String url,
+    Object body, {
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final response = await _dio.post<List<int>>(
+        url,
+        data: body,
+        cancelToken: cancelToken,
+        options: _options(drawTimeout)..responseType = ResponseType.bytes,
+      );
+      return Uint8List.fromList(response.data ?? const []);
+    } on DioException catch (e) {
+      throw await decodeByteError(e);
+    }
+  }
 
   /// The picture at [url], which is often on another host than the service.
   Future<Uint8List> download(
@@ -127,9 +167,13 @@ class ImageHttp {
         ),
       });
 
-  /// [route] of the API at [endpoint], which somebody may have typed.
-  static String url(String endpoint, String route) {
-    final url = EndpointNormalizer.parse(endpoint).join(route);
+  /// [route] of the API at [endpoint], which somebody may have typed. Most
+  /// APIs are under `/v1`, so it is added where it was left out.
+  static String url(String endpoint, String route, {bool versioned = true}) {
+    final url = EndpointNormalizer.parse(
+      endpoint,
+      insertVersion: versioned,
+    ).join(route);
     return url.isNotEmpty
         ? url
         : throw ImageServiceException('settings_endpoint_invalid'.tr());
@@ -157,9 +201,7 @@ class ImageHttp {
     followRedirects: false,
   );
 
-  static Future<Map<String, dynamic>> _json(
-    Future<Response<Object?>> request,
-  ) async {
+  static Future<T> _json<T>(Future<Response<Object?>> request) async {
     var data = (await request).data;
     if (data is String) {
       try {
@@ -169,7 +211,7 @@ class ImageHttp {
         // A web page: refused below.
       }
     }
-    return data is Map<String, dynamic>
+    return data is T
         ? data
         : throw const ImageServiceException(
             'This address does not answer like an image service',

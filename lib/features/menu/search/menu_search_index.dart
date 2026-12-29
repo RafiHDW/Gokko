@@ -70,6 +70,12 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
       keywords: const [
         'image generation',
         'swarmui',
+        'comfyui',
+        'automatic1111',
+        'forge',
+        'stable diffusion',
+        'novelai',
+        'anlas',
         'openai',
         'gpt-image',
         'gemini',

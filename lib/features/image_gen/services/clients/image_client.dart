@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -6,10 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_connection.dart';
 import '../../image_service.dart';
+import 'a1111_client.dart';
 import 'chat_client.dart';
+import 'comfy_client.dart';
 import 'electron_hub_client.dart';
 import 'gemini_client.dart';
 import 'naistera_client.dart';
+import 'novel_ai_client.dart';
 import 'openai_client.dart';
 import 'open_router_client.dart';
 import 'rout_my_client.dart';
@@ -28,8 +32,11 @@ final imageClientProvider = Provider<ImageClient Function(ImageConnection)>(
 abstract interface class ImageClient {
   factory ImageClient(ImageConnection connection) => switch (connection.api) {
     ImageApi.swarm => SwarmClient(connection),
+    ImageApi.comfy => ComfyClient(connection),
+    ImageApi.a1111 => A1111Client(connection),
     ImageApi.openai => OpenAiClient(connection),
     ImageApi.gemini => GeminiClient(connection),
+    ImageApi.novelAi => NovelAiClient(connection),
     ImageApi.xai => XaiClient(connection),
     ImageApi.openRouter => OpenRouterClient(connection),
     ImageApi.chat => ChatClient(connection),
@@ -75,6 +82,13 @@ enum ImageShape {
   final String ratio;
   final int width;
   final int height;
+
+  /// This shape in about [pixels], in sides a model can draw.
+  (int, int) withArea(int pixels) {
+    int side(int one, int other) =>
+        max(1, (sqrt(pixels * one / other) / 64).round()) * 64;
+    return (side(width, height), side(height, width));
+  }
 }
 
 @immutable
