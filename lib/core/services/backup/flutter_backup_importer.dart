@@ -30,17 +30,15 @@ import 'backup_cancel.dart';
 import 'backup_exporter.dart';
 import 'backup_helpers.dart';
 import 'backup_secrets.dart';
+import 'backup_storage.dart';
 import 'backup_sync_history.dart';
 import 'backup_table_pager.dart';
+import 'backup_table_reader.dart';
 import 'generated_pictures.dart';
 import 'library_replacement.dart';
 import 'picture_restorer.dart';
 
 class FlutterBackupImporter extends BackupHelpers {
-  /// Table entries larger than this are decompressed to a temp file and read
-  /// back from disk instead of being materialised in memory.
-  static const int _spillToDiskBytes = 8 * 1024 * 1024;
-
   final AppDatabase db;
   final ImageStorageService imageStorage;
   final ImportCancellationToken _cancel;
@@ -518,7 +516,7 @@ class FlutterBackupImporter extends BackupHelpers {
       await db.customStatement('DELETE FROM $tableName');
     } catch (_) {}
 
-    var lines = _tableLines(file);
+    var lines = openTableLines(file);
     // This table is inserted in a specific order (variation rows first), so its
     // lines have to be buffered before anything can be written. It holds one
     // row per acceptance — nothing like the tables the streaming path exists
@@ -532,74 +530,6 @@ class FlutterBackupImporter extends BackupHelpers {
     await for (final batch in batchLines(lines)) {
       _cancel.check();
       await _insertJsonlRows(tableName, knownCols, batch);
-    }
-  }
-
-  /// Streams the non-empty lines of a `.jsonl` archive entry.
-  ///
-  /// Entries past [_spillToDiskBytes] are decompressed straight to a temp file
-  /// and read back from there: `ArchiveFile` can only hand out its content as
-  /// one decompressed buffer it then caches, which for the chat tables is the
-  /// allocation that kills the import. Smaller entries take the in-memory path
-  /// and are released right after.
-  Stream<String> _tableLines(ArchiveFile file) async* {
-    final spill = _spillToDisk(file);
-    if (spill != null) {
-      try {
-        yield* spill
-            .openRead()
-            .transform(const Utf8Decoder(allowMalformed: true))
-            .transform(const LineSplitter())
-            .where((line) => line.trim().isNotEmpty);
-      } finally {
-        try {
-          if (spill.existsSync()) spill.deleteSync();
-        } catch (_) {}
-      }
-      return;
-    }
-
-    try {
-      yield* readArchiveFileLines(file).where((l) => l.trim().isNotEmpty);
-    } finally {
-      // ArchiveFile caches what it decompressed; drop it before the next table.
-      file.clear();
-    }
-  }
-
-  /// Decompresses [file] straight to a temp file when it is too big to hold in
-  /// memory, and returns that file.
-  ///
-  /// Returns null when the entry is small enough to read in memory, or when the
-  /// spill could not be written (no temp space, read-only tmp) — the caller
-  /// then falls back to the in-memory read, because a hungrier import still
-  /// beats a failed restore.
-  File? _spillToDisk(ArchiveFile file) {
-    if (file.size <= _spillToDiskBytes) return null;
-
-    final spill = File(
-      p.join(
-        Directory.systemTemp.path,
-        'glaze_restore_${DateTime.now().microsecondsSinceEpoch}_'
-        '${p.basename(file.name)}',
-      ),
-    );
-    try {
-      final sink = OutputFileStream(spill.path);
-      try {
-        // Streams the inflate straight into the file: nothing but the codec's
-        // own window is held in memory.
-        file.decompress(sink);
-      } finally {
-        sink.closeSync();
-      }
-      file.clear();
-      return spill;
-    } catch (_) {
-      try {
-        if (spill.existsSync()) spill.deleteSync();
-      } catch (_) {}
-      return null;
     }
   }
 
@@ -865,6 +795,7 @@ class FlutterBackupImporter extends BackupHelpers {
             restoredEntries.add({...entryData, 'imagePath': savedPath});
           }
         } catch (e) {
+          if (isOutOfSpace(e)) rethrow;
           skipped.add('Image $charId/$id: $e');
         }
       }
@@ -945,6 +876,7 @@ class FlutterBackupImporter extends BackupHelpers {
           );
         }
       } catch (e) {
+        if (isOutOfSpace(e)) rethrow;
         skipped.add('Avatar ${f.name}: $e');
       }
     }

@@ -109,6 +109,8 @@
   "backup_stopped_nothing": "The app could not read anything in this file, so nothing was replaced. Your data is as it was.",
   "backup_success_skipped": {"one": "{} item in the file could not be restored.", "other": "{} items in the file could not be restored."},
   "backup_show_skipped": "Show what was skipped",
+  "backup_err_no_space": "There is not enough free storage to restore this backup. Free up some space, then restore it again.",
+  "backup_err_pick_failed": "The backup file could not be opened. This usually means there is not enough free storage, because your phone first makes a full copy of the file.",
   "backup_stopped_untouched": "Nothing in the app was changed.",
   "backup_failed_title": "The restore did not finish",
   "backup_cancelled_title": "Restore cancelled",

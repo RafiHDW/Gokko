@@ -508,11 +508,12 @@ materialise one item's bytes at a time — see
 `CharacterBulkImportService` / `CharacterImportWriteBuffer`.
 
 The same applies to a restore: never queue a whole table into one `db.batch`.
-`FlutterBackupImporter` streams `tables/*.jsonl` line by line (spilling an entry
-past 8 MB to a temp file first) and writes 500 rows per batch, so peak memory
-does not scale with table size. The trade-off is deliberate: a table is no
-longer written atomically, which is fine because the restore truncates it first
-and a cancelled restore is re-run from scratch.
+`FlutterBackupImporter` streams `tables/*.jsonl` line by line (a stored entry
+straight from the archive, a compressed one past 8 MB through a temp file) and
+writes batches limited by rows and by size (`batchLines`), so peak memory does
+not scale with table size. The size limit matters as much as the row count: one
+`chat_sessions` row is a whole chat. The batches share one transaction (see
+below), so a full disk undoes them all.
 
 ---
 

@@ -133,6 +133,8 @@
     "other": "文件中有 {} 项无法恢复。"
   },
   "backup_show_skipped": "显示跳过的内容",
+  "backup_err_no_space": "可用存储空间不足，无法恢复此备份。请先腾出一些空间，然后重新恢复。",
+  "backup_err_pick_failed": "无法打开备份文件。这通常是因为可用存储空间不足：手机会先完整复制一份该文件。",
   "backup_stopped_untouched": "应用中的内容没有任何改动。",
   "backup_failed_title": "恢复未完成",
   "backup_cancelled_title": "已取消恢复",
