@@ -116,6 +116,10 @@ class PluginStore {
   ///
   /// The record is written before the package, so a write that fails halfway
   /// repeats the reading instead of losing what it found.
+  ///
+  /// A Tavo plugin allowed its variables before they became the chat's and
+  /// the app's has them switched off the same way, once
+  /// ([kPluginSharedVariablesKey]).
   Future<InstalledPlugin> _load(String id, Map<String, dynamic> record) async {
     final dir = packageDir(id);
     var json = await _manifestJson(dir);
@@ -136,6 +140,20 @@ class PluginStore {
       ).writeAsString(jsonEncode(json), flush: true);
     }
     final manifest = parsePluginManifest(json);
+    if (manifest.compat == kTavoCompat &&
+        record[kPluginSharedVariablesKey] != true) {
+      record[kPluginSharedVariablesKey] = true;
+      final old = record['revoked'];
+      final revoked = {if (old is List) ...old.map((x) => '$x')};
+      if (manifest.hasPermission(PluginPermission.variables) &&
+          revoked.add(PluginPermission.variables)) {
+        record['revoked'] = revoked.toList();
+        record[kPluginReviewKey] = pendingPluginReview(
+          record,
+          const PluginAccessReview(permissions: {PluginPermission.variables}),
+        );
+      }
+    }
     final catalogs = <String, Map<String, String>>{};
     for (final e in manifest.localeFiles.entries) {
       try {
@@ -481,6 +499,8 @@ class PluginStore {
       'hub': ?(hubSlug ?? existing?['hub']),
       if (hubSlug == null && existing?['hubDeclined'] == true)
         'hubDeclined': true,
+      if (existing == null || existing[kPluginSharedVariablesKey] == true)
+        kPluginSharedVariablesKey: true,
     };
     if (existing != null) {
       final review = PluginAccessReview.parse(

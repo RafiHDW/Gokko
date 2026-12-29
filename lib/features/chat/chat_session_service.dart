@@ -47,6 +47,17 @@ class ChatSessionService {
     _touchCacheKey(session.id);
   }
 
+  /// Gives the cached chat [sessionId] the variables now in the database, so
+  /// opening it again does not bring the old ones back.
+  static void updateCachedVars(String sessionId, Map<String, String> vars) {
+    final cached = _cache[sessionId];
+    if (cached == null) return;
+    _cache[sessionId] = cached.copyWith(sessionVars: vars);
+  }
+
+  @visibleForTesting
+  static ChatSession? cachedSession(String sessionId) => _cache[sessionId];
+
   /// Restores [fallback] in the static session cache only when [expected] is
   /// still the cached snapshot for that session. Prevents a failed optimistic
   /// write from leaving stale data behind after a session switch without

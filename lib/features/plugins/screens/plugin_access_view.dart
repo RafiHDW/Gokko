@@ -7,6 +7,7 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
+import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
 import '../providers/plugin_library_provider.dart';
@@ -261,10 +262,12 @@ class PluginPermissionItem extends ConsumerWidget {
     final badge = plugin.foundInCode.contains(permission)
         ? const PluginFoundInCodeChip()
         : null;
-    final subtitle = _text(
-      'plugins_permission_${permission.replaceAll('.', '_')}',
-      '',
-    );
+    // A Tavo plugin's variables are the chat's and the app's, not its own.
+    final subtitle =
+        plugin.manifest.compat == kTavoCompat &&
+            permission == PluginPermission.variables
+        ? 'plugins_permission_variables_tavo'.tr()
+        : _text('plugins_permission_${permission.replaceAll('.', '_')}', '');
     if (!PluginPermission.all.contains(permission)) {
       // Asked for, but nothing in Glaze provides it (`images`, Tavo's `tts`).
       return MenuItem(

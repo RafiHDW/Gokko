@@ -11,6 +11,7 @@ import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/llm_request_capture_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/lorebook_repo.dart';
+import 'package:glaze_flutter/core/llm/macro_engine.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_call_event.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
@@ -35,6 +36,7 @@ import 'package:glaze_flutter/features/plugins/runtime/plugin_network.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_request_capture.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_message_diff.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_variable_store.dart';
+import 'package:glaze_flutter/features/plugins/runtime/tavo_shared_variables.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_manifest_parser.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 
@@ -136,6 +138,10 @@ class _FakeHost implements PluginApiHost {
   @override
   void filesChanged(String pluginId, List<String> paths) =>
       fileChanges.addAll(paths);
+
+  @override
+  void sharedVariablesChanged(String scope, Map<String, dynamic> root) =>
+      varPushes.add('*/$scope:${jsonEncode(root)}');
   final network = <String>[];
   @override
   void networkUsed(String pluginId, String host, {required bool blocked}) =>
@@ -189,10 +195,13 @@ InstalledPlugin _plugin(
   bool localNetwork = false,
   List<Map<String, Object?>> settings = const [],
   Map<String, Object?> config = const {},
+  String id = 'test.plugin',
+  String? compat,
 }) => InstalledPlugin(
   manifest: parsePluginManifest({
     'format': 1,
-    'id': 'test.plugin',
+    'id': id,
+    'compat': ?compat,
     'name': 'Test',
     'version': '1.0.0',
     'permissions': permissions,
@@ -1769,5 +1778,154 @@ void main() {
     );
     expect(chat['id'], 's1');
     expect(chat.containsKey('lorebooks'), isFalse);
+  });
+
+  group('Tavo plugins share the chat\'s and the app\'s variables', () {
+    late Map<String, String> appGlobals;
+
+    /// A bridge for the Tavo plugins `a.tavo` and `b.tavo` and the Glaze
+    /// plugin `test.plugin`, over a store that keeps the app's globals in
+    /// [appGlobals].
+    PluginBridgeService tavoService() {
+      appGlobals = {};
+      host = _FakeHost(
+        container.read(pluginRefProvider),
+        PluginVariableStore(
+          chatRepo: ChatRepo(db),
+          globalFile: (id) => File('${temp.path}/$id/variables.json'),
+          sharedFile: File('${temp.path}/shared.json'),
+          readAppGlobals: () => appGlobals,
+          writeAppGlobals: (vars) => appGlobals = vars,
+        ),
+        temp.path,
+      );
+      final plugins = {
+        for (final id in ['a.tavo', 'b.tavo'])
+          id: _plugin(const ['variables'], id: id, compat: 'tavo'),
+        'test.plugin': _plugin(const ['variables']),
+      };
+      return PluginBridgeService(
+        host: host,
+        pluginById: (id) => plugins[id],
+        pluginName: (p) => 'Test',
+        text: (key) => key,
+        onAlwaysAllow: (id, permission) async {},
+        onDeny: (id, permission) async {},
+        onLinkAnswer: (id, host, allowed) async {},
+      );
+    }
+
+    test(
+      'chat: one set per chat, read by other Tavo plugins and {{getvar}}',
+      () async {
+        final s = tavoService();
+        await ChatRepo(db).updateSessionVarsJson(
+          's1',
+          (vars) => vars
+            ..['sessionName'] = 'Mine'
+            ..['__historyAnchor'] = 'm1',
+        );
+        expect(
+          (await call(s, 'variables.set', [
+            'pwr_now',
+            {'room': 'Kitchen'},
+          ], 'a.tavo'))['ok'],
+          true,
+        );
+        await call(s, 'variables.set', ['mood', 'calm'], 'a.tavo');
+
+        // The other Tavo plugin sees it, paths included.
+        final room = await call(s, 'variables.get', ['pwr_now.room'], 'b.tavo');
+        expect(room['result'], 'Kitchen');
+        final all = await call(s, 'variables.list', [], 'b.tavo');
+        expect(all['result'], {
+          'pwr_now': {'room': 'Kitchen'},
+          'mood': 'calm',
+        });
+
+        // A Glaze plugin keeps its own variables.
+        final own = await call(s, 'variables.get', ['mood'], 'test.plugin');
+        expect(own['result'], isNull);
+
+        // They are the chat's own variables, which the prompt reads.
+        final stored = (await ChatRepo(db).getById('s1'))!;
+        expect(stored.sessionVars['mood'], 'calm');
+        expect(stored.sessionVars['pwr_now'], '{"room":"Kitchen"}');
+        expect(stored.sessionVars['sessionName'], 'Mine');
+        final prompt = replaceMacros(
+          '{{getvar::mood}} {{getvar::pwr_now}}',
+          MacroContext(
+            charName: 'C',
+            charId: 'char',
+            sessionId: 's1',
+            sessionVars: stored.sessionVars,
+          ),
+        );
+        expect(prompt.text, 'calm {"room":"Kitchen"}');
+
+        // Every Tavo plugin's frames follow.
+        expect(host.varPushes.last, startsWith('*/chat:'));
+      },
+    );
+
+    test('chat: the app\'s own entries are not variables', () async {
+      final s = tavoService();
+      await ChatRepo(
+        db,
+      ).updateSessionVarsJson('s1', (vars) => vars..['sessionName'] = 'Mine');
+      final list = await call(s, 'variables.list', [], 'a.tavo');
+      expect(list['result'], isEmpty);
+      for (final name in ['sessionName', '__historyAnchor']) {
+        final r = await call(s, 'variables.set', [name, 'x'], 'a.tavo');
+        expect(r['ok'], false, reason: name);
+      }
+      expect(
+        (await ChatRepo(db).getById('s1'))!.sessionVars['sessionName'],
+        'Mine',
+      );
+    });
+
+    test(
+      'chat: a value {{setvar}} replaced reads as the text it now is',
+      () async {
+        final s = tavoService();
+        await call(s, 'variables.set', ['hp', 10], 'a.tavo');
+        expect(
+          (await call(s, 'variables.get', ['hp'], 'b.tavo'))['result'],
+          10,
+        );
+        await ChatRepo(
+          db,
+        ).updateSessionVarsJson('s1', (vars) => vars..['hp'] = 'low');
+        expect(
+          (await call(s, 'variables.get', ['hp'], 'b.tavo'))['result'],
+          'low',
+        );
+        await call(s, 'variables.delete', ['hp'], 'a.tavo');
+        final stored = (await ChatRepo(db).getById('s1'))!.sessionVars;
+        expect(stored.containsKey('hp'), false);
+        expect(stored.containsKey(kSharedVariableTypesKey), false);
+      },
+    );
+
+    test(
+      'global: the app\'s global variables, read by {{getglobalvar}}',
+      () async {
+        final s = tavoService();
+        await call(s, 'variables.set', ['best', 3, 'global'], 'a.tavo');
+        expect(appGlobals['best'], '3');
+        final best = await call(s, 'variables.get', [
+          'best',
+          'global',
+        ], 'b.tavo');
+        expect(best['result'], 3);
+        final mine = await call(s, 'variables.get', [
+          'best',
+          'global',
+        ], 'test.plugin');
+        expect(mine['result'], isNull);
+        expect(host.varPushes.last, '*/global:{"best":3}');
+      },
+    );
   });
 }

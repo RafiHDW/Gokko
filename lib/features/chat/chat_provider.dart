@@ -307,6 +307,19 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     }
   }
 
+  /// Takes the chat's variables as they now stand in the database, after
+  /// something outside the chat wrote them (a Tavo plugin's `chat`
+  /// variables), so the prompt's `{{getvar}}` sees them.
+  void adoptSessionVars(String sessionId, Map<String, String> vars) {
+    final current = state.value;
+    final session = current?.session;
+    if (current == null || session == null || session.id != sessionId) return;
+    if (mapEquals(session.sessionVars, vars)) return;
+    state = AsyncData(
+      current.copyWith(session: session.copyWith(sessionVars: vars)),
+    );
+  }
+
   void loadOlderMessages() {
     final current = state.value;
     if (current == null || !current.hasMoreOlder || current.isLoadingOlder) {
