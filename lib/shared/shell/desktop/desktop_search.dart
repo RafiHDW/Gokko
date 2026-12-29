@@ -26,6 +26,7 @@ Future<void> openDesktopSearch(BuildContext context, WidgetRef ref) async {
   ];
   final result = await showGlazeSheet<MenuSearchEntry>(
     context: context,
+    windowDialog: true,
     useRootNavigator: true,
     windowTitle: MaterialLocalizations.of(context).searchFieldLabel,
     builder: (_) => _DesktopSearch(

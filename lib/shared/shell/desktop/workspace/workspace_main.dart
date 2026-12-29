@@ -12,6 +12,7 @@ import 'chat_tools_pane.dart';
 import 'chat_tools_state.dart';
 import 'docked_pages.dart';
 import 'docked_place.dart';
+import 'page_area.dart';
 import 'workspace_header.dart';
 
 /// Everything beside the sidebar: the open page under its header, and next to
@@ -38,6 +39,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
   /// while another tab is up.
   String? _chatId;
 
+  /// Kept for [dispose], where `ref` can no longer be read.
+  late final PageAreaNotifier _pageArea;
+
   static String? _chatIdOf(Uri location) {
     final segments = location.pathSegments;
     return segments.length > 1 && segments.first == 'chat' ? segments[1] : null;
@@ -47,11 +51,44 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
   void initState() {
     super.initState();
     _chatId = _chatIdOf(widget.location);
+    _pageArea = ref.read(pageAreaProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    final area = _pageArea;
+    WidgetsBinding.instance.addPostFrameCallback((_) => area.publish(null));
+    super.dispose();
+  }
+
+  /// Tells the pages opened in place where they go (see `showPageInPlace`).
+  /// They are laid out in the root navigator, above this widget.
+  void _publishArea(Size size, Rect dock, DockMode mode) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = context.findRenderObject();
+      final overlay = Navigator.of(
+        context,
+        rootNavigator: true,
+      ).overlay?.context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || overlay == null) return;
+      final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+      _pageArea.publish(
+        PageArea(main: origin & size, dock: dock.shift(origin), mode: mode),
+      );
+    });
   }
 
   @override
   void didUpdateWidget(WorkspaceMain old) {
     super.didUpdateWidget(old);
+    // A page opened in place was about the page that was left.
+    if (dockPlaceOf(old.location) != dockPlaceOf(widget.location) ||
+        _chatIdOf(old.location) != _chatIdOf(widget.location)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(placedPagesProvider.notifier).leaveAll();
+      });
+    }
     // A character's page is gone once it is left, and what was docked over it
     // could never be reached again.
     final left = dockPlaceOf(old.location);
@@ -82,6 +119,7 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
   void _setChatTools(bool shown, double width) {
     ref.read(chatToolsStateProvider.notifier).show(shown, width: width);
     final open = ref.read(dockedPageProvider(kChatPlace));
+    if (!shown) ref.read(placedPagesProvider.notifier).leaveAll();
     if (!shown && open != null) {
       ref.read(desktopWindowsProvider.notifier).requestClose(open.id);
     }
@@ -121,6 +159,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     final chatId = _chatIdOf(widget.location);
     final tools = ref.watch(chatToolsStateProvider);
     final chatColumn = ref.watch(desktopChatColumnProvider);
+    final placed = ref.watch(
+      placedPagesProvider.select((pages) => pages.any((p) => !p.wholeArea)),
+    );
 
     return LayoutBuilder(
       builder: (context, box) {
@@ -131,15 +172,29 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
             : ChatRoom.of(
                 width,
                 columnWidth: chatColumn,
-                shown: toolsShown || docked != null,
+                shown: toolsShown || docked != null || placed,
                 editor:
+                    placed ||
                     docked != null &&
-                    desktopViewName(docked.rootView) != 'chat-tool',
+                        desktopViewName(docked.rootView) != 'chat-tool',
               );
         final layout = DockLayout.of(place, width, hasPresets: hasPresets);
         final mode = room != null && !room.over ? DockMode.beside : layout.mode;
         final list = mode == DockMode.list;
         final pageWidth = room?.pageWidth ?? (list ? layout.listWidth : width);
+        // Beside the chat it starts under the header, clear of the window's
+        // buttons.
+        final dock = switch (mode) {
+          DockMode.list => Rect.fromLTRB(pageWidth, 0, width, box.maxHeight),
+          DockMode.beside => Rect.fromLTRB(
+            room!.paneLeft,
+            kWorkspaceHeaderHeight,
+            room.paneLeft + room.paneWidth,
+            box.maxHeight,
+          ),
+          DockMode.cover => Offset.zero & box.biggest,
+        };
+        _publishArea(box.biggest, dock, mode);
         final settings = path.startsWith('/settings') || path == '/setup';
         return Stack(
           children: [
@@ -158,9 +213,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
                     trailing: room == null
                         ? null
                         : ChatToolsButton(
-                            shown: toolsShown || docked != null,
+                            shown: toolsShown || docked != null || placed,
                             onTap: () => _setChatTools(
-                              !(toolsShown || docked != null),
+                              !(toolsShown || docked != null || placed),
                               width,
                             ),
                           ),
@@ -195,22 +250,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
                   child: ChatToolsPane(charId: chatId),
                 ),
               ),
-            Positioned(
+            Positioned.fromRect(
               key: const ValueKey('docked'),
-              left: switch (mode) {
-                DockMode.list => pageWidth,
-                DockMode.beside => room!.paneLeft,
-                DockMode.cover => 0,
-              },
-              // Beside the chat it starts under the header, clear of the
-              // window's buttons.
-              top: mode == DockMode.beside ? kWorkspaceHeaderHeight : 0,
-              bottom: 0,
-              width: switch (mode) {
-                DockMode.list => width - pageWidth,
-                DockMode.beside => room!.paneWidth,
-                DockMode.cover => width,
-              },
+              rect: dock,
               child: DockedPages(place: place, mode: mode),
             ),
           ],

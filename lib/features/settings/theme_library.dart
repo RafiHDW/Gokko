@@ -488,6 +488,7 @@ class _ThemeLibraryState extends ConsumerState<ThemeLibrary>
   void _showFilterSheet(BuildContext context) {
     showGlazeSheet<void>(
       context: context,
+      windowDialog: true,
       isScrollControlled: true,
       useRootNavigator: true,
       useSafeArea: true,

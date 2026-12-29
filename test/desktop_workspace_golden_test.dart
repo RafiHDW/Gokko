@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/navigation/router.dart';
+import 'package:glaze_flutter/features/character_list/character_detail_launcher.dart';
+import 'package:glaze_flutter/features/character_list/character_detail_screen.dart';
+import 'package:glaze_flutter/features/character_list/character_editor_screen.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_editor_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
@@ -119,6 +123,31 @@ void main() {
           ),
         );
         await shoot(app, '${name}_chat_docked');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await app.settle();
+        unawaited(
+          showCharacterDetailSheet(
+            tester.element(find.byType(ChatInputBar)),
+            'c0',
+          ),
+        );
+        await shoot(app, '${name}_chat_character');
+        app.container.read(routerProvider).go('/characters');
+        await app.settle();
+        unawaited(
+          openCharacterDetail(
+            tester.element(find.byType(Scrollable).last),
+            'c0',
+          ),
+        );
+        await shoot(app, '${name}_character');
+        unawaited(
+          openCharacterEditor(
+            tester.element(find.byType(CharacterDetailScreen)),
+            'c0',
+          ),
+        );
+        await shoot(app, '${name}_character_editor');
         await app.finish();
       },
       skip: !runGoldens,

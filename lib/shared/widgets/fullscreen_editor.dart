@@ -52,6 +52,7 @@ class FullscreenEditorScreen extends StatefulWidget {
     if (isDesktopLayout(context)) {
       return showGlazeSheet<void>(
         context: context,
+        windowWholeArea: true,
         useRootNavigator: true,
         builder: editor,
       );

@@ -32,7 +32,6 @@ import 'persona_editor.dart';
 import 'persona_list_controls.dart';
 import 'persona_list_provider.dart';
 
-
 class PersonaListScreen extends ConsumerStatefulWidget {
   final bool startExpanded;
 
@@ -483,6 +482,7 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
   void _showFilterSheet(BuildContext context) {
     showGlazeSheet<void>(
       context: context,
+      windowDialog: true,
       isScrollControlled: true,
       useRootNavigator: true,
       useSafeArea: true,

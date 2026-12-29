@@ -28,6 +28,7 @@ Future<void> showChatModelSheet(
   var edit = false;
   await showGlazeSheet<void>(
     context: context,
+    windowDialog: true,
     isScrollControlled: true,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,

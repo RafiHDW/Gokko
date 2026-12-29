@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/utils/external_link.dart';
 import '../../shared/utils/variant_label.dart';
@@ -216,7 +217,8 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
     // modal one like this: step aside for it.
     if (isDesktopLayout(context)) {
       unawaited(openCharacterEditor(context, widget.charId));
-      Navigator.of(context).pop();
+      // The rebuilt layout opens it on top, and comes back here from it.
+      if (!ref.read(newDesktopLayoutProvider)) Navigator.of(context).pop();
       return;
     }
     final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;

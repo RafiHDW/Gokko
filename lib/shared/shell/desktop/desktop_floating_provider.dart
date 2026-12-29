@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,8 +8,12 @@ import 'desktop_active_surface_provider.dart';
 import 'desktop_layout_provider.dart';
 import '../shell_header_provider.dart';
 import 'desktop_window_geometry.dart';
+import 'desktop_window_view.dart';
+import 'workspace/docked_page_frame.dart';
 import 'workspace/docked_place.dart';
 import 'workspace/new_layout_provider.dart';
+import 'workspace/page_area.dart';
+import 'workspace/page_in_place.dart';
 
 /// Views that open as desktop floating windows instead of taking over the
 /// middle column or the whole app, each with the route it corresponds to on
@@ -497,6 +503,18 @@ bool _dockPage(
   if (!isDesktopFloatingView(viewId) && !_dockedOnlyViews.contains(name)) {
     return false;
   }
+  if (!floatingWindowsVisibleFrom(context)) {
+    // Opened from a page that covers the docked ones, it goes on top of that.
+    unawaited(
+      showPageInPlace<void>(
+        context,
+        title: desktopWindowTitle(viewId),
+        maxWidth: dockedPageMaxWidth(viewId),
+        builder: (_) => desktopWindowContent(viewId),
+      ),
+    );
+    return true;
+  }
   final windows = container.read(desktopWindowsProvider.notifier);
   final windowId = DesktopWindowScope.idOf(context);
   final host = windowId == null ? null : windows.byId(windowId);
@@ -541,7 +559,12 @@ bool floatingWindowsVisibleFrom(BuildContext context) {
 /// way.
 bool popDesktopWindow(BuildContext context) {
   final windowId = DesktopWindowScope.idOf(context);
-  if (windowId == null) return false;
+  if (windowId == null) {
+    final route = ModalRoute.of(context);
+    if (route is! PlacedPage || !route!.isCurrent) return false;
+    route.navigator?.pop();
+    return true;
+  }
   ProviderScope.containerOf(
     context,
     listen: false,

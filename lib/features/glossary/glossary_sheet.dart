@@ -43,6 +43,7 @@ class GlossarySheet extends ConsumerStatefulWidget {
   }) {
     return showGlazeSheet<void>(
       context: context,
+      windowDialog: true,
       useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,

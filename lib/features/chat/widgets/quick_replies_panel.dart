@@ -397,6 +397,7 @@ Future<void> showQuickReplyEditSheet(
   final notifier = ref.read(quickRepliesProvider.notifier);
   await showGlazeSheet<void>(
     context: context,
+    windowDialog: true,
     useRootNavigator: true,
     isScrollControlled: true,
     enableDrag: false,

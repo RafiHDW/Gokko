@@ -43,6 +43,7 @@ Future<Character?> showCharacterPicker(
 }) {
   return showGlazeSheet<Character>(
     context: context,
+    windowDialog: true,
     isScrollControlled: true,
     useRootNavigator: true,
     useSafeArea: true,
@@ -121,6 +122,7 @@ class _CharacterPickerSheetState extends ConsumerState<CharacterPickerSheet> {
             ? free.first
             : await showGlazeSheet<Character>(
                 context: context,
+                windowDialog: true,
                 isScrollControlled: true,
                 useRootNavigator: true,
                 useSafeArea: true,

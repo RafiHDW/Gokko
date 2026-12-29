@@ -122,6 +122,7 @@ void showCatalogFilterSheet(
 }) {
   showGlazeSheet<void>(
     context: context,
+    windowDialog: true,
     isScrollControlled: true,
     useRootNavigator: true,
     useSafeArea: true,

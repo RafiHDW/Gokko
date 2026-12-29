@@ -9,6 +9,10 @@ import '../shell/desktop/desktop_active_surface_provider.dart';
 import '../shell/desktop/desktop_layout_provider.dart';
 import '../shell/desktop/desktop_window_chrome.dart';
 import '../shell/desktop/desktop_window_geometry.dart';
+import '../shell/desktop/workspace/docked_page_frame.dart';
+import '../shell/desktop/workspace/new_layout_provider.dart';
+import '../shell/desktop/workspace/page_area.dart';
+import '../shell/desktop/workspace/page_in_place.dart';
 import '../shell/shell_header_provider.dart';
 import '../theme/surface_colors.dart';
 import '../theme/ui_scale.dart';
@@ -99,6 +103,11 @@ class GlazeSheetCloseGuard {
 /// [windowSize] is the size a resizable window opens at, for content that
 /// wants more room than the default sheet width (a grid, say). Still capped by
 /// the screen.
+///
+/// The rebuilt desktop layout has no floating windows: there a sheet with
+/// [windowChrome] opens as a page where the user is (see `showPageInPlace`),
+/// over everything beside the sidebar with [windowWholeArea]. Only a quick pick
+/// marked [windowDialog] keeps to a small window, which stays in the middle.
 Future<T?> showGlazeSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -116,8 +125,25 @@ Future<T?> showGlazeSheet<T>({
   String? windowTitle,
   List<Widget>? windowActions,
   Size? windowSize,
+  bool windowDialog = false,
+  bool windowWholeArea = false,
 }) {
   if (isDesktopLayout(context)) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (windowChrome &&
+        !windowDialog &&
+        container.read(pageAreaProvider) != null) {
+      return showPageInPlace<T>(
+        context,
+        builder: builder,
+        title: windowTitle,
+        actions: windowActions,
+        // Content that asks for a size of its own lays itself out.
+        maxWidth: windowSize == null ? kDockedPageMaxWidth : double.infinity,
+        wholeArea: windowWholeArea,
+        dismissible: isDismissible,
+      );
+    }
     return Navigator.of(context, rootNavigator: useRootNavigator).push<T>(
       _GlazeSheetWindowRoute<T>(
         builder: builder,
@@ -129,6 +155,7 @@ Future<T?> showGlazeSheet<T>({
         windowTitle: windowTitle,
         windowActions: windowActions,
         windowSize: windowSize,
+        fixed: windowDialog && container.read(newDesktopLayoutProvider),
       ),
     );
   }
@@ -237,8 +264,7 @@ class GlazeOpaqueFadeThrough extends StatefulWidget {
   final Widget child;
 
   @override
-  State<GlazeOpaqueFadeThrough> createState() =>
-      _GlazeOpaqueFadeThroughState();
+  State<GlazeOpaqueFadeThrough> createState() => _GlazeOpaqueFadeThroughState();
 }
 
 class _GlazeOpaqueFadeThroughState extends State<GlazeOpaqueFadeThrough> {
@@ -326,6 +352,7 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
   final String? windowTitle;
   final List<Widget>? windowActions;
   final Size? windowSize;
+  final bool fixed;
 
   _GlazeSheetWindowRoute({
     required this.builder,
@@ -337,6 +364,7 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
     this.windowTitle,
     this.windowActions,
     this.windowSize,
+    this.fixed = false,
   });
 
   // A window with a title bar is one window among the others on the desktop
@@ -344,7 +372,7 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
   // read darker than every other window. A chrome-less picker is solid, and
   // keeps the dim that sets it apart.
   @override
-  Color? get barrierColor => chrome ? null : barrier;
+  Color? get barrierColor => chrome && !fixed ? null : barrier;
 
   @override
   bool get barrierDismissible => dismissible;
@@ -370,6 +398,7 @@ class _GlazeSheetWindowRoute<T> extends PopupRoute<T> {
       fallbackTitle: windowTitle,
       fallbackActions: windowActions,
       preferredSize: windowSize,
+      fixed: fixed,
       child: builder(context),
     );
   }
@@ -438,6 +467,9 @@ class GlazeSheetWindow extends ConsumerStatefulWidget {
 
   /// The size a resizable window opens at; the sheet default when null.
   final Size? preferredSize;
+
+  /// Whether the window stays in the middle at the size it opened at.
+  final bool fixed;
   final Widget child;
 
   const GlazeSheetWindow({
@@ -447,6 +479,7 @@ class GlazeSheetWindow extends ConsumerStatefulWidget {
     this.fallbackTitle,
     this.fallbackActions,
     this.preferredSize,
+    this.fixed = false,
     required this.child,
   });
 
@@ -546,7 +579,9 @@ class _GlazeSheetWindowState extends ConsumerState<GlazeSheetWindow> {
             fallbackTitle: widget.fallbackTitle,
             fallbackActions: widget.fallbackActions,
             maximized: _maximized,
-            onToggleMaximize: resizable ? _toggleMaximize : null,
+            onToggleMaximize: resizable && !widget.fixed
+                ? _toggleMaximize
+                : null,
             child: widget.child,
           )
         : _SheetPanel(child: widget.child);
@@ -568,10 +603,10 @@ class _GlazeSheetWindowState extends ConsumerState<GlazeSheetWindow> {
           DesktopWindowGeometry(
             rect: rect,
             bounds: bounds,
-            movable: !_maximized,
-            resizable: !_maximized,
+            movable: !_maximized && !widget.fixed,
+            resizable: !_maximized && !widget.fixed,
             onChanged: (rect) => setState(() => _rect = rect),
-            onToggleMaximize: _toggleMaximize,
+            onToggleMaximize: widget.fixed ? null : _toggleMaximize,
             child: framed,
           ),
         ],

@@ -17,6 +17,7 @@ Future<ChatSessionInfo?> showChatPicker(
 }) {
   return showGlazeSheet<ChatSessionInfo>(
     context: context,
+    windowDialog: true,
     isScrollControlled: true,
     useRootNavigator: true,
     useSafeArea: true,

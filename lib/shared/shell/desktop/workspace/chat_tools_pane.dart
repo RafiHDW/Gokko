@@ -34,11 +34,12 @@ class ChatToolsPane extends ConsumerWidget {
   );
 }
 
-/// What stands beside the chat: one shade up from the page, with a hairline
-/// on both sides, since it does not always reach the window's edge.
+/// What stands beside the chat, one shade up from it unless [color] says
+/// otherwise, with a hairline on both sides, since it does not always reach the window's edge.
 class SidePaneSurface extends StatelessWidget {
-  const SidePaneSurface({super.key, required this.child});
+  const SidePaneSurface({super.key, this.color, required this.child});
 
+  final Color? color;
   final Widget child;
 
   @override
@@ -49,7 +50,10 @@ class SidePaneSurface extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(left: line, top: line, right: line),
       ),
-      child: Material(color: context.surfaces.elevatedSurface, child: child),
+      child: Material(
+        color: color ?? context.surfaces.elevatedSurface,
+        child: child,
+      ),
     );
   }
 }
