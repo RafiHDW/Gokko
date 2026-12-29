@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ViewportOffset;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/llm/converters/no_assistant.dart';
@@ -25,6 +26,7 @@ import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/folder_name_dialog.dart';
+import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'preset_cover_service.dart';
@@ -251,6 +253,9 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   double? _savedScrollOffset;
   late final ScrollController _scrollController = ScrollController();
 
+  /// The block list never scrolls by itself; the page does.
+  final ViewportOffset _blockListOffset = ViewportOffset.zero();
+
   Timer? _saveTimer;
 
   late final EditSession<Preset> _session;
@@ -344,6 +349,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     _userPrefixCtrl.dispose();
     _charPrefixCtrl.dispose();
     _scrollController.dispose();
+    _blockListOffset.dispose();
     super.dispose();
   }
 
@@ -663,6 +669,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             (list.value?.where((p) => p.id == _currentId).firstOrNull ??
                     widget.preset)
                 ?.regexes
+                .where((script) => !script.disabled)
                 .length ??
             0,
       ),
@@ -708,21 +715,23 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
           findPresetFolderForBlock(activeBlocks, _blockFolders, details.data) !=
           null,
       onAcceptWithDetails: (details) => _moveBlockOutOfFolder(details.data),
-      builder: (context, candidates, _) => ReorderableListView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        buildDefaultDragHandles: false,
-        itemCount: rows.length,
-        // TODO: migrate to onReorderItem (newIndex semantics differ — see Flutter changelog).
-        // ignore: deprecated_member_use
-        onReorder: (oldIndex, newIndex) {
-          if (newIndex > oldIndex) newIndex -= 1;
-          final reordered = [...rows];
-          reordered.insert(newIndex, reordered.removeAt(oldIndex));
-          _writeActiveBlocks(flattenPresetBlockGroups(reordered));
-        },
-        itemBuilder: (_, i) => _buildBlockRow(rows, i),
+      // A viewport without a Scrollable of its own: the list then finds the
+      // page's, so a block dragged to an edge of the screen scrolls the page.
+      builder: (context, candidates, _) => ShrinkWrappingViewport(
+        offset: _blockListOffset,
+        slivers: [
+          HandleReorderSliver(
+            itemCount: rows.length,
+            itemKey: (i) =>
+                ValueKey('row_${rows[i].folder?.id ?? rows[i].standalone!.id}'),
+            onReorder: (oldIndex, newIndex) {
+              final reordered = [...rows];
+              reordered.insert(newIndex, reordered.removeAt(oldIndex));
+              _writeActiveBlocks(flattenPresetBlockGroups(reordered));
+            },
+            itemBuilder: (_, i) => _buildBlockRow(rows, i),
+          ),
+        ],
       ),
     );
   }

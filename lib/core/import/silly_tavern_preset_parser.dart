@@ -218,7 +218,7 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           depth: depth,
           prefix: _text(pm['prefix']),
           appendToLastMessage: pm['appendToLastMessage'] as bool? ?? false,
-          sendEmptyBlock: pm['sendEmptyBlock'] as bool? ?? false,
+          sendEmptyBlock: _sendsEmpty(pm, json),
           folderId: _declaredFolderRef(pm, folderIds),
         ),
       );
@@ -307,7 +307,7 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           depth: insertion.depth,
           prefix: _text(p['prefix']),
           appendToLastMessage: p['appendToLastMessage'] as bool? ?? false,
-          sendEmptyBlock: p['sendEmptyBlock'] as bool? ?? false,
+          sendEmptyBlock: _sendsEmpty(p, json),
           folderId: _declaredFolderRef(p, folderIds),
         ),
       );
@@ -423,6 +423,11 @@ String? _text(Object? value) =>
   }
   return (mode: 'relative', depth: null);
 }
+
+/// Whether [prompt] goes out without content. Glaze has one switch for the whole
+/// preset, `sendEmptyBlocks`; a prompt's own switch comes first.
+bool _sendsEmpty(Map<dynamic, dynamic> prompt, Map<String, dynamic> preset) =>
+    (prompt['sendEmptyBlock'] ?? preset['sendEmptyBlocks']) == true;
 
 /// Reads the preset's declared folders. Anything without a usable id is
 /// skipped, and duplicates collapse to the first entry.

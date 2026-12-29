@@ -118,6 +118,56 @@ void main() {
     expect(inRows(Icons.unarchive_outlined), findsNothing);
   });
 
+  testWidgets('a block dragged to the edge scrolls the page under it', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      presetWith([for (var i = 0; i < 40; i++) block('b$i')]),
+    );
+    final page = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    final drag = await tester.startGesture(
+      tester.getCenter(inRows(Icons.drag_indicator_rounded).first),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var y = 600.0; y <= 1590; y += 90) {
+      await drag.moveTo(Offset(450, y));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(page.pixels, greaterThan(400));
+    await drag.up();
+    await tester.pumpAndSettle();
+    // The save waits for a pause.
+    await tester.pump(const Duration(seconds: 2));
+    final order = [for (final b in _StubPresetList.stored.blocks) b.id];
+    expect(order, hasLength(40));
+    expect(order.indexOf('b0'), greaterThan(15));
+  });
+
+  testWidgets('switched-off regex rules are not counted', (tester) async {
+    await pumpEditor(
+      tester,
+      presetWith([block('a')]).copyWith(
+        regexes: const [
+          PresetRegex(id: 'on', name: 'on', regex: 'a'),
+          PresetRegex(id: 'off', name: 'off', regex: 'b', disabled: true),
+        ],
+      ),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('preset_regex')),
+        matching: find.text('1'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('opening a block hands the header its stash and delete buttons', (
     tester,
   ) async {
