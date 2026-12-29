@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/core/models/lorebook.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
+import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/new_layout_provider.dart';
 
 import 'character_library_fixture.dart';
@@ -35,6 +38,7 @@ const _chats = [
 Future<LibraryFixture> workspaceApp(
   WidgetTester tester, {
   int characters = 14,
+  List<String> presets = const [],
   Directory? art,
 }) async {
   final app = LibraryFixture.create(
@@ -64,6 +68,48 @@ Future<LibraryFixture> workspaceApp(
         name: _chats[i % _chats.length],
         message: 'The harbour lights are on, and nobody lit them.',
       );
+    }
+    await app.container
+        .read(lorebookRepoProvider)
+        .put(
+          const Lorebook(
+            id: 'harbour',
+            name: 'Harbour district',
+            entries: [
+              LorebookEntry(
+                id: 'e0',
+                comment: 'The glass harbour',
+                keys: ['harbour', 'docks'],
+                content: 'A port of green glass, lit from under the water.',
+              ),
+              LorebookEntry(
+                id: 'e1',
+                comment: 'The night ferry',
+                keys: ['ferry'],
+                content: 'It leaves once, at midnight, and never late.',
+              ),
+            ],
+          ),
+        );
+    for (final (i, name) in presets.indexed) {
+      await app.container
+          .read(presetRepoProvider)
+          .put(
+            Preset(
+              id: 'p$i',
+              name: name,
+              createdAt: i,
+              blocks: [
+                for (final part in const ['Main prompt', 'Writing style'])
+                  PresetBlock(
+                    id: '$part-$i',
+                    name: part,
+                    role: 'system',
+                    content: 'Write the next reply as {{char}}.',
+                  ),
+              ],
+            ),
+          );
     }
   });
   return app;

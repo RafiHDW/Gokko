@@ -62,6 +62,7 @@ class ToolTile extends StatelessWidget {
     required this.subtitle,
     this.showSummary = false,
     required this.onTap,
+    this.view,
   });
 
   final IconData icon;
@@ -72,6 +73,9 @@ class ToolTile extends StatelessWidget {
   /// A live value worth showing in the compact More list.
   final bool showSummary;
   final VoidCallback onTap;
+
+  /// The desktop page this opens, which marks the row while it is open.
+  final String? view;
 
   @override
   Widget build(BuildContext context) {

@@ -95,10 +95,12 @@ class ToolsScreen extends ConsumerWidget {
       context.go(SetupSection.presets.location());
       return;
     }
+    if (floatOnDesktop(context, id)) return;
     context.push('/settings/$id');
   }
 
   void _openStats(BuildContext context) {
+    if (floatOnDesktop(context, 'stats')) return;
     showGlazeSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -133,6 +135,7 @@ class ToolsScreen extends ConsumerWidget {
       label: 'menu_personas'.tr(),
       showSummary: true,
       subtitle: personaName ?? 'label_default'.tr(),
+      view: 'personas',
       onTap: () => _openTool(context, ref, 'personas'),
     );
     final preset = ToolTile(
@@ -147,24 +150,28 @@ class ToolsScreen extends ConsumerWidget {
         icon: Icons.menu_book_outlined,
         label: 'menu_lorebooks'.tr(),
         subtitle: 'tools_lorebooks_subtitle'.tr(),
+        view: 'lorebooks',
         onTap: () => _openTool(context, ref, 'lorebooks'),
       ),
       ToolTile(
         icon: Icons.code_rounded,
         label: 'menu_regex'.tr(),
         subtitle: 'tools_regex_subtitle'.tr(),
+        view: 'regex',
         onTap: () => _openTool(context, ref, 'regex'),
       ),
       ToolTile(
         icon: Icons.widgets_outlined,
         label: 'menu_plugins'.tr(),
         subtitle: 'tools_plugins_subtitle'.tr(),
+        view: 'plugins',
         onTap: () => openPluginsScreen(context),
       ),
       ToolTile(
         icon: Icons.brush_outlined,
         label: 'images_title'.tr(),
         subtitle: 'images_subtitle'.tr(),
+        view: 'images',
         onTap: () => openImageGenScreen(context),
       ),
     ];
@@ -172,6 +179,7 @@ class ToolsScreen extends ConsumerWidget {
       icon: Icons.backup_outlined,
       label: 'menu_backups'.tr(),
       subtitle: 'menu_backups_hint'.tr(),
+      view: 'backup',
       onTap: () {
         if (!floatOnDesktop(context, 'backup')) {
           openBackupsSheet(context);
@@ -184,6 +192,7 @@ class ToolsScreen extends ConsumerWidget {
         icon: Icons.bar_chart_rounded,
         label: 'stats_title'.tr(),
         subtitle: 'stats_subtitle'.tr(),
+        view: 'stats',
         onTap: () => _openStats(context),
       ),
       ToolTile(
@@ -193,6 +202,7 @@ class ToolsScreen extends ConsumerWidget {
             ? 'sync_status_failed'.tr()
             : 'menu_cloud_sync_hint'.tr(),
         showSummary: syncFailed,
+        view: 'sync',
         onTap: () {
           if (!floatOnDesktop(context, 'sync')) {
             openCloudSyncSheet(context);
@@ -204,7 +214,11 @@ class ToolsScreen extends ConsumerWidget {
       icon: Icons.help_outline_rounded,
       label: 'menu_glossary'.tr(),
       subtitle: 'menu_glossary_hint'.tr(),
-      onTap: () => context.push('/settings/glossary'),
+      view: 'glossary',
+      onTap: () {
+        if (floatOnDesktop(context, 'glossary')) return;
+        context.push('/settings/glossary');
+      },
     );
     if (!inSidebar) {
       return moreBuilder!([persona, ...roleplay], backups, data, glossary);

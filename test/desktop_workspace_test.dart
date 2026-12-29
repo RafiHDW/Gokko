@@ -113,7 +113,12 @@ void main() {
       expect(find.byType(WorkspaceHeader), findsOneWidget);
       expect(
         t
-            .widgetList<SideNavItem>(find.byType(SideNavItem))
+            .widgetList<SideNavItem>(
+              find.descendant(
+                of: find.byType(DesktopSideNav),
+                matching: find.byType(SideNavItem),
+              ),
+            )
             .where((item) => item.selected)
             .map((item) => item.label),
         [label],

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/surface_colors.dart';
+import '../../../shared/widgets/content_width.dart';
 import '../../../shared/widgets/menu_group.dart';
 
 class SettingsContent extends StatelessWidget {
@@ -22,23 +23,20 @@ class SettingsContent extends StatelessWidget {
       borderSide: BorderSide(color: color),
     );
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Theme(
-          data: theme.copyWith(
-            inputDecorationTheme: inputs.copyWith(
-              border: border(context.surfaces.hairlineBorder),
-              enabledBorder: border(context.surfaces.hairlineBorder),
-              focusedBorder: border(context.cs.primary),
-              errorBorder: border(context.cs.error),
-              focusedErrorBorder: border(context.cs.error),
-            ),
+    return ContentWidth(
+      maxWidth: maxWidth,
+      child: Theme(
+        data: theme.copyWith(
+          inputDecorationTheme: inputs.copyWith(
+            border: border(context.surfaces.hairlineBorder),
+            enabledBorder: border(context.surfaces.hairlineBorder),
+            focusedBorder: border(context.cs.primary),
+            errorBorder: border(context.cs.error),
+            focusedErrorBorder: border(context.cs.error),
           ),
-          child: QuietMenuGroups(
-            child: Material(type: MaterialType.transparency, child: child),
-          ),
+        ),
+        child: QuietMenuGroups(
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
@@ -121,8 +119,11 @@ class _SettingsSectionsState extends State<SettingsSections> {
       maxWidth: 1152,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          // Beside the Settings list a rail would be a third column of links.
           final showRail =
-              isDesktopLayout(context) && constraints.maxWidth >= 600;
+              isDesktopLayout(context) &&
+              PaneContent.widthOf(context) == null &&
+              constraints.maxWidth >= 600;
           final active =
               widget.sections.any((section) => section.label == _active)
               ? _active

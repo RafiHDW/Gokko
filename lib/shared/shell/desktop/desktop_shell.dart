@@ -31,7 +31,8 @@ import 'sidebar_sheet_provider.dart';
 import 'workspace/new_layout_provider.dart';
 import 'workspace/side_nav.dart';
 import 'workspace/side_nav_state.dart';
-import 'workspace/workspace_header.dart';
+import 'workspace/docked_place.dart';
+import 'workspace/workspace_main.dart';
 
 class DesktopShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -203,6 +204,9 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final top = windows.focused;
     final focusedWindow = ref.read(activeDesktopWindowProvider);
 
+    if (ref.read(newDesktopLayoutProvider) && _closeDockedPage(event)) {
+      return KeyEventResult.handled;
+    }
     if (keyboard.isControlPressed && windows.isOpen) {
       if (key == LogicalKeyboardKey.tab) {
         if (focusedWindow == null && top != null) {
@@ -234,6 +238,25 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Escape steps the docked page back, and Ctrl+W closes it. The item open
+  /// beside its list has no page to close to.
+  bool _closeDockedPage(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final escape = event.logicalKey == LogicalKeyboardKey.escape;
+    final ctrlW =
+        event.logicalKey == LogicalKeyboardKey.keyW &&
+        HardwareKeyboard.instance.isControlPressed;
+    if (!escape && !ctrlW) return false;
+    final place = dockPlaceOf(GoRouterState.of(context).uri);
+    final page = ref.read(dockedPageProvider(place));
+    final list = place == kSettingsPlace || place == kPresetsPlace;
+    if (page == null || (list && !page.canGoBack)) return false;
+    ref
+        .read(desktopWindowsProvider.notifier)
+        .requestClose(page.id, back: escape || list);
+    return true;
   }
 
   /// Minimum the middle column must keep before a sidebar gives up width.
@@ -319,7 +342,8 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
                   ),
                   // Floating windows. Not modal: presses outside a window fall
                   // through to the columns underneath.
-                  const Positioned.fill(child: DesktopWindowView()),
+                  if (!ref.read(newDesktopLayoutProvider))
+                    const Positioned.fill(child: DesktopWindowView()),
                 ],
               ),
             ),
@@ -385,21 +409,11 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           context: context,
           removeLeft: true,
           removeTop: true,
-          child: Column(
-            children: [
-              WorkspaceHeader(path: uri.path, currentIndex: currentIndex),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      key: const ValueKey('desktop-content'),
-                      child: _buildWorkspace(),
-                    ),
-                    if (rightWidth > 0) DesktopRightSidebar(width: rightWidth),
-                  ],
-                ),
-              ),
-            ],
+          child: WorkspaceMain(
+            location: uri,
+            currentIndex: currentIndex,
+            rightWidth: rightWidth,
+            page: _buildWorkspace(),
           ),
         ),
       ),

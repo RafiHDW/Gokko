@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/navigation/router.dart';
+import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
+import 'package:glaze_flutter/features/lorebooks/lorebook_editor_screen.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
@@ -50,8 +52,8 @@ void main() {
     'characters': '/characters',
     'chats': '/',
     'setup': '/setup',
+    'setup_api': '/setup?section=api',
     'settings': '/settings',
-    'settings_app': '/settings/app',
     'chat': '/chat/c0?session=0',
   };
 
@@ -66,7 +68,16 @@ void main() {
       name,
       (tester) async {
         FakeChatPage.install();
-        final app = await workspaceApp(tester, art: art);
+        final app = await workspaceApp(
+          tester,
+          art: art,
+          presets: const [
+            'Quiet prose',
+            'Vivid prose, long replies',
+            'Harbour nights',
+            'Short and dry',
+          ],
+        );
         await app.open(size: size, desktop: true);
         if (brightness == Brightness.light) {
           // Not awaited: the save runs on a clock that only settling moves.
@@ -79,7 +90,22 @@ void main() {
         for (final MapEntry(:key, :value) in pages.entries) {
           app.container.read(routerProvider).go(value);
           await shoot(app, '${name}_$key');
+          if (key == 'setup') {
+            await app.tap(find.text('Harbour nights'));
+            await shoot(app, '${name}_setup_open');
+          }
+          if (key == 'settings') {
+            await app.tap(find.text('Appearance').first);
+            await shoot(app, '${name}_settings_appearance');
+          }
         }
+        unawaited(
+          openLorebookEditor(
+            tester.element(find.byType(ChatInputBar)),
+            'harbour',
+          ),
+        );
+        await shoot(app, '${name}_chat_docked');
         await app.finish();
       },
       skip: !runGoldens,
