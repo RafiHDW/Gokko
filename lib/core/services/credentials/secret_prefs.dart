@@ -24,6 +24,12 @@ extension SecretPrefs on SharedPreferences {
     'gz_swarm_token',
     'gz_images_openai_key',
     'gz_images_gemini_key',
+    'gz_images_xai_key',
+    'gz_images_openrouter_key',
+    'gz_images_electronhub_key',
+    'gz_images_routmy_key',
+    'gz_images_naistera_key',
+    'gz_images_tensorart_key',
     'gz_images_custom_key',
   };
 

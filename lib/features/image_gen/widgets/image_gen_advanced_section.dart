@@ -22,16 +22,28 @@ class ImageGenAdvancedSection extends ConsumerWidget {
     final notifier = ref.read(imageGenSettingsProvider.notifier);
     final connection = settings.connection;
     final ownComputer = connection.service.onOwnComputer;
+    final tuning = [
+      if (ownComputer) ..._running(connection, notifier),
+      if (connection.details.isNotEmpty) _detail(context, connection, notifier),
+      if (connection.takesNegative)
+        ImageGenField(
+          label: 'images_negative'.tr(),
+          initial: settings.negativePrompt,
+          placeholder: 'worst quality, low quality',
+          helper: ownComputer ? 'images_negative_hint'.tr() : null,
+          maxLines: 3,
+          update: (s, text) => s.copyWith(negativePrompt: text),
+        ),
+    ];
     return MenuCollapsibleSection(
       label: 'section_advanced'.tr(),
       children: [
-        MenuGroup(
-          header: 'images_tuning'.tr(),
-          description: ownComputer ? 'images_tuning_desc'.tr() : null,
-          items: ownComputer
-              ? _tuning(connection, notifier)
-              : [_detail(context, connection, notifier)],
-        ),
+        if (tuning.isNotEmpty)
+          MenuGroup(
+            header: 'images_tuning'.tr(),
+            description: ownComputer ? 'images_tuning_desc'.tr() : null,
+            items: tuning,
+          ),
         ApiSlotGroup(
           header: 'images_writer'.tr(),
           description: 'images_writer_desc'.tr(),
@@ -65,7 +77,7 @@ class ImageGenAdvancedSection extends ConsumerWidget {
     );
   }
 
-  List<Widget> _tuning(
+  List<Widget> _running(
     ImageConnection connection,
     ImageGenSettingsNotifier notifier,
   ) => [
@@ -87,14 +99,6 @@ class ImageGenAdvancedSection extends ConsumerWidget {
       decimalPlaces: 1,
       onChanged: (v) => notifier.connect((c) => c.copyWith(cfgScale: v)),
     ),
-    ImageGenField(
-      label: 'images_negative'.tr(),
-      initial: settings.negativePrompt,
-      placeholder: 'worst quality, low quality',
-      helper: 'images_negative_hint'.tr(),
-      maxLines: 3,
-      update: (s, text) => s.copyWith(negativePrompt: text),
-    ),
   ];
 
   Widget _detail(
@@ -109,7 +113,7 @@ class ImageGenAdvancedSection extends ConsumerWidget {
       context,
       title: 'images_detail'.tr(),
       items: [
-        for (final detail in connection.api.details)
+        for (final detail in connection.details)
           GlazePickerItem(
             label: _detailName(detail),
             value: detail,

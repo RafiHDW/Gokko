@@ -6,7 +6,6 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../../../../core/llm/transport/endpoint_normalizer.dart';
 import '../../image_connection.dart';
-import '../../image_service.dart';
 import 'image_client.dart';
 import 'image_http.dart';
 
@@ -36,17 +35,13 @@ class GeminiClient implements ImageClient {
         : throw ImageServiceException('settings_endpoint_invalid'.tr());
   }
 
+  /// Google calls a wrong key a bad request.
   @override
-  Future<void> check({CancelToken? cancelToken}) async {
-    try {
-      await _http.get('$_base?pageSize=1', cancelToken: cancelToken);
-    } on DioException catch (e) {
-      // Google calls a wrong key a bad request.
-      if (!ImageHttp.answered(e) || e.response?.statusCode == 400) rethrow;
-    } on ImageServiceException {
-      // A proxy that answers, only not with a list.
-    }
-  }
+  Future<void> check({CancelToken? cancelToken}) => _http.probe(
+    '$_base?pageSize=1',
+    badRequestIsBadKey: true,
+    cancelToken: cancelToken,
+  );
 
   @override
   Future<List<ImageModel>> listModels() async {
@@ -56,8 +51,8 @@ class GeminiClient implements ImageClient {
       if (models is List)
         for (final model in models)
           if (model case {'name': final String path} when _draws(model))
-            (
-              id: path.replaceFirst('models/', ''),
+            ImageModel(
+              path.replaceFirst('models/', ''),
               name: switch (model['displayName']) {
                 final String name => name,
                 _ => null,
@@ -102,14 +97,9 @@ class GeminiClient implements ImageClient {
         'generationConfig': {
           'responseModalities': ['TEXT', 'IMAGE'],
           'imageConfig': {
-            'aspectRatio': switch (request.shape) {
-              ImageShape.square => '1:1',
-              ImageShape.landscape => '3:2',
-              ImageShape.portrait => '2:3',
-            },
-            // What it draws anyway. The oldest model knows no sizes at all.
-            if (detail != ImageApi.gemini.details.first &&
-                !model.contains('gemini-2.5'))
+            'aspectRatio': request.shape.ratio,
+            // The first is what it draws anyway.
+            if (detail != _connection.details.firstOrNull && detail.isNotEmpty)
               'imageSize': detail,
           },
         },

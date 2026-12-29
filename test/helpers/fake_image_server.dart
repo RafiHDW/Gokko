@@ -36,8 +36,9 @@ class FakeImageServer {
   /// The status, and JSON or the bytes of a picture.
   (int, Object) Function(ImageCall call) answer = (_) => (404, const {});
 
-  /// Holds every answer back until completed.
+  /// Holds the answers to paths that end in [holdPath] back until completed.
   Completer<void>? hold;
+  String holdPath = '';
 
   String get endpoint => 'http://127.0.0.1:${_server.port}';
 
@@ -50,7 +51,7 @@ class FakeImageServer {
     final bytes = await request.expand((chunk) => chunk).toList();
     final call = ImageCall(request, bytes);
     calls.add(call);
-    await hold?.future;
+    if (call.path.endsWith(holdPath)) await hold?.future;
     final (status, body) = answer(call);
     final response = request.response..statusCode = status;
     if (body is List<int>) {

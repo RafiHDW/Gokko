@@ -8,6 +8,7 @@ import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../settings/widgets/settings_content.dart';
 import 'image_gen_settings.dart';
+import 'image_service.dart';
 import 'widgets/image_gen_advanced_section.dart';
 import 'widgets/image_gen_field.dart';
 import 'widgets/image_service_group.dart';
@@ -55,11 +56,15 @@ class ImageGenScreen extends ConsumerWidget {
                         if (settings.connection.takesReference)
                           MenuSwitchItem(
                             label: 'images_avatar'.tr(),
-                            description: 'images_avatar_desc'.tr(
-                              namedArgs: {
-                                'service': settings.connection.service.label,
-                              },
-                            ),
+                            description:
+                                (settings.service == ImageService.custom
+                                        ? 'images_avatar_desc_custom'
+                                        : 'images_avatar_desc')
+                                    .tr(
+                                      namedArgs: {
+                                        'service': settings.service.label,
+                                      },
+                                    ),
                             value: settings.sendAvatar,
                             onChanged: (on) => ref
                                 .read(imageGenSettingsProvider.notifier)

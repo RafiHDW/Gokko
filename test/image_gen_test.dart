@@ -99,10 +99,11 @@ void main() {
 
     test('lists models and signs in with the token', () async {
       connection = connection.copyWith(key: 'abc');
-      expect(await SwarmClient(connection).listModels(), [
-        (id: 'anima/turbo.safetensors', name: null),
-        (id: 'other.safetensors', name: null),
-      ]);
+      final models = await SwarmClient(connection).listModels();
+      expect(
+        [for (final model in models) model.id],
+        ['anima/turbo.safetensors', 'other.safetensors'],
+      );
       expect(swarm.calls.last.cookie, 'swarm_token=abc');
     });
 

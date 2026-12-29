@@ -1,12 +1,21 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_connection.dart';
 import '../../image_service.dart';
+import 'chat_client.dart';
+import 'electron_hub_client.dart';
 import 'gemini_client.dart';
+import 'naistera_client.dart';
 import 'openai_client.dart';
+import 'open_router_client.dart';
+import 'rout_my_client.dart';
 import 'swarm_client.dart';
+import 'tensor_art_client.dart';
+import 'xai_client.dart';
 
 /// Makes the client of a connection. Every job gets its own.
 final imageClientProvider = Provider<ImageClient Function(ImageConnection)>(
@@ -21,6 +30,13 @@ abstract interface class ImageClient {
     ImageApi.swarm => SwarmClient(connection),
     ImageApi.openai => OpenAiClient(connection),
     ImageApi.gemini => GeminiClient(connection),
+    ImageApi.xai => XaiClient(connection),
+    ImageApi.openRouter => OpenRouterClient(connection),
+    ImageApi.chat => ChatClient(connection),
+    ImageApi.electronHub => ElectronHubClient(connection),
+    ImageApi.routMy => RoutMyClient(connection),
+    ImageApi.naistera => NaisteraClient(connection),
+    ImageApi.tensorArt => TensorArtClient(connection),
   };
 
   /// Whether the service is there and takes the key, without drawing anything
@@ -34,10 +50,32 @@ abstract interface class ImageClient {
   Future<Uint8List> draw(ImageRequest request, {CancelToken? cancelToken});
 }
 
-/// A model to choose from; [name] is what people call it.
-typedef ImageModel = ({String id, String? name});
+/// A model to choose from.
+@immutable
+class ImageModel {
+  final String id;
 
-enum ImageShape { square, landscape, portrait }
+  /// What people call it.
+  final String? name;
+
+  /// Whether it can be shown a picture to draw from, if the list says.
+  final bool? takesReference;
+
+  const ImageModel(this.id, {this.name, this.takesReference});
+}
+
+/// With the size models of a megapixel are at their best with.
+enum ImageShape {
+  square('1:1', 1024, 1024),
+  landscape('3:2', 1216, 832),
+  portrait('2:3', 832, 1216);
+
+  const ImageShape(this.ratio, this.width, this.height);
+
+  final String ratio;
+  final int width;
+  final int height;
+}
 
 @immutable
 class ImageRequest {
@@ -74,6 +112,8 @@ class ImageReference {
   final Uint8List jpeg;
 
   const ImageReference({required this.name, required this.jpeg});
+
+  String get dataUrl => 'data:image/jpeg;base64,${base64Encode(jpeg)}';
 }
 
 /// What a service answered instead of a picture, in its own words.
