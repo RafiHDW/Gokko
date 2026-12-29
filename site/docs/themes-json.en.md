@@ -5,8 +5,7 @@ keeps its default. Unknown fields are ignored, so a file written for a newer
 version still imports.
 
 Colours are `#RRGGBB` or `#AARRGGBB` (alpha first). Sizes and radii are numbers
-in logical pixels. An image or a font file is a `data:` URI; the editor writes
-those for you when you pick a file.
+in logical pixels. An image or a font file is a `data:` URI.
 
 | Field | Type | Meaning |
 |-------|------|---------|
@@ -113,6 +112,6 @@ those for you when you pick a file.
 }
 ```
 
-The editor writes the same fields and gives you a preview, so the usual way to
-build a theme is to start there and export the result. Editing JSON by hand is
+The app writes the same fields, so the usual way to build a theme is to
+[start there](#themes) and export the result. Editing JSON by hand is
 most useful for a layout that ships as an archive.

@@ -1,8 +1,7 @@
 ## What a layout replaces
 
 A theme without a layout only changes colours and fonts. A layout goes further:
-it chooses where the parts of a message go, what surrounds them, and what the
-chat header, composer and drawer look like.
+it chooses where the parts of a message go and what surrounds them.
 
 The app still builds the parts. The template decides where they appear, so
 live updates keep working: a new version, a token count or a name change reaches
@@ -55,7 +54,12 @@ preset, so it imports without an archive.
 | `card` | The inside of every card in the chat drawer. |
 | `tab` | The inside of every drawer tab. |
 | `chromeCss` | The chrome: header, composer and drawer. |
-| `settings` | The theme's own Chat screen in the editor. |
+| `settings` | Values of the theme's own that the layout can read. |
+
+The app now draws the chat header, composer and drawer itself. The `header`,
+`composer`, `card` and `tab` templates still import and export with a theme, but
+the chat does not show them. `chromeCss` only reaches the cards and scroll
+controls that are still part of the chat page.
 
 ## Template syntax
 
@@ -125,6 +129,9 @@ element opens the "Regenerate with instructions" box, like `toggle-guided`.
 
 ## Header, composer and drawer
 
+The chat does not show these templates; see [The layout object](#themes-layouts/the-layout-object).
+This is what they can contain in themes that still carry them.
+
 The header pieces are `back`, `title` (the whole title box), `character` (the
 character block alone), `avatar`, `name`, `session` and `search`. The mobile
 search field lives inside `title`, so a layout that wants a working search
@@ -173,9 +180,10 @@ The chrome adds its own: `--gc-accent`, `--gc-text`, `--gc-text2`,
 
 ## Theme settings
 
-`layout.settings` is a declaration, or the path of a JSON file, that replaces
-the built-in Chat screen in the editor. It describes tabs, groups in each tab
-and rows in each group:
+`layout.settings` is a declaration, or the path of a JSON file, of values the
+layout can read. The app has no screen for changing them. The layout gets each
+row's `default`, or the value under `themeValues` in an exported theme's JSON.
+The declaration describes tabs, groups in each tab and rows in each group:
 
 ```json
 {
@@ -225,7 +233,7 @@ A row is one of:
 
 | Row | Meaning |
 |-----|---------|
-| `{"field": "..."}` | A preset field, drawn exactly as the built-in screen draws it. |
+| `{"field": "..."}` | A preset field. It keeps its value in that field. |
 | `{"type": "color", "key": "..."}` | A colour owned by the theme. |
 | `{"type": "slider", "key": "...", "min": 0, "max": 10}` | A number; `unit` may be `px`, `%`, `em`, `rem`, `deg`, `s` or `ms`, and `percent` shows the value multiplied by 100. |
 | `{"type": "switch", "key": "..."}` | An on/off setting. |
@@ -264,12 +272,11 @@ On the page the variables are on the document and the classes on
 them as `theme.<key>`, so `g-if="theme.compact"` works. Only colours, numbers
 and plain words get through.
 
-## Template and preview
+## Template and testing
 
 The repository's `docs/theme_template` is a working theme: a message template,
-page and chrome stylesheets, and a `settings.json` with the built-in Chat
-screen plus one tab of the theme's own settings. Zip the contents so
+page and chrome stylesheets, and a `settings.json`. Zip the contents so
 `theme.json` is at the root and import the archive.
 
-The eye button in the editor's header shows the same page a chat uses, with a
-few sample messages. What the preview shows is what the chat will show.
+The app has no separate layout preview. To see a layout, import the theme, tap
+it in **My Themes** and open a chat.

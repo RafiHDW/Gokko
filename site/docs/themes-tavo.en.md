@@ -1,9 +1,9 @@
 ## Importing a .thm
 
 A Tavo theme is a ZIP with `theme.json` and an `assets/` folder. Gokko accepts
-it through the same **Import Theme** dialog as its own presets. The result is
-an ordinary Gokko preset: it appears in the list, can be edited, exported and
-shared like any other theme.
+it through the same import as its own themes. The result is an ordinary Gokko
+theme: it appears in **My Themes** and can be exported and shared like any
+other.
 
 The import maps the parts Tavo and Gokko have in common:
 
@@ -26,8 +26,8 @@ names as aliases next to its own, then sorts the rules by what they can reach:
 - Rules that reach the text inside a message, such as `.tavo-message-content p`
   or `q::after`, go to each message's shadow root. The user/character
   distinction is kept with `:host(.user)` and `:host(.char)`.
-- Composer rules go to the chrome stylesheet, where the input surface, field
-  and send button carry the matching `.tavo-composer-*` aliases.
+- Composer rules go to the chrome stylesheet. The app draws the composer itself,
+  so they do not change it.
 
 A few Tavo constructs have a direct Gokko equivalent:
 
@@ -50,5 +50,5 @@ as a normal chat with the colours, fonts and CSS it carries.
 
 A converted theme will not always be pixel-identical: the two apps arrange
 avatars, headers and message parts differently. The CSS is kept as a starting
-point: colours and chat settings can be adjusted in the Gokko editor, while the
-layout and CSS are edited in the exported JSON and imported again.
+point: the background and text can be adjusted under **Customize** and **Chat
+text**, while the rest is edited in the exported JSON and imported again.
