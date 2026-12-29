@@ -736,6 +736,62 @@ void main() {
     });
   });
 
+  group('uninstall and the settings every copy shares', () {
+    for (final id in ['stable', 'nightly']) {
+      for (final deleteData in [false, true]) {
+        test('$id, ${deleteData ? 'with' : 'without'} its data', () async {
+          final system = FakeSystem(tmp.path);
+          final engine = SetupEngine(system, channel: Channel(id));
+          final payload = File(p.join(tmp.path, 'glaze.zip'))
+            ..writeAsBytesSync(makeZip({'Gokko.exe': utf8.encode('new')}));
+          await engine.install(
+            payload: payload,
+            package: null,
+            desktopShortcut: false,
+            listener: RecordingListener(),
+          );
+          File at(String folder, String name) =>
+              File(p.join(system.appData, folder, name))
+                ..createSync(recursive: true)
+                ..writeAsStringSync('$folder $name');
+          final own = id == 'stable' ? 'Gokko' : 'Gokko-dev';
+          final other = id == 'stable' ? 'Gokko-dev' : 'Gokko';
+          final legacy = id == 'stable' ? 'Glaze-R' : 'Glaze-R-nightly';
+          final library = [
+            at(own, 'glaze.db'),
+            at(own, p.join('avatars', 'a.png')),
+            at(legacy, 'glaze.db'),
+          ];
+          final kept = [
+            at(other, 'glaze.db'),
+            at('Gokko', 'shared_preferences.json'),
+            at('Gokko', '.glaze-r-preferences-copied'),
+            // Copied from by a build that has not started since the rename.
+            at('Glaze-R', 'shared_preferences.json'),
+          ];
+          final before = [for (final f in kept) f.readAsStringSync()];
+
+          await engine.uninstall(
+            deleteData: deleteData,
+            listener: RecordingListener(),
+          );
+          for (final f in library) {
+            expect(f.existsSync(), !deleteData, reason: f.path);
+          }
+          // Only a folder that holds shared files outlives its data.
+          expect(
+            Directory(p.join(system.appData, own)).existsSync(),
+            !deleteData || id == 'stable',
+          );
+          for (final f in kept) {
+            expect(f.existsSync(), isTrue, reason: f.path);
+          }
+          expect([for (final f in kept) f.readAsStringSync()], before);
+        });
+      }
+    }
+  });
+
   test('arguments', () {
     final update = SetupArgs.parse([
       '--update',

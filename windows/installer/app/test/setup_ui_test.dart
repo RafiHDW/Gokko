@@ -123,6 +123,30 @@ void main() {
     expect(c.deleteData, isTrue);
   });
 
+  for (final language in SetupLanguage.values) {
+    testWidgets('deleting data says what stays, in ${language.name}', (
+      tester,
+    ) async {
+      final system = S.of;
+      S.of = S(language);
+      addTearDown(() => S.of = system);
+      final c = SetupController(
+        args: const SetupArgs(demo: true, mode: SetupMode.uninstall),
+        engine: DemoEngine(pace: 0),
+      );
+      await c.load();
+      await pumpSetup(tester, c, disableAnimations: true);
+      c.setDeleteData(true);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(S.of.deleteDataHint(c.paths!.dataDir)), findsOneWidget);
+      c
+        ..phase = SetupPhase.done
+        ..onStep(SetupStep.finish);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(S.of.removedData), findsOneWidget);
+    });
+  }
+
   testWidgets('every page fits in Chinese', (tester) async {
     final system = S.of;
     S.of = const S(SetupLanguage.zh);

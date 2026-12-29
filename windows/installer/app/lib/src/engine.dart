@@ -16,6 +16,12 @@ const _profile = '$_appExe.WebView2';
 const _legacyExe = 'Glaze-R.exe';
 const _legacyProfile = '$_legacyExe.WebView2';
 
+/// What stable, dev and portable copies share: the preferences, and the
+/// marker that keeps the app from copying older ones over them. Both sit in
+/// stable's data folder. The names are those in the app's
+/// lib/core/services/data_folder_migration.dart.
+const _sharedFiles = {'shared_preferences.json', '.glaze-r-preferences-copied'};
+
 /// The steps a run goes through, in the order the window lists them.
 enum SetupStep { close, files, shortcuts, data, finish }
 
@@ -377,17 +383,15 @@ class SetupEngine {
 
     if (deleteData) {
       listener.onStep(SetupStep.data);
-      for (final dir in [
-        paths.dataDir,
-        paths.legacyDataDir,
-        paths.webViewProfile,
-        paths.legacyWebViewProfile,
-      ]) {
+      for (final dir in [paths.dataDir, paths.legacyDataDir]) {
+        listener.onDetail(dir);
+        await _deleteChannelData(Directory(dir));
+      }
+      for (final dir in [paths.webViewProfile, paths.legacyWebViewProfile]) {
         listener.onDetail(dir);
         final d = Directory(dir);
         if (await d.exists()) await d.delete(recursive: true);
       }
-      // Stable, nightly and portable copies share preferences. Keep them.
       listener.onProgress(0.95);
     }
 
@@ -412,6 +416,21 @@ class SetupEngine {
       ],
     );
     listener.onProgress(1);
+  }
+
+  /// Empties a data folder except for [_sharedFiles], and removes it when
+  /// none of those are in it.
+  Future<void> _deleteChannelData(Directory dir) async {
+    if (!await dir.exists()) return;
+    var keep = false;
+    for (final entry in await dir.list(followLinks: false).toList()) {
+      if (entry is File && _sharedFiles.contains(p.basename(entry.path))) {
+        keep = true;
+      } else {
+        await entry.delete(recursive: true);
+      }
+    }
+    if (!keep) await dir.delete();
   }
 
   /// A shortcut path an earlier install recorded; empty means it made none.
