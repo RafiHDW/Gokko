@@ -21,6 +21,7 @@ import '../../../shared/widgets/sheet_view.dart';
 import '../compat/tavo/tavo_hub.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
+import '../providers/plugin_dock_provider.dart';
 import '../providers/plugin_hub_provider.dart';
 import '../providers/plugin_library_provider.dart';
 import '../services/plugin_compatibility.dart';
@@ -206,6 +207,20 @@ List<Widget> pluginListGroups(BuildContext context, WidgetRef ref) {
           items: [
             for (final x in plugins)
               _PluginRow(key: ValueKey(x.id), plugin: x, name: name(x)),
+          ],
+        ),
+      ),
+    if (plugins.where((x) => x.hasChatPanels).length > 1)
+      QuietMenuGroups(
+        child: MenuGroup(
+          header: 'plugins_dock'.tr(),
+          items: [
+            MenuSwitchItem(
+              label: 'plugins_dock_gather'.tr(),
+              description: 'plugins_dock_gather_hint'.tr(),
+              value: ref.watch(pluginDockProvider),
+              onChanged: ref.read(pluginDockProvider.notifier).set,
+            ),
           ],
         ),
       ),

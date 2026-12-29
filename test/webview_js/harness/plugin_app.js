@@ -251,9 +251,13 @@
     return {
       layer: full.layer,
       owner: full.owner,
+      dock: full.dock,
+      dockLook: full.dockLook,
       plugins: (full.plugins || []).map(function (p) {
         return {
           pluginId: p.pluginId,
+          name: p.name,
+          dock: p.dock,
           policy: policyFor(p),
           onePage: isOnePage(p),
           hasMain: typeof p.main === 'string' && p.main !== '',

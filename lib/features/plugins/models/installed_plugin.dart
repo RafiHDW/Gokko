@@ -72,6 +72,7 @@ class InstalledPlugin {
     this.blockedHosts = const {},
     this.localNetwork = false,
     this.linkHosts = const {},
+    this.docked = true,
     this.hubSlug,
     this.hubDeclined = false,
     this.foundInCode = const {},
@@ -114,6 +115,14 @@ class InstalledPlugin {
   /// Hosts the user decided on when the plugin wanted to open a link there:
   /// true opens links without asking, false never opens them.
   final Map<String, bool> linkHosts;
+
+  /// Whether its floating buttons go into the shared plugin button
+  /// (`pluginDockProvider`); off, they stay where the plugin puts them.
+  final bool docked;
+
+  /// Whether it draws over the chat, where its floating buttons are.
+  bool get hasChatPanels =>
+      manifest.panels.any((x) => x.placement == PluginPanelPlacement.chat);
 
   /// Followed Hub page, either from a Hub install or explicit opt-in.
   final String? hubSlug;
@@ -200,6 +209,7 @@ class InstalledPlugin {
     Set<String>? blockedHosts,
     bool? localNetwork,
     Map<String, bool>? linkHosts,
+    bool? docked,
     int? dataRevision,
     bool? suspended,
     String? hubSlug,
@@ -218,6 +228,7 @@ class InstalledPlugin {
     blockedHosts: blockedHosts ?? this.blockedHosts,
     localNetwork: localNetwork ?? this.localNetwork,
     linkHosts: linkHosts ?? this.linkHosts,
+    docked: docked ?? this.docked,
     hubSlug: hubSlug ?? this.hubSlug,
     hubDeclined: hubDeclined ?? this.hubDeclined,
     foundInCode: foundInCode,
@@ -266,6 +277,7 @@ class InstalledPlugin {
     'blockedHosts': blockedHosts.toList(),
     'localNetwork': localNetwork,
     if (linkHosts.isNotEmpty) kPluginLinkHostsKey: linkHosts,
+    if (!docked) 'dock': false,
     'hub': ?hubSlug,
     if (hubDeclined) 'hubDeclined': true,
     if (review.isNotEmpty) kPluginReviewKey: review.toJson(),

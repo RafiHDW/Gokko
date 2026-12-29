@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,8 @@ import '../../../core/plugins/plugin_hooks.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
+import '../../../shared/theme/app_colors.dart';
+import '../../../shared/theme/ui_scale.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../chat/bridge/chat_bridge_controller.dart';
 import '../../chat/bridge/chat_bridge_registry.dart';
@@ -19,6 +22,7 @@ import '../../chat/chat_state.dart';
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
+import '../providers/plugin_dock_provider.dart';
 import '../providers/plugin_library_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import 'api/chats_api.dart';
@@ -79,6 +83,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
   String? _messagesKey;
   String? _locale;
 
+  Map<String, Object?> _dockLook = const {};
+
   /// What `chat:updated` compares: the open chat's settings as last sent.
   String? _chatSignature;
 
@@ -111,6 +117,27 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
       unawaited(_pushLocalization());
     }
     _locale = locale;
+    final look = _look(context);
+    if (!mapEquals(_dockLook, look)) {
+      _dockLook = look;
+      _pushDock();
+    }
+  }
+
+  /// The shared plugin button in the app's colours, corners and language.
+  static Map<String, Object?> _look(BuildContext context) => {
+    'surface': _css(context.cs.surfaceContainerHigh),
+    'text': _css(context.cs.onSurface),
+    'accent': _css(context.cs.primary),
+    'radius': context.glazeBorderRadius(kGlazeCardRadius).topLeft.x,
+    'windowRadius': context.glazeBorderRadius(kGlazeSheetRadius).topLeft.x,
+    'name': 'plugins_title'.tr(),
+    'still': MediaQuery.disableAnimationsOf(context),
+  };
+
+  static String _css(Color color) {
+    final argb = color.withValues(alpha: 1).toARGB32();
+    return '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   }
 
   @override
@@ -270,6 +297,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
                 pluginVariableScope(plugin.manifest.compat, scope),
                 sessionId,
               ),
+        dock: ref.read(pluginDockProvider),
+        dockLook: _dockLook,
       );
     }
 
@@ -302,6 +331,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
     _running = {for (final x in plugins) x.id: _keyOf(x)};
     _hooks.register(widget.charId, runtime);
     _registry.state = runtime;
+    // Switched while the frames were being set up.
+    _pushDock();
     final state = ref.read(chatProvider(widget.charId)).value;
     final session = state?.session;
     _sessionId = session?.id;
@@ -441,6 +472,9 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
       for (final plugin in ref.read(enabledPluginsProvider))
         {
           'pluginId': plugin.id,
+          'name': plugin
+              .localizer(locale)
+              .resolve(plugin.manifest.name, fallback: plugin.id),
           'i18n': plugin.catalogs.isEmpty
               ? null
               : plugin.localizer(locale).runtimeSnapshot(),
@@ -451,6 +485,17 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
         },
     ]);
   }
+
+  void _pushDock() => _runtime?.setDock(
+    enabled: ref.read(pluginDockProvider),
+    out: _undocked(ref.read(enabledPluginsProvider)),
+    look: _dockLook,
+  );
+
+  static List<String> _undocked(List<InstalledPlugin>? plugins) => [
+    for (final x in plugins ?? const <InstalledPlugin>[])
+      if (!x.docked) x.id,
+  ];
 
   void _pushMessages(ChatState? state) {
     final runtime = _runtime;
@@ -665,8 +710,13 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
       if (!identical(prev, next)) unawaited(_restart());
     });
     ref.listen(enabledPluginsProvider, (prev, next) {
-      if (_runtimeKey(prev) != _runtimeKey(next)) _onPlugins();
+      if (_runtimeKey(prev) != _runtimeKey(next)) {
+        _onPlugins();
+      } else if (!listEquals(_undocked(prev), _undocked(next))) {
+        _pushDock();
+      }
     });
+    ref.listen(pluginDockProvider, (_, _) => _pushDock());
     ref.listen(
       chatProvider(widget.charId),
       (_, next) => _onChatState(next.value),
