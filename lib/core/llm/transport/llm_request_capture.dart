@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'chat_transport_request.dart';
+import 'extra_request_parameters.dart';
 import 'llm_capture_context.dart';
 
 abstract interface class LlmRequestCaptureSink {
@@ -105,10 +106,42 @@ class LlmRequestCapture {
         'messages': sanitizer.sanitize(request.messages),
         if (request.tools != null) 'toolCount': request.tools!.length,
         if (request.toolChoice != null) 'toolChoice': request.toolChoice,
+        'extraRequestParameters': ?_extraParameters(request),
       }),
       truncated: sanitizer.truncated,
     );
   }
+
+  /// The user's extra request parameters as they land in the body, so the
+  /// Requests view can show them. What looks like a credential keeps its name
+  /// but not its value, at any depth: a capture never holds a secret.
+  static Map<String, dynamic>? _extraParameters(ChatTransportRequest request) {
+    final extra = <String, dynamic>{};
+    applyExtraRequestParameters(extra, request.extraRequestParameters);
+    return extra.isEmpty
+        ? null
+        : _maskCredentials(extra) as Map<String, dynamic>;
+  }
+
+  static final _credentialKey = RegExp(
+    r'key|token|secret|passw|auth|cookie',
+    caseSensitive: false,
+  );
+
+  static Object? _maskCredentials(Object? value) => switch (value) {
+    final Map<dynamic, dynamic> map => <String, dynamic>{
+      for (final MapEntry(:key, :value) in map.entries)
+        // A number or a switch is no secret: `max_completion_tokens`.
+        '$key':
+            value is! num && value is! bool && _credentialKey.hasMatch('$key')
+            ? '***'
+            : _maskCredentials(value),
+    },
+    final List<dynamic> list => [
+      for (final item in list) _maskCredentials(item),
+    ],
+    _ => value,
+  };
 
   /// Records a call that does not go through a [ChatTransport] — image
   /// generation and embeddings talk to their own endpoints over Dio, so the
