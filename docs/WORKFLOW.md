@@ -52,7 +52,8 @@ Open the PR against `RafiHDW/Gokko:main`. Use whatever is at hand: the `gh` CLI 
 ## CI gate
 
 `.github/workflows/ci.yml` runs on every PR into `main`:
-`flutter analyze`, `flutter test`, and the WebView render suite
+`flutter analyze`, a compile of the stable channel (everything else compiles the
+dev one), `flutter test`, and the WebView render suite
 (`test/webview_js` — Node + Playwright, no Flutter). A red check means the PR
 is not merged — no exceptions, no "it works on my machine". Branch protection
 on `main` requires the `CI passed` job, which fails unless every other job
