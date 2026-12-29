@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../core/state/db_provider.dart';
 import '../../core/state/shared_prefs_provider.dart';
 import 'image_gen_settings.dart';
+import 'picture_file.dart';
 
 /// The background drawn for one chat.
 @immutable
@@ -56,7 +57,6 @@ final sceneBackgroundPathProvider = Provider.family<String?, String?>((
 class SceneBackgroundsNotifier
     extends AsyncNotifier<Map<String, SceneBackground>> {
   static const indexKey = 'gz_scene_backgrounds';
-  static const _folder = 'generated';
 
   /// Chats that keep their background, the most recently drawn ones.
   static const maxChats = 100;
@@ -66,7 +66,7 @@ class SceneBackgroundsNotifier
     final prefs = await ref.watch(sharedPreferencesProvider.future);
     final images = await ref.watch(imageStorageProvider.future);
     String? path(Object? name) => name is String && name.isNotEmpty
-        ? p.join(images.baseDir, _folder, p.basename(name))
+        ? p.join(images.baseDir, pictureFolder, p.basename(name))
         : null;
     final result = <String, SceneBackground>{};
     try {
@@ -93,12 +93,7 @@ class SceneBackgroundsNotifier
     await future;
     final images = await ref.read(imageStorageProvider.future);
     final path = p.normalize(
-      await images.saveBytes(
-        bytes,
-        _folder,
-        'scene_${DateTime.now().microsecondsSinceEpoch}',
-        'png',
-      ),
+      p.join(images.baseDir, await storePicture(ref, bytes, 'scene')),
     );
     final next = {...?state.value};
     // Taken out first, so the newest is always last.

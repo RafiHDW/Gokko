@@ -1,6 +1,7 @@
 import '../../db/app_db.dart';
 import '../credentials/credential_filter.dart';
 import '../credentials/secret_box.dart';
+import '../credentials/secret_prefs.dart';
 
 /// Everything a "To share" backup leaves out: provider keys, catalog and
 /// cloud logins, credentials inside settings, and what plugins saved.
@@ -91,7 +92,7 @@ abstract final class BackupSecrets {
   static bool dropsPref(String key) =>
       _dropPrefs.contains(key) ||
       _dropPrefixes.any(key.startsWith) ||
-      key == 'gz_embedding_key' ||
+      SecretPrefs.logins.contains(key) ||
       CredentialFilter.isSecretField(key) ||
       RegExp(r'_(?:token|secret|cookie|password)s?$').hasMatch(key);
 

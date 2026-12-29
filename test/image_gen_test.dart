@@ -4,20 +4,28 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
+import 'package:glaze_flutter/core/state/character_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/utils/image_tag_markup.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_message_mapper.dart';
+import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/image_gen/drawing_pictures_provider.dart';
+import 'package:glaze_flutter/features/image_gen/image_connection.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
+import 'package:glaze_flutter/features/image_gen/image_service.dart';
 import 'package:glaze_flutter/features/image_gen/message_pictures.dart';
 import 'package:glaze_flutter/features/image_gen/scene_backgrounds_provider.dart';
+import 'package:glaze_flutter/features/image_gen/services/clients/image_client.dart';
+import 'package:glaze_flutter/features/image_gen/services/clients/swarm_client.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
 import 'package:glaze_flutter/features/image_gen/services/scene_prompt.dart';
-import 'package:glaze_flutter/features/image_gen/services/swarm_client.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:image/image.dart' as img;
+
+import 'helpers/fake_image_server.dart';
 import 'helpers/fake_swarm_server.dart';
 import 'helpers/live_chat.dart';
 
@@ -52,12 +60,12 @@ void main() {
 
   group('SwarmClient', () {
     late FakeSwarmServer swarm;
-    late ImageGenSettings settings;
+    late ImageConnection connection;
 
     setUp(() async {
       HttpOverrides.global = null;
       swarm = await FakeSwarmServer.start();
-      settings = ImageGenSettings(
+      connection = ImageConnection.of(ImageService.swarm).copyWith(
         endpoint: '${swarm.endpoint}/',
         model: 'anima/turbo.safetensors',
         steps: 8,
@@ -65,15 +73,14 @@ void main() {
     });
     tearDown(() => swarm.stop());
 
-    Future<List<int>> draw({CancelToken? cancelToken}) => SwarmClient().draw(
-      settings,
-      session: 's1',
-      prompt: 'old library',
-      negativePrompt: '',
-      width: 1216,
-      height: 832,
-      cancelToken: cancelToken,
-    );
+    Future<List<int>> draw({CancelToken? cancelToken}) =>
+        SwarmClient(connection).draw(
+          const ImageRequest(
+            prompt: 'old library',
+            shape: ImageShape.landscape,
+          ),
+          cancelToken: cancelToken,
+        );
 
     test('draws with the chosen settings and fetches the file', () async {
       expect(await draw(), FakeSwarmServer.picture);
@@ -91,10 +98,10 @@ void main() {
     });
 
     test('lists models and signs in with the token', () async {
-      settings = settings.copyWith(token: 'abc');
-      expect(await SwarmClient().listModels(settings), [
-        'anima/turbo.safetensors',
-        'other.safetensors',
+      connection = connection.copyWith(key: 'abc');
+      expect(await SwarmClient(connection).listModels(), [
+        (id: 'anima/turbo.safetensors', name: null),
+        (id: 'other.safetensors', name: null),
       ]);
       expect(swarm.calls.last.cookie, 'swarm_token=abc');
     });
@@ -104,7 +111,7 @@ void main() {
       await expectLater(
         draw(),
         throwsA(
-          isA<SwarmException>().having(
+          isA<ImageServiceException>().having(
             (e) => e.message,
             'message',
             'No backends available',
@@ -285,13 +292,6 @@ void main() {
     });
   });
 
-  test('the token is kept out of the plain settings', () async {
-    SharedPreferences.setMockInitialValues({});
-    final json = const ImageGenSettings(token: 'secret').toJson();
-    expect(jsonEncode(json), isNot(contains('secret')));
-    expect(ImageGenSettings.fromJson(json, token: 'secret').token, 'secret');
-  });
-
   group('in a chat', () {
     late FakeSwarmServer swarm;
     late LiveChat chat;
@@ -321,12 +321,14 @@ void main() {
         chat.container
             .read(imageGenSettingsProvider.notifier)
             .change(
-              (s) => s.copyWith(
-                endpoint: swarm.endpoint,
-                model: 'anima',
-                backgrounds: backgrounds,
-                replyPictures: replies,
-              ),
+              (s) => s
+                  .copyWith(backgrounds: backgrounds, replyPictures: replies)
+                  .connecting(
+                    s.connection.copyWith(
+                      endpoint: swarm.endpoint,
+                      model: 'anima',
+                    ),
+                  ),
             );
 
     /// Lets the model answer its [nth] request with [answer].
@@ -509,7 +511,7 @@ void main() {
       await configure(backgrounds: true);
       await chat.container
           .read(imageGenSettingsProvider.notifier)
-          .change((s) => s.copyWith(endpoint: 'http://127.0.0.1:1'));
+          .connect((c) => c.copyWith(endpoint: 'http://127.0.0.1:1'));
       await service().afterReply('c', chat.state.session, 'm0');
       expect(chat.model.requests, isEmpty);
 
@@ -522,6 +524,172 @@ void main() {
       }
       await service().afterReply('c', chat.state.session, 'm0');
       expect(chat.model.requests, hasLength(ImageGenService.maxFailures));
+    });
+
+    group('drawn by a service that costs money', () {
+      late FakeImageServer paid;
+
+      setUp(() async {
+        paid = await FakeImageServer.start();
+        paid.answer = (call) => call.method == 'GET'
+            ? (200, {'data': <Object>[]})
+            : (
+                200,
+                {
+                  'data': [
+                    {'b64_json': FakeImageServer.picture64},
+                  ],
+                },
+              );
+      });
+      tearDown(() => paid.stop());
+
+      const both = '[IMG:GEN:$_marker]\n\n[IMG:GEN:1boy, garden]';
+      final twice = _marked.copyWith(content: both, swipes: [both]);
+
+      Future<void> configure({
+        bool backgrounds = false,
+        bool replies = false,
+        bool avatar = false,
+        String model = 'gpt-image-2.6-flare',
+      }) => chat.container
+          .read(imageGenSettingsProvider.notifier)
+          .change(
+            (s) => s
+                .copyWith(
+                  service: ImageService.custom,
+                  backgrounds: backgrounds,
+                  replyPictures: replies,
+                  sendAvatar: avatar,
+                )
+                .connecting(
+                  s
+                      .connectionOf(ImageService.custom)
+                      .copyWith(
+                        endpoint: paid.endpoint,
+                        key: 'sk-secret',
+                        model: model,
+                      ),
+                ),
+          );
+
+      /// The chat with [message] in the place of its only reply.
+      Future<ChatSession> replied(ChatMessage message) async {
+        final session = chat.state.session!.copyWith(messages: [message]);
+        await chat.container.read(chatRepoProvider).put(session);
+        chat.container.invalidate(chatProvider('c'));
+        await chat.container.read(chatProvider('c').future);
+        return session;
+      }
+
+      test('one picture per reply, however many are marked', () async {
+        await configure(replies: true);
+        final session = await replied(twice);
+        await service().afterReply('c', session, 'm0');
+        expect(paid.to('/generations'), hasLength(1));
+        final pictures = MessagePictures.of(
+          chat.state.messages.single,
+          place: _marker,
+        );
+        // Named after what came back.
+        expect(pictures.items.single.path, endsWith('.jpg'));
+
+        // The other one only when the reader asks.
+        await service().drawPicture('c', 'm0');
+        expect(paid.to('/generations'), hasLength(2));
+        expect(paid.calls.last.json['prompt'], '1boy, garden');
+      });
+
+      test('a new background takes the place of the picture', () async {
+        await configure(backgrounds: true, replies: true);
+        final session = await replied(twice);
+        service().expect(session, 'm0');
+        final run = service().afterReply('c', session, 'm0');
+        await answer({'changed': true, 'background': 'library'});
+        await run;
+        expect(
+          paid.to('/generations').single.json['prompt'],
+          'library, scenery, no humans',
+        );
+        expect(background(), endsWith('.jpg'));
+        expect(
+          MessagePictures.missing(chat.state.messages.single),
+          hasLength(2),
+        );
+        expect(chat.container.read(drawingPicturesProvider), isEmpty);
+      });
+
+      test('in the same scene the picture is drawn', () async {
+        await configure(backgrounds: true, replies: true);
+        final session = await replied(twice);
+        final run = service().afterReply('c', session, 'm0');
+        await answer({'changed': false});
+        await run;
+        expect(paid.to('/generations').single.json['prompt'], _marker);
+        expect(background(), isNull);
+      });
+
+      test('a refused key costs no model request', () async {
+        await configure(backgrounds: true);
+        paid.answer = (_) => (401, const {});
+        await service().afterReply('c', chat.state.session, 'm0');
+        expect(chat.model.requests, isEmpty);
+        expect(paid.to('/generations'), isEmpty);
+      });
+
+      test('a newer reply hangs up on the older drawing', () async {
+        await configure(replies: true);
+        final session = await replied(_marked);
+        paid.hold = Completer();
+        final older = service().afterReply('c', session, 'm0');
+        await chat.until(() => paid.calls.isNotEmpty);
+        final newer = service().afterReply('c', session, 'm0');
+        await older;
+        paid.hold!.complete();
+        await newer;
+        expect(
+          MessagePictures.of(chat.state.messages.single, place: _marker).items,
+          hasLength(1),
+        );
+      });
+
+      test('the avatar goes with pictures, never with backgrounds', () async {
+        final portrait = File('${data.path}/mirelle.png')
+          ..writeAsBytesSync(img.encodePng(img.Image(width: 8, height: 8)));
+        await chat.container
+            .read(characterRepoProvider)
+            .put(
+              Character(
+                id: 'c',
+                name: 'Mirelle',
+                currentSessionIndex: 0,
+                avatarPath: portrait.path,
+              ),
+            );
+        chat.container.invalidate(charactersProvider);
+        await chat.container.read(charactersProvider.future);
+        final session = await replied(_marked);
+
+        await configure(replies: true);
+        await service().afterReply('c', session, 'm0');
+        expect(paid.to('/edits'), isEmpty);
+
+        await configure(avatar: true);
+        await service().drawPicture('c', 'm0', place: _marker);
+        expect(paid.to('/edits').single.text, contains('Mirelle looks like'));
+
+        // A model that cannot look at pictures still draws.
+        await configure(avatar: true, model: 'dall-e-3');
+        await service().drawPicture('c', 'm0', place: _marker);
+        expect(paid.to('/edits'), hasLength(1));
+
+        await configure(avatar: true, backgrounds: true);
+        final run = service().afterReply('c', session, 'm0');
+        await answer({'changed': true, 'background': 'library'});
+        await run;
+        expect(paid.to('/edits'), hasLength(1));
+        expect(background(), isNotNull);
+      });
     });
   });
 }

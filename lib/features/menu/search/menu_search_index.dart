@@ -70,6 +70,11 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
       keywords: const [
         'image generation',
         'swarmui',
+        'openai',
+        'gpt-image',
+        'gemini',
+        'google',
+        'nano banana',
         'anima',
         'background',
         'draw',
