@@ -68,6 +68,9 @@ class PluginFrames {
   PluginFrameDocuments _documents = const PluginFrameDocuments(sdk: '');
   bool _relay = false;
 
+  /// The shared plugin button, for the page that lays it out.
+  Map<String, Object?> _dock = const {};
+
   /// Kinds of events plugins without the permission asked for, each once.
   final _subscriptions = <String>{};
 
@@ -80,6 +83,7 @@ class PluginFrames {
   void start(Map<String, Object?> payload, {required bool relay}) {
     stop();
     _relay = relay;
+    _dock = {'dock': payload['dock'], 'dockLook': payload['dockLook']};
     final compat = payload['compat'];
     _documents = PluginFrameDocuments(
       sdk: '${payload['sdk'] ?? ''}',
@@ -128,12 +132,15 @@ class PluginFrames {
   /// [only]: just these plugins, for a page that runs the others already.
   Map<String, Object?> pageSetup(String layer, {Set<String>? only}) => {
     'layer': layer,
+    ..._dock,
     'order': _plugins.keys.toList(),
     'plugins': [
       for (final p in _plugins.values)
         if (only == null || only.contains(p['pluginId']))
           {
             'pluginId': p['pluginId'],
+            'name': p['name'],
+            'dock': p['dock'],
             'policy': PluginFrameDocuments.policyFor(p),
             'onePage': PluginFrameDocuments.isOnePage(p),
             'hasMain': _hasMain(p),

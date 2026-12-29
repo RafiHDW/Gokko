@@ -18,6 +18,7 @@ import '../../../shared/widgets/tab_slide_switcher.dart';
 import '../compat/tavo/tavo_hub.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_settings_schema.dart';
+import '../providers/plugin_dock_provider.dart';
 import '../providers/plugin_history_provider.dart';
 import '../providers/plugin_hub_provider.dart';
 import '../providers/plugin_library_provider.dart';
@@ -224,6 +225,15 @@ class _PluginDetailScreenState extends ConsumerState<PluginDetailScreen> {
                 .read(pluginLibraryProvider.notifier)
                 .setEnabled(plugin.id, v),
           ),
+          if (plugin.hasChatPanels && ref.watch(pluginDockProvider))
+            MenuSwitchItem(
+              label: 'plugins_dock_member'.tr(),
+              description: 'plugins_dock_member_hint'.tr(),
+              value: plugin.docked,
+              onChanged: (v) => ref
+                  .read(pluginLibraryProvider.notifier)
+                  .setDocked(plugin.id, v),
+            ),
           if (plugin.review.isNotEmpty) _reviewItem(plugin),
           if (plugin.hubSlug case final slug?)
             MenuItem(

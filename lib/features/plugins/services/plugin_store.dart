@@ -202,6 +202,7 @@ class PluginStore {
             }
           : const {},
       hubDeclined: record['hubDeclined'] == true,
+      docked: record['dock'] != false,
       hubSlug: record['hub'] is String ? record['hub'] as String : null,
       foundInCode: await _foundInCode(dir, manifest),
       hostsFoundInCode: await _hostsFoundInCode(dir, manifest),
@@ -496,6 +497,7 @@ class PluginStore {
           : const <String>[],
       'localNetwork': networkKept && existing['localNetwork'] == true,
       kPluginLinkHostsKey: ?existing?[kPluginLinkHostsKey],
+      if (existing?['dock'] == false) 'dock': false,
       'hub': ?(hubSlug ?? existing?['hub']),
       if (hubSlug == null && existing?['hubDeclined'] == true)
         'hubDeclined': true,

@@ -76,19 +76,29 @@ class PluginFixture {
     String version = '1.0.0',
     List<String> permissions = const ['network'],
     List<String> hosts = const ['api.notes.io'],
+    String id = 'com.example.notes',
+    String name = 'Field Notes',
+    bool overChat = false,
   }) => readPluginPackage(
     zip({
       'plugin.json': jsonEncode({
         'format': 1,
-        'id': 'com.example.notes',
-        'name': 'Field Notes',
+        'id': id,
+        'name': name,
         'version': version,
         'main': 'main.js',
         'author': 'Example',
         'permissions': permissions,
         'hosts': hosts,
+        if (overChat)
+          'contributes': {
+            'panels': [
+              {'id': 'button', 'placement': 'chat', 'src': 'button.html'},
+            ],
+          },
       }),
       'main.js': '',
+      'button.html': '<button>Open</button>',
     }),
   );
 

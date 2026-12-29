@@ -35,6 +35,8 @@ class PluginRuntimePayloadBuilder {
       String scope,
     )
     readVars,
+    bool dock = true,
+    Map<String, Object?> dockLook = const {},
   }) async {
     final entries = <Map<String, Object?>>[];
     for (final plugin in plugins) {
@@ -57,6 +59,12 @@ class PluginRuntimePayloadBuilder {
       'compat': compatSources,
       'plugins': entries,
       'rtcToken': chatWebViewRtcToken,
+      // Two or more plugin buttons floating over the chat are gathered under
+      // one button that opens them in a window (plugin_host.js, the dock),
+      // unless the user switched that off.
+      'dock': dock,
+      // Its colours, corners and name, from the app's theme.
+      'dockLook': dockLook,
     };
   }
 
@@ -89,6 +97,10 @@ class PluginRuntimePayloadBuilder {
     final files = PluginFileStore(dataDir: store.dataDir(plugin.id));
     return {
       'pluginId': plugin.id,
+      // Names its button in the dock's window.
+      'name': localizer.resolve(manifest.name, fallback: plugin.id),
+      // false: its buttons stay out of the dock.
+      'dock': plugin.docked,
       'compat': manifest.compat,
       // Where the frames load from; null when packages are not served, and
       // the frames are made inline.

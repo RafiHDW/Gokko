@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/features/plugins/compat/tavo/tavo_hub.dart';
+import 'package:glaze_flutter/features/plugins/providers/plugin_dock_provider.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_hub_provider.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/plugins/screens/plugin_access_review.dart';
@@ -17,7 +19,10 @@ void main() {
   setUpAll(setUpK8);
 
   late PluginFixture fx;
-  setUp(() => fx = PluginFixture.create());
+  setUp(() {
+    fx = PluginFixture.create();
+    SharedPreferences.setMockInitialValues({});
+  });
   tearDown(() => fx.dispose());
 
   final overrides = [
@@ -182,6 +187,74 @@ void main() {
       expect(find.text('Uninstall'), findsOneWidget);
       await preview('plugin-data-$tag');
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  /// Two plugins that show a button over the chat.
+  Future<void> seedButtons(WidgetTester tester) => tester.runAsync(() async {
+    await fx.store.install(PluginFixture.native(overChat: true));
+    await fx.store.install(
+      PluginFixture.native(
+        id: 'com.example.dice',
+        name: 'Dice Table',
+        overChat: true,
+      ),
+    );
+  });
+
+  testWidgets('one plugin with a button has nothing to gather', (tester) async {
+    await tester.runAsync(
+      () => fx.store.install(PluginFixture.native(overChat: true)),
+    );
+    await pumpK8(
+      tester,
+      const PluginsScreen(),
+      overrides: [...fx.overrides, ...overrides],
+    );
+    await waitFor(tester, find.text('Field Notes'));
+    expect(find.text('Gather plugin buttons'), findsNothing);
+  });
+
+  for (final brightness in Brightness.values) {
+    final look = brightness.name;
+    testWidgets('gathering the buttons is switched for all $look', (
+      tester,
+    ) async {
+      await seedButtons(tester);
+      await pumpK8(
+        tester,
+        const PluginsScreen(),
+        size: const Size(390, 844),
+        brightness: brightness,
+        overrides: [...fx.overrides, ...overrides],
+      );
+      await waitFor(tester, find.text('Gather plugin buttons'));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PluginsScreen)),
+      );
+      expect(container.read(pluginDockProvider), isTrue);
+      await preview('plugin-dock-list-$look');
+      await tapText(tester, 'Gather plugin buttons');
+      expect(container.read(pluginDockProvider), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('one plugin is kept out on its page $look', (tester) async {
+      await seedButtons(tester);
+      await pumpK8(
+        tester,
+        const PluginDetailScreen(pluginId: 'com.example.dice'),
+        size: const Size(390, 844),
+        brightness: brightness,
+        overrides: [...fx.overrides, ...overrides],
+      );
+      await waitFor(tester, find.text('In the shared button'));
+      await preview('plugin-dock-detail-$look');
+      await tapText(tester, 'In the shared button');
+      await tester.runAsync(() async {
+        expect((await fx.reload('com.example.dice')).docked, isFalse);
+        expect((await fx.reload('com.example.notes')).docked, isTrue);
+      });
     });
   }
 

@@ -1610,6 +1610,47 @@ taller or wider than that band keeps the off edge on screen; only a panel
 covering the whole viewport is left alone, to within a pixel: `innerWidth` is
 rounded, the layout on a fractional screen width is not.
 
+**The plugin button dock.** With the payload's `dock: true` (the user's switch,
+`pluginDockProvider`, on by default) and two or more floating buttons across
+the chat panels, the host gathers them under one button of its own,
+AssistiveTouch-like, drawn in the app's colours, corners and language (the
+payload's `dockLook`): it rests on a side edge between the status bar and the
+composer, is dragged to either edge (its place kept in `localStorage`,
+`glaze.pluginDock`) and fades when left alone. A tap opens a window next to it
+with each button in a cell, named after its plugin (the payload entry's
+`name`). The buttons stay in their frames: the SDK (`dockFloaters`) finds them
+— a box 16–96 px a side and no more than 3:1 that floats: fixed, or absolute in
+the page or in a see-through full-page layer (`pointer-events: none`), the way
+Tavo plugins hang theirs; looked for up to 8 levels deep but never inside a
+window of the plugin's own (a fixed box taking taps, bigger than a button). A
+floating holder that lets taps through or has no size (Tavo plugins keep the
+button and the window it opens in one, Manyteller and the Pusya plugins among
+them) is not docked itself: the outermost button-sized boxes taking taps in it
+are, floating or right in it, so the window beside them stays shown. A button
+that shows a window inside itself is left alone until the window closes. A
+floating strip of 2–6 button-sized children (a column at the edge) gives each
+child a cell and is hidden itself (`data-glaze-docked-bar`); a button moved out
+of a transformed box is measured once placed and corrected.
+`data-glaze-dock="off"` keeps one out, `"on"` takes one up to 200 px — and
+reports `floaters`; the host answers each frame with `dock` `off` / `closed` /
+`open` and, open, the centre and scale of each of its buttons' cells. Closed, a
+button is see-through and takes no taps; open, a stylesheet keyed on
+`data-glaze-docked` lays it over its cell without touching the plugin's own
+styles, and its moves are held back so its own drag handlers see a tap. That
+tap (`dockPick`), a tap outside the window or Escape closes it. A plugin the
+user took out of the dock (`InstalledPlugin.docked`, `dock: false` on its
+payload entry) keeps its buttons where it puts them. Both choices, and a change
+of theme, reach a running chat through `setDock`, without restarting the
+frames. The dock counts the plugins that have shown a button since their frames
+started, not only the buttons of the moment: a plugin hiding its button while
+its window is open does not drop the others back on the screen. With no button
+left to hold, the dock's own hides until one returns. While the dock is on, the
+SDK looks at a change before it is painted (at most every 120 ms, or at once
+when a docked button was removed). The window and its backdrop sit under the
+panel frames, the button over them (in the top layer where panels are); in the
+plugin layer the button, or the whole page while the window is open, is a hole,
+and the open dock clips every frame to its boxes.
+
 **Hooks.** `PluginChatHost` (wraps the chat screen) starts the runtime once the
 chat bridge is published and registers a `PluginHookRunner` in
 `pluginHookRegistryProvider`; core chat code only sees that port.
