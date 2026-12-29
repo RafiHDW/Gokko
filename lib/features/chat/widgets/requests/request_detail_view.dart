@@ -191,6 +191,15 @@ class _RequestDetailViewState extends ConsumerState<RequestDetailView> {
       for (final key in _paramKeys)
         if (request[key] != null)
           InspectorParam(label: key, value: '${request[key]}'),
+      // The user's extra request parameters, as sent; a nested value is shown
+      // as the JSON it went out as.
+      if (request['extraRequestParameters']
+          case final Map<dynamic, dynamic> extra)
+        for (final MapEntry(:key, :value) in extra.entries)
+          InspectorParam(
+            label: '$key',
+            value: value is Map || value is List ? jsonEncode(value) : '$value',
+          ),
       if (capture.row.protocol != null)
         InspectorParam(label: 'protocol', value: '${capture.row.protocol}'),
       if (capture.row.attempt != null)

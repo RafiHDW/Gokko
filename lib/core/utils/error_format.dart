@@ -275,9 +275,10 @@ bool _carriesImagePart(Object? data, [int depth = 0]) {
 /// and the reporter had no way to tell it from the server being down.
 ///
 /// The `Location` header is the answer the server actually gave, so it is
-/// quoted rather than guessed at. Following it automatically is the one thing
-/// not done here: the request carries the account's API key, and a redirect may
-/// point at another host.
+/// quoted rather than guessed at. LLM transports already follow a 307/308 that
+/// stays on the same server (`SameOriginRedirectInterceptor`); what reaches
+/// here is a 301/302, a redirect to another host — which must not receive the
+/// account's API key — or one that kept redirecting.
 String _redirectHint(int? code, Response<dynamic> response) {
   if (code != 301 && code != 302 && code != 307 && code != 308) return '';
   final hint = '\n${'error_endpoint_redirect'.tr()}';
@@ -364,11 +365,40 @@ String? _extractApiMessage(dynamic data) {
   if (msg is String && msg.trim().isNotEmpty) return _clamp(msg);
   final detail = data['detail'];
   if (detail is String && detail.trim().isNotEmpty) return _clamp(detail);
+  final validation = _validationMessage(detail);
+  if (validation != null) return validation;
   // A JSON object in none of the known shapes describes the failure to a
   // machine, not to a person — server instance ids, challenge configs, lease
   // flags. The localized status description says more than any of it, so
   // nothing is added to it.
   return null;
+}
+
+/// How many refused fields are named before the rest are left out.
+const _maxValidationErrors = 3;
+
+/// The refused fields of a FastAPI validation error, one per line.
+///
+/// A 422 from such a server (Naistera among them) carries a list:
+/// `{"detail": [{"loc": ["body", "prompt"], "msg": "Field required"}]}`.
+/// Only `loc` and `msg` are read. Each entry may also echo the refused value
+/// as `input`, which can be the whole prompt or a base64 picture.
+String? _validationMessage(Object? detail) {
+  if (detail is! List) return null;
+  final lines = <String>{};
+  for (final entry in detail) {
+    if (entry is! Map) continue;
+    final msg = entry['msg'];
+    if (msg is! String || msg.trim().isEmpty) continue;
+    final loc = entry['loc'];
+    // The leading "body" names the part of the request, not a field.
+    final path = loc is List
+        ? (loc.isNotEmpty && loc.first == 'body' ? loc.skip(1) : loc).join('.')
+        : '';
+    lines.add(path.isEmpty ? msg.trim() : '$path: ${msg.trim()}');
+    if (lines.length == _maxValidationErrors) break;
+  }
+  return lines.isEmpty ? null : _clamp(lines.join('\n'));
 }
 
 /// [body] decoded, when it is a JSON object or array.
