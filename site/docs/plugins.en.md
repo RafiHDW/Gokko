@@ -64,7 +64,7 @@ Zip the two files (the files themselves, not the folder they are in) and rename 
 
 ## Installing and testing
 
-In Gokko open **Tools → Plugins → Import plugin** and pick the file. Gokko shows the permissions the plugin asks for; switch on the ones it needs. Open a chat: the action appears in the Tools tab of the chat drawer (the button next to the message box). The same tab has a **Plugins** card that opens the plugin list without leaving the chat.
+In Gokko open **More → Plugins → Import plugin** and pick the file. Gokko shows the permissions the plugin asks for; switch on the ones it needs. Open a chat: the action appears in the Tools tab of the chat drawer (the button next to the message box). The same tab has a **Plugins** card that opens the plugin list without leaving the chat.
 
 To update the plugin, raise `version` and import the file again. The plugin keeps its data and the permissions the user gave it; new permissions arrive switched off. A package with the same `id` but another `author` is installed as a new plugin and does not get the old one's data.
 
@@ -72,7 +72,7 @@ The **Data** tab of the plugin's page and the plugin's menu in the list have **E
 
 What helps while developing:
 
-- The plugin's page in **Tools → Plugins** is split into tabs, picked from the menu under the header: **Info**, **Permissions** (the permissions, the network log and the request history: what the plugin asked for and whether it was allowed), the plugin's settings and **Data**. Switching a plugin on or off and uninstalling it are in the plugin list.
+- The plugin's page in **More → Plugins** is split into tabs, picked from the menu under the header: **Info**, **Permissions** (the permissions, the network log and the request history: what the plugin asked for and whether it was allowed), the plugin's settings and **Data**. Switching a plugin on or off and uninstalling it are in the plugin list.
 - Requests a plugin sends (`gokko.generate`, `gokko.net.fetch`, `fetch` in its frames) show in the chat's Prompt Inspector, on the Requests tab.
 - A refused call rejects with an error whose `code` is `permission_denied`, and the user sees a notice once.
 

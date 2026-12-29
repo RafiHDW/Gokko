@@ -109,7 +109,7 @@ A file handler turns an attached file into text for the message. For example, it
 
 ## Settings
 
-`settings` describes a form on the plugin's page in **Tools → Plugins**. Gokko draws it, stores the values and passes them to the plugin. Fields are shown in the order they are listed, all on one **Settings** tab, unless the plugin splits them into [tabs](#plugins-manifest/tabs).
+`settings` describes a form on the plugin's page in **More → Plugins**. Gokko draws it, stores the values and passes them to the plugin. Fields are shown in the order they are listed, all on one **Settings** tab, unless the plugin splits them into [tabs](#plugins-manifest/tabs).
 
 ```json
 "settings": [

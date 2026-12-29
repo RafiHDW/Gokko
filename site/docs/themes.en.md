@@ -11,7 +11,7 @@ from the internet when a theme is applied.
 
 ## Make a theme in the app
 
-1. Open **Menu → Settings → Appearance → Theme Presets**.
+1. Open **More → Appearance → Theme Presets**.
 2. Tap **New Theme**. The editor opens on the theme you just created.
 3. **General** holds the app palette, background, fonts, corners and effects.
 4. **Chat** holds the chat font, bubble colours, reply colours, avatars and
