@@ -321,7 +321,7 @@ Map<String, dynamic> _normalizePreset(Map<String, dynamic> json) {
     n['blocks'] = [
       for (final block in n['blocks'] as List)
         block is Map
-            ? <String, dynamic>{'sendEmptyBlock': true, ...block}
+            ? <String, dynamic>{'sendEmptyBlock': true, ...block.cast()}
             : block,
     ];
   }
