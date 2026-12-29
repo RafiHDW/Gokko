@@ -95,6 +95,9 @@ class ImageConnection {
 
   bool get takesNegative => imageTakesNegative(api, model);
 
+  /// Whether everyone in a picture is described apart from the scene.
+  bool get takesCharacters => api == ImageApi.novelAi && isNovelAi4(model);
+
   bool get takesModel => _asksFor('model');
   bool get takesSteps => api.runsModels && _asksFor('steps');
   bool get takesCfgScale => api.runsModels && _asksFor('scale');

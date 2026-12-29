@@ -212,10 +212,6 @@ class ImageHttp {
         // A web page: refused below.
       }
     }
-    return data is T
-        ? data
-        : throw const ImageServiceException(
-            'This address does not answer like an image service',
-          );
+    return data is T ? data : throw const ImageNotAService();
   }
 }

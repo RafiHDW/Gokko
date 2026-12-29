@@ -10,6 +10,7 @@ import '../../image_service.dart';
 import 'a1111_client.dart';
 import 'chat_client.dart';
 import 'comfy_client.dart';
+import 'custom_client.dart';
 import 'electron_hub_client.dart';
 import 'gemini_client.dart';
 import 'naistera_client.dart';
@@ -34,6 +35,8 @@ abstract interface class ImageClient {
     ImageApi.swarm => SwarmClient(connection),
     ImageApi.comfy => ComfyClient(connection),
     ImageApi.a1111 => A1111Client(connection),
+    ImageApi.openai when connection.service == ImageService.custom =>
+      CustomClient(connection),
     ImageApi.openai => OpenAiClient(connection),
     ImageApi.gemini => GeminiClient(connection),
     ImageApi.novelAi => NovelAiClient(connection),
@@ -138,4 +141,11 @@ class ImageServiceException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// An answer that is no JSON, such as the web page of a site that has nothing
+/// at this address.
+class ImageNotAService extends ImageServiceException {
+  const ImageNotAService()
+    : super('This address does not answer like an image service');
 }

@@ -92,14 +92,17 @@ abstract final class ScenePrompt {
     story: _story(messages, character, persona),
   );
 
-  /// Asks for a picture of the last of [messages].
+  /// Asks for a picture of the last of [messages], with everyone described
+  /// [apart] from the scene.
   static List<Map<String, String>> picture({
     required List<ChatMessage> messages,
+    bool apart = false,
     Character? character,
     Persona? persona,
   }) => _request(
     rules:
-        '"picture": the most visual moment of the last message. $pictureRule',
+        '"picture": the most visual moment of the last message. $pictureRule'
+        '${apart ? ' $charactersRule' : ''}',
     example: {
       'picture':
           '1girl, solo, long silver hair, green eyes, black coat, reading by '
