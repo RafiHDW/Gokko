@@ -361,21 +361,19 @@ lib/
 │   │   ├── shell_screen.dart         # Bottom nav shell (GoRouter StatefulNavigationShell)
 │   │   ├── nav_height_provider.dart  # navHeightProvider: nav bar height for layout
 │   │   ├── shell_header_provider.dart
-│   │   └── desktop/                  # Desktop three-column layout (≥768px wide, landscape on tablets)
-│   │       ├── desktop_shell.dart    # Shell wrapper; left/center/right columns
-│   │       ├── desktop_layout_provider.dart
-│   │       ├── desktop_left_sidebar.dart  # Chat list + nav (replaces bottom nav)
-│   │       ├── desktop_right_sidebar.dart # Tools / MagicDrawer
-│   │       ├── desktop_window_view.dart     # Floating windows (non-modal) + switcher dock
-│   │       ├── desktop_floating_provider.dart # Window manager: per-window stack, z-order, geometry
-│   │       ├── desktop_window_geometry.dart   # Move/resize math + drag/resize widgets
-│   │       ├── desktop_glossary_popup.dart
-│   │       └── workspace/            # Rebuilt layout: sidebar + one header. Off unless built with
-│   │                                 # --dart-define=GOKKO_NEW_DESKTOP=true (newDesktopLayoutProvider)
-│   │                                 # Desktop windows dock there as pages (docked_pages.dart) instead
-│   │                                 # of floating: beside a list, beside the chat, or over the page
-│   │                                 # and showGlazeSheet opens in place (page_in_place.dart), except for
-│   │                                 # quick picks marked windowDialog
+│   │   └── desktop/                  # Desktop layout (≥720px wide on a computer, tablets held sideways)
+│   │       ├── desktop_shell.dart    # Sidebar + page; Ctrl+K, Ctrl+W, Escape, Android back
+│   │       ├── desktop_layout_provider.dart  # When the desktop layout is used
+│   │       ├── app_title_bar.dart    # Window buttons over the layout (Windows, custom title bar)
+│   │       ├── desktop_window_chrome.dart    # Frame of the centred dialogs
+│   │       └── workspace/
+│   │           ├── side_nav*.dart    # Left sidebar: tabs, recent chats, Settings
+│   │           ├── workspace_main.dart       # The page under its one header, and what is docked by it
+│   │           ├── docked_pages_provider.dart # Pages opened from a page; openDocked, goOrDock
+│   │           ├── docked_place.dart # Where they go: beside a list, beside the chat, or over the page
+│   │           ├── page_in_place.dart # What showGlazeSheet opens on desktop, except quick picks
+│   │           │                     # marked windowDialog
+│   │           └── chat_*.dart       # The centred chat and its tools
 │   ├── theme/                        # ThemePreset, storage, provider, fonts, app_colors, app_theme
 │   ├── utils/
 │   │   └── color_utils.dart

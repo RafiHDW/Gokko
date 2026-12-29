@@ -3,19 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../shared/theme/app_colors.dart';
 import 'action_glyph.dart';
 
-/// Height of a list row, and of a row of the desktop strip the list shrinks to
-/// when a card is opened (see [MagicDrawerStripIcon.height]): equal, so every
-/// icon stays where the list drew it.
+/// Height of a list row.
 const double kMagicDrawerRowHeight = 52;
 
-/// Left inset of a list row's icon. The same as the gap the desktop strip
-/// leaves around its 28px icon in a 64px rail, so a card's icon stays put when
-/// opening it shrinks the list down to the strip.
+/// Left inset of a list row's icon.
 const double _kRowIconInset = 18;
-
-/// Below this a row is only passing through: the desktop sidebar is sliding
-/// open or shut, and there is no room for a label beside the icon yet.
-const double _kRowLabelMinWidth = 88;
 
 /// The ink a drawer card's marks, tints and rules are mixed from.
 Color magicDrawerInk(BuildContext context) =>
@@ -26,8 +18,8 @@ Color magicDrawerInk(BuildContext context) =>
 /// Width of the accent along a row's left edge in edit mode.
 const double _kEditAccentWidth = 2;
 
-/// One card of the chat drawer as a full-width list row — the desktop right
-/// sidebar's layout, Vue's `.magic-drawer-sidebar .magic-item`.
+/// One card of the chat drawer as a full-width list row — the tools beside
+/// the desktop chat.
 ///
 /// A tinted 28px square with the card's mark, then its label over its status,
 /// on a hairline bottom rule. [trailing] takes edit mode's badge, inline at the
@@ -107,8 +99,8 @@ class _MagicDrawerListRowState extends State<MagicDrawerListRow> {
         onTapCancel: () => setState(() => _pressed = false),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          // A fixed height with the content centred, as in a strip row, so the
-          // icon's place does not depend on whether the card has a status line.
+          // A fixed height with the content centred, so the icon's place does not
+          // depend on whether the card has a status line.
           height: kMagicDrawerRowHeight,
           alignment: Alignment.centerLeft,
           // The edit accent's width comes off the inset, and the accent is
@@ -132,65 +124,61 @@ class _MagicDrawerListRowState extends State<MagicDrawerListRow> {
               bottom: BorderSide(color: ink.withValues(alpha: 0.05)),
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: ink.withValues(alpha: widget.muted ? 0.05 : 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ActionGlyph(
-                    icon: widget.icon,
-                    glyph: widget.glyph,
-                    file: widget.iconFile,
-                    size: 18,
-                    color: ink.withValues(alpha: widget.muted ? 0.6 : 0.8),
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: ink.withValues(alpha: widget.muted ? 0.05 : 0.1),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                if (constraints.maxWidth >= _kRowLabelMinWidth) ...[
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: context.cs.onSurface,
-                            height: 1.2,
-                          ),
-                        ),
-                        if (status != null) ...[
-                          const SizedBox(height: 2),
-                          MagicStatusLine(
-                            text: status,
-                            icon: widget.statusIcon,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: context.cs.onSurfaceVariant,
-                              height: 1.2,
-                            ),
-                          ),
-                        ],
-                      ],
+                child: ActionGlyph(
+                  icon: widget.icon,
+                  glyph: widget.glyph,
+                  file: widget.iconFile,
+                  size: 18,
+                  color: ink.withValues(alpha: widget.muted ? 0.6 : 0.8),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: context.cs.onSurface,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                  if (widget.trailing != null) ...[
-                    const SizedBox(width: 8),
-                    widget.trailing!,
+                    if (status != null) ...[
+                      const SizedBox(height: 2),
+                      MagicStatusLine(
+                        text: status,
+                        icon: widget.statusIcon,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.cs.onSurfaceVariant,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
+              ),
+              if (widget.trailing != null) ...[
+                const SizedBox(width: 8),
+                widget.trailing!,
               ],
-            ),
+            ],
           ),
         ),
       ),

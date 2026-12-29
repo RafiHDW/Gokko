@@ -1,6 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/shell/header_scroll_hider.dart';
@@ -16,11 +15,7 @@ import 'chat_history_provider.dart';
 import 'chat_history_selection_provider.dart';
 
 class ChatHistoryScreen extends ConsumerStatefulWidget {
-  /// When true, renders an inline search bar and skips shell-header integration.
-  /// Used by the desktop left sidebar.
-  final bool embedded;
-  final String? activeId;
-  const ChatHistoryScreen({super.key, this.embedded = false, this.activeId});
+  const ChatHistoryScreen({super.key});
 
   @override
   ConsumerState<ChatHistoryScreen> createState() => _ChatHistoryScreenState();
@@ -32,27 +27,25 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 
   final FocusNode _searchFocus = FocusNode();
   bool _searchExpanded = false;
-  ShellHeaderRegistry? _registry;
   final HeaderScrollHider _headerScrollHider = HeaderScrollHider();
   final ScrollController _scrollController = ScrollController();
 
-  // Cached so [dispose] can clear the selection without reading `ref`.
-  ChatHistorySelectionNotifier? _selectionNotifier;
+  // Cached so [dispose] can use them without reading `ref`.
+  late final ShellHeaderRegistry _registry;
+  late final ChatHistorySelectionNotifier _selectionNotifier;
 
   @override
   void initState() {
     super.initState();
-    if (!widget.embedded) {
-      _registry = ref.read(shellHeaderProvider.notifier);
-      _selectionNotifier = ref.read(chatHistorySelectionProvider.notifier);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _registry?.publish(this, kDialogsBranchIndex, _shellHeader());
-        // The hidden flag is branch-scoped and outlives this screen, so a list
-        // left scrolled down would re-open with its header still slid away.
-        _showHeader();
-      });
-    }
+    _registry = ref.read(shellHeaderProvider.notifier);
+    _selectionNotifier = ref.read(chatHistorySelectionProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _registry.publish(this, kDialogsBranchIndex, _shellHeader());
+      // The hidden flag is branch-scoped and outlives this screen, so a list
+      // left scrolled down would re-open with its header still slid away.
+      _showHeader();
+    });
   }
 
   Locale? _headerLocale;
@@ -72,8 +65,8 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   }
 
   void _refreshShellHeader() {
-    if (widget.embedded || !mounted) return;
-    _registry?.publish(this, kDialogsBranchIndex, _shellHeader());
+    if (!mounted) return;
+    _registry.publish(this, kDialogsBranchIndex, _shellHeader());
   }
 
   /// Slides the shell header out of view while scrolling down the list and back
@@ -108,13 +101,11 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     // The selection bar lives in the header this screen publishes, so a
     // selection that outlived the screen would have no way back out.
     final selection = _selectionNotifier;
-    WidgetsBinding.instance.addPostFrameCallback((_) => selection?.clear());
-    if (!widget.embedded) {
-      final registry = _registry;
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => registry?.remove(this),
-      );
-    }
+    final registry = _registry;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      selection.clear();
+      registry.remove(this);
+    });
     super.dispose();
   }
 
@@ -215,12 +206,6 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.embedded
-        ? _buildEmbedded(context)
-        : _buildFullScreen(context);
-  }
-
-  Widget _buildFullScreen(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top + 56;
     final bottomPad = ref.watch(navHeightProvider) + 8;
 
@@ -278,78 +263,6 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
           onNotification: _onScrollNotification,
           child: body,
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmbedded(BuildContext context) {
-    // The search field is pointless without anything to search: hide it while
-    // the list is empty (and until it has loaded).
-    final hasChats = ref.watch(
-      chatHistoryProvider.select((async) => async.value?.isNotEmpty ?? false),
-    );
-    return Material(
-      type: MaterialType.transparency,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final strip = box.maxWidth < 120;
-          return Column(
-            children: [
-              if ((hasChats || _searchQuery.isNotEmpty) && !strip)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                  child: Focus(
-                    onKeyEvent: (_, event) {
-                      if (event is KeyDownEvent &&
-                          event.logicalKey == LogicalKeyboardKey.escape) {
-                        _clearSearch();
-                        _searchFocus.unfocus();
-                        return KeyEventResult.handled;
-                      }
-                      return KeyEventResult.ignored;
-                    },
-                    child: TextField(
-                      controller: _searchCtrl,
-                      focusNode: _searchFocus,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      textInputAction: TextInputAction.search,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: 'search_dialogs'.tr(),
-                        prefixIcon: box.maxWidth < 200
-                            ? null
-                            : const Icon(Icons.search_rounded, size: 18),
-                        suffixIcon: _searchQuery.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: MaterialLocalizations.of(
-                                  context,
-                                ).clearButtonTooltip,
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                onPressed: _clearSearch,
-                              ),
-                        filled: true,
-                        fillColor: context.cs.surfaceContainerHighest,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: ChatHistoryList(
-                  controller: _scrollController,
-                  embedded: true,
-                  activeId: widget.activeId,
-                  searchQuery: strip ? '' : _searchQuery,
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

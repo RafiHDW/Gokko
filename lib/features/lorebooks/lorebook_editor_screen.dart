@@ -11,9 +11,9 @@ import '../../core/state/lorebook_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/theme/app_colors.dart';
@@ -42,14 +42,13 @@ import 'widgets/lorebook_try_sheet.dart';
 enum _View { entries, settings, editEntry }
 
 /// Opens lorebook [lorebookId]'s editor from outside the Lorebooks list: on
-/// desktop in a floating window of its own (opening one already open brings it
-/// to the front), elsewhere as a sheet.
+/// desktop as a docked page, elsewhere as a sheet.
 Future<void> openLorebookEditor(BuildContext context, String lorebookId) async {
   final view = Uri(
     path: 'lorebook-editor',
     queryParameters: {'id': lorebookId},
   ).toString();
-  if (floatOnDesktop(context, view)) return;
+  if (openDocked(context, view)) return;
   await showGlazeSheet<void>(
     context: context,
     useRootNavigator: true,

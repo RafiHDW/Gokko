@@ -1145,7 +1145,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         widget.isGenerating ||
         widget.isGeneratingImage ||
         widget.isPostGenRunning;
-    // The panel whose pencil this is sits in the desktop right sidebar.
+    // The panel whose pencil this is stands beside the desktop chat.
     final editing =
         isDesktopLayout(context) && ref.watch(chatDrawerEditingProvider);
 
@@ -1174,7 +1174,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             // Dropped while the column is squeezed below what the two buttons
-            // need — a desktop sidebar sliding over the chat passes through it.
+            // need, which a desktop window being resized passes through.
             if (constraints.maxWidth >= _attachButtonMinRowWidth)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),

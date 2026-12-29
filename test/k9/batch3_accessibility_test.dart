@@ -17,7 +17,6 @@ import 'package:glaze_flutter/features/character_list/widgets/detail_action_row.
 import 'package:glaze_flutter/features/character_list/widgets/detail_description.dart';
 import 'package:glaze_flutter/features/character_list/widgets/detail_prompts.dart';
 import 'package:glaze_flutter/features/character_list/widgets/empty_state.dart';
-import 'package:glaze_flutter/features/character_list/widgets/library_search_field.dart';
 import 'package:glaze_flutter/features/chat/chat_search_delegate.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_header.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_header_search.dart';
@@ -85,15 +84,15 @@ Widget _wrap({
 }
 
 Character _sampleCharacter() => Character(
-      id: 'char-1',
-      name: 'Lyra Vance',
-      description: 'A seasoned harbour cartographer.',
-      personality: 'Wry, observant, calm under pressure.',
-      scenario: 'Dusk along the amber lantern pier.',
-      firstMes: 'The tide turns early tonight.',
-      alternateGreetings: const ['Keep your voice down by the docks.'],
-      createdAt: 1700000000000,
-    );
+  id: 'char-1',
+  name: 'Lyra Vance',
+  description: 'A seasoned harbour cartographer.',
+  personality: 'Wry, observant, calm under pressure.',
+  scenario: 'Dusk along the amber lantern pier.',
+  firstMes: 'The tide turns early tonight.',
+  alternateGreetings: const ['Keep your voice down by the docks.'],
+  createdAt: 1700000000000,
+);
 
 void main() {
   setUpAll(() async {
@@ -246,9 +245,7 @@ void main() {
           expect(avatarTaps, 1);
 
           // Info accessible name must be a single announcement, not duplicated.
-          final infoSemantics = tester.getSemantics(
-            find.byType(InkWell).last,
-          );
+          final infoSemantics = tester.getSemantics(find.byType(InkWell).last);
           expect(infoSemantics.label, 'Lyra Vance, Harbour Watch');
         } finally {
           handle.dispose();
@@ -303,7 +300,6 @@ void main() {
                       left: 0,
                       right: 0,
                       child: ChatPageHeader(
-                        desktop: false,
                         blurViaWebView: false,
                         onBack: () {},
                         flat: flat,
@@ -325,11 +321,9 @@ void main() {
                             Icons.description_outlined,
                             Icons.cloud_outlined,
                           ])
-                            ChatHeaderSwitchPill(
+                            ChatHeaderIconButton(
                               icon: icon,
-                              label: 'Settings',
                               tooltip: 'Settings',
-                              iconOnly: true,
                               flat: flat,
                               onTap: () {},
                             ),
@@ -355,10 +349,15 @@ void main() {
               infoNode.getSemanticsData().hasAction(SemanticsAction.tap),
               isTrue,
             );
-            await tester.tap(find.bySemanticsLabel('Lyra Vance, Harbour Watch'));
+            await tester.tap(
+              find.bySemanticsLabel('Lyra Vance, Harbour Watch'),
+            );
             await tester.pump();
             expect(infoTaps, 1);
-            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
           }
         } finally {
           handle.dispose();
@@ -582,9 +581,8 @@ void main() {
                     search: searchDelegate,
                     charId: 'char-1',
                     flat: false,
-                    headerBuilder: (toggle) => Row(
-                      children: [const Text('Chat'), toggle],
-                    ),
+                    headerBuilder: (toggle) =>
+                        Row(children: [const Text('Chat'), toggle]),
                   ),
                   SizedBox(
                     height: 160,
@@ -664,15 +662,8 @@ void main() {
     );
 
     testWidgets(
-      'DetailActionRow, LibrarySearchStrip, PillTabStrip, and ListControls fit 320dp and 1.4x/2.0x text without overflow',
+      'DetailActionRow, PillTabStrip, and ListControls fit 320dp and 1.4x/2.0x text without overflow',
       (tester) async {
-        final searchCtrl = TextEditingController(text: 'Lyra');
-        final searchFocus = FocusNode();
-        addTearDown(() {
-          searchCtrl.dispose();
-          searchFocus.dispose();
-        });
-
         for (final (width, textScale, previewName) in [
           (320.0, 1.0, 'batch3-320-ru-actions'),
           (320.0, 1.4, null),
@@ -690,13 +681,6 @@ void main() {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    LibrarySearchStrip(
-                      controller: searchCtrl,
-                      focusNode: searchFocus,
-                      onChanged: (_) {},
-                      onClear: () {},
-                    ),
-                    const SizedBox(height: 12),
                     DetailActionRow(
                       actions: [
                         DetailAction(
@@ -769,16 +753,6 @@ void main() {
             );
           }
 
-          // LibrarySearchStrip clear button has a tooltip.
-          final clearBtn = tester.widget<IconButton>(
-            find.descendant(
-              of: find.byType(LibrarySearchStrip),
-              matching: find.byType(IconButton),
-            ),
-          );
-          expect(clearBtn.tooltip, isNotNull);
-          expect(clearBtn.tooltip, isNotEmpty);
-
           if (previewName != null) {
             await _capturePreview(previewName);
           }
@@ -812,7 +786,11 @@ void main() {
 
         await tester.pumpWidget(
           _wrap(
-            child: const GlazeAppBar(title: 'Glass', showBack: true, flat: false),
+            child: const GlazeAppBar(
+              title: 'Glass',
+              showBack: true,
+              flat: false,
+            ),
           ),
         );
         await tester.pump();

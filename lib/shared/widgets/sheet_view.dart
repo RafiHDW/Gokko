@@ -7,10 +7,9 @@ import '../theme/surface_colors.dart';
 import '../theme/theme_preset.dart';
 import '../theme/theme_provider.dart';
 import '../theme/ui_scale.dart';
-import '../shell/desktop/desktop_floating_provider.dart'
+import '../shell/desktop/workspace/docked_pages_provider.dart'
     show isDockedHeaderBranch;
 import '../shell/desktop/desktop_layout_provider.dart';
-import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../shell/nav_height_provider.dart';
 import '../shell/shell_header_provider.dart';
 import '../shell/title_bar_header.dart';
@@ -94,7 +93,7 @@ class SheetView extends ConsumerStatefulWidget {
   final double? collapsedFraction;
   final bool fitContent;
 
-  /// Centers the body vertically in a desktop floating window a [fitContent]
+  /// Centers the body vertically in a desktop frame a [fitContent]
   /// body would otherwise pack against the top of, leaving the rest of the
   /// frame empty. A short, self-contained screen (the backup sheet) reads as
   /// balanced only when that leftover space is split above and below it.
@@ -193,25 +192,23 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// (only when presented as a fullscreen route, not a modal bottom sheet).
   int? _suppressedBranch;
 
-  /// Whether the host already draws a title bar around this sheet — the
-  /// desktop floating window. Then the sheet's own app-bar row (back button,
+  /// Whether the host already draws a title row around this sheet: a
+  /// docked page, a sheet window or the desktop page header. Then the sheet's own app-bar row (back button,
   /// title, actions) would be a second header inside the frame, so it is
-  /// handed to the window's title bar instead of being drawn here.
+  /// handed to the host instead of being drawn here.
   bool _hostDrawsChrome = false;
 
-  /// A page in the desktop middle column under the app's own title bar, which
+  /// A page in the desktop middle column under the desktop page header, which
   /// draws this sheet's title row (see [TitleBarHeaderScope]).
   bool _inTitleBar = false;
 
-  /// Inside a desktop window with a title bar — a floating window or a sheet
-  /// window. Its glass is then this sheet's background, as it is behind
-  /// Settings, instead of a fill or the app background of its own.
+  /// Inside a host that draws the title row: a docked page or a sheet window.
+  /// The host's surface is then this sheet's background, instead of a fill or
+  /// the app background of its own.
   bool _inWindow = false;
 
-  /// Whether the header is drawn edge to edge with square corners, as the
-  /// desktop shell draws a tab's. True for a sheet hosted in the right
-  /// sidebar, where the inset pill of the phone layout left a floating bar
-  /// adrift in a fixed column.
+  /// Whether the header is drawn edge to edge with square corners instead of as
+  /// the phone layout's inset pill.
   bool _flushHeader = false;
 
   /// The plain app bar on the page's background: always with the app's own
@@ -220,10 +217,6 @@ class _SheetViewState extends ConsumerState<SheetView>
 
   /// Whether the app-bar row belongs to this sheet's own header.
   bool get _ownsAppBar => !_hostDrawsChrome;
-
-  /// The back step of the desktop sidebar panel this sheet is open in, which
-  /// it has claimed (see [SidebarPanelBack]); null outside a panel.
-  SidebarPanelBack? _panelBack;
 
   /// Signature of the header content last published to a chrome-drawing host,
   /// so a rebuild only republishes when something visible actually changed —
@@ -519,10 +512,6 @@ class _SheetViewState extends ConsumerState<SheetView>
         TitleBarHeaderScope.of(context);
     _inWindow = !_inModalSheet && DetachedShellHost.drawsChrome(context);
     _hostDrawsChrome = _inWindow || _inTitleBar;
-    // Hosted in the desktop right sidebar: a panel filling a fixed column, not
-    // a sheet floating over a phone screen. Its header runs edge to edge with
-    // square corners there, the way the desktop shell paints a tab's header —
-    // the inset pill was left over from the phone layout.
     _flat = widget.flatHeader || context.surfaces.usesGlazePalette;
     _flushHeader =
         !_inModalSheet &&
@@ -544,9 +533,8 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// for the branch it lives in. A modal bottom sheet leaves the host screen's
   /// header visible behind it and must not suppress.
   void _syncHeaderSuppression() {
-    // A sheet hosted in the desktop sidebar or floating window belongs to no
-    // branch — suppressing "the current route's" branch there would hide the
-    // header of the unrelated screen in the middle column.
+    // A sheet in a docked page belongs to no branch — suppressing "the current
+    // route's" branch there would hide the header of the page beside it.
     final branch = _inModalSheet || DetachedShellHost.of(context) || _inTitleBar
         ? null
         : widget.shellBranchIndex ?? _branchForCurrentRoute();
@@ -565,13 +553,13 @@ class _SheetViewState extends ConsumerState<SheetView>
     });
   }
 
-  /// Hands the header to a host that draws its own title bar (the desktop
-  /// floating window), so the window shows this sheet's title and actions
-  /// while the sheet itself draws no app-bar row.
+  /// Hands the header to a host that draws the title row (a docked page or a
+  /// sheet window), so the host shows this sheet's title and actions while the
+  /// sheet itself draws no app-bar row.
   ///
   /// The claim goes under the host's pseudo-branch rather than a real shell
-  /// branch: the sheet is mounted outside the branch navigators, and the
-  /// window resolves that pseudo-branch for exactly this purpose.
+  /// branch: the sheet is mounted outside the branch navigators, and the host
+  /// resolves that pseudo-branch for exactly this purpose.
   void _publishChromeHeader() {
     // Cached for [dispose], where reading `ref` is unsafe.
     final ShellHeaderRegistry registry = ref.read(shellHeaderProvider.notifier);
@@ -584,9 +572,8 @@ class _SheetViewState extends ConsumerState<SheetView>
       );
       return;
     }
-    // Each floating window hands its own pseudo-branch down; a sheet window
-    // uses the shared one.
-    // The title bar reads the branch of the route it is at.
+    // A docked page hands its own pseudo-branch down; the workspace header reads
+    // the branch of the route it is at.
     final branch =
         DetachedShellHost.chromeBranchOf(context) ??
         (_inTitleBar
@@ -607,7 +594,7 @@ class _SheetViewState extends ConsumerState<SheetView>
           title: widget.title,
           titleWidget: widget.titleWidget,
           // Offered to hosts that walk the sheet's own navigation from their
-          // title bar (the glossary window); read live, like the actions.
+          // title bar (the glossary); read live, like the actions.
           showBack: widget.showBack,
           onBack: widget.showBack ? _onChromeBack : null,
           innerBack: _hasInnerBack ? _onChromeInnerBack : null,
@@ -654,18 +641,6 @@ class _SheetViewState extends ConsumerState<SheetView>
     if (mounted) (widget.innerBack ?? _onChromeBack)();
   }
 
-  /// Back from the strip beside the sidebar panel this sheet is open in: the
-  /// sheet's own back step, or closing the panel.
-  void _onPanelBack() {
-    if (!mounted) return;
-    final onBack = widget.onBack;
-    if (onBack != null) {
-      onBack();
-    } else {
-      SidebarPanelScope.maybeOf(context)?.onClose();
-    }
-  }
-
   void _onChromeBack() {
     if (!mounted) return;
     final onBack = widget.onBack;
@@ -709,7 +684,6 @@ class _SheetViewState extends ConsumerState<SheetView>
         (_) => registry.remove(this),
       );
     }
-    _panelBack?.release(this);
     _anim?.removeListener(_onTick);
     _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     // Hand the screen below back before going away. The route's own reverse
@@ -882,16 +856,7 @@ class _SheetViewState extends ConsumerState<SheetView>
       // pop(), not maybePop(): this runs inside the PopScope below whose
       // canPop is false whenever showBack is true. maybePop() would re-enter
       // onPopInvokedWithResult and spin an unbounded microtask loop (freeze).
-      // In a sidebar panel back closes the panel: there is no route of this
-      // sheet's own to pop, and popping would take the app's page with it.
-      final panel = SidebarPanelScope.maybeOf(context);
-      final backHandler =
-          widget.onBack ?? panel?.onClose ?? () => Navigator.of(context).pop();
-      // In a panel the back button is the strip's, beside it; it runs this
-      // sheet's back step. Claimed on every build, so it is never stale.
-      if (!identical(panel?.back, _panelBack)) _panelBack?.release(this);
-      _panelBack = panel?.back;
-      _panelBack?.claim(this, _onPanelBack);
+      final backHandler = widget.onBack ?? () => Navigator.of(context).pop();
       // When the sheet is rendered as a page route inside the Shell, the
       // GlassNavBar overlaps the body (Shell uses extendBody: true). Inject
       // its measured height into MediaQuery.padding.bottom so the body's
@@ -903,7 +868,7 @@ class _SheetViewState extends ConsumerState<SheetView>
 
       // The flat header has no surface of its own, so without a fill the body
       // scrolling behind it would show through the title.
-      final opaqueHeader = _flat && panel == null && !_inWindow;
+      final opaqueHeader = _flat && !_inWindow;
 
       final routeScaffold = Scaffold(
         backgroundColor: Colors.transparent,
@@ -951,7 +916,7 @@ class _SheetViewState extends ConsumerState<SheetView>
                         !_routeAnimating,
                     height: _hasHeader ? extraTop + 8 : 0,
                     sigma: 24,
-                    // A chrome-drawing host (a floating window) renders the
+                    // A chrome-drawing host (a docked page) renders the
                     // title row in its own title bar, leaving this sheet with no
                     // header to back — so it must not paint the scrim band.
                     tintColor: _hasHeader && !opaqueHeader
@@ -993,28 +958,26 @@ class _SheetViewState extends ConsumerState<SheetView>
                               Padding(
                                 // Where [GlazeScaffold] draws its own, so a
                                 // sheet's arrow and title line up with a page's.
-                                padding: _flat && panel == null
+                                padding: _flat
                                     ? EdgeInsetsDirectional.only(
                                         start: widget.showBack ? 4 : 16,
                                         end: 4,
                                       )
                                     : EdgeInsets.zero,
                                 child: GlazeAppBar(
-                                  flat: _flat && panel == null,
+                                  flat: _flat,
                                   title: widget.title,
                                   titleWidget: widget.titleWidget,
-                                  // A panel's back button is the strip's.
-                                  showBack: widget.showBack && panel == null,
-                                  showLeading: panel == null,
+                                  showBack: widget.showBack,
                                   onBack: widget.onBack,
                                   borderRadius: _flushHeader
                                       ? BorderRadius.zero
                                       : const BorderRadius.all(
                                           Radius.circular(20),
                                         ),
-                                  // Flush in a sidebar under the app's title bar,
-                                  // the bar's edge, the sidebar's divider and the
-                                  // window's edge already frame three sides.
+                                  // Flush under the app's title bar, the bar's
+                                  // edge and the window's already frame three
+                                  // sides.
                                   border: _flushHeader && usesCustomAppTitleBar
                                       ? Border(
                                           bottom: BorderSide(
@@ -1122,8 +1085,8 @@ class _SheetViewState extends ConsumerState<SheetView>
       return BackPopScope(
         canPop: !widget.showBack,
         onBack: backHandler,
-        // A window or a sidebar panel shows its own glass instead.
-        child: widget.showRouteBackground && !_inWindow && panel == null
+        // A host that draws the title row brings its own surface.
+        child: widget.showRouteBackground && !_inWindow
             ? GlazeBackground(child: page)
             : page,
       );

@@ -15,7 +15,7 @@ import '../../core/services/backup/library_replacement.dart';
 import '../../core/services/backup/tavo_backup_importer.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/services/onboarding_service.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/sheet_view.dart';
@@ -110,7 +110,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             _blockClose();
             return;
           }
-          if (!popDesktopWindow(context)) {
+          if (!popDockedPage(context)) {
             Navigator.of(context).pop();
           }
         },
@@ -412,7 +412,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     // On desktop Tools -> Backups, BackupScreen lives in a floating
     // DesktopWindow rather than a Navigator route; popping rootNav there
     // pops GoRouter's only shell page and blanks the app.
-    if (!popDesktopWindow(context)) {
+    if (!popDockedPage(context)) {
       final rootNav = Navigator.of(context, rootNavigator: true);
       if (rootNav.canPop()) {
         rootNav.pop();

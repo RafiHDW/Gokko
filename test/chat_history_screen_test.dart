@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:easy_localization/easy_localization.dart'
     show BuildContextEasyLocalizationExtension;
@@ -22,8 +21,6 @@ import 'package:glaze_flutter/features/chat_history/widgets/history_row.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_store.dart';
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_left_sidebar.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_resizer.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
 
 import 'helpers/character_library_fixture.dart';
@@ -381,61 +378,5 @@ void main() {
       await f.finish();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
-
-  testWidgets(
-    'desktop recents switch, search, context menu and collapse',
-    (t) async {
-      final f = await _seed(t);
-      await f.open(
-        location: '/chat/m?session=2',
-        desktop: true,
-        size: const Size(1440, 900),
-        prefs: _flat,
-      );
-      final pane = find.byType(DesktopRecentChats);
-      Finder recent(Finder item) => find.descendant(of: pane, matching: item);
-      expect(t.widget<HistoryRow>(recent(_row(2))).activeId, 'm_2');
-      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer();
-      await mouse.moveTo(t.getCenter(recent(_row(1))));
-      await t.pump();
-      await f.tap(recent(_row(1)));
-      expect(
-        f.container
-            .read(routerProvider)
-            .routeInformationProvider
-            .value
-            .uri
-            .query,
-        'session=1',
-      );
-      expect(t.widget<HistoryRow>(recent(_row(1))).activeId, 'm_1');
-      await t.tap(recent(_row(0)), buttons: kSecondaryButton);
-      await f.settle();
-      expect(find.text('Rename'), findsOneWidget);
-      await f.back();
-      await t.enterText(recent(find.byType(TextField)), 'Tide');
-      await f.settle();
-      expect(recent(_row(1)), findsNothing);
-      await t.sendKeyEvent(LogicalKeyboardKey.escape);
-      await f.settle();
-      expect(recent(_row(1)), findsOneWidget);
-      final controller = ProviderScope.containerOf(
-        t.element(pane),
-        listen: false,
-      ).read(leftSidebarControllerProvider);
-      controller.width = 64;
-      await f.settle();
-      expect(recent(find.byType(TextField)), findsNothing);
-      controller.width = 280;
-      t.view.physicalSize = const Size(800, 620);
-      await f.settle();
-      expect(pane, findsOneWidget);
-      expect(t.takeException(), isNull);
-      await mouse.removePointer();
-      await f.finish();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'desktop_popup.dart';
 import '../shell/desktop/desktop_layout_provider.dart';
-import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../../core/platform/haptics.dart';
 import '../theme/app_colors.dart';
 import '../theme/surface_colors.dart';
@@ -990,15 +989,18 @@ class _SheetSearchField extends StatelessWidget {
             duration: const Duration(milliseconds: 120),
             child: IgnorePointer(
               ignoring: !hasQuery,
-              child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-                onTap: onClear,
-                behavior: HitTestBehavior.opaque,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: context.cs.onSurfaceVariant,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: onClear,
+                  behavior: HitTestBehavior.opaque,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: context.cs.onSurfaceVariant,
+                  ),
                 ),
-              )),
+              ),
             ),
           ),
           suffixIconConstraints: const BoxConstraints(
@@ -1194,7 +1196,10 @@ class _ItemsList extends StatelessWidget {
             child: KeyedSubtree(
               key: i == scrollToIndex ? scrollTargetKey : null,
               child: centered
-                  ? _ItemButton(item: items[i], filled: i == group.indices.first)
+                  ? _ItemButton(
+                      item: items[i],
+                      filled: i == group.indices.first,
+                    )
                   : _ItemRow(item: items[i]),
             ),
           ),
@@ -1352,9 +1357,7 @@ class _ItemLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.isDestructive
-        ? context.cs.error
-        : context.cs.onSurface;
+    final color = item.isDestructive ? context.cs.error : context.cs.onSurface;
     if (item.hint != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1443,13 +1446,9 @@ class GlazeSessionRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: _buildContent(context),
     );
-    // No card and no rule. The open session is marked by its dot,
-    // and in a sidebar panel by a bar down its edge too.
+    // No card and no rule. The open session is marked by its dot and fill.
     return FlatGroupSurface(
       color: item.isActive ? context.cs.primary.withValues(alpha: 0.08) : null,
-      accent: item.isActive && inSidebarPanel(context)
-          ? context.cs.primary
-          : null,
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
         onTap: item.onTap,
@@ -1583,17 +1582,20 @@ class GlazeSessionRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
             ],
-            MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-              onTap: item.onMore,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Icon(
-                  Icons.more_vert,
-                  size: 20,
-                  color: context.cs.onSurfaceVariant,
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: item.onMore,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.more_vert,
+                    size: 20,
+                    color: context.cs.onSurfaceVariant,
+                  ),
                 ),
               ),
-            )),
+            ),
           ],
         ),
       ],
@@ -1689,9 +1691,7 @@ class _CardRowState extends State<_CardRow> {
     final item = widget.item;
     // Artwork needs a frame; anything else is a row of the sheet.
     final hasImage = item.imageUrl != null;
-    final radius = hasImage
-        ? context.glazeBorderRadius(12)
-        : BorderRadius.zero;
+    final radius = hasImage ? context.glazeBorderRadius(12) : BorderRadius.zero;
 
     final row = Semantics(
       button: true,
@@ -1713,111 +1713,114 @@ class _CardRowState extends State<_CardRow> {
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 100),
-        constraints: hasImage ? const BoxConstraints(minHeight: 160) : null,
-        decoration: BoxDecoration(
-          color: _pressed
-              ? context.cs.primary.withValues(alpha: 0.1)
-              : item.isActive
-              ? context.cs.primary.withValues(alpha: 0.12)
-              : hasImage
-              ? context.cs.surfaceContainerHighest
-              : Colors.transparent,
-          border: hasImage
-              ? Border.all(
-                  color: item.isActive
-                      ? context.cs.primary.withValues(alpha: 0.4)
-                      : context.cs.outlineVariant,
-                )
-              : null,
-          borderRadius: radius,
-          image: hasImage
-              ? DecorationImage(
-                  image: NetworkImage(item.imageUrl!),
-                  fit: BoxFit.cover,
-                )
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            if (hasImage)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.3),
-                        Colors.black.withValues(alpha: 0.8),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            if (item.isFeatured)
-              Positioned(
-                top: 10,
-                left: 12,
-                child: Text(
-                  'label_featured_preset'.tr(),
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.08 * 9,
-                    color: hasImage
-                        ? Colors.white.withValues(alpha: 0.7)
-                        : context.cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            Padding(
-              padding: hasImage
-                  ? const EdgeInsets.all(12)
-                  : const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (item.icon != null && !hasImage) ...[
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: context.cs.primary.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Icon(
-                        item.icon,
-                        size: 20,
-                        color: context.cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: _CardItemInfo(item: item, hasImage: hasImage),
-                  ),
-                  // Without a card's outline the active row needs a mark
-                  // besides its tint.
-                  if (item.isActive && !hasImage) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.check_rounded,
-                      size: 20,
-                      color: context.cs.primary,
-                    ),
-                  ],
-                  if (item.actions.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    _CardActions(actions: item.actions, hasImage: hasImage),
-                  ],
-                ],
-              ),
+            constraints: hasImage ? const BoxConstraints(minHeight: 160) : null,
+            decoration: BoxDecoration(
+              color: _pressed
+                  ? context.cs.primary.withValues(alpha: 0.1)
+                  : item.isActive
+                  ? context.cs.primary.withValues(alpha: 0.12)
+                  : hasImage
+                  ? context.cs.surfaceContainerHighest
+                  : Colors.transparent,
+              border: hasImage
+                  ? Border.all(
+                      color: item.isActive
+                          ? context.cs.primary.withValues(alpha: 0.4)
+                          : context.cs.outlineVariant,
+                    )
+                  : null,
+              borderRadius: radius,
+              image: hasImage
+                  ? DecorationImage(
+                      image: NetworkImage(item.imageUrl!),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
             ),
-          ],
-        ),
-      ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                if (hasImage)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.3),
+                            Colors.black.withValues(alpha: 0.8),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (item.isFeatured)
+                  Positioned(
+                    top: 10,
+                    left: 12,
+                    child: Text(
+                      'label_featured_preset'.tr(),
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.08 * 9,
+                        color: hasImage
+                            ? Colors.white.withValues(alpha: 0.7)
+                            : context.cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: hasImage
+                      ? const EdgeInsets.all(12)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (item.icon != null && !hasImage) ...[
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: context.cs.primary.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Icon(
+                            item.icon,
+                            size: 20,
+                            color: context.cs.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: _CardItemInfo(item: item, hasImage: hasImage),
+                      ),
+                      // Without a card's outline the active row needs a mark
+                      // besides its tint.
+                      if (item.isActive && !hasImage) ...[
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: context.cs.primary,
+                        ),
+                      ],
+                      if (item.actions.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _CardActions(actions: item.actions, hasImage: hasImage),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

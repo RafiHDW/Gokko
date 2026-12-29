@@ -76,8 +76,6 @@ class DesktopSideNav extends ConsumerWidget {
 
     return DesktopSidebarSurface(
       width: width,
-      edge: SidebarEdge.left,
-      topHighlight: false,
       animate: !MediaQuery.disableAnimationsOf(context),
       // Laid out at its final width throughout, so folding only clips it.
       child: OverflowBox(

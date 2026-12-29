@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../core/platform/battery_limit.dart';
 import '../../../core/platform/haptics.dart';
 import '../../../core/platform/system_settings.dart';
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import 'menu_search_entry.dart';
 
 /// Every row the App Settings search can find, in settings order.
@@ -35,14 +35,13 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
     icon: icon,
     keywords: keywords,
     settingId: id,
-    open: (context) => goOrFloat(
+    open: (context) => goOrDock(
       context,
       Uri(path: 'settings', queryParameters: {'highlight': id}).toString(),
       route: Uri(
         path: '/settings/app',
         queryParameters: {'highlight': id},
       ).toString(),
-      push: true,
     ),
   );
 
@@ -58,7 +57,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
     breadcrumb: [...application, 'section_appearance'.tr()],
     icon: icon,
     keywords: keywords,
-    open: (context) => goOrFloat(context, 'theme-settings', push: true),
+    open: (context) => goOrDock(context, 'theme-settings'),
   );
 
   return [
@@ -114,7 +113,7 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
         '外观',
         '主题',
       ],
-      open: (context) => goOrFloat(context, 'theme-settings', push: true),
+      open: (context) => goOrDock(context, 'theme-settings'),
     ),
     appearance('theme_title', Icons.brightness_6_outlined, const [
       'dark',

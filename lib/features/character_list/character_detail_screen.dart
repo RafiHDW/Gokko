@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/utils/external_link.dart';
 import '../../shared/utils/variant_label.dart';
@@ -213,12 +212,9 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
   /// Navigator always stacks below an imperatively opened sheet. Popping it
   /// returns to the still open profile.
   void _openEditor() {
-    // On desktop the editor is a floating window, and those sit under a
-    // modal one like this: step aside for it.
+    // On desktop the editor opens on top, and comes back here from it.
     if (isDesktopLayout(context)) {
       unawaited(openCharacterEditor(context, widget.charId));
-      // The rebuilt layout opens it on top, and comes back here from it.
-      if (!ref.read(newDesktopLayoutProvider)) Navigator.of(context).pop();
       return;
     }
     final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;

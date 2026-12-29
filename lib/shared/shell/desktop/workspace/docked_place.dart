@@ -1,8 +1,6 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'docked_pages_provider.dart';
 
-import '../desktop_floating_provider.dart';
-
-/// Where a page is docked in the rebuilt desktop layout. Each place keeps its
+/// Where a page is docked in the desktop layout. Each place keeps its
 /// own open page, so switching tabs and coming back finds it as it was.
 const kChatPlace = 'chat';
 const kSettingsPlace = 'settings';
@@ -55,14 +53,10 @@ class DockLayout {
   final double listWidth;
 }
 
-/// The page docked at a place, on top of any other still closing there.
-final dockedPageProvider = Provider.family<DesktopWindow?, String>(
-  (ref, place) => dockedAt(ref.watch(desktopWindowsProvider), place),
-);
-
-DesktopWindow? dockedAt(List<DesktopWindow> windows, String place) {
-  for (final window in windows.reversed) {
-    if (window.place == place) return window;
+/// The page docked at [place], on top of any other still closing there.
+DockedPage? dockedAt(List<DockedPage> pages, String place) {
+  for (final page in pages.reversed) {
+    if (page.place == place) return page;
   }
   return null;
 }

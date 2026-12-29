@@ -57,7 +57,7 @@ class PresetFitWarningText extends ConsumerWidget {
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: GestureDetector(
-                onTap: () => openGlossaryTerm(context, ref, 'context-size'),
+                onTap: () => openGlossaryTerm(context, 'context-size'),
                 child: Text(
                   '"${'label_context_size'.tr()}"',
                   style: style.copyWith(

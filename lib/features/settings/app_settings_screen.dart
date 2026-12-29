@@ -119,9 +119,9 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(appSettingsProvider);
-    // GlazeScaffold draws this screen's own header; inside the desktop
-    // floating window the frame supplies the title bar instead, so the space
-    // reserved for a header would be a gap.
+    // GlazeScaffold draws this screen's own header; on a docked
+    // page the frame supplies the title row instead, so the space reserved
+    // for a header would be a gap.
     final topPad = DetachedShellHost.of(context)
         ? 0.0
         : MediaQuery.of(context).padding.top + 74.0;

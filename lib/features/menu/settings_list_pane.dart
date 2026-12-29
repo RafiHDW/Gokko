@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/workspace/docked_place.dart';
 import '../../shared/shell/desktop/workspace/side_nav_item.dart';
 import '../../shared/theme/app_colors.dart';
 import 'more_groups.dart';
 
-/// More as the list column of the rebuilt desktop layout: one line per page,
+/// More as the list column of the desktop layout: one line per page,
 /// with the page that is open beside it marked.
 class SettingsListPane extends ConsumerWidget {
   const SettingsListPane({
@@ -24,9 +24,10 @@ class SettingsListPane extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(
-      dockedPageProvider(
-        kSettingsPlace,
-      ).select((page) => page == null ? null : desktopViewName(page.rootView)),
+      dockedPagesProvider.select((pages) {
+        final page = dockedAt(pages, kSettingsPlace);
+        return page == null ? null : dockedViewName(page.rootView);
+      }),
     );
     return ListView(
       controller: controller,

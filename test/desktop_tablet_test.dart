@@ -11,7 +11,6 @@ import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_editor_screen.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_list_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_layout_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/desktop_search.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_tools_pane.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/side_nav.dart';
 import 'package:glaze_flutter/shared/widgets/glass_nav_bar.dart';
@@ -73,14 +72,12 @@ void main() {
   test('only a tablet held sideways gets the sidebar', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    bool wide(Size size) => isDesktopViewportSize(size, androidTablets: true);
+    const wide = isDesktopViewportSize;
     expect(wide(_sideways), isTrue);
     expect(wide(const Size(960, 600)), isTrue);
     expect(wide(_upright), isFalse);
     expect(wide(const Size(915, 412)), isFalse);
     expect(wide(const Size(412, 915)), isFalse);
-    // The old layout leaves Android alone.
-    expect(isDesktopViewportSize(_sideways, androidTablets: false), isFalse);
   });
 
   testWidgets('turning the tablet swaps the layout and keeps the chat', (

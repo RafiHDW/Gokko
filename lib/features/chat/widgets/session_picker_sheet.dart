@@ -101,7 +101,7 @@ Future<void> _showCreateMenu(
   }
 }
 
-/// The picker as a desktop right-sidebar panel: the same rows, with a pick
+/// The picker as a page beside the desktop chat: the same rows, with a pick
 /// handed to [onPicked] — along with this panel's own context and ref, which
 /// outlive whatever opened it — instead of closing a sheet. The panel stays
 /// open on the list.

@@ -5,12 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/models/preset.dart';
 import '../../core/state/active_selection_provider.dart';
 import '../../core/state/db_provider.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
-import '../../shared/shell/desktop/sidebar_tool_panels.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 
 import '../chat/widgets/chat_stats_sheet.dart';
@@ -19,9 +16,7 @@ import '../menu/menu_actions.dart';
 import '../personas/persona_list_provider.dart';
 import '../image_gen/image_gen_screen.dart';
 import '../plugins/screens/plugins_screen.dart';
-import '../presets/preset_list_provider.dart';
-import '../settings/setup_screen.dart';
-import 'tools_workspace.dart';
+import 'tool_tile.dart';
 
 class _PersonaInfo {
   final String name;
@@ -60,47 +55,26 @@ final _resolvedPersonaAvatarPathProvider = FutureProvider<String?>((ref) async {
   return null;
 });
 
-/// The globally active preset. Watches the list (not just the id) so a rename
-/// is reflected immediately without leaving the screen.
-final _activePresetProvider = Provider<Preset?>((ref) {
-  final activeId = ref.watch(activePresetIdProvider);
-  if (activeId == null) return null;
-  final presets = ref.watch(presetListProvider).value ?? const <Preset>[];
-  return presets.where((p) => p.id == activeId).firstOrNull;
-});
-
-/// The tool list, in one of its two homes: a group inside More, or the desktop
-/// right sidebar.
+/// Hands the tools, with their live subtitles, to [moreBuilder], which lays
+/// them out inside More.
 class ToolsScreen extends ConsumerWidget {
-  /// In the sidebar the items open panels there instead of navigating the app.
-  final bool inSidebar;
-
   final Widget Function(
     List<ToolTile> roleplay,
     ToolTile backups,
     List<ToolTile> data,
     ToolTile glossary,
-  )?
+  )
   moreBuilder;
 
-  const ToolsScreen({super.key, this.inSidebar = false, this.moreBuilder})
-    : assert(inSidebar || moreBuilder != null);
+  const ToolsScreen({super.key, required this.moreBuilder});
 
-  void _openTool(BuildContext context, WidgetRef ref, String id) {
-    if (inSidebar) {
-      showPanelInRightSidebar(ref, sidebarToolPanel(id));
-      return;
-    }
-    if (id == 'presets') {
-      context.go(SetupSection.presets.location());
-      return;
-    }
-    if (floatOnDesktop(context, id)) return;
+  void _openTool(BuildContext context, String id) {
+    if (openDocked(context, id)) return;
     context.push('/settings/$id');
   }
 
   void _openStats(BuildContext context) {
-    if (floatOnDesktop(context, 'stats')) return;
+    if (openDocked(context, 'stats')) return;
     showGlazeSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -116,9 +90,6 @@ class ToolsScreen extends ConsumerWidget {
       _activePersonaInfoProvider.select((info) => info?.name),
     );
     final resolvedAvatar = ref.watch(_resolvedPersonaAvatarPathProvider).value;
-    final presetName =
-        ref.watch(_activePresetProvider.select((preset) => preset?.name)) ??
-        'label_default'.tr();
     final persona = ToolTile(
       icon: Icons.person_outline_rounded,
       iconWidget: resolvedAvatar == null
@@ -136,14 +107,7 @@ class ToolsScreen extends ConsumerWidget {
       showSummary: true,
       subtitle: personaName ?? 'label_default'.tr(),
       view: 'personas',
-      onTap: () => _openTool(context, ref, 'personas'),
-    );
-    final preset = ToolTile(
-      icon: Icons.tune_rounded,
-      label: 'tab_presets'.tr(),
-      showSummary: true,
-      subtitle: presetName,
-      onTap: () => _openTool(context, ref, 'presets'),
+      onTap: () => _openTool(context, 'personas'),
     );
     final roleplay = [
       ToolTile(
@@ -151,14 +115,14 @@ class ToolsScreen extends ConsumerWidget {
         label: 'menu_lorebooks'.tr(),
         subtitle: 'tools_lorebooks_subtitle'.tr(),
         view: 'lorebooks',
-        onTap: () => _openTool(context, ref, 'lorebooks'),
+        onTap: () => _openTool(context, 'lorebooks'),
       ),
       ToolTile(
         icon: Icons.code_rounded,
         label: 'menu_regex'.tr(),
         subtitle: 'tools_regex_subtitle'.tr(),
         view: 'regex',
-        onTap: () => _openTool(context, ref, 'regex'),
+        onTap: () => _openTool(context, 'regex'),
       ),
       ToolTile(
         icon: Icons.widgets_outlined,
@@ -181,7 +145,7 @@ class ToolsScreen extends ConsumerWidget {
       subtitle: 'menu_backups_hint'.tr(),
       view: 'backup',
       onTap: () {
-        if (!floatOnDesktop(context, 'backup')) {
+        if (!openDocked(context, 'backup')) {
           openBackupsSheet(context);
         }
       },
@@ -204,7 +168,7 @@ class ToolsScreen extends ConsumerWidget {
         showSummary: syncFailed,
         view: 'sync',
         onTap: () {
-          if (!floatOnDesktop(context, 'sync')) {
+          if (!openDocked(context, 'sync')) {
             openCloudSyncSheet(context);
           }
         },
@@ -216,17 +180,10 @@ class ToolsScreen extends ConsumerWidget {
       subtitle: 'menu_glossary_hint'.tr(),
       view: 'glossary',
       onTap: () {
-        if (floatOnDesktop(context, 'glossary')) return;
+        if (openDocked(context, 'glossary')) return;
         context.push('/settings/glossary');
       },
     );
-    if (!inSidebar) {
-      return moreBuilder!([persona, ...roleplay], backups, data, glossary);
-    }
-    final tools = [...roleplay, data.first, glossary, backups, ...data.skip(1)];
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ToolsWorkspace(persona: persona, preset: preset, tools: tools),
-    );
+    return moreBuilder([persona, ...roleplay], backups, data, glossary);
   }
 }

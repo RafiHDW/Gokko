@@ -9,10 +9,8 @@ import '../../theme/app_colors.dart';
 import '../../theme/surface_colors.dart';
 import '../../widgets/glaze_logo.dart';
 import 'app_window_state_provider.dart';
-import 'desktop_active_surface_provider.dart';
 import 'desktop_layout_provider.dart';
-import 'title_bar_screen_header.dart';
-import 'workspace/new_layout_provider.dart';
+import 'workspace/workspace_shown_provider.dart';
 
 /// Height of the app's own title bar.
 const double kAppTitleBarHeight = 40;
@@ -24,12 +22,11 @@ const double _kCaptionButtonWidth = 46;
 const double kAppCaptionButtonsWidth = 3 * _kCaptionButtonWidth;
 
 /// Draws the app's own title bar across the top of its OS window where the
-/// system one is hidden (see [usesCustomAppTitleBar]), in the style of the
-/// windows that float inside it.
+/// system one is hidden (see [usesCustomAppTitleBar]).
 ///
-/// In the desktop layout the bar also carries the header of the screen in the
-/// middle column, Discord-style (see [TitleBarScreenHeader]); the mobile
-/// layout keeps a plain bar with the app name.
+/// Over the desktop layout it is only the window buttons: the sidebar and the
+/// page's own header run up under it. The mobile layout keeps a plain bar with
+/// the app name.
 ///
 /// The bar is laid over the app rather than stacked above it, and the app gets
 /// its height as top padding — the way a phone's status bar is handled. Every
@@ -71,17 +68,15 @@ class _AppTitleBar extends ConsumerWidget {
     final maximized = ref.watch(
       appWindowStateProvider.select((s) => s.maximized),
     );
-    // Active like any other window: while the user works in the main window,
-    // and dimmed while a floating window or another app has their attention.
-    final active = ref.watch(desktopSurfaceActiveProvider(kDesktopMainSurface));
+    // Dimmed while another app has the user's attention, as native bars are.
+    final active = ref.watch(appWindowStateProvider.select((s) => s.focused));
     final foreground = active
         ? context.cs.onSurface
         : context.cs.onSurface.withValues(alpha: 0.55);
     final desktopLayout =
         isDesktopViewportSize(MediaQuery.sizeOf(context)) &&
         !ref.watch(forceMobileLayoutProvider);
-    // Dragging moves the OS window; a double-click maximizes it. Only empty
-    // parts of the bar drag, so the header's buttons keep plain clicks.
+    // Dragging moves the OS window; a double-click maximizes it.
     final logo = DragToMoveArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
@@ -146,46 +141,31 @@ class _AppTitleBar extends ConsumerWidget {
       );
     }
 
-    return Listener(
-      onPointerDown: (_) => ref
-          .read(desktopActiveSurfaceProvider.notifier)
-          .activate(kDesktopMainSurface),
-      child: ColoredBox(
-        color: context.surfaces.canvas,
-        child: SizedBox(
-          height: kAppTitleBarHeight,
-          // A screen's header may bring a text field (the chat search), which
-          // needs a Material above it; the bar sits outside the navigator's.
-          child: Material(
-            type: MaterialType.transparency,
-            child: Row(
-              children: [
-                Expanded(
-                  child: desktopLayout
-                      ? TitleBarScreenHeader(
-                          // The caption buttons, so the title centres on the
-                          // whole window.
-                          endInset: kAppCaptionButtonsWidth,
-                        )
-                      : Row(
-                          children: [
-                            logo,
-                            Expanded(
-                              child: DragToMoveArea(
-                                child: SizedBox.expand(
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: appNameText,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+    return ColoredBox(
+      color: context.surfaces.canvas,
+      child: SizedBox(
+        height: kAppTitleBarHeight,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              // A page outside the shell at desktop size (onboarding) brings
+              // its own title.
+              if (!desktopLayout) logo,
+              Expanded(
+                child: DragToMoveArea(
+                  child: SizedBox.expand(
+                    child: desktopLayout
+                        ? null
+                        : Align(
+                            alignment: Alignment.centerLeft,
+                            child: appNameText,
+                          ),
+                  ),
                 ),
-                ...captionButtons,
-              ],
-            ),
+              ),
+              ...captionButtons,
+            ],
           ),
         ),
       ),

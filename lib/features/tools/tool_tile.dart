@@ -1,58 +1,9 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/platform/haptics.dart';
 import '../../shared/theme/app_colors.dart';
-import '../../shared/theme/surface_colors.dart';
 
-/// The tool list as the desktop right sidebar shows it.
-class ToolsWorkspace extends StatelessWidget {
-  const ToolsWorkspace({
-    super.key,
-    required this.persona,
-    required this.preset,
-    required this.tools,
-  });
-
-  final ToolTile persona;
-  final ToolTile preset;
-  final List<ToolTile> tools;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      primary: false,
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 20),
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            'tab_tools'.tr(),
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.6,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        _ToolSurface(
-          child: Column(
-            children: [
-              persona,
-              Divider(height: 1, color: context.surfaces.quietHairlineBorder),
-              preset,
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        for (final tool in tools)
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: tool),
-      ],
-    );
-  }
-}
-
+/// One tool, as a row of More.
 class ToolTile extends StatelessWidget {
   const ToolTile({
     super.key,
@@ -135,36 +86,6 @@ class ToolTile extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ToolSurface extends StatelessWidget {
-  const _ToolSurface({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.surfaces;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.hairlineBorder),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color.alphaBlend(
-              colors.specularHighlight.withValues(alpha: 0.09),
-              colors.elevatedSurface,
-            ),
-            colors.elevatedSurface,
-          ],
-          stops: const [0, 0.48],
-        ),
-      ),
-      child: child,
     );
   }
 }

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
@@ -286,7 +286,7 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
   }
 
   void _goBack() {
-    if (popDesktopWindow(context)) return;
+    if (popDockedPage(context)) return;
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {

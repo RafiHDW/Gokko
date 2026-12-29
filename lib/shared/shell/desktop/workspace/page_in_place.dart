@@ -14,8 +14,7 @@ import 'docked_place.dart';
 import 'page_area.dart';
 
 /// Opens [builder] as a page in the spot the user is working in: the docked
-/// page's, beside a chat or a list, or the page it was opened from. The rebuilt
-/// layout's answer to what used to be a floating window.
+/// page's, beside a chat or a list, or the page it was opened from.
 ///
 /// It is a route all the same, so the screen inside closes, returns its result
 /// and asks about unsaved changes the way it does in a phone's sheet.
@@ -101,21 +100,22 @@ class _PlacedPageRoute<T> extends PopupRoute<T> implements PlacedPage {
       : FadeTransition(opacity: animation, child: child);
 
   @override
-  Future<void> leave() async {
-    if (_asking) return;
+  Future<bool> leave() async {
+    if (_asking) return false;
     final confirm = closeGuard.confirm;
     if (confirm != null) {
       _asking = true;
       final agreed = await confirm();
       _asking = false;
-      if (!agreed) return;
+      if (!agreed) return false;
     }
     // The editor may have closed the page itself while it asked.
     final navigator = this.navigator;
-    if (navigator == null || !isActive) return;
+    if (navigator == null || !isActive) return true;
     // pop(), not maybePop(): leaving goes from whichever inner level the page
     // is on, which a PopScope would only step back out of.
     isCurrent ? navigator.pop() : navigator.removeRoute(this);
+    return true;
   }
 }
 

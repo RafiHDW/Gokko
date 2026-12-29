@@ -2,7 +2,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/hover_glow.dart';
 import 'action_glyph.dart';
 import 'magic_drawer_list_row.dart';
 import 'magic_drawer_models.dart';
@@ -319,7 +318,7 @@ double magicCardWidth(double width, int columns) =>
 /// [Wrap], but stretches every cell in a row to match the tallest cell in
 /// that row so cards with a status line and cards without one stay level.
 ///
-/// One column is a plain list — the desktop sidebar's — with nothing to level.
+/// One column is a plain list — the desktop chat's — with nothing to level.
 class MagicCardGrid extends StatelessWidget {
   final List<Widget> cells;
   final int columns;
@@ -456,80 +455,6 @@ class MagicDragFeedback extends StatelessWidget {
         borderRadius: listRow ? BorderRadius.circular(10) : null,
         clipBehavior: listRow ? Clip.antiAlias : Clip.none,
         child: Opacity(opacity: 0.92, child: child),
-      ),
-    );
-  }
-}
-
-/// One row of the desktop right sidebar's icon strip.
-///
-/// Mirrors Vue's `.tools-strip .magic-item`: a 64x48 cell with a hairline
-/// bottom rule, a 28px tinted rounded square, and the item's label as a
-/// tooltip. Shared by the Magic Drawer strip and the Tools strip so the two
-/// cannot drift apart.
-class MagicDrawerStripIcon extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  /// Row height. The chat drawer's strip passes [kMagicDrawerRowHeight], the
-  /// height of the list rows it replaces.
-  final double height;
-
-  const MagicDrawerStripIcon({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.active = false,
-    this.height = 48,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: label,
-      preferBelow: false,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: HoverGlow(
-          child: Container(
-            width: 64,
-            height: height,
-            decoration: BoxDecoration(
-              color: active
-                  ? scheme.primary.withValues(alpha: 0.08)
-                  : Colors.transparent,
-              border: Border(
-                bottom: BorderSide(
-                  color: scheme.onSurface.withValues(alpha: 0.05),
-                ),
-              ),
-            ),
-            child: Center(
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: active
-                      ? scheme.primary.withValues(alpha: 0.15)
-                      : scheme.onSurface.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  icon,
-                  size: 18,
-                  color: active
-                      ? scheme.primary
-                      : scheme.onSurface.withValues(alpha: 0.8),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

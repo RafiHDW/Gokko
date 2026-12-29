@@ -91,62 +91,30 @@ void main() {
     }
   });
 
-  for (final status in ['3 entries', null]) {
-    testWidgets(
-      'the icon sits where the desktop strip draws it (status: $status)',
-      (tester) async {
-        // Opening a card shrinks the list to the 64px strip. The strip's rows
-        // replace the list's one for one, so each icon must keep its place:
-        // the same inset, the same row height, centred the same way — with a
-        // status line under the label or without one.
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData.dark(),
-            home: Scaffold(
-              body: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 320,
-                    child: MagicCard(
-                      item: MagicDrawerCardItem(def: item.def, status: status),
-                      editing: false,
-                      hovered: false,
-                      onTap: () {},
-                      onDelete: () {},
-                      listRow: true,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 64,
-                    child: MagicDrawerStripIcon(
-                      icon: Icons.notes,
-                      label: 'Memory',
-                      height: kMagicDrawerRowHeight,
-                      onTap: () {},
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-
-        final icons = find.byIcon(Icons.notes);
-        expect(icons, findsNWidgets(2));
-        // Centres, not edges: the strip's square stretches its [Icon] to fill
-        // it, so the two glyphs are centred alike in boxes of different size.
-        final inList = tester.getCenter(icons.at(0));
-        final inStrip = tester.getCenter(icons.at(1));
-        expect(inList.dx, moreOrLessEquals(inStrip.dx - 320, epsilon: 0.5));
-        expect(inList.dy, moreOrLessEquals(inStrip.dy, epsilon: 0.5));
-        expect(
-          tester.getSize(find.byType(MagicDrawerListRow)).height,
-          kMagicDrawerRowHeight,
-        );
-      },
-    );
-  }
+  testWidgets('the icon keeps its place with or without a status line', (
+    tester,
+  ) async {
+    final centers = <Offset>[];
+    for (final status in ['3 entries', null]) {
+      await pump(
+        tester,
+        MagicCard(
+          item: MagicDrawerCardItem(def: item.def, status: status),
+          editing: false,
+          hovered: false,
+          onTap: () {},
+          onDelete: () {},
+          listRow: true,
+        ),
+      );
+      centers.add(tester.getCenter(find.byIcon(Icons.notes)));
+      expect(
+        tester.getSize(find.byType(MagicDrawerListRow)).height,
+        kMagicDrawerRowHeight,
+      );
+    }
+    expect(centers.first, centers.last);
+  });
 
   testWidgets('edit mode puts the delete badge inline at the row end', (
     tester,

@@ -44,28 +44,22 @@ class ChatMenuButton extends ConsumerWidget {
     required this.charId,
     required this.sessionId,
     this.flat = false,
-    this.inTitleBar = false,
   });
 
   final String charId;
   final String? sessionId;
   final bool flat;
-  final bool inTitleBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final label = 'chat_menu'.tr();
     final plugins = [
       for (final kind in PluginActionKind.values)
         for (final entry in pluginActionEntries(ref, context, kind))
           (kind: kind, entry: entry),
     ];
-    return ChatHeaderSwitchPill(
+    return ChatHeaderIconButton(
       icon: Icons.more_vert_rounded,
-      label: label,
-      tooltip: label,
-      iconOnly: true,
-      inTitleBar: inTitleBar,
+      tooltip: 'chat_menu'.tr(),
       flat: flat,
       onTap: () => unawaited(_open(context, ref, plugins)),
     );

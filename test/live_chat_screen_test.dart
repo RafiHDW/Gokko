@@ -20,10 +20,10 @@ import 'package:glaze_flutter/features/chat/widgets/chat_menu_button.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_page_header.dart';
 import 'package:glaze_flutter/features/chat/widgets/composer_attachments.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory_sheet.dart';
-import 'package:glaze_flutter/features/chat/widgets/prompt_inspector_sheet.dart';
 import 'package:glaze_flutter/features/presets/preset_list_screen.dart';
 import 'package:glaze_flutter/features/regex/regex_sheet.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_sheet_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/workspace_header.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_sheet.dart';
 
 import 'helpers/live_chat_fixture.dart';
@@ -588,7 +588,7 @@ void main() {
   });
 
   testWidgets(
-    'the window goes wide, narrow and wide with the sidebars open',
+    'the window goes wide, narrow and wide with a page beside the chat',
     (t) async {
       final f = await LiveChatFixture.create(
         t,
@@ -596,21 +596,12 @@ void main() {
         messages: 30,
       );
       const wide = Size(1440, 900), narrow = Size(800, 620);
-      await f.open(
-        size: wide,
-        desktop: true,
-        prefs: const {'gz_left_sidebar_width': 240},
-      );
-      final panel = f.library.container.read(
-        rightSidebarPanelProvider.notifier,
-      );
+      await f.open(size: wide, desktop: true);
+      final pages = f.library.container.read(dockedPagesProvider.notifier);
       for (final open in [false, true, false]) {
-        panel.state = open
-            ? SidebarPanel(
-                id: 'inspector',
-                builder: (_) => const PromptInspectorSheet(charId: 'c0'),
-              )
-            : null;
+        open
+            ? pages.dock('chat-tool?id=inspector&char=c0', 'chat')
+            : pages.closeWhere((_) => true);
         await f.library.settle();
         for (final size in const [narrow, wide, Size(720, 620), wide]) {
           t.view.physicalSize = size;
@@ -668,12 +659,12 @@ void main() {
     await t.enterText(f.field.last, 'Keep me');
     await f.library.tap(
       find.descendant(
-        of: find.byType(ChatPageHeader),
+        of: find.byType(WorkspaceHeader),
         matching: find.byIcon(Icons.search_rounded),
       ),
     );
     final search = find.descendant(
-      of: find.byType(ChatPageHeader),
+      of: find.byType(WorkspaceHeader),
       matching: find.byType(TextField),
     );
     await f.library.tap(search);

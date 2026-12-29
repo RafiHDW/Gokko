@@ -12,7 +12,7 @@ import '../../shared/widgets/sheet_view.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../settings/app_settings_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
-import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/desktop/workspace/close_page.dart';
 
 /// Bottom-sheet glossary viewer — port of `GlossarySheet.vue`.
 ///
@@ -22,10 +22,9 @@ class GlossarySheet extends ConsumerStatefulWidget {
   final String? initialTerm;
   final bool startExpanded;
 
-  /// Closes the glossary when it is hosted outside a route — the desktop
-  /// glossary window, whose title bar has the close button. Stepping back out
-  /// of the top level calls this instead of popping a route that is not the
-  /// glossary's.
+  /// Closes the glossary when it is hosted outside a route — a page
+  /// docked in the desktop layout. Stepping back out of the top level calls
+  /// this instead of popping a route that is not the glossary's.
   final VoidCallback? onDismiss;
 
   const GlossarySheet({
@@ -139,7 +138,7 @@ class _GlossarySheetState extends ConsumerState<GlossarySheet> {
     // A pop, not maybePop(): when presented as a fullscreen route the host
     // SheetView wraps us in a PopScope with canPop:false, so maybePop()
     // re-invokes this same handler and spins an unbounded microtask loop
-    // (hard UI freeze). In a desktop sidebar panel it closes the panel.
+    // (hard UI freeze). On a docked page it closes that page.
     closeSheet(context);
   }
 

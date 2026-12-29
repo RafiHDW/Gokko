@@ -2,7 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/widgets/glaze_scaffold.dart';
 import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/menu_group.dart';
@@ -22,13 +22,13 @@ import 'lorebook_build_settings.dart';
 import 'provider_logo.dart';
 import 'saucepan_login_sheet.dart';
 
-/// Opens the content providers screen: on desktop in a floating window
-/// (stacked onto the Menu's when opened from there), on phones as a
+/// Opens the content providers screen: on desktop as a
+/// docked page, on phones as a
 /// full-screen pushed route on the root navigator, so it works identically from
 /// the menu and from the catalog provider picker (which live in different shell
 /// branches).
 Future<void> openThirdPartyProvidersScreen(BuildContext context) async {
-  if (floatOnDesktop(context, 'third-party-providers', push: true)) return;
+  if (openDocked(context, 'third-party-providers')) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(builder: (_) => const ThirdPartyProvidersScreen()),
   );
@@ -64,7 +64,6 @@ class ThirdPartyProvidersScreen extends ConsumerWidget {
         sections: [
           (
             label: 'third_party_catalog_title'.tr(),
-            icon: Icons.public_rounded,
             child:
                 // Master switch: turning the catalog off hides the Discover tab
                 // entirely, leaving only "My Characters".
@@ -102,9 +101,6 @@ class ThirdPartyProvidersScreen extends ConsumerWidget {
           for (final p in ThirdPartyProvider.values)
             (
               label: _label(p),
-              icon: p == ThirdPartyProvider.saucepan
-                  ? Icons.link_rounded
-                  : Icons.language_rounded,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
-import '../../../shared/widgets/glaze_action_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/api_config.dart';
@@ -148,54 +147,30 @@ void openConnectionSettings(BuildContext context, WidgetRef ref) {
   );
 }
 
-/// Compact header pill for quick Preset/API switching on desktop.
-class ChatHeaderSwitchPill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String tooltip;
-  final VoidCallback onTap;
-  final bool iconOnly;
-  final bool inTitleBar;
-
-  /// Sized and coloured like the other icons of the flat header bar.
-  final bool flat;
-
-  const ChatHeaderSwitchPill({
+/// One of the chat header's icons.
+class ChatHeaderIconButton extends StatelessWidget {
+  const ChatHeaderIconButton({
     super.key,
     required this.icon,
-    required this.label,
     required this.tooltip,
     required this.onTap,
-    this.iconOnly = false,
-    this.inTitleBar = false,
     this.flat = false,
   });
 
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  /// Sized and coloured like the other icons of the phone's flat header bar.
+  final bool flat;
+
   @override
-  Widget build(BuildContext context) {
-    if (iconOnly || inTitleBar) {
-      return IconButton(
-        icon: Icon(icon, size: flat ? 22 : 17),
-        color: flat ? Theme.of(context).colorScheme.onSurface : null,
-        tooltip: tooltip,
-        onPressed: onTap,
-        padding: EdgeInsets.zero,
-        constraints: BoxConstraints.tightFor(
-          width: flat
-              ? 40
-              : iconOnly
-              ? 36
-              : 32,
-          height: iconOnly ? 40 : 30,
-        ),
-      );
-    }
-    return Tooltip(
-      message: tooltip,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 140),
-        child: GlazeActionButton(icon: icon, label: label, onTap: onTap),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IconButton(
+    icon: Icon(icon, size: flat ? 22 : 17),
+    color: flat ? Theme.of(context).colorScheme.onSurface : null,
+    tooltip: tooltip,
+    onPressed: onTap,
+    padding: EdgeInsets.zero,
+    constraints: BoxConstraints.tightFor(width: flat ? 40 : 36, height: 40),
+  );
 }

@@ -7,7 +7,7 @@ import '../../../widgets/content_width.dart';
 import '../../../widgets/glaze_background.dart';
 import '../../shell_header_provider.dart';
 import '../app_title_bar.dart' show kAppCaptionButtonsWidth;
-import '../desktop_floating_provider.dart' show desktopViewName;
+import 'docked_pages_provider.dart' show dockedViewName;
 import 'chat_tools_pane.dart';
 import 'docked_place.dart';
 import 'workspace_header.dart';
@@ -18,7 +18,7 @@ const double kDockedPageMaxWidth = 752;
 /// The same for the page of [viewId]. The character editor puts its fields
 /// beside a list of sections.
 double dockedPageMaxWidth(String viewId) =>
-    desktopViewName(viewId) == 'character-editor' ? 960 : kDockedPageMaxWidth;
+    dockedViewName(viewId) == 'character-editor' ? 960 : kDockedPageMaxWidth;
 
 /// Header, surface and content width of a page that stands beside a list or a
 /// chat, or covers the page it was opened from.

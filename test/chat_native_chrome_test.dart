@@ -12,7 +12,6 @@ import 'package:glaze_flutter/features/chat/widgets/chat_header.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_header_search.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_input_bar.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_page_header.dart';
-import 'package:glaze_flutter/features/chat/widgets/chat_quick_switchers.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/surface_colors.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
@@ -28,9 +27,9 @@ Widget _app(Widget child) => ProviderScope(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final desktop in [false, true]) {
+  for (final flat in [false, true]) {
     testWidgets(
-      'native ${desktop ? 'desktop' : 'mobile'} header keeps its search slot',
+      'native ${flat ? 'flat' : 'glass'} header keeps its search slot',
       (tester) async {
         final search = ChatSearchDelegate();
         addTearDown(search.dispose);
@@ -42,16 +41,17 @@ void main() {
             Align(
               alignment: Alignment.topCenter,
               child: SizedBox(
-                width: desktop ? 700 : 320,
+                width: 320,
                 child: ChatPageHeader(
                   key: chrome,
-                  desktop: desktop,
+                  flat: flat,
                   blurViaWebView: false,
                   onBack: () => taps++,
                   title: ChatHeaderSearch(
                     search: search,
                     charId: 'c1',
-                    mobile: !desktop,
+                    mobile: true,
+                    flat: flat,
                     headerBuilder: (toggle) => ChatHeader(
                       character: const Character(id: 'c1', name: 'Rin'),
                       sessionName: 'Session #2',
@@ -60,19 +60,15 @@ void main() {
                     ),
                   ),
                   actions: [
-                    ChatHeaderSwitchPill(
-                      icon: Icons.description_outlined,
-                      label: 'Preset',
+                    IconButton(
+                      icon: const Icon(Icons.description_outlined),
                       tooltip: 'Switch preset',
-                      iconOnly: !desktop,
-                      onTap: () => taps++,
+                      onPressed: () => taps++,
                     ),
-                    ChatHeaderSwitchPill(
-                      icon: Icons.cloud_outlined,
-                      label: 'API',
+                    IconButton(
+                      icon: const Icon(Icons.cloud_outlined),
                       tooltip: 'Switch API',
-                      iconOnly: !desktop,
-                      onTap: () => taps++,
+                      onPressed: () => taps++,
                     ),
                   ],
                 ),

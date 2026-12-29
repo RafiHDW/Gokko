@@ -9,11 +9,11 @@ import 'nav_retap_provider.dart';
 /// The live [StatefulNavigationShell], published by [ShellScreen] so widgets
 /// that sit *outside* the shell can still drive branch navigation.
 ///
-/// The desktop sidebars are built by `DesktopShell`, which wraps the shell
+/// The desktop sidebar is built by `DesktopShell`, which wraps the shell
 /// route rather than living inside it, so `StatefulNavigationShell.of(context)`
 /// finds nothing there. Without this they had to fall back to
 /// `context.go('/characters')`, which jumps to a branch's *root* instead of
-/// restoring where that branch was left — the desktop left sidebar replaces the
+/// restoring where that branch was left — the desktop sidebar replaces the
 /// bottom nav bar, so it should switch branches the same way the bar does.
 final shellNavigationProvider = StateProvider<StatefulNavigationShell?>(
   (ref) => null,

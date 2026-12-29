@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/diagnostics/app_log.dart';
 import '../../core/diagnostics/crash_detector.dart';
 import '../../core/navigation/router.dart' show rootNavigatorKey;
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import 'diagnostics_share.dart';
 
@@ -43,7 +43,7 @@ Future<void> showCrashReportSheet(BuildContext context, DetectedCrash crash) {
         icon: Icons.receipt_long_outlined,
         onTap: () {
           close(context);
-          goOrFloat(context, 'logs', push: true);
+          goOrDock(context, 'logs');
         },
       ),
       BottomSheetItem(

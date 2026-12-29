@@ -9,11 +9,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/services/chat_import_export.dart';
 import '../../../core/state/active_selection_provider.dart';
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../../shared/shell/desktop/workspace/docked_place.dart';
-import '../../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../character_list/character_detail_launcher.dart';
@@ -59,9 +57,8 @@ class DrawerItemLauncher {
   /// Runs the card named [itemId]. Unknown ids are ignored — a stored layout or
   /// a pinned button may still name a card this build has dropped.
   Future<void> open(BuildContext context, String itemId) async {
-    // On desktop the drawer lives in the right sidebar, and a card opens there
-    // too: as a panel beside the strip, which a second tap on the card closes.
-    // Editors inside those screens open in windows of their own.
+    // On desktop the drawer stands beside the chat, and a card opens there in
+    // its place.
     if (isDesktopLayout(context) &&
         toggleChatTool(
           context,
@@ -170,28 +167,16 @@ bool toggleChatTool(
   if (chatToolScreen(id, charId: charId, presetId: presetId) == null) {
     return false;
   }
-  if (!ref.read(newDesktopLayoutProvider)) {
-    // Everything read here is read now: the builder runs once the panel
-    // mounts, by which time the drawer that launched it may be gone.
-    togglePanelInRightSidebar(
-      ref,
-      SidebarPanel(
-        id: id,
-        builder: (_) => chatToolScreen(id, charId: charId, presetId: presetId)!,
-      ),
-    );
-    return true;
-  }
   final view = Uri(
     path: 'chat-tool',
     queryParameters: {'id': id, 'char': ?charId, 'preset': ?presetId},
   ).toString();
-  final open = ref.read(dockedPageProvider(kChatPlace));
+  final open = dockedAt(ref.read(dockedPagesProvider), kChatPlace);
   if (open?.rootView == view) {
-    ref.read(desktopWindowsProvider.notifier).requestClose(open!.id);
+    ref.read(dockedPagesProvider.notifier).requestClose(open!.id);
     return true;
   }
-  return floatOnDesktop(context, view);
+  return openDocked(context, view);
 }
 
 /// The screen of chat tool [id] on desktop, or null for one without.

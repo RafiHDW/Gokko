@@ -571,7 +571,7 @@ void main() {
   }
 
   _testProfile(
-    'on desktop the profile is a window that resumes and edits',
+    'on desktop the profile is a page, and editing returns to it',
     (tester) async {
       final l = await library(tester, (l) async {
         await l.character('Ada');
@@ -581,8 +581,11 @@ void main() {
       await l.tap(_card('Ada'));
       expect(find.byType(DetailTopBar), findsNothing);
       await l.tap(_action('Edit'));
-      expect(_profile, findsNothing);
-      expect(find.byType(CharacterEditorScreen), findsOneWidget);
+      expect(find.byType(CharacterEditorScreen).hitTestable(), findsOneWidget);
+      expect(_profile.hitTestable(), findsNothing);
+      await l.tap(find.byIcon(Icons.arrow_back_rounded).last);
+      expect(find.byType(CharacterEditorScreen), findsNothing);
+      expect(_profile.hitTestable(), findsOneWidget);
       await l.finish();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

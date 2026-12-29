@@ -1,11 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/workspace/new_layout_provider.dart';
 
 import 'character_library_fixture.dart';
 
@@ -33,18 +33,16 @@ const _chats = [
   'Rain on the tin roof',
 ];
 
-/// The app in the rebuilt desktop layout, with [characters] made-up characters
+/// The app in the desktop layout, with [characters] made-up characters
 /// and a chat with each. Pictures are painted into [art] when it is given.
 Future<LibraryFixture> workspaceApp(
   WidgetTester tester, {
   int characters = 14,
   List<String> presets = const [],
   Directory? art,
+  List<Override> overrides = const [],
 }) async {
-  final app = LibraryFixture.create(
-    tester,
-    overrides: [newDesktopLayoutProvider.overrideWithValue(true)],
-  );
+  final app = LibraryFixture.create(tester, overrides: overrides);
   await tester.runAsync(() async {
     for (var i = 0; i < characters; i++) {
       File? file;

@@ -22,14 +22,9 @@ class ShellBrandMark extends StatelessWidget {
 
 /// Renders the tab's existing header claim without changing its reserved height.
 class ShellHeaderPills extends StatelessWidget {
-  const ShellHeaderPills({
-    super.key,
-    required this.config,
-    this.showBrandMark = true,
-  });
+  const ShellHeaderPills({super.key, required this.config});
 
   final ShellHeaderConfig config;
-  final bool showBrandMark;
 
   @override
   Widget build(BuildContext context) {
@@ -83,15 +78,13 @@ class ShellHeaderPills extends StatelessWidget {
                               () => Navigator.of(context).maybePop(),
                           icon: const Icon(Icons.arrow_back_rounded),
                         )
-                      else if (config.leading != null || showBrandMark)
+                      else
                         SizedBox(
                           width: 40,
                           child: Center(
                             child: config.leading ?? const ShellBrandMark(),
                           ),
-                        )
-                      else
-                        const SizedBox(width: 14),
+                        ),
                       if (title != null)
                         Flexible(
                           child: Padding(

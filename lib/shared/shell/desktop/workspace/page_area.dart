@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'docked_place.dart';
 
-/// Where the rebuilt layout puts a page opened over another, measured in the
+/// Where the desktop layout puts a page opened over another, measured in the
 /// root navigator, which the pages on top of the shell are laid out in.
 @immutable
 class PageArea {
@@ -27,7 +27,7 @@ class PageArea {
   int get hashCode => Object.hash(main, dock, mode);
 }
 
-/// Null while the rebuilt layout is not on screen.
+/// Null while the desktop layout is not on screen.
 class PageAreaNotifier extends Notifier<PageArea?> {
   @override
   PageArea? build() => null;
@@ -46,8 +46,9 @@ abstract interface class PlacedPage {
   /// Whether it covers everything beside the sidebar.
   bool get wholeArea;
 
-  /// Leaves the page, once its own unsaved-changes question allows it.
-  Future<void> leave();
+  /// Leaves the page, once its own unsaved-changes question allows it. False
+  /// when it stays.
+  Future<bool> leave();
 }
 
 /// The pages open in place, bottom first.
@@ -66,8 +67,7 @@ class PlacedPagesNotifier extends Notifier<List<PlacedPage>> {
   /// Leaves them all, top first, stopping at one that wants to stay.
   Future<void> leaveAll() async {
     for (final page in state.reversed.toList()) {
-      await page.leave();
-      if (!ref.mounted || state.contains(page)) return;
+      if (!await page.leave() || !ref.mounted) return;
     }
   }
 }

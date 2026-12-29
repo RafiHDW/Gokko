@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/community_links.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../catalog/widgets/third_party_providers_screen.dart';
 import 'menu_actions.dart';
-import '../tools/tools_workspace.dart';
+import '../tools/tool_tile.dart';
 
 Future<void> _openLink(String url) async {
   final uri = Uri.parse(url);
@@ -17,7 +17,7 @@ Future<void> _openLink(String url) async {
 }
 
 /// A null title is a group that stands on its own, outside any category.
-typedef MoreGroup = ({String? title, IconData icon, List<ToolTile> rows});
+typedef MoreGroup = ({String? title, List<ToolTile> rows});
 
 /// Build navigation once so a search result performs the same action as its row.
 List<MoreGroup> moreGroups(
@@ -31,25 +31,19 @@ List<MoreGroup> moreGroups(
   return [
     (
       title: null,
-      icon: Icons.settings_outlined,
       rows: [
         ToolTile(
           icon: Icons.settings_outlined,
           label: 'menu_app_settings'.tr(),
           subtitle: 'menu_app_settings_hint'.tr(),
           view: 'settings',
-          onTap: () => goOrFloat(context, 'settings', push: true),
+          onTap: () => goOrDock(context, 'settings'),
         ),
       ],
     ),
-    (
-      title: 'more_roleplay'.tr(),
-      icon: Icons.auto_stories_outlined,
-      rows: roleplay,
-    ),
+    (title: 'more_roleplay'.tr(), rows: roleplay),
     (
       title: 'more_app'.tr(),
-      icon: Icons.apps_rounded,
       rows: [
         appearance,
         backups,
@@ -62,17 +56,16 @@ List<MoreGroup> moreGroups(
         ),
       ],
     ),
-    (title: 'more_data'.tr(), icon: Icons.storage_rounded, rows: data),
+    (title: 'more_data'.tr(), rows: data),
     (
       title: 'more_help'.tr(),
-      icon: Icons.help_outline_rounded,
       rows: [
         ToolTile(
           icon: Icons.info_outline_rounded,
           label: 'menu_about'.tr(),
           subtitle: 'menu_about_hint'.tr(),
           view: 'about',
-          onTap: () => goOrFloat(context, 'about', push: true),
+          onTap: () => goOrDock(context, 'about'),
         ),
         ToolTile(
           icon: Icons.forum_outlined,
@@ -103,7 +96,7 @@ List<MoreGroup> moreGroups(
           label: 'logs_title'.tr(),
           subtitle: 'logs_menu_hint'.tr(),
           view: 'logs',
-          onTap: () => goOrFloat(context, 'logs', push: true),
+          onTap: () => goOrDock(context, 'logs'),
         ),
       ],
     ),

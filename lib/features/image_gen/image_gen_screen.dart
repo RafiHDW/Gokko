@@ -2,7 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
@@ -15,7 +15,7 @@ import 'widgets/image_gen_field.dart';
 import 'widgets/image_service_group.dart';
 
 Future<void> openImageGenScreen(BuildContext context) async {
-  if (floatOnDesktop(context, 'images')) return;
+  if (openDocked(context, 'images')) return;
   await showGlazePage<void>(
     context: context,
     builder: (_) => const ImageGenScreen(),

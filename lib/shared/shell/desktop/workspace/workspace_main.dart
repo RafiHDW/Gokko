@@ -6,7 +6,7 @@ import '../../../../features/chat/widgets/chat_column_width.dart';
 import '../../../../features/presets/preset_list_provider.dart';
 import '../../../theme/surface_colors.dart';
 import '../../../widgets/content_width.dart';
-import '../desktop_floating_provider.dart';
+import 'docked_pages_provider.dart';
 import 'chat_room.dart';
 import 'chat_tools_pane.dart';
 import 'chat_tools_state.dart';
@@ -97,8 +97,8 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ref
-            .read(desktopWindowsProvider.notifier)
-            .closeWhere((window) => window.place == left);
+            .read(dockedPagesProvider.notifier)
+            .closeWhere((page) => page.place == left);
       });
     }
     final chatId = _chatIdOf(widget.location);
@@ -108,9 +108,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     if (_chatId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        final open = ref.read(dockedPageProvider(kChatPlace));
+        final open = dockedAt(ref.read(dockedPagesProvider), kChatPlace);
         if (open == null) return;
-        ref.read(desktopWindowsProvider.notifier).requestClose(open.id);
+        ref.read(dockedPagesProvider.notifier).requestClose(open.id);
       });
     }
     _chatId = chatId;
@@ -118,10 +118,10 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
 
   void _setChatTools(bool shown, double width) {
     ref.read(chatToolsStateProvider.notifier).show(shown, width: width);
-    final open = ref.read(dockedPageProvider(kChatPlace));
+    final open = dockedAt(ref.read(dockedPagesProvider), kChatPlace);
     if (!shown) ref.read(placedPagesProvider.notifier).leaveAll();
     if (!shown && open != null) {
-      ref.read(desktopWindowsProvider.notifier).requestClose(open.id);
+      ref.read(dockedPagesProvider.notifier).requestClose(open.id);
     }
   }
 
@@ -136,8 +136,8 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     if (view == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || dockPlaceOf(widget.location) != place) return;
-      if (ref.read(dockedPageProvider(place)) != null) return;
-      ref.read(desktopWindowsProvider.notifier).dock(view, place);
+      if (dockedAt(ref.read(dockedPagesProvider), place) != null) return;
+      ref.read(dockedPagesProvider.notifier).dock(view, place);
     });
   }
 
@@ -145,7 +145,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
   Widget build(BuildContext context) {
     final path = widget.location.path;
     final place = dockPlaceOf(widget.location);
-    final docked = ref.watch(dockedPageProvider(place));
+    final docked = ref.watch(
+      dockedPagesProvider.select((pages) => dockedAt(pages, place)),
+    );
     String? activePreset;
     var hasPresets = false;
     if (place == kPresetsPlace) {
@@ -176,7 +178,7 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
                 editor:
                     placed ||
                     docked != null &&
-                        desktopViewName(docked.rootView) != 'chat-tool',
+                        dockedViewName(docked.rootView) != 'chat-tool',
               );
         final layout = DockLayout.of(place, width, hasPresets: hasPresets);
         final mode = room != null && !room.over ? DockMode.beside : layout.mode;

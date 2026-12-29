@@ -14,9 +14,8 @@ import '../../core/diagnostics/crash_detector.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../core/services/generation_notification_service.dart';
 import '../../core/state/dev_mode_provider.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/desktop/workspace/new_layout_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
@@ -35,7 +34,7 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../settings/app_settings_provider.dart';
 import '../settings/widgets/settings_content.dart';
 import '../tools/tools_screen.dart';
-import '../tools/tools_workspace.dart';
+import '../tools/tool_tile.dart';
 import '../../shared/widgets/glaze_text_field.dart';
 import 'search/menu_search_entry.dart';
 import 'search/menu_search_index.dart';
@@ -75,10 +74,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
     title: (_isListPane ? 'title_settings' : 'tab_more').tr(),
   );
 
-  /// In the rebuilt desktop layout this page is the list column, and what it
-  /// opens is docked beside it.
-  bool get _isListPane =>
-      ref.read(newDesktopLayoutProvider) && isDesktopLayout(context);
+  /// On desktop this page is the list column, and what it opens is docked beside
+  /// it.
+  bool get _isListPane => isDesktopLayout(context);
 
   @override
   void dispose() {
@@ -90,11 +88,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
   @override
   Widget build(BuildContext context) {
     final navHeight = ref.watch(navHeightProvider);
-    // No shell header above us inside the desktop floating window, so nothing
-    // to reserve room for.
-    final topPad = DetachedShellHost.of(context)
-        ? 0.0
-        : MediaQuery.of(context).padding.top + 66.0;
+    final topPad = MediaQuery.paddingOf(context).top + 66.0;
     // `.tr()` does not listen for locale changes; this keeps labels current.
     ref.watch(appSettingsProvider.select((state) => state.value?.language));
 
@@ -136,7 +130,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                 subtitle: themeName,
                 showSummary: true,
                 view: 'theme-settings',
-                onTap: () => goOrFloat(context, 'theme-settings', push: true),
+                onTap: () => goOrDock(context, 'theme-settings'),
               ),
               backups: backups,
               data: data,
@@ -194,7 +188,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                                         label:
                                             group.title ??
                                             group.rows.first.label,
-                                        icon: group.icon,
                                         child: MenuGroup(
                                           header: group.title,
                                           items: [
@@ -214,7 +207,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                                     if (developer)
                                       (
                                         label: 'menu_dev_header'.tr(),
-                                        icon: Icons.developer_mode_rounded,
                                         child: const _DevelopmentSettings(),
                                       ),
                                   ],

@@ -183,28 +183,26 @@ ShellHeaderEntry? resolveShellHeader(
   return best;
 }
 
-/// Marks a subtree that is hosted *outside* the shell's branch navigators —
-/// the desktop right sidebar's tool panel and the desktop floating window.
+/// Marks a subtree that is hosted *outside* the shell's branch navigators: a
+/// page docked in the desktop layout, or a sheet's window.
 ///
 /// Screens there are the same widgets the router mounts in the middle column,
 /// and a [SheetView] among them would otherwise suppress the header of
-/// whichever branch the middle column happens to be showing: opening API
-/// settings in the sidebar blanked the character list's header behind it.
+/// whichever branch the middle column happens to be showing.
 class DetachedShellHost extends InheritedWidget {
-  /// Whether the host draws header chrome of its own — the desktop floating
-  /// window's title bar, with the window's back/close buttons in it.
+  /// Whether the host draws header chrome of its own, with the back or close button
+  /// in it.
   ///
   /// A screen that would otherwise draw its own header (a [SheetView] mounted
   /// as a page, say) hands its title and actions to that title bar via
   /// [kDetachedChromeBranch] instead of drawing a second header inside the
-  /// frame. The right sidebar has no title bar, so it leaves this false and its
-  /// panels keep their own headers.
+  /// frame.
   final bool hasChrome;
 
   /// Pseudo-branch the hosted screens publish their header under when
   /// [hasChrome] is set, and the one the host's title bar resolves. Each
-  /// desktop floating window passes its own, so windows open side by side do
-  /// not show each other's titles.
+  /// docked page passes its own, so pages kept mounted together do not show
+  /// each other's titles.
   final int headerBranch;
 
   const DetachedShellHost({

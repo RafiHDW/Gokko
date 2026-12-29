@@ -12,7 +12,7 @@ import '../../core/constants/build_channel.dart' show hasUpdateFeed;
 import '../../core/constants/community_links.dart';
 import '../../core/services/update_check_coordinator.dart';
 import '../../core/state/dev_mode_provider.dart';
-import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
@@ -39,8 +39,8 @@ class AboutScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // `.tr()` does not listen for locale changes; this keeps labels current.
     ref.watch(appSettingsProvider.select((state) => state.value?.language));
-    // Inside the desktop floating window the frame supplies the title bar, so
-    // the space reserved for a header would be a gap.
+    // A docked page's frame supplies the title row, so the space reserved for
+    // a header would be a gap.
     final topPad = DetachedShellHost.of(context)
         ? 0.0
         : MediaQuery.of(context).padding.top + 74.0;
@@ -332,7 +332,7 @@ class _DiagnosticsSection extends StatelessWidget {
           icon: Icons.receipt_long_outlined,
           label: 'logs_title'.tr(),
           subtitle: 'logs_menu_hint'.tr(),
-          onTap: () => goOrFloat(context, 'logs', push: true),
+          onTap: () => goOrDock(context, 'logs'),
         ),
       ],
     );

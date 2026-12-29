@@ -2,7 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/widgets/glaze_filter_chip_bar.dart';
 import '../../../shared/widgets/glaze_scaffold.dart';
@@ -14,7 +14,7 @@ import '../providers/plugin_library_provider.dart';
 
 Future<void> openPluginHistoryScreen(BuildContext context, String id) async {
   final viewId = Uri(path: 'plugin-history', queryParameters: {'id': id});
-  if (floatOnDesktop(context, viewId.toString(), push: true)) return;
+  if (openDocked(context, viewId.toString())) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(builder: (_) => PluginHistoryScreen(pluginId: id)),
   );

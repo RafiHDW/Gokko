@@ -4,7 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_list_screen.dart';
@@ -34,7 +34,7 @@ import 'plugin_settings_form.dart';
 
 Future<void> openPluginDetailScreen(BuildContext context, String id) async {
   final viewId = Uri(path: 'plugin-detail', queryParameters: {'id': id});
-  if (floatOnDesktop(context, viewId.toString(), push: true)) return;
+  if (openDocked(context, viewId.toString())) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(builder: (_) => PluginDetailScreen(pluginId: id)),
   );

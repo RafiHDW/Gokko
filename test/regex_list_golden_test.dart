@@ -15,15 +15,14 @@ import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/folder_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_sheet_provider.dart';
-import 'package:glaze_flutter/shared/shell/desktop/sidebar_tool_panels.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
 import 'package:glaze_flutter/shared/widgets/list_controls.dart';
 
 import 'helpers/pump_glaze_app.dart';
 
 /// Renders the regex list — the preset's scripts as a folder with folders of
 /// its own, global folders, multi-select, moving scripts into a folder and the
-/// filter sheet — on a phone and in the desktop sidebar, to PNG for design
+/// filter sheet — on a phone and as a desktop page, to PNG for design
 /// review.
 ///
 /// Run with:
@@ -35,17 +34,19 @@ Future<ByteData> _font(String path) async =>
     ByteData.view(Uint8List.fromList(File(path).readAsBytesSync()).buffer);
 
 Future<void> _loadFonts() async {
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(
-      _font(
-        '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}'
-        '/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      ),
-    );
-  await icons.load();
-  final inter = FontLoader('Inter')
-    ..addFont(_font('assets/fonts/InterVariable.ttf'));
-  await inter.load();
+  final fonts =
+      '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}'
+      '/bin/cache/artifacts/material_fonts';
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(_font('$fonts/MaterialIcons-Regular.otf'))).load();
+  for (final family in const ['Roboto', 'Segoe UI', 'monospace']) {
+    final loader = FontLoader(family);
+    for (final weight in const ['Regular', 'Medium', 'Bold']) {
+      loader.addFont(_font('$fonts/Roboto-$weight.ttf'));
+    }
+    await loader.load();
+  }
 }
 
 PresetRegex _rx(String id, String name, String regex, {bool off = false}) =>
@@ -105,9 +106,11 @@ Future<ProviderContainer> _container(
             _rx('p1', 'Narration colour', r'/\*(.+?)\*/g'),
             _rx('p2', 'Dialogue quotes', r'/"(.+?)"/g'),
             _rx('p3', 'Scene break', r'/^---$/gm', off: true),
-            _rx('p4', 'Bold names', r'/\b([A-Z]\w+):/g').copyWith(
-              folderId: 'pf1',
-            ),
+            _rx(
+              'p4',
+              'Bold names',
+              r'/\b([A-Z]\w+):/g',
+            ).copyWith(folderId: 'pf1'),
             _rx('p5', 'Em dashes', r'/--/g').copyWith(folderId: 'pf1'),
           ],
         ),
@@ -204,7 +207,7 @@ void main() {
   }, skip: !_runGoldens);
 
   testWidgets(
-    'desktop sidebar',
+    'desktop page',
     (tester) async {
       SharedPreferences.setMockInitialValues({
         'onboarding_complete': true,
@@ -219,22 +222,10 @@ void main() {
         container: container,
         prefsSeed: {..._prefs, 'gz_force_mobile_layout': false},
       );
-      // The Tools hub the sidebar shows before a panel opens overflows its
-      // header by a fraction of a pixel at this width (on nightly, for every
-      // panel in sidebar_panels_golden_test.dart too). Not this screen's row —
-      // let that one report through until the panel is up.
-      final onError = FlutterError.onError;
-      FlutterError.onError = (details) {
-        if (!details.toString().contains('A RenderFlex overflowed')) {
-          onError?.call(details);
-        }
-      };
-      container.read(routerProvider).go('/characters');
+      container.read(routerProvider).go('/settings');
       await pumpNavigation(tester);
-      container.read(rightSidebarPanelProvider.notifier).state =
-          sidebarToolPanel('regex');
+      container.read(dockedPagesProvider.notifier).dock('regex', 'settings');
       await pumpNavigation(tester);
-      FlutterError.onError = onError;
       await _settle(tester);
       await _shoot(tester, 'desktop_root');
 
