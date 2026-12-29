@@ -148,6 +148,37 @@ void main() {
     expect(back.name, 'Mine');
   });
 
+  test("reads Glaze's one empty-blocks switch for the whole preset", () {
+    final fromFile = parseSillyTavernPreset({
+      'name': 'Glaze',
+      'sendEmptyBlocks': true,
+      'prompts': [
+        {'identifier': 'x', 'name': 'X', 'role': 'system', 'content': ''},
+        {
+          'identifier': 'y',
+          'name': 'Y',
+          'role': 'system',
+          'content': '',
+          'sendEmptyBlock': false,
+        },
+      ],
+    }, 'Glaze.json');
+    bool sends(Preset p, String id) =>
+        p.blocks.firstWhere((b) => b.id == id).sendEmptyBlock;
+    expect(sends(fromFile, 'x'), isTrue);
+    expect(sends(fromFile, 'y'), isFalse);
+
+    final fromBackup = Preset.fromJson({
+      'id': 'p',
+      'name': 'Glaze',
+      'sendEmptyBlocks': true,
+      'blocks': [
+        {'id': 'x', 'name': 'X', 'role': 'system', 'content': ''},
+      ],
+    });
+    expect(sends(fromBackup, 'x'), isTrue);
+  });
+
   test('a SillyTavern file without Glaze keys still imports as before', () {
     final back = parseSillyTavernPreset({
       'name': 'Theirs',

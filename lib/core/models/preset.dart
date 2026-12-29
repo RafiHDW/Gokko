@@ -316,6 +316,15 @@ Map<String, dynamic> _normalizePreset(Map<String, dynamic> json) {
       ? squashRole
       : 'assistant';
   n['createdAt'] = _coerceInt(n['createdAt']) ?? 0;
+  // Glaze keeps one switch for the whole preset where Gokko has one per block.
+  if (n.remove('sendEmptyBlocks') == true && n['blocks'] is List) {
+    n['blocks'] = [
+      for (final block in n['blocks'] as List)
+        block is Map
+            ? <String, dynamic>{'sendEmptyBlock': true, ...block}
+            : block,
+    ];
+  }
   return n;
 }
 
