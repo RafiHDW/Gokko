@@ -380,6 +380,49 @@ void main() {
     );
   });
 
+  test('no part of a key is told, wherever a text was cut', () async {
+    final key = 'sk-${[for (var i = 100; i < 160; i++) i].join('x')}';
+    final connection = at(ImageApi.openai, model: 'm').copyWith(key: key);
+    final parts = [
+      for (var i = 0; i + 8 <= key.length; i++) key.substring(i, i + 8),
+    ];
+    Future<void> tellsNothing(ImageConnection connection) async {
+      try {
+        await draw(connection);
+        fail('drew');
+      } catch (e) {
+        for (final text in [
+          imageFailure(e, connection),
+          imageFailureForLog(e, connection),
+        ]) {
+          expect(parts.where(text.contains), isEmpty, reason: text);
+        }
+      }
+    }
+
+    // The end of the message is cut off in the middle of the key.
+    server.answer = (_) => (401, {'message': '${'No. ' * 50}Wrong key: $key'});
+    await tellsNothing(connection);
+    // Refused before it is sent, with an excerpt of the header.
+    await tellsNothing(connection.copyWith(key: '$key\u200b'));
+  });
+
+  test('a login in the address stays out of the log', () async {
+    final hangsUp = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(hangsUp.close);
+    hangsUp.listen((socket) => socket.destroy());
+    final connection = ImageConnection.of(
+      ImageService.a1111,
+    ).copyWith(endpoint: 'http://reader:hunter22@127.0.0.1:${hangsUp.port}');
+    try {
+      await draw(connection);
+      fail('drew');
+    } catch (e) {
+      expect(imageFailureForLog(e, connection), isNot(contains('hunter22')));
+      expect(imageFailure(e, connection), isNot(contains('hunter22')));
+    }
+  });
+
   test('the avatar is sent small, without the card inside it', () {
     final card = img.Image(width: 2000, height: 3000, numChannels: 4)
       ..textData = {'chara': 'the whole character'};

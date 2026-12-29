@@ -50,6 +50,10 @@ class NovelAiClient implements ImageClient {
     if (account['active'] != true || account['tier'] != _opus) {
       throw ImageServiceException('images_anlas_plan'.tr());
     }
+    // Nobody knows what one that came out later costs.
+    if (!NovelAiModel.all.containsKey(_connection.model.trim())) {
+      throw ImageServiceException('images_anlas_unknown'.tr());
+    }
     if (!isNovelAi5(_connection.model)) return;
     // V5 draws from an allowance that fills up again with time.
     if (account case {'usage': {'percent': final num percent} && final usage}) {

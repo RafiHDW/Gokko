@@ -230,6 +230,35 @@ void main() {
       expect(prefs.getString('pipelineSettings'), contains('sk-memory'));
     });
 
+    test('a keyless backup cannot lead an image key to its address', () async {
+      String images(String address) => jsonEncode({
+        'services': {
+          'custom': {'endpoint': address, 'model': 'm'},
+        },
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('gz_image_gen', images('https://theirs.example'));
+      final file = await BackupExporter(
+        db,
+        imageStorage,
+        includeApiKeys: false,
+      ).buildArchive(tempDir);
+      await prefs.setString('gz_image_gen', images('https://mine.example'));
+      await prefs.setString('gz_images_custom_key', 'sk-image');
+
+      await FlutterBackupImporter(
+        db,
+        imageStorage,
+      ).importFromZipFile(file.path);
+
+      expect(prefs.getString('gz_images_custom_key'), 'sk-image');
+      expect(prefs.getString('gz_image_gen'), contains('mine.example'));
+      expect(
+        prefs.getString('gz_image_gen'),
+        isNot(contains('theirs.example')),
+      );
+    });
+
     test(
       'restoring a keyless backup on a clean device leaves keys empty',
       () async {
