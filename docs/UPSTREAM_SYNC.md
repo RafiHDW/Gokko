@@ -49,7 +49,7 @@ Port means start from the upstream patch. Adapt means retain selected behavior i
 | [#935](https://github.com/hydall/Glaze/pull/935) | e158e723 | Skip | — | Too minor | — |
 | [#936](https://github.com/hydall/Glaze/pull/936) | 8d895a76 | Port | C1 | Back clears the message selection first; show extra request parameters | Merged at `eb3d2a7d` in [#178](https://github.com/RafiHDW/Gokko/pull/178), Merged at `f1d0edeb` in [#179](https://github.com/RafiHDW/Gokko/pull/179) |
 | [#937](https://github.com/hydall/Glaze/pull/937) | 0d6b1e02 | Port | C2 | Count only enabled regex scripts | Merged at `56b4c037` in [#180](https://github.com/RafiHDW/Gokko/pull/180) |
-| [#938](https://github.com/hydall/Glaze/pull/938) | 755cb239 | Adapt | C4 | Gather plugin buttons under one, drawn in the theme's colours; no ExtBlocks page | Shared plugin button on `feat/shared-plugin-button`, waiting for a look at the pictures |
+| [#938](https://github.com/hydall/Glaze/pull/938) | 755cb239 | Adapt | C4 | Gather plugin buttons under one, drawn in the theme's colours; no ExtBlocks page | Merged in [#188](https://github.com/RafiHDW/Gokko/pull/188) |
 | [#939](https://github.com/hydall/Glaze/pull/939) | e5db50d0 | Watch | — | Show public Janitor lorebooks open when there are no closed ones; minor | — |
 | [#940](https://github.com/hydall/Glaze/pull/940) | d67e4e7e | Covered | — | Send button taps already register at the edge | — |
 | [#941](https://github.com/hydall/Glaze/pull/941) | — | Covered | C4 | Closed, replaced by #944 | — |
@@ -64,7 +64,7 @@ Port means start from the upstream patch. Adapt means retain selected behavior i
 | [#950](https://github.com/hydall/Glaze/pull/950) | eafae289 | Port | C5 | Do not report the restart after an update as a crash | Merged at `9f8b1da8` in [#185](https://github.com/RafiHDW/Gokko/pull/185) |
 | [#951](https://github.com/hydall/Glaze/pull/951) | 9e989aef | Port | C1 | Drop a stale keyboard gap; keep the chat still while selecting in an edit | Merged at `eb3d2a7d` in [#178](https://github.com/RafiHDW/Gokko/pull/178) |
 | [#952](https://github.com/hydall/Glaze/pull/952) | a7afc0a5 | Covered | — | Dialogue colouring already has a switch | — |
-| [#953](https://github.com/hydall/Glaze/pull/953) | ed1c8512 | Adapt | C4 | Switches for the shared plugin button | Shared plugin button on `feat/shared-plugin-button`, waiting for a look at the pictures |
+| [#953](https://github.com/hydall/Glaze/pull/953) | ed1c8512 | Adapt | C4 | Switches for the shared plugin button | Merged in [#188](https://github.com/RafiHDW/Gokko/pull/188) |
 | [#954](https://github.com/hydall/Glaze/pull/954) | 296aa8bb | Watch | — | Provider picker with Google Vertex; the main providers are covered, Vertex is not | — |
 | [#955](https://github.com/hydall/Glaze/pull/955) | 21a556aa | Port | C6 | Keep tags out of the words NovelAI draws | Merged at `734137e5` in [#184](https://github.com/RafiHDW/Gokko/pull/184) |
 | [#956](https://github.com/hydall/Glaze/pull/956) | 1b243407 | Skip | — | Embeddings were removed | — |
@@ -80,7 +80,7 @@ Port means start from the upstream patch. Adapt means retain selected behavior i
 | [#966](https://github.com/hydall/Glaze/pull/966) | bf8dd186 | Port | C5 | Dead sheet buttons over the chat and a stuck keyboard on iOS | Merged at `6aa0bc48` in [#186](https://github.com/RafiHDW/Gokko/pull/186) |
 | [#967](https://github.com/hydall/Glaze/pull/967) | 05df3d15 | Covered | — | The Pictures services already handle the main point, or are not affected | — |
 | [#968](https://github.com/hydall/Glaze/pull/968) | 37ee733e | Skip | — | Named picture presets | — |
-| [#969](https://github.com/hydall/Glaze/pull/969) | 4dc12d18 | Adapt | C4 | Keep plugin buttons under the shared one | Shared plugin button on `feat/shared-plugin-button`, waiting for a look at the pictures |
+| [#969](https://github.com/hydall/Glaze/pull/969) | 4dc12d18 | Adapt | C4 | Keep plugin buttons under the shared one | Merged in [#188](https://github.com/RafiHDW/Gokko/pull/188) |
 | [#970](https://github.com/hydall/Glaze/pull/970) | — | Covered | — | Closed, folded into other picture PRs; not needed here | — |
 | [#971](https://github.com/hydall/Glaze/pull/971) | 8873bc89 | Covered | — | The Pictures services already handle the main point, or are not affected | — |
 | [#972](https://github.com/hydall/Glaze/pull/972) | 62873d86 | Covered | — | The Pictures services already handle the main point, or are not affected | — |
