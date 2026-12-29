@@ -267,7 +267,6 @@ class _PlacedPageViewState extends ConsumerState<_PlacedPageView> {
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
-            removeBottom: true,
             child: widget.child,
           ),
         ),

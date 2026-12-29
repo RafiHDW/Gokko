@@ -542,6 +542,7 @@ class _GlazeSheetWindowState extends ConsumerState<GlazeSheetWindow> {
 
   @override
   Widget build(BuildContext context) {
+    final aboveKeyboard = ref.watch(newDesktopLayoutProvider);
     return GlazeSheetWindowScope(
       contentSized: widget.contentSized,
       closeGuard: _closeGuard,
@@ -555,10 +556,19 @@ class _GlazeSheetWindowState extends ConsumerState<GlazeSheetWindow> {
         // the status bar on a tablet — the way the desktop shell's columns
         // are, so a window never slides under it.
         child: Padding(
-          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-          child: LayoutBuilder(
-            builder: (context, constraints) =>
-                _buildPlaced(context, constraints.biggest),
+          padding: EdgeInsets.only(
+            top: MediaQuery.paddingOf(context).top,
+            // A tablet's keyboard takes the lower half of the screen: the
+            // window centres on what is left of it.
+            bottom: aboveKeyboard ? MediaQuery.viewInsetsOf(context).bottom : 0,
+          ),
+          child: MediaQuery.removeViewInsets(
+            context: context,
+            removeBottom: aboveKeyboard,
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  _buildPlaced(context, constraints.biggest),
+            ),
           ),
         ),
       ),
