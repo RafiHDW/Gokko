@@ -874,6 +874,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         : ref.read(drawingPicturesProvider).contains(message.id);
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
+    bridge.onScriptLink = callbacks.onScriptLink;
     bridge.onLoadMore = callbacks.onLoadMore;
     bridge.onMessageScriptBlocked = () {
       if (!mounted) return;
@@ -1476,6 +1477,8 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         sessionVars: session?.sessionVars ?? const {},
         globalVars: ref.watch(globalVarsProvider),
       );
+      _bridge!.regexMessages = () =>
+          ref.read(chatProvider(widget.charId)).value?.messages ?? const [];
       // Refresh the origin ("Created on" / "Branched on") marker before any
       // message sync dispatches, so a full setMessages picks up the current
       // session's creation/branch stamp.

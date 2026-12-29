@@ -45,3 +45,13 @@ test("a card's label is not torn by the prose word-wrap", async ({ page }) => {
   const wrap = await root(page, (r) => getComputedStyle(r.querySelector('.nlc-label')).overflowWrap);
   expect(wrap).toBe('normal');
 });
+
+test('data in a hidden element is still read line by line', async ({ page }) => {
+  await render(page, card('hidden-data').text);
+  const [raw, shown] = await root(page, (r) => [
+    r.querySelector('.raw').textContent.trim().split('\n'),
+    r.querySelector('.hud > b').textContent,
+  ]);
+  expect(raw).toEqual(['Time: 21:40', 'Date: 14.11', 'Place: the pier']);
+  expect(shown, 'text in the open is left as it was').not.toContain('\n');
+});

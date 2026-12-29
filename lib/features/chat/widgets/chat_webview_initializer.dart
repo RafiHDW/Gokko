@@ -189,10 +189,7 @@ class ChatWebViewInitializer {
       _setIdentity(),
       applyTheme(),
       bridge.setBackgroundImage(input.bgImagePath, input.bgBlur.toInt()),
-      bridge.setBackgroundNoise(
-        input.bgNoiseOpacity,
-        input.bgNoiseIntensity,
-      ),
+      bridge.setBackgroundNoise(input.bgNoiseOpacity, input.bgNoiseIntensity),
       bridge.setChatFont(
         fontName: input.chatFontName,
         fontDataUrl: input.chatFontDataUrl,
@@ -247,6 +244,8 @@ class ChatWebViewInitializer {
           const {},
       globalVars: ref.read(globalVarsProvider),
     );
+    bridge.regexMessages = () =>
+        ref.read(chatProvider(input.charId)).value?.messages ?? const [];
     // Captured before the maps are built so it is exactly the list the batch
     // was rewritten with; the widget compares it against the provider once the
     // bridge is ready.

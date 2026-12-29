@@ -1,6 +1,8 @@
 import 'package:collection/collection.dart';
 
+import '../../../core/llm/regex_depth.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/preset.dart';
 import '../../image_gen/message_pictures.dart';
 import '../bridge/chat_bridge_controller.dart';
 
@@ -20,6 +22,9 @@ import '../bridge/chat_bridge_controller.dart';
 ///     → `updateMessage` each.
 ///   * Anything else — a reorder, an insert in the middle, a swap
 ///     → `clearAll` + `setMessages`.
+///
+/// A message whose depth crosses the limit of a display regex shows other
+/// text without having changed itself, so it is sent again too.
 class ChatMessageSync {
   const ChatMessageSync();
 
@@ -116,9 +121,13 @@ class ChatMessageSync {
     }
 
     final oldById = {for (final m in oldMsgs) m.id: m};
+    final crossed = _changedByDepth(bridge.displayRegexes, oldMsgs, newMsgs);
     var anyUpdated = false;
     for (final message in newMsgs.getRange(diff.prepended, appendAt)) {
-      if (!_needsUpdate(oldById[message.id]!, message)) continue;
+      if (!crossed.contains(message.id) &&
+          !_needsUpdate(oldById[message.id]!, message)) {
+        continue;
+      }
       await bridge.updateMessage(message);
       anyUpdated = true;
     }
@@ -178,6 +187,24 @@ class _ListDiff {
       removedIds: removed,
     );
   }
+}
+
+/// The ids in both lists that another set of [scripts] applies to now, because
+/// the chat grew or shrank under them.
+Set<String> _changedByDepth(
+  List<PresetRegex> scripts,
+  List<ChatMessage> oldMsgs,
+  List<ChatMessage> newMsgs,
+) {
+  final limited = scripts.where((script) => script.hasDepthLimits).toList();
+  if (limited.isEmpty) return const {};
+  final before = regexDisplayDepths(oldMsgs);
+  final now = regexDisplayDepths(newMsgs);
+  return {
+    for (final MapEntry(key: id, value: depth) in now.entries)
+      if (before[id] case final old?)
+        if (regexScriptsChangeWithDepth(limited, old, depth)) id,
+  };
 }
 
 /// Whether the bubble on screen for [o] no longer matches [n].

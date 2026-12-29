@@ -127,7 +127,9 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
       defaultTargetPlatform == TargetPlatform.android &&
       chatWebViewUsesHybridComposition();
 
-  (bool show, bool closing) _routeTransitionState(Animation<double>? animation) {
+  (bool show, bool closing) _routeTransitionState(
+    Animation<double>? animation,
+  ) {
     if (!_deferForRouteTransition ||
         animation == null ||
         MediaQuery.disableAnimationsOf(context)) {
@@ -302,6 +304,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     bridge.onImgCancel = callbacks.onImgCancel;
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
+    bridge.onScriptLink = callbacks.onScriptLink;
     bridge.onLoadMore = callbacks.onLoadMore;
     bridge.onMessageScriptBlocked = () {
       if (_callbackIsActive(epoch)) {
@@ -372,67 +375,69 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
               // wrapper. Keeping it below IgnorePointer freezes native
               // interaction during a switch.
               child: _mountNativeView
-                ? ChatWebViewScrollRelay(
-                    charId: widget.charId,
-                    child: InAppWebView(
-                      key: ValueKey<int>(widget.rebuildGeneration),
-                      webViewEnvironment: chatWebViewEnvironment,
-                      keepAlive: chatWebViewKeepAliveForPlatform(),
-                      initialFile: chatWebViewInitialFile(),
-                      initialUrlRequest: chatWebViewInitialUrlRequest(),
-                      initialSettings: _webViewSettings,
-                      initialUserScripts: chatWebViewUserScripts(),
-                      onWebViewCreated: _onWebViewCreated,
-                      onLoadStop: _onLoadStop,
-                      onProcessFailed: (controller, detail) {
-                        if (!mounted ||
-                            generation != widget.rebuildGeneration ||
-                            !_callbackIsActive(epoch)) {
-                          return;
-                        }
-                        final kind = detail.kind;
-                        debugPrint(
-                          '[ChatWebView] WebView2 process failure '
-                          'kind=$kind exitCode=${detail.exitCode}',
-                        );
-                        if (kind == ProcessFailedKind.BROWSER_PROCESS_EXITED ||
-                            kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
-                            kind ==
-                                ProcessFailedKind.RENDER_PROCESS_UNRESPONSIVE) {
+                  ? ChatWebViewScrollRelay(
+                      charId: widget.charId,
+                      child: InAppWebView(
+                        key: ValueKey<int>(widget.rebuildGeneration),
+                        webViewEnvironment: chatWebViewEnvironment,
+                        keepAlive: chatWebViewKeepAliveForPlatform(),
+                        initialFile: chatWebViewInitialFile(),
+                        initialUrlRequest: chatWebViewInitialUrlRequest(),
+                        initialSettings: _webViewSettings,
+                        initialUserScripts: chatWebViewUserScripts(),
+                        onWebViewCreated: _onWebViewCreated,
+                        onLoadStop: _onLoadStop,
+                        onProcessFailed: (controller, detail) {
+                          if (!mounted ||
+                              generation != widget.rebuildGeneration ||
+                              !_callbackIsActive(epoch)) {
+                            return;
+                          }
+                          final kind = detail.kind;
+                          debugPrint(
+                            '[ChatWebView] WebView2 process failure '
+                            'kind=$kind exitCode=${detail.exitCode}',
+                          );
+                          if (kind ==
+                                  ProcessFailedKind.BROWSER_PROCESS_EXITED ||
+                              kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
+                              kind ==
+                                  ProcessFailedKind
+                                      .RENDER_PROCESS_UNRESPONSIVE) {
+                            clearChatWebViewThemeCache();
+                            widget.onPageProcessGone();
+                          }
+                        },
+                        // Android 26+. Until this was handled, a killed render
+                        // process left a blank page the app kept talking to.
+                        onRenderProcessGone: (controller, detail) {
+                          debugPrint(
+                            '[ChatWebView] render process gone '
+                            '(didCrash: ${detail.didCrash})',
+                          );
                           clearChatWebViewThemeCache();
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      // Android 26+. Until this was handled, a killed render
-                      // process left a blank page the app kept talking to.
-                      onRenderProcessGone: (controller, detail) {
-                        debugPrint(
-                          '[ChatWebView] render process gone '
-                          '(didCrash: ${detail.didCrash})',
-                        );
-                        clearChatWebViewThemeCache();
-                        if (_callbackIsActive(widget.lifecycleEpoch)) {
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      onWebContentProcessDidTerminate: (controller) {
-                        debugPrint(
-                          '[ChatWebView] web content process terminated',
-                        );
-                        clearChatWebViewThemeCache();
-                        if (_callbackIsActive(widget.lifecycleEpoch)) {
-                          widget.onPageProcessGone();
-                        }
-                      },
-                      shouldOverrideUrlLoading: (controller, request) async {
-                        return chatWebViewNavigationPolicy(
-                          request.request.url,
-                          mainFrame: request.isForMainFrame,
-                        );
-                      },
-                    ),
-                  )
-                : const SizedBox.expand(),
+                          if (_callbackIsActive(widget.lifecycleEpoch)) {
+                            widget.onPageProcessGone();
+                          }
+                        },
+                        onWebContentProcessDidTerminate: (controller) {
+                          debugPrint(
+                            '[ChatWebView] web content process terminated',
+                          );
+                          clearChatWebViewThemeCache();
+                          if (_callbackIsActive(widget.lifecycleEpoch)) {
+                            widget.onPageProcessGone();
+                          }
+                        },
+                        shouldOverrideUrlLoading: (controller, request) async {
+                          return chatWebViewNavigationPolicy(
+                            request.request.url,
+                            mainFrame: request.isForMainFrame,
+                          );
+                        },
+                      ),
+                    )
+                  : const SizedBox.expand(),
             ),
           ),
         ),
