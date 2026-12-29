@@ -532,7 +532,13 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
     final session = ref.read(chatProvider(widget.charId)).value?.session;
     if (session == null || session.id != sessionId) return;
-    final chat = await chatJson(host, session);
+    final Map<String, Object?> chat;
+    try {
+      chat = await chatJson(host, session, skipUnreadableLorebooks: true);
+    } catch (e) {
+      debugPrint('[PluginChatHost] chat:opened not sent: ${e.runtimeType}');
+      return;
+    }
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
     final event = {'chatId': sessionId, 'chat': chat};
     if (only != null) {
@@ -562,7 +568,12 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
     if (_chatSignature == null) return;
     final session = ref.read(chatProvider(widget.charId)).value?.session;
     if (session == null || session.id != sessionId) return;
-    final chat = await chatJson(host, session);
+    final Map<String, Object?> chat;
+    try {
+      chat = await chatJson(host, session);
+    } catch (_) {
+      return;
+    }
     if (!mounted || !identical(_runtime, runtime) || _sessionId != sessionId) {
       return;
     }
@@ -609,6 +620,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost>
     ref.listen(personaConnectionsProvider, (_, _) => _checkChatUpdated());
     ref.listen(presetConnectionsProvider, (_, _) => _checkChatUpdated());
     ref.listen(lorebookActivationsProvider, (_, _) => _checkChatUpdated());
+    // A book turned global or bound to the character applies to the chat too.
+    ref.listen(lorebooksProvider, (_, _) => _checkChatUpdated());
     return widget.child;
   }
 }

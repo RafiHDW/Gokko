@@ -1609,7 +1609,11 @@ chat bridge is published and registers a `PluginHookRunner` in
   `generation:cancelled` (`AbortHandler`) are notifications.
 - `send:after`, `chat:opened|closed|updated`, `message:added|updated|deleted`
   (diffed from settled `ChatState`) — notifications. `chat:updated` follows
-  the open chat's name, persona, preset and lorebooks.
+  the open chat's name, persona, preset and lorebooks. A chat's `lorebooks`
+  are every book that applies to it (`activeLorebooksFor`: the chat's own,
+  the character's, a card's embedded book among them, and the global ones),
+  as Tavo lists a card's lorebook there; `chats.update` attaches only the
+  books in the list that do not already apply.
 - Composer actions appear in the desktop sidebar's Actions tab, tools actions
   in Tools, and both in the chat header's dropdown;
   message actions on the last message (`action:composer|tools|message:<id>`).

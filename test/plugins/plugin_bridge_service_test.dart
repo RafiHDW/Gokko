@@ -10,19 +10,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/llm_request_capture_repo.dart';
+import 'package:glaze_flutter/core/db/repositories/lorebook_repo.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_call_event.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/global_regex_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
+import 'package:glaze_flutter/core/state/lorebook_provider.dart';
 import 'package:glaze_flutter/features/chat/composer_text_bridge.dart';
 import 'package:glaze_flutter/features/chat/services/prompt_capture_view_service.dart';
 import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_manifest.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_settings_schema.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
+import 'package:glaze_flutter/features/plugins/runtime/api/chats_api.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_api.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_bridge_service.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_file_store.dart';
@@ -151,6 +155,30 @@ class _FakeHost implements PluginApiHost {
   }) => denials.add('$actionKey${shown ? '' : ':silent'}');
 }
 
+class _FailingLorebookRepo extends LorebookRepo {
+  _FailingLorebookRepo(super.db);
+
+  @override
+  Future<List<Lorebook>> getAll() async =>
+      throw StateError('lorebooks unreadable');
+}
+
+class _RecordingLorebookRepo extends LorebookRepo {
+  _RecordingLorebookRepo(super.db, this.onWrite);
+
+  final void Function() onWrite;
+
+  @override
+  Future<void> setActivationTarget(
+    String id, {
+    required String scope,
+    required String? targetId,
+  }) async {
+    onWrite();
+    await super.setActivationTarget(id, scope: scope, targetId: targetId);
+  }
+}
+
 InstalledPlugin _plugin(
   List<String> permissions, {
   Set<String> grants = const {},
@@ -256,6 +284,29 @@ void main() {
       onLinkAnswer: (id, host, allowed) async => plugin = plugin.copyWith(
         linkHosts: {...plugin.linkHosts, host: allowed},
       ),
+    );
+  }
+
+  _FakeHost hostFor(ProviderContainer c) => _FakeHost(
+    c.read(pluginRefProvider),
+    PluginVariableStore(
+      chatRepo: ChatRepo(db),
+      globalFile: (id) => File('${temp.path}/$id/variables.json'),
+      sharedFile: File('${temp.path}/shared.json'),
+    ),
+    temp.path,
+  );
+
+  PluginBridgeService serviceFor(PluginApiHost customHost) {
+    final plugin = _plugin(const ['messages']);
+    return PluginBridgeService(
+      host: customHost,
+      pluginById: (id) => id == plugin.id ? plugin : null,
+      pluginName: (p) => 'Test',
+      text: (key) => key,
+      onAlwaysAllow: (id, permission) async {},
+      onDeny: (id, permission) async {},
+      onLinkAnswer: (id, host, allowed) async {},
     );
   }
 
@@ -1424,5 +1475,299 @@ void main() {
       'updated:m1',
       'added:m4',
     ]);
+  });
+
+  test('a chat lists every lorebook that applies to it, as in Tavo', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(db).putAll(const [
+      Lorebook(
+        id: 'card',
+        name: 'Card book',
+        enabled: false,
+        activationScope: 'character',
+        activationTargetId: 'char',
+      ),
+      Lorebook(id: 'world', name: 'Global book'),
+      Lorebook(id: 'mine', name: 'Chat book', enabled: false),
+      Lorebook(id: 'other', name: 'Off book', enabled: false),
+    ]);
+    await container.read(lorebooksProvider.future);
+    final s = service(const ['messages']);
+
+    Future<List<String>> listed() async {
+      final chat = await call(s, 'chats.get', ['s1']);
+      expect(chat['ok'], isTrue, reason: '$chat');
+      return [
+        for (final b in (chat['result'] as Map)['lorebooks'] as List)
+          (b as Map)['id'] as String,
+      ];
+    }
+
+    expect(await listed(), unorderedEquals(['card', 'world']));
+
+    // A plugin attaches a book the way Tavo's docs show: push, then update.
+    final update = await call(s, 'chats.update', [
+      {
+        'id': 's1',
+        'lorebooks': [
+          {'id': 'card'},
+          {'id': 'world'},
+          {'id': 'mine'},
+        ],
+      },
+    ]);
+    expect(update['ok'], isTrue, reason: '$update');
+    expect(container.read(lorebookActivationsProvider).chat['s1'], ['mine']);
+    expect(await listed(), unorderedEquals(['card', 'world', 'mine']));
+
+    // Clearing the list detaches the chat's own books only.
+    await call(s, 'chats.update', [
+      {'id': 's1', 'lorebooks': <Object>[]},
+    ]);
+    expect(container.read(lorebookActivationsProvider).chat, isEmpty);
+    expect(await listed(), unorderedEquals(['card', 'world']));
+  });
+
+  test('a chat lists its lorebooks before the books were loaded', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(
+      db,
+    ).putAll(const [Lorebook(id: 'world', name: 'Global book')]);
+    final s = service(const ['messages']);
+    final chat = await call(s, 'chats.get', ['s1']);
+    expect(chat['ok'], isTrue, reason: '$chat');
+    expect(
+      [
+        for (final b in (chat['result'] as Map)['lorebooks'] as List)
+          (b as Map)['id'] as String,
+      ],
+      ['world'],
+    );
+  });
+
+  test(
+    'a chat book attached in the app survives a write-back and detaches',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      await LorebookRepo(db).putAll(const [
+        Lorebook(
+          id: 'ui',
+          name: 'Chat book',
+          enabled: false,
+          activationScope: 'chat',
+          activationTargetId: 's1',
+        ),
+        Lorebook(
+          id: 'shared',
+          name: 'Shared book',
+          enabled: false,
+          activationScope: 'chat',
+          activationTargetId: 's1',
+        ),
+        Lorebook(id: 'world', name: 'Global book'),
+      ]);
+      await container.read(lorebooksProvider.future);
+      container
+          .read(lorebookActivationsProvider.notifier)
+          .state = const LorebookActivations(
+        character: {
+          'char': ['shared'],
+        },
+        chat: {
+          's1': ['ui', 'shared'],
+        },
+      );
+      final s = service(const ['messages']);
+
+      Future<List<String>> listed() async {
+        final chat = await call(s, 'chats.get', ['s1']);
+        expect(chat['ok'], isTrue, reason: '$chat');
+        return [
+          for (final b in (chat['result'] as Map)['lorebooks'] as List)
+            (b as Map)['id'] as String,
+        ];
+      }
+
+      expect(await listed(), unorderedEquals(['ui', 'shared', 'world']));
+
+      // A Tavo plugin writes back the whole list it read.
+      final update = await call(s, 'chats.update', [
+        {
+          'id': 's1',
+          'lorebooks': [
+            {'id': 'ui'},
+            {'id': 'shared'},
+            {'id': 'world'},
+          ],
+        },
+      ]);
+      expect(update['ok'], isTrue, reason: '$update');
+      expect(container.read(lorebookActivationsProvider).chat['s1'], [
+        'ui',
+        'shared',
+      ]);
+
+      // Clearing the list detaches them even though the books are chat-scoped:
+      // the one with no other link goes global, the character-bound one keeps
+      // pointing at the character.
+      await call(s, 'chats.update', [
+        {'id': 's1', 'lorebooks': <Object>[]},
+      ]);
+      expect(container.read(lorebookActivationsProvider).chat, isEmpty);
+      expect(await listed(), unorderedEquals(['shared', 'world']));
+      final repo = LorebookRepo(db);
+      final ui = await repo.getById('ui');
+      expect(ui?.activationScope, 'global');
+      expect(ui?.activationTargetId, isNull);
+      final shared = await repo.getById('shared');
+      expect(shared?.activationScope, 'character');
+      expect(shared?.activationTargetId, 'char');
+    },
+  );
+
+  test(
+    'a lorebook load failure is reported instead of an empty list',
+    () async {
+      final c = ProviderContainer(
+        overrides: [
+          appDbProvider.overrideWithValue(db),
+          lorebookRepoProvider.overrideWith((ref) => _FailingLorebookRepo(db)),
+        ],
+      );
+      addTearDown(c.dispose);
+      final s = serviceFor(hostFor(c));
+      final out = await call(s, 'chats.get', ['s1']);
+      expect(out['ok'], isFalse, reason: '$out');
+      expect((out['error'] as Map)['code'], 'operation_failed');
+    },
+  );
+
+  test(
+    'detaching a chat book rebinds its mirror before publishing the map',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      await LorebookRepo(db).putAll(const [
+        Lorebook(
+          id: 'ui',
+          name: 'Chat book',
+          enabled: false,
+          activationScope: 'chat',
+          activationTargetId: 's1',
+        ),
+      ]);
+      late ProviderContainer c;
+      var chatWhenMirrorWritten = <String, List<String>>{};
+      c = ProviderContainer(
+        overrides: [
+          appDbProvider.overrideWithValue(db),
+          lorebookRepoProvider.overrideWith(
+            (ref) => _RecordingLorebookRepo(db, () {
+              chatWhenMirrorWritten = {
+                for (final e
+                    in c.read(lorebookActivationsProvider).chat.entries)
+                  e.key: List<String>.from(e.value),
+              };
+            }),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(lorebooksProvider.future);
+      c
+          .read(lorebookActivationsProvider.notifier)
+          .state = const LorebookActivations(
+        chat: {
+          's1': ['ui'],
+        },
+      );
+      final s = serviceFor(hostFor(c));
+      final update = await call(s, 'chats.update', [
+        {'id': 's1', 'lorebooks': <Object>[]},
+      ]);
+      expect(update['ok'], isTrue, reason: '$update');
+      // The mirror is written while the old attachment is still published,
+      // and the map changes only after the mirror is no longer stale.
+      expect(chatWhenMirrorWritten['s1'], ['ui']);
+      expect(c.read(lorebookActivationsProvider).chat, isEmpty);
+    },
+  );
+
+  test('links changed while a chat book is detached are kept', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(db).putAll(const [
+      Lorebook(
+        id: 'ui',
+        name: 'Chat book',
+        enabled: false,
+        activationScope: 'chat',
+        activationTargetId: 's1',
+      ),
+    ]);
+    late ProviderContainer c;
+    c = ProviderContainer(
+      overrides: [
+        appDbProvider.overrideWithValue(db),
+        lorebookRepoProvider.overrideWith(
+          (ref) => _RecordingLorebookRepo(db, () {
+            // The user links books while the mirror is being written.
+            c
+                .read(lorebookActivationsProvider.notifier)
+                .state = const LorebookActivations(
+              character: {
+                'other': ['x'],
+              },
+              chat: {
+                's1': ['ui', 'late'],
+                's2': ['y'],
+              },
+            );
+          }),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(lorebooksProvider.future);
+    c
+        .read(lorebookActivationsProvider.notifier)
+        .state = const LorebookActivations(
+      chat: {
+        's1': ['ui'],
+      },
+    );
+    final update = await call(serviceFor(hostFor(c)), 'chats.update', [
+      {'id': 's1', 'lorebooks': <Object>[]},
+    ]);
+    expect(update['ok'], isTrue, reason: '$update');
+    final links = c.read(lorebookActivationsProvider);
+    expect(links.character, {
+      'other': ['x'],
+    });
+    expect(links.chat, {
+      's1': ['late'],
+      's2': ['y'],
+    });
+  });
+
+  test('unreadable lorebooks can be left out of a chat', () async {
+    final c = ProviderContainer(
+      overrides: [
+        appDbProvider.overrideWithValue(db),
+        lorebookRepoProvider.overrideWith((ref) => _FailingLorebookRepo(db)),
+      ],
+    );
+    addTearDown(c.dispose);
+    final session = (await ChatRepo(db).getById('s1'))!;
+    final chat = await chatJson(
+      hostFor(c),
+      session,
+      skipUnreadableLorebooks: true,
+    );
+    expect(chat['id'], 's1');
+    expect(chat.containsKey('lorebooks'), isFalse);
   });
 }
