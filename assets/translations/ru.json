@@ -684,7 +684,6 @@
   "action_add_script": "Добавить скрипт",
   "action_import": "Импортировать из файла",
   "import_unsupported_file": "Неподдерживаемый тип файла",
-  "hint_import_file": "Загрузить существующего персонажа из файла json/png",
   "action_import_by_link": "Импортировать",
   "placeholder_janitor_url": "Страницы персонажей на:\n• JanitorAI\n• JannyAI\n• Chub и CharacterHub\n• Saucepan\n• Pygmalion\n• RisuAI\n• Perchance\n• AICharacterCards\n\nПрямые ссылки на файл карточки .png или .json",
   "import_link_hint": "Страница персонажа, например на JanitorAI, Chub или RisuAI, или ссылка на файл карточки.",
