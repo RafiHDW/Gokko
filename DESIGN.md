@@ -195,6 +195,14 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 ## 12. Motion
 
 - Page change: fade through, 200 ms. Closing a chat: 180 ms.
+- On desktop the whole page area fades with it, list and header included. The
+  old page keeps its place and size until it is gone (`PageFade`).
+- On desktop a column that folds, opens or closes slides, 260 ms, ease-out, and
+  the columns next to it move along (`ColumnMotion`). What is on it fades and
+  grows the last bit to its size. An icon that comes or goes pops: it scales and
+  fades, one after another in a row.
+- A web page never shows stretched: where the chat gets another width, its last
+  picture stays up until the page has drawn itself again (`ResizeCover`).
 - Chevron and small state changes: 150 ms. Scroll to a section: 220 ms,
   ease-out. Header hide and show: 300 ms, ease-out.
 - Motion shows where something came from. No looping or decorative motion.
@@ -213,6 +221,7 @@ is held sideways; phones, and tablets held upright, have the phone layout.
 | Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar replaces the list controls |
 | Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |
+| The chat's own icons | In its header | In its header while its tools are closed |
 | Other pages opened from a page | Full page or sheet | Take that page's place until left |
 | Content width | Full, minus gutters | See below |
 

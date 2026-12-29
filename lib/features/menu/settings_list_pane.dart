@@ -51,7 +51,6 @@ class SettingsListPane extends ConsumerWidget {
               label: row.label,
               hint: row.showSummary ? row.subtitle : null,
               selected: row.view != null && row.view == open,
-              collapsed: false,
               onTap: row.onTap,
             ),
         ],

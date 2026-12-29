@@ -370,6 +370,7 @@ lib/
 │   │           ├── side_nav*.dart    # Left sidebar: tabs, Settings
 │   │           ├── workspace_sizes.dart      # How the columns and the text grow with the window
 │   │           ├── workspace_main.dart       # The page under its one header, and what is docked by it
+│   │           ├── column_motion.dart, side_pane_motion.dart, out_of_sight.dart  # How columns slide, pages fade in
 │   │           ├── chats_*.dart      # The chat list beside the open chat, or folded to pictures
 │   │           ├── docked_pages_provider.dart # Pages opened from a page; openDocked, goOrDock
 │   │           ├── docked_place.dart # Where they go: beside a list, beside the chat, or over the page

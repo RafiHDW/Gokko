@@ -24,6 +24,7 @@ import 'workspace/workspace_shown_provider.dart';
 import 'workspace/side_nav.dart';
 import 'workspace/side_nav_state.dart';
 import 'workspace/chat_tools_state.dart';
+import 'workspace/column_motion.dart';
 import 'workspace/docked_place.dart';
 import 'workspace/page_area.dart';
 import 'workspace/workspace_main.dart';
@@ -51,18 +52,26 @@ class DesktopShell extends ConsumerStatefulWidget {
   ConsumerState<DesktopShell> createState() => _DesktopShellState();
 }
 
-class _DesktopShellState extends ConsumerState<DesktopShell> {
+class _DesktopShellState extends ConsumerState<DesktopShell>
+    with SingleTickerProviderStateMixin {
+  /// How far the sidebar is folded: 0 with labels, 1 as a rail of icons.
+  late final AnimationController _fold;
+  bool? _folded;
+
   /// Kept for [dispose], where `ref` can no longer be read.
   late final StateController<bool> _workspaceShown;
 
   @override
   void initState() {
     super.initState();
+    // The phone layout never folds it, but disposes of it all the same.
+    _fold = AnimationController(vsync: this, duration: ColumnMotion.duration);
     _workspaceShown = ref.read(desktopWorkspaceShownProvider.notifier);
   }
 
   @override
   void dispose() {
+    _fold.dispose();
     // A page outside the shell needs the whole title bar back.
     final shown = _workspaceShown;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -213,36 +222,79 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     );
   }
 
+  void _foldNav(bool folded) {
+    if (_folded == folded) return;
+    final first = _folded == null;
+    _folded = folded;
+    final still = first || MediaQuery.disableAnimationsOf(context);
+    if (first) {
+      _fold.value = folded ? 1 : 0;
+      return;
+    }
+    // Not while building: it tells the columns to move.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _folded != folded) return;
+      _fold.animateTo(
+        folded ? 1 : 0,
+        duration: still ? Duration.zero : ColumnMotion.duration,
+        curve: ColumnMotion.curve,
+      );
+    });
+  }
+
   /// A full-height sidebar, then the page under its own header.
+  ///
+  /// The page is laid out at once for the room it ends up with, and moves its
+  /// columns there in step with the sidebar.
   Widget _workspaceColumns(
     BuildContext context, {
     required Uri uri,
     required int? currentIndex,
     required double windowWidth,
     required bool navCollapsed,
-  }) => Row(
-    children: [
-      DesktopSideNav(
-        location: uri,
-        currentIndex: currentIndex,
-        windowWidth: windowWidth,
-        collapsed: navCollapsed,
-        onSearch: () => openDesktopSearch(context, ref),
-      ),
-      Expanded(
-        child: MediaQuery.removePadding(
-          context: context,
-          removeLeft: true,
-          removeTop: true,
-          child: WorkspaceMain(
-            location: uri,
-            currentIndex: currentIndex,
-            page: _buildWorkspace(),
+  }) {
+    _foldNav(navCollapsed);
+    final open = sideNavWidth(windowWidth, collapsed: false);
+    final width = sideNavWidth(windowWidth, collapsed: navCollapsed);
+    final navWidth = _fold.drive(
+      Tween<double>(begin: open, end: kSideNavRailWidth),
+    );
+    return Stack(
+      children: [
+        Positioned(
+          left: width,
+          top: 0,
+          right: 0,
+          bottom: 0,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeLeft: true,
+            removeTop: true,
+            child: WorkspaceMain(
+              location: uri,
+              currentIndex: currentIndex,
+              navWidth: navWidth,
+              navWidthAtRest: width,
+              page: _buildWorkspace(),
+            ),
           ),
         ),
-      ),
-    ],
-  );
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          child: DesktopSideNav(
+            location: uri,
+            currentIndex: currentIndex,
+            windowWidth: windowWidth,
+            collapsed: navCollapsed,
+            fold: _fold,
+            onSearch: () => openDesktopSearch(context, ref),
+          ),
+        ),
+      ],
+    );
+  }
 
   /// Tells the title bar, which is built outside this shell, which layout is
   /// up. Deferred: a provider cannot change while the tree is building.

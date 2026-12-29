@@ -92,6 +92,12 @@ List<MagicDrawerItemDef> buildMagicDrawerItems() => [
     icon: Icons.brush_outlined,
     category: MagicDrawerCategory.tools,
   ),
+  MagicDrawerItemDef(
+    id: 'customize',
+    label: 'chat_customize_title'.tr(),
+    icon: Icons.palette,
+    category: MagicDrawerCategory.tools,
+  ),
 ];
 
 /// The catalog entry for [id], or null when a stored layout or a pinned button

@@ -11,6 +11,7 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/glaze_background.dart';
 import '../widgets/glaze_toast.dart';
+import '../widgets/page_fade.dart';
 import 'animated_header_below.dart';
 import 'nav_bar_suppression_provider.dart';
 import 'nav_height_provider.dart';
@@ -367,10 +368,6 @@ class FadeBranchContainer extends StatefulWidget {
 
 class _FadeBranchContainerState extends State<FadeBranchContainer>
     with SingleTickerProviderStateMixin {
-  static const _out = Interval(0, 0.35, curve: Curves.easeIn);
-  static const _in = Interval(0.35, 1, curve: Curves.easeOut);
-  static const _duration = Duration(milliseconds: 200);
-
   late final AnimationController _controller;
   late int _displayIndex;
   late int _previousIndex;
@@ -382,7 +379,7 @@ class _FadeBranchContainerState extends State<FadeBranchContainer>
     _previousIndex = widget.currentIndex;
     _controller = AnimationController(
       vsync: this,
-      duration: _duration,
+      duration: PageFade.duration,
       value: 1.0,
     );
   }
@@ -431,9 +428,9 @@ class _FadeBranchContainerState extends State<FadeBranchContainer>
     final involved = isCurrent || isPrevious;
 
     final opacity = isCurrent
-        ? _in.transform(t)
+        ? PageFade.fadeIn.transform(t)
         : isPrevious
-        ? 1 - _out.transform(t)
+        ? 1 - PageFade.fadeOut.transform(t)
         : 0.0;
 
     // Detach the branch (state is preserved by the shell) when it is not part

@@ -27,8 +27,12 @@ import '../../features/settings/app_settings_screen.dart';
 import '../../features/settings/theme_preset_screen.dart';
 import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
+import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
+import '../../shared/shell/desktop/workspace/chat_page_slot.dart';
 import '../../shared/widgets/glaze_sheet.dart';
+import '../../shared/widgets/page_fade.dart';
+import 'adaptive_page.dart';
 import 'popup_routes.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -64,17 +68,15 @@ CustomTransitionPage<void> _overlayPage({
 /// ([FadeBranchContainer]): the outgoing screen is gone by 35 % of the
 /// transition, then the incoming one fades in over the black page, so two
 /// screens' titles never overlap.
-const _kFadeThroughDuration = Duration(milliseconds: 200);
-const _kFadeOut = Interval(0, 0.35, curve: Curves.easeIn);
-const _kFadeIn = Interval(0.35, 1, curve: Curves.easeOut);
+const _kFadeThroughDuration = PageFade.duration;
 
 Animation<double> _fadeThroughOut(Animation<double> secondary) => Tween<double>(
   begin: 1,
   end: 0,
-).animate(CurvedAnimation(parent: secondary, curve: _kFadeOut));
+).animate(CurvedAnimation(parent: secondary, curve: PageFade.fadeOut));
 
 Animation<double> _fadeThroughIn(Animation<double> primary) =>
-    CurvedAnimation(parent: primary, curve: _kFadeIn);
+    CurvedAnimation(parent: primary, curve: PageFade.fadeIn);
 
 /// Transparent fade-through page for overlay sub-routes (e.g. `/settings/app`).
 ///
@@ -117,19 +119,7 @@ CustomTransitionPage<void> _fadePage({
 Page<void> _adaptivePage({
   required GoRouterState state,
   required Widget child,
-}) {
-  final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-  if (isIos) {
-    return CupertinoPage<void>(key: state.pageKey, child: child);
-  }
-  // On Android/macOS/other, use a real platform page transition (MaterialPage) so the
-  // forward (open) navigation animates instead of snapping in. Previously this
-  // fell back to `_overlayPage` (zero-duration), which made opening a route —
-  // e.g. a chat — flicker into place while closing still animated (the
-  // underlying MaterialPage shell reappears with its default transition),
-  // leaving the open/close pair visibly asymmetric.
-  return MaterialPage<void>(key: state.pageKey, child: child);
-}
+}) => AdaptivePage<void>(key: state.pageKey, child: child);
 
 /// The live chat's page on Android.
 ///
@@ -151,7 +141,12 @@ Page<void> _chatPage({required GoRouterState state, required Widget child}) {
     child: RepaintBoundary(child: child),
     transitionsBuilder: (context, animation, _, child) {
       if (MediaQuery.disableAnimationsOf(context)) return child;
-      return GlazeOpaqueFadeThrough(animation: animation, child: child);
+      return GlazeOpaqueFadeThrough(
+        animation: animation,
+        // The page area changes shape once the chat is gone.
+        leavesFirst: isDesktopLayout(context),
+        child: child,
+      );
     },
   );
 }
@@ -233,8 +228,10 @@ GoRouter _buildRouter(
       builder: (_, state, child) => DesktopShell(child: child),
       routes: [
         StatefulShellRoute(
-          builder: (_, _, navigationShell) =>
-              ShellScreen(navigationShell: navigationShell),
+          pageBuilder: (_, state, navigationShell) => _adaptivePage(
+            state: state,
+            child: ShellScreen(navigationShell: navigationShell),
+          ),
           navigatorContainerBuilder: (_, navigationShell, children) =>
               FadeBranchContainer(
                 currentIndex: navigationShell.currentIndex,
@@ -261,15 +258,17 @@ GoRouter _buildRouter(
                           state: state,
                           child: CharacterColors(
                             charId: charId,
-                            child: ChatScreen(
-                              charId: charId,
-                              initialSessionIndex: sessionIdx,
-                              forceNewSession: isNew,
-                              targetMessageId:
-                                  (targetMsgId != null &&
-                                      targetMsgId.isNotEmpty)
-                                  ? targetMsgId
-                                  : null,
+                            child: ChatPageSlot(
+                              child: ChatScreen(
+                                charId: charId,
+                                initialSessionIndex: sessionIdx,
+                                forceNewSession: isNew,
+                                targetMessageId:
+                                    (targetMsgId != null &&
+                                        targetMsgId.isNotEmpty)
+                                    ? targetMsgId
+                                    : null,
+                              ),
                             ),
                           ),
                         );

@@ -15,6 +15,7 @@ import '../shell/desktop/workspace/page_in_place.dart';
 import '../shell/shell_header_provider.dart';
 import '../theme/surface_colors.dart';
 import '../theme/ui_scale.dart';
+import 'page_fade.dart';
 
 /// Width cap of a desktop sheet window. Matches the modal-sheet cap the theme
 /// applies on mobile (`kSheetMaxWidthConstraints`), kept here as a literal to
@@ -250,10 +251,15 @@ class GlazeOpaqueFadeThrough extends StatefulWidget {
   const GlazeOpaqueFadeThrough({
     super.key,
     required this.animation,
+    this.leavesFirst = false,
     required this.child,
   });
 
   final Animation<double> animation;
+
+  /// Whether going back the page is gone in the first 35 % too, instead of
+  /// taking the longer part.
+  final bool leavesFirst;
   final Widget child;
 
   @override
@@ -264,22 +270,23 @@ class _GlazeOpaqueFadeThroughState extends State<GlazeOpaqueFadeThrough> {
   late CurvedAnimation _coverOpacity = _createCover(widget.animation);
   late CurvedAnimation _contentOpacity = _createContent(widget.animation);
 
-  static CurvedAnimation _createCover(Animation<double> parent) =>
-      CurvedAnimation(
-        parent: parent,
-        curve: const Interval(0, 0.35, curve: Curves.easeOut),
-      );
+  CurvedAnimation _createCover(Animation<double> parent) => CurvedAnimation(
+    parent: parent,
+    curve: const Interval(0, 0.35, curve: Curves.easeOut),
+    reverseCurve: widget.leavesFirst ? PageFade.fadeIn.flipped : null,
+  );
 
-  static CurvedAnimation _createContent(Animation<double> parent) =>
-      CurvedAnimation(
-        parent: parent,
-        curve: const Interval(0.35, 1, curve: Curves.easeOutCubic),
-      );
+  CurvedAnimation _createContent(Animation<double> parent) => CurvedAnimation(
+    parent: parent,
+    curve: const Interval(0.35, 1, curve: Curves.easeOutCubic),
+    reverseCurve: widget.leavesFirst ? PageFade.fadeOut.flipped : null,
+  );
 
   @override
   void didUpdateWidget(GlazeOpaqueFadeThrough oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animation != oldWidget.animation) {
+    if (widget.animation != oldWidget.animation ||
+        widget.leavesFirst != oldWidget.leavesFirst) {
       _coverOpacity.dispose();
       _contentOpacity.dispose();
       _coverOpacity = _createCover(widget.animation);
