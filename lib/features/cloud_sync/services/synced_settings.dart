@@ -148,7 +148,8 @@ abstract final class SyncedSettings {
     }
   }
 
-  /// The image settings [raw] with the addresses of [local], or none.
+  /// The image settings [raw] with the addresses of [local], or none. A service
+  /// [raw] does not know stays as it is in [local].
   static String _withAddresses(String raw, String? local) {
     final json = _object(raw);
     if (json == null) return raw;
@@ -157,12 +158,14 @@ abstract final class SyncedSettings {
     final myServices = mine?[_imageServices];
     return jsonEncode({
       ..._at(json, mine),
-      if (services is Map)
+      if (services is Map || myServices is Map)
         _imageServices: {
-          for (final MapEntry(:key, :value) in services.entries)
-            key: value is Map
-                ? _at(value, myServices is Map ? myServices[key] : null)
-                : value,
+          if (myServices is Map) ...myServices,
+          if (services is Map)
+            for (final MapEntry(:key, :value) in services.entries)
+              key: value is Map
+                  ? _at(value, myServices is Map ? myServices[key] : null)
+                  : value,
         },
     });
   }

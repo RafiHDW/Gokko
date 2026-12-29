@@ -7,6 +7,8 @@ import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../features/image_gen/image_gen_settings.dart';
+import '../../../features/image_gen/image_settings_restore.dart';
 import '../../../features/plugins/services/plugin_snapshot.dart';
 import '../../../features/plugins/services/plugin_store.dart';
 import '../../../shared/theme/theme_preset_storage.dart';
@@ -471,9 +473,17 @@ class FlutterBackupImporter extends BackupHelpers {
         } else if (value is double) {
           await prefs.setDouble(key, value);
         } else if (value is String) {
-          final restored = key == 'theme_presets'
-              ? ThemePresetStorage(prefs).savedChoices.restore(value)
-              : value;
+          final restored = switch (key) {
+            'theme_presets' => ThemePresetStorage(
+              prefs,
+            ).savedChoices.restore(value),
+            ImageGenSettingsNotifier.settingsKey => restoredImageSettings(
+              value,
+              prefs,
+              carried: keysStripped ? const {} : map,
+            ),
+            _ => value,
+          };
           await (SecretPrefs.all.contains(key)
               ? prefs.setSecret(key, restored)
               : prefs.setString(key, restored));

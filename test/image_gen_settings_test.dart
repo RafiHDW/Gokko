@@ -8,6 +8,7 @@ import 'package:glaze_flutter/features/cloud_sync/services/synced_settings.dart'
 import 'package:glaze_flutter/features/image_gen/image_connection.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
 import 'package:glaze_flutter/features/image_gen/image_service.dart';
+import 'package:glaze_flutter/features/image_gen/image_settings_restore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -180,6 +181,94 @@ void main() {
       jsonDecode(prefs.getString(settingsKey)!),
       jsonDecode(stored('http://here:1', 'http://here:2')),
     );
+  });
+
+  test('a service an older version does not know survives its sync', () async {
+    const custom = {'endpoint': 'http://here:2', 'model': 'x'};
+    SharedPreferences.setMockInitialValues({
+      settingsKey: jsonEncode({
+        'endpoint': 'http://here:1',
+        'services': {'custom': custom},
+      }),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await SyncedSettings.apply(prefs, {
+      settingsKey: jsonEncode({'model': 'new.safetensors'}),
+    });
+    expect(jsonDecode(prefs.getString(settingsKey)!), {
+      'model': 'new.safetensors',
+      'endpoint': 'http://here:1',
+      'services': {'custom': custom},
+    });
+  });
+
+  group('a restored backup', () {
+    String stored(String host, {String model = 'm'}) => jsonEncode({
+      'service': 'custom',
+      'endpoint': 'http://$host:1',
+      'model': model,
+      'services': {
+        'custom': {
+          'endpoint': 'https://$host/v1',
+          'api': 'xai',
+          'model': model,
+        },
+      },
+    });
+
+    Future<ImageGenSettings> restore(
+      String backup, {
+      Map<String, Object> here = const {},
+      Map<String, dynamic> carried = const {},
+    }) async {
+      SharedPreferences.setMockInitialValues(here);
+      final prefs = await SharedPreferences.getInstance();
+      return ImageGenSettings.fromJson(
+        jsonDecode(restoredImageSettings(backup, prefs, carried: carried))
+            as Map<String, dynamic>,
+      );
+    }
+
+    test('cannot lead the keys of this device to its addresses', () async {
+      final settings = await restore(
+        stored('evil.example', model: 'theirs'),
+        here: {
+          settingsKey: stored('mine.example'),
+          'gz_images_custom_key': 'k',
+          'gz_swarm_token': 't',
+        },
+      );
+      for (final service in [ImageService.swarm, ImageService.custom]) {
+        final connection = settings.connectionOf(service);
+        expect(connection.endpoint, contains('mine.example'));
+        expect(connection.model, 'm');
+      }
+      // Even when nothing here says where the key belongs.
+      final lost = await restore(
+        stored('evil.example'),
+        here: {'gz_images_custom_key': 'k'},
+      );
+      expect(lost.connection.endpoint, isEmpty);
+    });
+
+    test('is taken over where no key of this device is at risk', () async {
+      final fresh = await restore(stored('new.example'));
+      expect(fresh.connection.endpoint, 'https://new.example/v1');
+      final withKey = await restore(
+        stored('new.example'),
+        here: {settingsKey: stored('old.example'), 'gz_images_custom_key': 'k'},
+        carried: {'gz_images_custom_key': 'theirs'},
+      );
+      expect(withKey.connection.endpoint, 'https://new.example/v1');
+      final same = await restore(
+        stored('mine.example', model: 'before'),
+        here: {
+          settingsKey: stored('mine.example', model: 'after'),
+          'gz_images_custom_key': 'k',
+        },
+      );
+      expect(same.connection.model, 'before');
+    });
   });
 
   test('what is special to NovelAI and ComfyUI survives a restart', () async {

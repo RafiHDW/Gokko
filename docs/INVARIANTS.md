@@ -200,12 +200,14 @@ address of a service without an address field is a constant: a stored one is
 ignored unless it is one of the service's own `mirrors`. Requests that carry a
 key follow no redirect, and a picture on another host is downloaded without it.
 Failures reach the reader and the log only through `imageFailure` and
-`imageFailureForLog`, which take the key out. Addresses stay on their device
-when the settings are synced (`SyncedSettings`).
+`imageFailureForLog`, which take the key out, also where a text was cut in the
+middle of it. Addresses stay on their device when the settings are synced
+(`SyncedSettings`). A restored backup does not move a service to another
+address while its key is only on this device (`restoredImageSettings`).
 
-Covered by `image_gen_settings_test.dart`, `image_clients_test.dart`,
-`image_online_clients_test.dart`, `image_own_computer_clients_test.dart`,
-`image_novel_ai_client_test.dart`.
+Covered by `image_gen_settings_test.dart`, `backup_secrets_test.dart`,
+`image_clients_test.dart`, `image_online_clients_test.dart`,
+`image_own_computer_clients_test.dart`, `image_novel_ai_client_test.dart`.
 
 ### INV-IG17: A service that may cost money draws one picture per reply by itself
 
@@ -222,8 +224,9 @@ Covered by `image_gen_test.dart`.
 It is on until the reader turns it off (`ImageConnection.neverSpendAnlas`). While
 it is, `NovelAiClient` reads the plan before every picture and draws only on an
 active Opus plan, with V5 only while its allowance lasts, and not at all when
-the answer does not say. Size and step count stay within what Opus draws for
-free. The avatar is not sent, because a reference costs Anlas on every plan.
+the answer does not say or the model is none it knows. Size and step count stay
+within what Opus draws for free. The avatar is not sent, because a reference
+costs Anlas on every plan.
 
 Covered by `image_novel_ai_client_test.dart`.
 

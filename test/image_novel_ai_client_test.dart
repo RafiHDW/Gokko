@@ -142,6 +142,10 @@ void main() {
       expect(drawn(), hasLength(3));
     });
 
+    test('draws nothing with a model nobody knows the price of', () async {
+      await refuses('images_anlas_unknown', model: 'nai-diffusion-9-full');
+    });
+
     test('draws nothing when the plan cannot be read', () async {
       server.answer = (call) =>
           call.path == '/user/subscription' ? (500, const {}) : (200, zip);

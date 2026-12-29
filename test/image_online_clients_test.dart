@@ -653,6 +653,14 @@ void main() {
         input('STRING', 'target image size: only "1K", "2K" supported'),
         input('STRING', 'target image aspect ratio: only "auto", "1:1"'),
       ]),
+      tool('large', [
+        input('STRING', 'prompt'),
+        input('INTEGER', 'Output width. Total output area: 1048576 to 2097152'),
+        input(
+          'INTEGER',
+          'Output height. Total output area: 1048576 to 2097152',
+        ),
+      ]),
       tool('edit', [input('STRING', 'prompt'), input('ARRAY', 'images')]),
       tool('community', [
         input('STRING', 'Positive prompt'),
@@ -732,12 +740,26 @@ void main() {
         '1K',
         '1:1',
       ]);
+
+      // Refuses the size the others draw an oblong picture in.
+      await draw(client('large'), shape: ImageShape.portrait);
+      final [_, width as int, height as int] =
+          server.to('/task').last.json['inputs'] as List;
+      expect(width * height, greaterThanOrEqualTo(1048576));
+      expect(width, lessThan(height));
+      await draw(client('large'));
+      expect(server.to('/task').last.json['inputs'], [
+        'old library',
+        1024,
+        1024,
+      ]);
     });
 
     test('lists only tools that turn words into a picture', () async {
       expect(await listed(client()), [
         ('anime_lab_wai_illustrious', null),
         ('strong', null),
+        ('large', null),
       ]);
       expect(connection().takesReference, isFalse);
       await refuses(client(), 401);

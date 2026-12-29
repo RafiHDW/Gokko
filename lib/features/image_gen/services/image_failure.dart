@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../../../core/services/credentials/credential_filter.dart';
 import '../../../core/utils/error_format.dart';
 import '../image_connection.dart';
 
@@ -26,6 +27,25 @@ String imageFailure(Object error, ImageConnection connection) {
 String imageFailureForLog(Object error, ImageConnection connection) =>
     _withoutKey(describeErrorForLog(error), connection);
 
-/// Some services repeat the key they refuse.
-String _withoutKey(String text, ImageConnection connection) =>
-    connection.hasKey ? text.replaceAll(connection.key.trim(), '•••') : text;
+/// Some services repeat the key they refuse, and a broken connection names the
+/// address, which may hold a login.
+String _withoutKey(String text, ImageConnection connection) {
+  final inAddress = <String>{};
+  CredentialFilter.stripUrl(connection.endpoint, removed: inAddress);
+  return [
+    if (connection.hasKey) connection.key.trim(),
+    // A shorter one is as likely a part of some word.
+    ...inAddress.where((secret) => secret.length >= 4),
+  ].fold(text, _without);
+}
+
+/// [text] without [secret], also where a long text was cut in the middle of it.
+String _without(String text, String secret) {
+  const hidden = '•••';
+  const piece = 8;
+  var out = text.replaceAll(secret, hidden);
+  for (var i = 0; i + piece <= secret.length; i++) {
+    out = out.replaceAll(secret.substring(i, i + piece), hidden);
+  }
+  return out.replaceAll(RegExp('($hidden)+'), hidden);
+}

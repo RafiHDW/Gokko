@@ -112,6 +112,7 @@ class ImageHttp {
         connectTimeout: connectTimeout,
         receiveTimeout: const Duration(minutes: 2),
         headers: headers,
+        followRedirects: headers.isEmpty,
       ),
     );
     return Uint8List.fromList(response.data ?? const []);
