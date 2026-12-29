@@ -62,6 +62,7 @@ import '../settings/api_settings_screen.dart';
 import '../settings/context_budget_check.dart';
 import '../settings/app_settings_provider.dart';
 import 'chat_keyboard_controller.dart';
+import 'chat_keyboard_gate.dart';
 import 'chat_provider.dart';
 import 'controllers/chat_message_selection_controller.dart';
 import 'chat_search_delegate.dart';
@@ -239,6 +240,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   late final ChatKeyboardController _keyboard;
   late final ChatSearchDelegate _search;
 
+  /// Reaches the chat body's message selection, which the back gesture has to
+  /// clear before it may leave the chat.
+  final GlobalKey<_ChatBodyState> _bodyKey = GlobalKey();
+
+  /// Keeps the chat still while a sheet or dialog over it has the keyboard.
+  final ChatKeyboardGate _keyboardGate = ChatKeyboardGate();
+
   /// The page still owns the cards, scroll buttons and session busy overlay.
   final ChatChromeChannel _chrome = ChatChromeChannel();
 
@@ -329,6 +337,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _chrome.dispose();
+    _keyboardGate.dispose();
     _keyboard.dispose();
     _search.removeListener(_onSearchChanged);
     _search.dispose();
@@ -469,7 +478,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final blurChrome =
         !preset.usesSolidSurfaces && !batterySaver && preset.surfaceBlur > 0;
 
-    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    // A keyboard opened by a sheet or dialog over the chat is not the chat's:
+    // following it would lift the composer and scroll the messages under the
+    // sheet. The gate holds the chat at its own keyboard height meanwhile.
+    final keyboardHeight = _keyboardGate.resolve(
+      MediaQuery.viewInsetsOf(context).bottom,
+      composerFocused: _keyboard.inputFocus.hasFocus,
+    );
     _keyboard.handleKeyboardFrame(keyboardHeight);
 
     // Built before the scaffold, not inside its argument list: the data branch
@@ -620,6 +635,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _chrome.set('busy', awaitingTargetSession);
         return ChatColumnWidth(
           child: _ChatBody(
+            key: _bodyKey,
             charId: charId,
             state: state,
             keyboard: _keyboard,
@@ -675,21 +691,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
     // Chat panels of plugins draw over everything of the chat screen.
     final useLayer = pluginsUseLayer(ref.watch(enabledPluginsProvider));
-    return PluginChatHost(
-      key: ValueKey('plugins-$charId'),
-      charId: charId,
-      child: useLayer
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                tracked,
-                PluginLayer(
-                  key: ValueKey('plugin-layer-$charId'),
-                  charId: charId,
-                ),
-              ],
-            )
-          : tracked,
+    // The gate's node marks what is inside the chat: focus anywhere under it
+    // (the WebView, the search field) keeps the keyboard the chat's.
+    return Focus(
+      focusNode: _keyboardGate.focusNode,
+      child: PluginChatHost(
+        key: ValueKey('plugins-$charId'),
+        charId: charId,
+        child: useLayer
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  tracked,
+                  PluginLayer(
+                    key: ValueKey('plugin-layer-$charId'),
+                    charId: charId,
+                  ),
+                ],
+              )
+            : tracked,
+      ),
     );
   }
 
@@ -702,6 +723,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _search.closeSearch();
       return;
     }
+    // Selected messages: back drops the selection, as the toolbar's cancel
+    // button does, instead of leaving the chat with it.
+    if (_bodyKey.currentState?.clearSelection() ?? false) return;
     // Only consume the back to dismiss the keyboard when it is genuinely up.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
     if (_keyboard.inputFocus.hasFocus && keyboardUp) {
@@ -786,6 +810,7 @@ class _ChatBody extends ConsumerStatefulWidget {
   final ChatChromeChannel chrome;
 
   const _ChatBody({
+    super.key,
     required this.charId,
     required this.state,
     required this.keyboard,
@@ -844,6 +869,18 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   final GlobalKey _webViewBoxKey = GlobalKey();
 
   final _selectionCtrl = ChatMessageSelectionController();
+
+  /// Leaves selection mode if it is on. Returns whether there was a selection
+  /// to drop, so the back gesture knows it was consumed.
+  bool clearSelection() {
+    if (!_selectionCtrl.isSelectionMode &&
+        _selectionCtrl.selectedMessageIds.isEmpty) {
+      return false;
+    }
+    setState(_selectionCtrl.clearSelection);
+    return true;
+  }
+
   bool _showScrollToBottom = false;
   bool _showScrollToTop = false;
   bool _contextCardExpanded = false;

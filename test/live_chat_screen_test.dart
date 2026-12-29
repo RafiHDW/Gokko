@@ -154,6 +154,51 @@ void main() {
     await f.library.finish();
   });
 
+  testWidgets('a keyboard opened by a sheet leaves the chat where it is', (
+    t,
+  ) async {
+    final f = await LiveChatFixture.create(t);
+    await f.open();
+    double composerBottom() =>
+        t.getRect(find.byType(ChatComposerSurface)).bottom;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: t.element(find.byType(ChatInputBar)),
+        useRootNavigator: true,
+        builder: (_) => const TextField(autofocus: true),
+      ),
+    );
+    await f.library.settle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await f.library.settle();
+    expect(composerBottom(), 770);
+    // The sheet closes before its keyboard is gone.
+    await f.library.back();
+    expect(composerBottom(), 770);
+    t.view.viewInsets = FakeViewPadding.zero;
+    await f.library.settle();
+    expect(composerBottom(), 770);
+    await f.library.finish();
+  });
+
+  testWidgets('back drops a selection before it leaves the chat', (t) async {
+    final f = await LiveChatFixture.create(t, messages: 5);
+    await f.open();
+    await f.page.emit('onSelectionChange', [
+      jsonEncode(['m2', 'm3']),
+    ]);
+    await f.library.settle();
+    ChatInputBar bar() => t.widget(find.byType(ChatInputBar));
+    expect(bar().isSelectionMode, isTrue);
+    await f.library.back();
+    expect(bar().isSelectionMode, isFalse);
+    await f.library.back();
+    await t.pump(const Duration(seconds: 2));
+    await f.library.settle();
+    expect(find.byType(ChatInputBar), findsNothing);
+    await f.library.finish();
+  });
+
   testWidgets('older messages arrive a page at a time', (t) async {
     final f = await LiveChatFixture.create(t, messages: 60);
     await f.open();
