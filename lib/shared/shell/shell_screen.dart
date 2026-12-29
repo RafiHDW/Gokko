@@ -75,6 +75,26 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
 
   void _goBranch(int index) => selectShellBranch(widget.navigationShell, index);
 
+  /// Back at the root of a tab leaves the app only when pressed twice.
+  Widget _confirmExit(Widget child) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, result) {
+      if (didPop) return;
+      if (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS) {
+        return;
+      }
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _lastBackPress < 2000) {
+        SystemNavigator.pop();
+      } else {
+        _lastBackPress = now;
+        GlazeToast.show(context, 'nav_press_again_to_exit'.tr());
+      }
+    },
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final currentIndex = widget.navigationShell.currentIndex;
@@ -90,13 +110,11 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     // of the transition (most visible on iOS).
     if (isDesktop) {
       _clearNavHeight();
-      return widget.navigationShell;
+      return defaultTargetPlatform == TargetPlatform.android
+          ? _confirmExit(widget.navigationShell)
+          : widget.navigationShell;
     }
 
-    final isIosLikeTargetPlatform =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.iOS ||
-            defaultTargetPlatform == TargetPlatform.macOS);
     // Inline editors can hide navigation through [NavBarSuppressor].
     final navSuppressed = ref.watch(navBarSuppressionProvider).isNotEmpty;
     final landscape = isPhoneLandscape(context);
@@ -126,20 +144,8 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
         ? railRoom
         : (insetSides ? padding.right : 0.0);
     return GlazeBackground(
-      child: PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) return;
-          if (isIosLikeTargetPlatform) return;
-          final now = DateTime.now().millisecondsSinceEpoch;
-          if (now - _lastBackPress < 2000) {
-            SystemNavigator.pop();
-          } else {
-            _lastBackPress = now;
-            GlazeToast.show(context, 'nav_press_again_to_exit'.tr());
-          }
-        },
-        child: Scaffold(
+      child: _confirmExit(
+        Scaffold(
           extendBody: true,
           backgroundColor: Colors.transparent,
           body: Stack(

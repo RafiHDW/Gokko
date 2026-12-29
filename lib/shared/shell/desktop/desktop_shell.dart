@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +37,20 @@ import 'workspace/chat_tools_state.dart';
 import 'workspace/docked_place.dart';
 import 'workspace/page_area.dart';
 import 'workspace/workspace_main.dart';
+
+/// Hands Android's back button to [onBack] first. Other platforms have none.
+class _BackButton extends StatelessWidget {
+  const _BackButton({required this.onBack, required this.child});
+
+  final Future<bool> Function() onBack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      defaultTargetPlatform == TargetPlatform.android
+      ? BackButtonListener(onBackButtonPressed: onBack, child: child)
+      : child;
+}
 
 class DesktopShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -119,7 +134,10 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           final isDesktop =
-              isDesktopViewportSize(Size(width, constraints.maxHeight)) &&
+              isDesktopViewportSize(
+                Size(width, constraints.maxHeight),
+                androidTablets: newLayout,
+              ) &&
               !forceMobile;
 
           _publishWorkspaceShown(isDesktop && newLayout);
@@ -245,7 +263,19 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
     final ctrlW =
         event.logicalKey == LogicalKeyboardKey.keyW &&
         HardwareKeyboard.instance.isControlPressed;
-    if (!escape && !ctrlW) return false;
+    return (escape || ctrlW) && _leaveDocked(step: escape);
+  }
+
+  /// Android's back button, before the page underneath gets it. A route on top
+  /// of the shell, such as a page opened in place, takes its own.
+  Future<bool> _systemBack() async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+    return _leaveDocked(step: true);
+  }
+
+  /// Steps the docked page back one level, or closes it with [step] off.
+  /// Returns false when there is nothing to leave.
+  bool _leaveDocked({required bool step}) {
     // Reached from the chat beside a page that was opened in place.
     final placed = ref.read(placedPagesProvider);
     if (placed.isNotEmpty) {
@@ -262,7 +292,7 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       ref.read(chatToolsStateProvider.notifier).show(false, width: 0);
       return true;
     }
-    if (escape || list) {
+    if (step || list) {
       // The item open beside its list stays; its own inner levels do not.
       if (list && !page.canGoBack && !windows.hasInnerBack(page.id)) {
         return false;
@@ -333,32 +363,35 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
         }
         return _handleKey(node, event);
       },
-      child: DesktopFileDrop(
-        child: GlazeBackground(
-          child: Padding(
-            padding: EdgeInsets.only(top: topInset),
-            // The inset is spent here, once. Left in the MediaQuery, every
-            // screen in the columns added it again — the chat header and the
-            // character list's first row slid down by a whole title bar.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: Stack(
-                children: [
-                  // A press on the columns makes the main window the active
-                  // one again. Presses inside a floating window never reach
-                  // here: the window stack above takes them.
-                  Listener(
-                    onPointerDown: (_) => ref
-                        .read(desktopActiveSurfaceProvider.notifier)
-                        .activate(kDesktopMainSurface),
-                    child: columns,
-                  ),
-                  // Floating windows. Not modal: presses outside a window fall
-                  // through to the columns underneath.
-                  if (!ref.read(newDesktopLayoutProvider))
-                    const Positioned.fill(child: DesktopWindowView()),
-                ],
+      child: _BackButton(
+        onBack: _systemBack,
+        child: DesktopFileDrop(
+          child: GlazeBackground(
+            child: Padding(
+              padding: EdgeInsets.only(top: topInset),
+              // The inset is spent here, once. Left in the MediaQuery, every
+              // screen in the columns added it again — the chat header and the
+              // character list's first row slid down by a whole title bar.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: Stack(
+                  children: [
+                    // A press on the columns makes the main window the active
+                    // one again. Presses inside a floating window never reach
+                    // here: the window stack above takes them.
+                    Listener(
+                      onPointerDown: (_) => ref
+                          .read(desktopActiveSurfaceProvider.notifier)
+                          .activate(kDesktopMainSurface),
+                      child: columns,
+                    ),
+                    // Floating windows. Not modal: presses outside a window fall
+                    // through to the columns underneath.
+                    if (!ref.read(newDesktopLayoutProvider))
+                      const Positioned.fill(child: DesktopWindowView()),
+                  ],
+                ),
               ),
             ),
           ),

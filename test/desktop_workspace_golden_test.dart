@@ -148,6 +148,9 @@ void main() {
           ),
         );
         await shoot(app, '${name}_character_editor');
+        // Last: its first visit opens a tour over everything.
+        app.container.read(routerProvider).go('/browse');
+        await shoot(app, '${name}_browse');
         await app.finish();
       },
       skip: !runGoldens,

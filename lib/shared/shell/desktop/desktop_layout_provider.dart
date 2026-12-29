@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/settings/app_settings_provider.dart';
+import 'workspace/new_layout_provider.dart';
 
 final forceMobileLayoutProvider = Provider<bool>((ref) {
   // The settings toggle was removed during shell unification, so ignore any
@@ -52,7 +53,10 @@ class AppDesktopScope extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return DesktopScope(
       isDesktop:
-          isDesktopViewportSize(MediaQuery.sizeOf(context)) &&
+          isDesktopViewportSize(
+            MediaQuery.sizeOf(context),
+            androidTablets: ref.watch(newDesktopLayoutProvider),
+          ) &&
           !ref.watch(forceMobileLayoutProvider),
       child: child,
     );
@@ -76,20 +80,24 @@ const double kTabletShortestSideBreakpoint = 600;
 /// Whether a viewport of [size] should use the desktop layout, ignoring the
 /// "force mobile layout" setting.
 ///
-/// Android uses bottom navigation at every width. On iOS, only a wide tablet
-/// held in landscape uses the desktop layout.
-bool isDesktopViewportSize(Size size) {
+/// On iOS, only a wide tablet held in landscape uses the desktop layout. Android
+/// follows the same rule in the rebuilt layout ([androidTablets]), and uses
+/// bottom navigation at every width in the old one.
+bool isDesktopViewportSize(
+  Size size, {
+  bool androidTablets = kNewDesktopLayout,
+}) {
   // Keep the desktop shell down to the minimum supported desktop window width.
   if (defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.linux ||
       defaultTargetPlatform == TargetPlatform.macOS) {
     return size.width >= 720;
   }
-  if (defaultTargetPlatform == TargetPlatform.android ||
-      size.width < kDesktopWidthBreakpoint) {
+  final android = defaultTargetPlatform == TargetPlatform.android;
+  if (android && !androidTablets || size.width < kDesktopWidthBreakpoint) {
     return false;
   }
-  if (defaultTargetPlatform != TargetPlatform.iOS) return true;
+  if (!android && defaultTargetPlatform != TargetPlatform.iOS) return true;
   final tablet = size.shortestSide >= kTabletShortestSideBreakpoint;
   return tablet && size.width >= size.height;
 }
