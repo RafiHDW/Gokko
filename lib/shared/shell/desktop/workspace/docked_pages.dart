@@ -19,17 +19,25 @@ import 'workspace_header.dart';
 /// Pages docked at other places stay mounted out of sight, so a half-written
 /// form survives a look at another tab.
 class DockedPages extends ConsumerWidget {
-  const DockedPages({super.key, required this.place, required this.mode});
+  const DockedPages({
+    super.key,
+    required this.place,
+    required this.mode,
+    this.items = true,
+  });
 
   final String place;
   final DockMode mode;
 
+  /// Whether the list has anything to open; without it the list has the room.
+  final bool items;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pages = ref.watch(dockedPagesProvider);
-    final shown = dockedAt(pages, place);
+    final shown = isListPlace(place) && !items ? null : dockedAt(pages, place);
     return IgnorePointer(
-      ignoring: shown == null && place != kPresetsPlace,
+      ignoring: shown == null && !(place == kPresetsPlace && items),
       child: Stack(
         fit: StackFit.expand,
         children: [

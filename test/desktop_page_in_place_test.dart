@@ -100,9 +100,12 @@ void main() {
     );
     await app.settle();
     final page = find.text('Keep it');
-    expect(t.getRect(page).left, greaterThanOrEqualTo(before.right - 16));
+    // The chat stays where it starts, and gives the page some of its width.
+    final during = t.getRect(chat);
+    expect(during.topLeft, before.topLeft);
+    expect(during.width, greaterThanOrEqualTo(480));
+    expect(t.getRect(page).left, greaterThanOrEqualTo(during.right - 16));
     expect(find.text('A part of the memory'), findsOneWidget);
-    expect(t.getRect(chat), before);
 
     await app.tap(find.descendant(of: chat, matching: find.byType(TextField)));
     t.testTextInput.enterText('still here');
@@ -113,6 +116,7 @@ void main() {
     await app.tap(page);
     expect(await result, 'saved');
     expect(find.byType(ChatToolsPane), findsOneWidget);
+    expect(t.getRect(chat), before);
 
     // Another chat has nothing to do with a page opened for this one.
     unawaited(showCharacterDetailSheet(t.element(chat), 'c0'));

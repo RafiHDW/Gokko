@@ -143,7 +143,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 - Same groups as a settings page. Label above, input below, help under that.
 - Name first. Then what the thing does. Then when it applies. Then Advanced.
 - Every number field says its unit and what a normal value is.
-- On desktop a form never runs wider than **900**.
+- On desktop a form fills its room: in one column up to **960** wide, in two
+  beyond that. Never one wider column.
 
 **Saving**
 
@@ -207,22 +208,32 @@ is held sideways; phones, and tablets held upright, have the phone layout.
 
 | | Phone | Desktop |
 |---|---|---|
-| Navigation | Bottom bar, five tabs | Sidebar on the left, full height, with recent chats |
-| Settings, Setup | A list, then its page | The list stays, the open item beside it |
+| Navigation | Bottom bar, five tabs | Sidebar on the left, full height |
+| Chats, Setup, Settings | A list, then its page | The list stays, the open item beside it |
 | Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar replaces the list controls |
 | Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |
 | Other pages opened from a page | Full page or sheet | Take that page's place until left |
 | Content width | Full, minus gutters | See below |
 
-**Desktop widths.** Big screens get more columns, never wider lines.
+**Desktop widths.** A window is filled from edge to edge, and every page starts
+at the same place: right beside its list. The columns grow with the window, so
+nothing is left over at the end and no line gets too long.
 
-- Sidebar: 228, or 280 from 1900 wide. It folds to an 80 rail of icons, on its
-  own below 1100.
-- Lists beside their open item: 272 to 360. The item: 752, starting at the
-  list's edge.
-- Chat: one centred column, 680 unless the user sets another. It does not move
-  when the tools open, if there is room.
+| Window | Sidebar | List | Chat tools | Text |
+|---|---|---|---|---|
+| 1440 | 228 | 300 | 320 | 100 % |
+| 1920 | 280 | 360 | 400 | 100 % |
+| 2560 and up | 336 | 482 | 549 | 112 % |
+
+- Between those sizes the widths grow evenly (`WorkspaceSizes`).
+- The sidebar folds to an 80 rail of icons, on its own below 1100.
+- The chat gets everything between its list and its tools, up to about 120
+  characters a line. Its right edge can be dragged in.
+- Where the chat would get less than 520, its list folds to pictures.
+- A settings page or a form puts its groups in two columns from 960 wide
+  (`GroupColumns`): first groups on the left, the rest on the right.
+- A list that is empty has the whole page, with its one button.
 - Character editor: 960. Characters and Browse fill the width with cards.
 
 **On both:**

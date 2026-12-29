@@ -331,3 +331,33 @@ test('moving the last-message action clears it from a detached row', async ({ pa
   await expect(first).toBeVisible();
   await expect(first.getByRole('button', { name: 'Regenerate' })).toHaveCount(0);
 });
+
+test('a desktop column starts at its left edge and leaves the rest free', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 720 });
+  const { keyIn } = await open(page);
+  const show = (start, layout) => page.evaluate(([key, start, layout]) => {
+    window.bridge.applyTheme(JSON.stringify({ 'chat-column-width': '1000.0px', 'chat-column-start': start }));
+    window.__glazeChrome.apply(key, JSON.stringify({ layout }));
+    window.bridge.setMessages(JSON.stringify([
+      { id: 'a', role: 'user', text: 'Hello there.', timestamp: 1767225600000, isUser: true, displayName: 'You' },
+      { id: 'b', role: 'assistant', text: 'The harbour lights are on. '.repeat(20), timestamp: 1767225600000, displayName: 'Mirelle' },
+    ]));
+  }, [keyIn, start, layout]);
+  const row = page.locator('.message-section[data-message-id="b"]');
+  const composerAt = (x) => page.evaluate(async ([x]) => {
+    const el = document.elementFromPoint(x, window.innerHeight - 45);
+    return !!el && !el.closest('#chat-container');
+  }, [x]);
+
+  await show('16.0px', { ...STATE.layout, gutter: 16, gutterEnd: 384, desktop: true });
+  await expect.poll(async () => (await row.boundingBox())?.x).toBe(16);
+  expect((await row.boundingBox()).width).toBe(1000);
+  expect(await composerAt(500)).toBe(true);
+  expect(await composerAt(1200)).toBe(false);
+
+  // Without a start (a phone held sideways) it stays centred, on both sides.
+  await show('auto', { ...STATE.layout, gutter: 200 });
+  await expect.poll(async () => (await row.boundingBox())?.x).toBe(200);
+  expect(await composerAt(1100)).toBe(true);
+  expect(await composerAt(1300)).toBe(false);
+});

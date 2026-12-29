@@ -14,6 +14,7 @@ import '../../shared/widgets/glaze_error_block.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_tab_bar.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/scroll_storage_boundary.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../../shared/widgets/swipe_tab_switcher.dart';
@@ -46,6 +47,11 @@ class ApiSettingsScreen extends ConsumerStatefulWidget {
   final bool startExpanded;
   final bool inSetup;
 
+  /// The open item beside Setup's list on the desktop layout
+  /// (`ApiConnectionsPane`): one half, chosen by [showAgents], without the tabs
+  /// and the card that switches connections.
+  final bool besideList;
+
   /// Which half Setup's own tabs ask for, and how a swipe asks them back.
   final bool showAgents;
   final ValueChanged<bool>? onShowAgents;
@@ -59,6 +65,7 @@ class ApiSettingsScreen extends ConsumerStatefulWidget {
     super.key,
     this.startExpanded = false,
     this.inSetup = false,
+    this.besideList = false,
     this.showAgents = false,
     this.onShowAgents,
     this.focusSection,
@@ -78,7 +85,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
 
   late final ApiSettingsForm _form;
   late final ApiConnectionProbe _probe;
-  late final _connections = ApiConnectionsSheet(context, ref, _form);
+  late final _connections = ApiConnectionsSheet(context, ref);
 
   // Both tab bodies are briefly alive during a slide, so each owns its scroll
   // controller; one controller attached to two scroll views throws.
@@ -190,7 +197,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   void _goBack() {
     // Setup shares a route with Presets. Its PopScope also notifies this
     // offstage form when Presets consumes Back.
-    if (widget.inSetup) return;
+    if (widget.inSetup || widget.besideList) return;
     _form.flush();
     closeSheet(context);
   }
@@ -200,16 +207,34 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     final configs = ref.watch(apiListProvider);
     final active = ref.watch(activeApiConfigProvider);
     final hasConfigs = configs.value?.isNotEmpty ?? false;
+    final beside = widget.besideList;
 
     return SheetView(
       startExpanded: widget.startExpanded,
       showRouteBackground: false,
-      title: widget.inSetup ? null : 'menu_api_settings'.tr(),
-      showBack: !widget.inSetup,
+      title: widget.inSetup
+          ? null
+          : !beside
+          ? 'menu_api_settings'.tr()
+          : _tab == 1
+          ? 'studio_agents'.tr()
+          : active == null
+          ? 'tab_api'.tr()
+          : apiConfigLabel(active),
+      showBack: !widget.inSetup && !beside,
       onBack: _goBack,
       scrollController: _tab == 0 ? _llmScroll : _agentsScroll,
       actions: [
-        if (hasConfigs && _tab == 0)
+        if (beside && active != null && _tab == 0)
+          SheetViewAction(
+            icon: const Icon(Icons.wifi_tethering_rounded),
+            label: 'btn_test_connection'.tr(),
+            onPressed: () {
+              if (_probe.status == ApiConnectionStatus.connecting) return;
+              testApiConnection(context, _probe);
+            },
+          ),
+        if (hasConfigs && _tab == 0 && !beside)
           SheetViewAction(
             icon: const Icon(Icons.add_rounded),
             color: context.cs.onSurface,
@@ -276,6 +301,15 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   );
 
   Widget _buildBody(ApiConfig active) {
+    if (widget.besideList) {
+      return _tab == 0
+          ? _buildLlmTab(_buildProbeResult())
+          : AuxiliarySlotsTab(
+              controller: _agentsScroll,
+              memoryBookSlotKey: _memoryBookSlotKey,
+              showHint: false,
+            );
+    }
     final connection = ApiConnectionRows(
       config: active,
       probe: _probe,
@@ -357,6 +391,26 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     );
   }
 
+  /// How the last test went, for the page whose test button is in its header.
+  Widget _buildProbeResult() {
+    final status = _probe.status;
+    if (status == ApiConnectionStatus.idle) return const SizedBox.shrink();
+    final error = _probe.statusError;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ApiProbeStatus(status, alignment: MainAxisAlignment.start),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            GlazeErrorBlock(message: formatError(error)),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildLlmTab(Widget connection) => Builder(
     builder: (context) => ListView(
       key: const PageStorageKey('api-llm'),
@@ -371,15 +425,17 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         bottom: MediaQuery.paddingOf(context).bottom + 16,
       ),
       children: [
-        for (final group in [
-          connection,
-          ApiConnectionGroup(form: _form, probe: _probe),
-          ApiContextGroup(key: _contextGroupKey, form: _form),
-          ApiGenerationGroup(form: _form),
-          ApiReasoningGroup(form: _form),
-          ApiAdvancedSection(form: _form),
-        ])
-          ScrollStorageBoundary(child: group),
+        ScrollStorageBoundary(child: connection),
+        ...GroupColumns.inList(context, [
+          for (final group in [
+            ApiConnectionGroup(form: _form, probe: _probe),
+            ApiContextGroup(key: _contextGroupKey, form: _form),
+            ApiGenerationGroup(form: _form),
+            ApiReasoningGroup(form: _form),
+            ApiAdvancedSection(form: _form),
+          ])
+            ScrollStorageBoundary(child: group),
+        ]),
       ],
     ),
   );

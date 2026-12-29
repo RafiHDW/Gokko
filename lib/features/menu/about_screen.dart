@@ -20,6 +20,7 @@ import '../../shared/widgets/glaze_logo.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../diagnostics/diagnostics_share.dart';
 import '../settings/app_settings_provider.dart';
@@ -58,11 +59,13 @@ class AboutScreen extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(0, topPad + 8, 0, bottomPad),
           children: [
             const _Hero(),
-            if (hasUpdateFeed) const _UpdatesSection(),
-            const _AuthorsSection(),
-            _CommunitySection(onLink: _openLink),
-            _LicenseSection(onLink: _openLink),
-            const _DiagnosticsSection(),
+            ...GroupColumns.inList(context, [
+              if (hasUpdateFeed) const _UpdatesSection(),
+              const _AuthorsSection(),
+              _CommunitySection(onLink: _openLink),
+              _LicenseSection(onLink: _openLink),
+              const _DiagnosticsSection(),
+            ]),
           ],
         ),
       ),

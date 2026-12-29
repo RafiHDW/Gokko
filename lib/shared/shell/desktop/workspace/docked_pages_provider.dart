@@ -53,6 +53,9 @@ const dockedViews = <String, String?>{
   'images': null,
   // `?id=<preset>`, or `?new=1`.
   'preset-editor': null,
+  // The connection in use, beside the list of them.
+  'connection': null,
+  'agents': null,
 };
 
 /// Editors open over the page they were opened from. Everything else belongs
@@ -63,6 +66,8 @@ const _editorViews = {
   'preset-block',
   'lorebook-editor',
   'regex-editor',
+  'connection',
+  'agents',
 };
 
 /// Pages that move data and must not be left while they are busy.

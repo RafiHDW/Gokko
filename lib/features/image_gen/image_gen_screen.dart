@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../settings/widgets/settings_content.dart';
@@ -44,39 +45,41 @@ class ImageGenScreen extends ConsumerWidget {
                     bottom: MediaQuery.paddingOf(context).bottom + 24,
                   ),
                   children: [
-                    _AutomaticGroup(settings: settings),
-                    ImageServiceGroup(settings: settings),
-                    MenuGroup(
-                      header: 'images_look'.tr(),
-                      items: [
-                        ImageGenField(
-                          label: 'images_style'.tr(),
-                          initial: settings.style,
-                          placeholder: 'masterpiece, best quality',
-                          helper: 'images_style_hint'.tr(),
-                          maxLines: 3,
-                          update: (s, text) => s.copyWith(style: text),
-                        ),
-                        if (settings.connection.takesReference)
-                          MenuSwitchItem(
-                            label: 'images_avatar'.tr(),
-                            description:
-                                (settings.service == ImageService.custom
-                                        ? 'images_avatar_desc_custom'
-                                        : 'images_avatar_desc')
-                                    .tr(
-                                      namedArgs: {
-                                        'service': settings.service.label,
-                                      },
-                                    ),
-                            value: settings.sendAvatar,
-                            onChanged: (on) => ref
-                                .read(imageGenSettingsProvider.notifier)
-                                .change((s) => s.copyWith(sendAvatar: on)),
+                    ...GroupColumns.inList(context, [
+                      _AutomaticGroup(settings: settings),
+                      ImageServiceGroup(settings: settings),
+                      MenuGroup(
+                        header: 'images_look'.tr(),
+                        items: [
+                          ImageGenField(
+                            label: 'images_style'.tr(),
+                            initial: settings.style,
+                            placeholder: 'masterpiece, best quality',
+                            helper: 'images_style_hint'.tr(),
+                            maxLines: 3,
+                            update: (s, text) => s.copyWith(style: text),
                           ),
-                      ],
-                    ),
-                    ImageGenAdvancedSection(settings: settings),
+                          if (settings.connection.takesReference)
+                            MenuSwitchItem(
+                              label: 'images_avatar'.tr(),
+                              description:
+                                  (settings.service == ImageService.custom
+                                          ? 'images_avatar_desc_custom'
+                                          : 'images_avatar_desc')
+                                      .tr(
+                                        namedArgs: {
+                                          'service': settings.service.label,
+                                        },
+                                      ),
+                              value: settings.sendAvatar,
+                              onChanged: (on) => ref
+                                  .read(imageGenSettingsProvider.notifier)
+                                  .change((s) => s.copyWith(sendAvatar: on)),
+                            ),
+                        ],
+                      ),
+                      ImageGenAdvancedSection(settings: settings),
+                    ]),
                   ],
                 ),
               ),

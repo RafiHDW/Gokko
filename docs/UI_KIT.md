@@ -32,7 +32,7 @@ styling a Material widget with `Colors.white.withValues(alpha: 0.05)` and
 | `Chip` / `FilterChip` / `ChoiceChip` | `GlazeFilterChipBar` (`glaze_filter_chip_bar.dart`), `GlazeDropdownChip` / `GlazeActionChip` / `GlazeFilterIconButton` (`list_controls.dart`), `VariationChip`, `ConnectionChip` / `ConnectionScopeChip` | Pick the one that matches the role; a bare toggle in a form is usually a `MenuSwitchItem`, not a chip. |
 | `DropdownButton` / `PopupMenuButton` | `GlazeDropdownChip` + `showGlazePickerSheet` (`list_controls.dart`), or `MenuSelectorItem` inside a `MenuGroup` | |
 | A hand-built list screen with folders, filters, sort, drag order, multi-select and an inline editor | `GlazeListScreen` + `GlazeListBody` + `GlazeListControls` (`glaze_list_screen.dart`) | The pattern the Presets list set, shared by Regex, Lorebooks and Personas. Rows run edge to edge (`menuRowsFlat`), never as cards. Rows in manual order are dragged by the `GlazeDragHandle` at their start (`HandleReorderSliver`, `hold_reorder_list.dart`), so a long press only ever selects; `HoldReorderSliver` (hold and move) remains for grids of rows with no room for a handle. An empty list centres its message and add button (`GlazeListBody.empty`) and shows no FAB. The add action is a FAB on phones and a labelled "+ Add" pill in the header on desktop (`SheetViewAction.label`); the selection bar floats on phones and replaces the controls row on desktop; the editor opens in the list's place inside the same sheet (`editing` + `editor*`). Sort and drag order persist through `PresetSortNotifier` with the list's own keys, and `manualOrderAfterDrag` re-anchors a drag made inside a folder or a filter. |
-| A hand-rolled "active preset" chip and its picker | `MenuItem` row + `PresetSwitcher.show` (`preset_switcher.dart`) | The preset dropdown, from the LLM API screen. The row names the active preset; the sheet behind it picks another, sorts the list (`PresetSwitcherSort` over `lib/shared/state/preset_sort.dart` — alphabetical / date added / dragged-into-place) and keeps every action in an overflow menu: the list's own (new, import) in the header, a preset's own (export, delete) on its row. A screen using it never grows preset-management rows or loose action buttons of its own. |
+| A hand-rolled "active preset" chip and its picker | `MenuItem` row + `PresetSwitcher.show` (`preset_switcher.dart`) | The preset dropdown, from the LLM API screen. The row names the active preset; the sheet behind it picks another, sorts the list (`PresetSwitcherSort` over `lib/shared/state/preset_sort.dart` — alphabetical / date added / dragged-into-place) and keeps every action in an overflow menu: the list's own (new, import) in the header, a preset's own (export, delete) on its row. A screen using it never grows preset-management rows or loose action buttons of its own. The same rows stand as a column on desktop with `PresetSwitcherList(inSheet: false)` (Setup → Connection). |
 | `TextField` | `GlazeTextField` (`glaze_text_field.dart`) standalone, `MenuFieldItem` inside a menu group, `GenericEditor` for a whole form | |
 | A hand-built settings form | `GenericEditor` + `GenericEditorSection` / `GenericEditorField` (`generic_editor.dart`) | Declarative field list (`text` / `number` / `tags` / `textarea` / `select` / `switch` / `greeting_list` / `info`), renders as `MenuGroup`s, debounced save. |
 | A full-screen text editor route | `FullscreenEditorScreen.show` (`fullscreen_editor.dart`) | |
@@ -108,8 +108,15 @@ so a title with a help button beside it is a `HeaderTitle` (`header_title.dart`)
 which takes the size of the header it is in. Never style a title by hand.
 
 On a page the body stops at 900 (`ContentWidth`), or at the width the desktop
-layout gives a docked page (`PaneContent`), while the header runs across. A screen with its own wide layout passes
-`maxBodyWidth: double.infinity`.
+layout gives a docked page (`PaneContent`), while the header runs across. A
+screen with its own wide layout passes `maxBodyWidth: double.infinity`.
+
+A settings page or an editor beside its list fills the room instead. Its groups
+go into `GroupColumns` (`group_columns.dart`), which puts them in two columns
+from 960 wide; `GroupColumns.inList` does so inside a `ListView` and leaves
+phones alone. Then add the page's id to `_fillingViews` in
+`docked_page_frame.dart`. A preview that stays put while its settings scroll
+uses `PreviewBesideGroups`.
 
 ### The header inset
 

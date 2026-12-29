@@ -44,7 +44,7 @@ export function createScroll(ctx, composer) {
     const layout = ctx.layout;
     const theme = ctx.theme;
     const bottom = S.mathMax(0, (layout.inset || 0) - ctx.shrink()) + (composerHeight || 0) + EDGE;
-    const right = px(EDGE + (layout.gutter || 0));
+    const right = px(EDGE + layout.gutterEnd);
     css(down, 'right', right);
     css(up, 'right', right);
     css(down, 'bottom', px(bottom));

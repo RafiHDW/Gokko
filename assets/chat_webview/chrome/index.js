@@ -206,6 +206,8 @@ const DEFAULT_LAYOUT = {
   keyboard: 0,
   softKeyboard: false,
   gutter: 0,
+  // The room after the chat column where it is not the same as before it.
+  gutterEnd: 0,
   fades: false,
   // A phone held sideways: the composer is one capsule (field and send).
   wide: false,
@@ -502,6 +504,7 @@ function applyLayout(l) {
   const layout = {};
   for (const k in DEFAULT_LAYOUT) layout[k] = DEFAULT_LAYOUT[k];
   for (const k in l) layout[k] = l[k];
+  if (l.gutterEnd == null) layout.gutterEnd = layout.gutter;
   const prev = ctx.layout;
   ctx.layout = layout;
   if (prev.softKeyboard !== layout.softKeyboard) {
@@ -515,7 +518,8 @@ function applyLayout(l) {
   css(document.documentElement, '--sat', px(layout.safeTop || 0));
   css(document.documentElement, '--sab', px(layout.safeBottom || 0));
   const shallow = prev.safeTop === layout.safeTop && prev.safeBottom === layout.safeBottom &&
-    prev.gutter === layout.gutter && prev.desktop === layout.desktop &&
+    prev.gutter === layout.gutter && prev.gutterEnd === layout.gutterEnd &&
+    prev.desktop === layout.desktop &&
     prev.wide === layout.wide &&
     prev.safeLeft === layout.safeLeft && prev.safeRight === layout.safeRight &&
     S.jsonStringify(prev.strip) === S.jsonStringify(layout.strip);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../features/settings/app_settings_provider.dart';
+import 'workspace/workspace_sizes.dart';
 
 final forceMobileLayoutProvider = Provider<bool>((ref) {
   // The settings toggle was removed during shell unification, so ignore any
@@ -43,6 +44,9 @@ bool isDesktopLayout(BuildContext context) => DesktopScope.isDesktopOf(context);
 /// a sheet opened from one of them slid up as a bottom sheet instead of opening
 /// as a window. Uses the shell's own rule (see `DesktopShell.build`), so both
 /// scopes always agree.
+///
+/// Text grows here too on a big screen ([workspaceTextScale]), for the pages
+/// inside the shell and out.
 class AppDesktopScope extends ConsumerWidget {
   final Widget child;
 
@@ -50,11 +54,19 @@ class AppDesktopScope extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return DesktopScope(
-      isDesktop:
-          isDesktopViewportSize(MediaQuery.sizeOf(context)) &&
-          !ref.watch(forceMobileLayoutProvider),
-      child: child,
+    final media = MediaQuery.of(context);
+    final isDesktop =
+        isDesktopViewportSize(media.size) &&
+        !ref.watch(forceMobileLayoutProvider);
+    final grown = isDesktop ? workspaceTextScale(media.size.width) : 1.0;
+    // Always the same shape, or crossing a size would rebuild the whole app.
+    return MediaQuery(
+      data: grown == 1
+          ? media
+          : media.copyWith(
+              textScaler: GrownTextScaler(media.textScaler, grown),
+            ),
+      child: DesktopScope(isDesktop: isDesktop, child: child),
     );
   }
 }

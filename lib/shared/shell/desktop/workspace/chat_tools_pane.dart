@@ -35,7 +35,7 @@ class ChatToolsPane extends ConsumerWidget {
 }
 
 /// What stands beside the chat, one shade up from it unless [color] says
-/// otherwise, with a hairline on both sides, since it does not always reach the window's edge.
+/// otherwise, with a hairline at its start.
 class SidePaneSurface extends StatelessWidget {
   const SidePaneSurface({super.key, this.color, required this.child});
 
@@ -43,19 +43,18 @@ class SidePaneSurface extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final line = BorderSide(color: context.surfaces.hairlineBorder);
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        border: Border(left: line, top: line, right: line),
+  Widget build(BuildContext context) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      border: BorderDirectional(
+        start: BorderSide(color: context.surfaces.hairlineBorder),
       ),
-      child: Material(
-        color: color ?? context.surfaces.elevatedSurface,
-        child: child,
-      ),
-    );
-  }
+    ),
+    child: Material(
+      color: color ?? context.surfaces.elevatedSurface,
+      child: child,
+    ),
+  );
 }
 
 /// Shows and hides everything beside the chat.

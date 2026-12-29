@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/legacy.dart' show StateController;
 import 'package:go_router/go_router.dart';
 
 import '../../../core/platform/desktop_window.dart';
+import '../../../features/chat_history/chat_history_selection_provider.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/glaze_background.dart';
 import '../animated_header_below.dart';
@@ -149,9 +150,14 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
       unawaited(placed.last.leave());
       return true;
     }
+    final selection = ref.read(chatHistorySelectionProvider);
+    if (step && selection.active) {
+      ref.read(chatHistorySelectionProvider.notifier).clear();
+      return true;
+    }
     final place = dockPlaceOf(GoRouterState.of(context).uri);
     final page = dockedAt(ref.read(dockedPagesProvider), place);
-    final list = place == kSettingsPlace || place == kPresetsPlace;
+    final list = isListPlace(place);
     final pages = ref.read(dockedPagesProvider.notifier);
     if (page == null) {
       final tools = ref.read(chatToolsStateProvider);

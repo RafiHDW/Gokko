@@ -17,6 +17,7 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/menu_group.dart';
 import 'widgets/chat_text_preview.dart';
+import 'widgets/preview_beside_groups.dart';
 import 'widgets/settings_content.dart';
 import 'widgets/theme_color_picker.dart';
 
@@ -99,111 +100,106 @@ class ChatTextScreen extends ConsumerWidget {
       body: SettingsContent(
         child: Padding(
           padding: EdgeInsets.only(top: topPad),
-          child: Column(
-            children: [
-              // Stays put while the settings scroll, so every change is seen.
-              const ChatTextPreview(),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.only(
-                    top: 8,
-                    bottom: MediaQuery.paddingOf(context).bottom + 24,
-                  ),
-                  children: [
-                    MenuGroup(
-                      header: 'theme_font'.tr(),
-                      items: [
-                        MenuRangeItem(
-                          label: 'theme_font_size'.tr(),
-                          value: preset.chatFontSizeValue.clamp(10, 28),
-                          min: 10,
-                          max: 28,
-                          divisions: 18,
-                          decimalPlaces: 0,
-                          unit: 'px',
-                          onChanged: (v) => update(
-                            (p) => p.copyWith(chatFontSize: v.roundToDouble()),
-                          ),
-                          onReset: preset.chatFontSize is num
-                              ? () => update(
-                                  (p) => p.copyWith(chatFontSize: 'system'),
-                                )
-                              : null,
-                        ),
-                        MenuItem(
-                          icon: Icons.text_fields_rounded,
-                          label: 'theme_chat_font'.tr(),
-                          value: _fontLabel(preset),
-                          onTap: () => _pickFont(context, ref, preset),
-                        ),
-                      ],
+          child: PreviewBesideGroups(
+            preview: const ChatTextPreview(),
+            groups: ListView(
+              padding: EdgeInsets.only(
+                top: 8,
+                bottom: MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                MenuGroup(
+                  header: 'theme_font'.tr(),
+                  items: [
+                    MenuRangeItem(
+                      label: 'theme_font_size'.tr(),
+                      value: preset.chatFontSizeValue.clamp(10, 28),
+                      min: 10,
+                      max: 28,
+                      divisions: 18,
+                      decimalPlaces: 0,
+                      unit: 'px',
+                      onChanged: (v) => update(
+                        (p) => p.copyWith(chatFontSize: v.roundToDouble()),
+                      ),
+                      onReset: preset.chatFontSize is num
+                          ? () => update(
+                              (p) => p.copyWith(chatFontSize: 'system'),
+                            )
+                          : null,
                     ),
-                    MenuGroup(
-                      header: 'chat_text_colors'.tr(),
-                      items: [
-                        colorRow(
-                          'chat_text_color_text',
-                          preset.chatTextColor,
-                          text,
-                          (p, hex) => p.copyWith(chatTextColor: hex),
-                        ),
-                        colorRow(
-                          'chat_text_color_italic',
-                          preset.charItalicColor,
-                          colors.charItalic ?? text,
-                          (p, hex) => p.copyWith(
-                            userItalicColor: hex,
-                            charItalicColor: hex,
-                          ),
-                        ),
-                        colorRow(
-                          'chat_text_color_bold',
-                          preset.boldColor,
-                          colors.charBold ?? text,
-                          (p, hex) => p.copyWith(boldColor: hex),
-                        ),
-                        colorRow(
-                          'chat_text_color_code',
-                          preset.codeColor,
-                          colors.charCode ?? text,
-                          (p, hex) => p.copyWith(codeColor: hex),
-                        ),
-                        colorRow(
-                          'chat_text_color_dialogue',
-                          preset.charQuoteColor,
-                          dialogueOff ? text : colors.charQuote ?? text,
-                          (p, hex) => p.copyWith(
-                            userQuoteColor: hex,
-                            charQuoteColor: hex,
-                            dialogueColorOff: null,
-                          ),
-                          off: (
-                            label: 'off'.tr(),
-                            selected: dialogueOff,
-                            onSelect: () => update(
-                              (p) => p.copyWith(
-                                userQuoteColor: null,
-                                charQuoteColor: null,
-                                dialogueColorOff: true,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    MenuGroup(
-                      items: [
-                        MenuItem(
-                          icon: Icons.restart_alt_rounded,
-                          label: 'chat_text_reset'.tr(),
-                          onTap: () => _confirmReset(context, update),
-                        ),
-                      ],
+                    MenuItem(
+                      icon: Icons.text_fields_rounded,
+                      label: 'theme_chat_font'.tr(),
+                      value: _fontLabel(preset),
+                      onTap: () => _pickFont(context, ref, preset),
                     ),
                   ],
                 ),
-              ),
-            ],
+                MenuGroup(
+                  header: 'chat_text_colors'.tr(),
+                  items: [
+                    colorRow(
+                      'chat_text_color_text',
+                      preset.chatTextColor,
+                      text,
+                      (p, hex) => p.copyWith(chatTextColor: hex),
+                    ),
+                    colorRow(
+                      'chat_text_color_italic',
+                      preset.charItalicColor,
+                      colors.charItalic ?? text,
+                      (p, hex) => p.copyWith(
+                        userItalicColor: hex,
+                        charItalicColor: hex,
+                      ),
+                    ),
+                    colorRow(
+                      'chat_text_color_bold',
+                      preset.boldColor,
+                      colors.charBold ?? text,
+                      (p, hex) => p.copyWith(boldColor: hex),
+                    ),
+                    colorRow(
+                      'chat_text_color_code',
+                      preset.codeColor,
+                      colors.charCode ?? text,
+                      (p, hex) => p.copyWith(codeColor: hex),
+                    ),
+                    colorRow(
+                      'chat_text_color_dialogue',
+                      preset.charQuoteColor,
+                      dialogueOff ? text : colors.charQuote ?? text,
+                      (p, hex) => p.copyWith(
+                        userQuoteColor: hex,
+                        charQuoteColor: hex,
+                        dialogueColorOff: null,
+                      ),
+                      off: (
+                        label: 'off'.tr(),
+                        selected: dialogueOff,
+                        onSelect: () => update(
+                          (p) => p.copyWith(
+                            userQuoteColor: null,
+                            charQuoteColor: null,
+                            dialogueColorOff: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                MenuGroup(
+                  items: [
+                    MenuItem(
+                      icon: Icons.restart_alt_rounded,
+                      label: 'chat_text_reset'.tr(),
+                      onTap: () => _confirmReset(context, update),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +9,9 @@ import '../../../features/menu/search/menu_search_index.dart';
 import '../../../features/menu/search/menu_search_results.dart';
 import '../../widgets/glaze_sheet.dart';
 import '../../widgets/nav_tab_button.dart';
+import '../nav_retap_provider.dart';
 import '../shell_navigation_provider.dart';
+import 'workspace/last_chat_provider.dart';
 
 Future<void> openDesktopSearch(BuildContext context, WidgetRef ref) async {
   final destinations = [
@@ -16,12 +20,14 @@ Future<void> openDesktopSearch(BuildContext context, WidgetRef ref) async {
         title: item.labelKey.tr(),
         breadcrumb: const [],
         icon: item.icon,
-        open: (context) => goShellBranch(
-          context,
-          ref,
-          item.branch,
-          fallbackLocation: item.location,
-        ),
+        open: (context) => item.branch == kDialogsBranchIndex
+            ? unawaited(openLastChat(context, ref))
+            : goShellBranch(
+                context,
+                ref,
+                item.branch,
+                fallbackLocation: item.location,
+              ),
       ),
   ];
   final result = await showGlazeSheet<MenuSearchEntry>(

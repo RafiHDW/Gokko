@@ -14,7 +14,6 @@ class SideNavItem extends StatelessWidget {
     required this.onTap,
     required this.collapsed,
     this.selected = false,
-    this.holdsSelection = false,
     this.hint,
   });
 
@@ -24,20 +23,13 @@ class SideNavItem extends StatelessWidget {
   final bool collapsed;
   final bool selected;
 
-  /// The marked item is one of this destination's own, shown further down.
-  final bool holdsSelection;
-
   /// Muted text at the end of the row: a shortcut, or the value in use.
   final String? hint;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final foreground = selected
-        ? navSelectedColor(cs)
-        : holdsSelection
-        ? cs.primary
-        : cs.onSurface;
+    final foreground = selected ? navSelectedColor(cs) : cs.onSurface;
     final radius = context.glazeBorderRadius(kGlazeControlRadius);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),

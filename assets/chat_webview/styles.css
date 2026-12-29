@@ -122,10 +122,11 @@
 /* Desktop's capped chat column (ChatColumnWidth in Flutter). The WebView
  * spans the whole middle column so the chat background is one surface edge to
  * edge; the rows — and the virtual list's spacers beside them — keep to the
- * column here, centred. `none` (the default) leaves them full width. */
+ * column here, from --chat-column-start on, or centred without one. `none`
+ * (the default) leaves them full width. */
 #chat-container > * {
   max-width: var(--chat-column-width, none);
-  margin-left: auto;
+  margin-left: var(--chat-column-start, auto);
   margin-right: auto;
 }
 

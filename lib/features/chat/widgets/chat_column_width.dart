@@ -1,42 +1,52 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../../shared/shell/desktop/workspace/workspace_sizes.dart';
 import '../../../shared/shell/phone_landscape.dart';
 import '../../settings/app_settings_provider.dart';
 
-/// About 80 characters a line at the default text size.
-const double kWorkspaceChatColumn = 680;
+/// Room on either side of the messages on desktop. With the messages' own
+/// margin they start 32 from the list, where every other page starts too.
+const double kChatColumnGutter = 16;
 
-/// The width the chat's messages keep to on desktop; 0 for all of it.
-final desktopChatColumnProvider = Provider<double>((ref) {
-  final saved =
-      ref.watch(appSettingsProvider.select((s) => s.value?.chatMaxWidth)) ?? 0;
-  final untouched = saved == const AppSettings().chatMaxWidth;
-  return untouched ? kWorkspaceChatColumn : saved;
-});
+/// The width the user dragged the chat to; 0 while it fills its room.
+final desktopChatColumnProvider = Provider<double>(
+  (ref) =>
+      ref.watch(appSettingsProvider.select((s) => s.value?.chatMaxWidth)) ?? 0,
+);
 
-/// Caps the chat column's width on desktop and lets it be dragged by its edges.
-/// On a phone held sideways it caps the column too, to a fixed readable width
-/// clear of the screen's cutouts, without the grips.
-///
-/// Vue drove this with `--chat-max-width` plus two absolutely-positioned
-/// `.sidebar-drag-handle` elements at the column's edges (ChatView.vue) — the
-/// port had neither, so messages stretched the full width of a 1080p monitor.
-/// Dragging either edge resizes symmetrically and persists to settings; a width
-/// of 0 means "fill the column" and hides the grips.
+/// The width the messages get in a chat page of [pageWidth], in a window of
+/// [windowWidth]: all of it, up to a line that still reads well, unless the
+/// user [chose] less.
+double desktopChatColumn(
+  double pageWidth, {
+  required double windowWidth,
+  required double chose,
+}) {
+  final widest = math.min(
+    math.max(pageWidth - 2 * kChatColumnGutter, 0.0),
+    WorkspaceSizes.of(windowWidth).chatColumn,
+  );
+  return chose > 0 ? math.min(chose, widest) : widest;
+}
+
+/// Sizes the chat column on desktop, where it starts at the edge of the list
+/// and fills its room, and lets its other edge be dragged in. On a phone held
+/// sideways the column is centred at a fixed readable width, clear of the
+/// screen's cutouts, without the grip.
 ///
 /// The [child] itself is not narrowed: the chat's WebView keeps the full width,
 /// so its background is one surface edge to edge, and the messages keep to the
-/// column inside the page. The child reads the cap from [ChatColumnScope] and
-/// narrows what it lays over the WebView (the input bar, the buttons) to match.
-///
-/// It starts from [kWorkspaceChatColumn]; a width the user dragged to is kept.
+/// column inside the page. The child reads the column from [ChatColumnScope]
+/// and narrows what it lays over the WebView (the input bar, the buttons) to
+/// match.
 class ChatColumnWidth extends ConsumerStatefulWidget {
   final Widget child;
 
   static const double minWidth = 400;
-  static const double maxWidth = 1600;
   static const double handleWidth = 8;
 
   const ChatColumnWidth({super.key, required this.child});
@@ -56,18 +66,14 @@ class _ChatColumnWidthState extends ConsumerState<ChatColumnWidth> {
     setState(() => _dragWidth = current);
   }
 
-  /// [sign] is +1 for the right grip (dragging right widens) and -1 for the
-  /// left one; the column is centred, so each edge moves half the delta.
-  void _update(double totalDx, int sign) {
-    setState(() {
-      _dragWidth = (_dragStart + sign * totalDx * 2).clamp(
-        ChatColumnWidth.minWidth,
-        ChatColumnWidth.maxWidth,
-      );
-    });
-  }
+  void _update(double totalDx, double widest) => setState(
+    () => _dragWidth = (_dragStart + totalDx).clamp(
+      ChatColumnWidth.minWidth,
+      widest,
+    ),
+  );
 
-  Future<void> _commit() async {
+  Future<void> _commit(double widest) async {
     final width = _dragWidth;
     setState(() => _dragWidth = null);
     if (width == null) return;
@@ -75,69 +81,64 @@ class _ChatColumnWidthState extends ConsumerState<ChatColumnWidth> {
     if (settings == null) return;
     await ref
         .read(appSettingsProvider.notifier)
-        .save(settings.copyWith(chatMaxWidth: width));
+        // Dragged all the way out it fills again, in any window.
+        .save(settings.copyWith(chatMaxWidth: width >= widest ? 0 : width));
   }
 
   @override
   Widget build(BuildContext context) {
-    final configured = ref.watch(desktopChatColumnProvider);
+    final chose = ref.watch(desktopChatColumnProvider);
     final desktop = isDesktopLayout(context);
     final phoneLandscape = isPhoneLandscape(context);
     final padding = MediaQuery.paddingOf(context);
-    final sideInset = padding.left > padding.right
-        ? padding.left
-        : padding.right;
+    final sideInset = math.max(padding.left, padding.right);
+    final windowWidth = MediaQuery.sizeOf(context).width;
 
     // One shape whether or not the column is capped, so crossing the limit
     // (a window resize, the setting, a rotation) never remounts the chat and
     // its WebView.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double width;
-        final bool enabled;
+        final room = constraints.maxWidth;
+        var width = 0.0;
+        var gutter = 0.0;
+        var gutterEnd = 0.0;
+        var widest = 0.0;
         if (phoneLandscape) {
-          // Not draggable on a phone: the column is whatever reads well and
-          // clears the cutouts.
-          final room = constraints.maxWidth - sideInset * 2;
-          width = room < kPhoneLandscapeChatMaxWidth
-              ? room
-              : kPhoneLandscapeChatMaxWidth;
-          enabled = width > 0;
-        } else {
-          width = _dragWidth ?? configured;
-          enabled = desktop && width > 0;
+          final column = math.min(
+            room - sideInset * 2,
+            kPhoneLandscapeChatMaxWidth,
+          );
+          if (column > 0 && column < room) {
+            width = column;
+            gutter = gutterEnd = (room - column) / 2;
+          }
+        } else if (desktop) {
+          double column(double chose) =>
+              desktopChatColumn(room, windowWidth: windowWidth, chose: chose);
+          widest = column(0);
+          width = column(_dragWidth ?? chose);
+          gutter = kChatColumnGutter;
+          gutterEnd = math.max(room - gutter - width, 0);
         }
-        // Nothing to cap — and nothing to drag — when the column is already
-        // narrower than the limit.
-        final capped = enabled && constraints.maxWidth > width;
-        final gutter = capped ? (constraints.maxWidth - width) / 2 : 0.0;
-        final draggable = capped && desktop;
         return Stack(
           children: [
             Positioned.fill(
               child: ChatColumnScope(
                 gutter: gutter,
-                columnWidth: capped ? width : 0,
+                gutterEnd: gutterEnd,
+                columnWidth: width,
+                centred: !desktop || phoneLandscape,
                 child: widget.child,
               ),
             ),
-            if (draggable) ...[
+            if (widest > ChatColumnWidth.minWidth)
               _Grip(
-                left: gutter - ChatColumnWidth.handleWidth / 2,
+                left: gutter + width - ChatColumnWidth.handleWidth / 2,
                 onStart: () => _begin(width),
-                onUpdate: (dx) => _update(dx, -1),
-                onEnd: _commit,
+                onUpdate: (dx) => _update(dx, widest),
+                onEnd: () => _commit(widest),
               ),
-              _Grip(
-                left:
-                    constraints.maxWidth -
-                    gutter -
-                    ChatColumnWidth.handleWidth / 2,
-                onStart: () => _begin(width),
-                onUpdate: (dx) => _update(dx, 1),
-                onEnd: _commit,
-              ),
-            ],
           ],
         );
       },
@@ -145,17 +146,21 @@ class _ChatColumnWidthState extends ConsumerState<ChatColumnWidth> {
   }
 }
 
-/// The capped chat column handed down by [ChatColumnWidth]: [columnWidth] is
-/// the width the messages keep to (0 when uncapped) and [gutter] the space left
-/// on either side of it.
+/// The chat column handed down by [ChatColumnWidth]: [columnWidth] is
+/// the width the messages keep to (0 for all of it), [gutter] the space left
+/// before it and [gutterEnd] the space after.
 class ChatColumnScope extends InheritedWidget {
   final double gutter;
+  final double gutterEnd;
   final double columnWidth;
+  final bool centred;
 
   const ChatColumnScope({
     super.key,
     required this.gutter,
+    required this.gutterEnd,
     required this.columnWidth,
+    required this.centred,
     required super.child,
   });
 
@@ -165,7 +170,10 @@ class ChatColumnScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ChatColumnScope oldWidget) =>
-      gutter != oldWidget.gutter || columnWidth != oldWidget.columnWidth;
+      gutter != oldWidget.gutter ||
+      gutterEnd != oldWidget.gutterEnd ||
+      columnWidth != oldWidget.columnWidth ||
+      centred != oldWidget.centred;
 }
 
 class _Grip extends StatefulWidget {

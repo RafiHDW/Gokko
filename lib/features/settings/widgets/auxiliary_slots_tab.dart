@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/memory_book_api_settings.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/widgets/group_columns.dart';
 import '../../catalog/widgets/lorebook_build_settings.dart';
 import 'api_slot_group.dart';
 
@@ -20,10 +21,14 @@ class AuxiliarySlotsTab extends ConsumerWidget {
   /// MemoryBook slot — the memory settings sheet links here.
   final Key? memoryBookSlotKey;
 
+  /// Off where the hint already stands in the list beside it.
+  final bool showHint;
+
   const AuxiliarySlotsTab({
     super.key,
     required this.controller,
     this.memoryBookSlotKey,
+    this.showHint = true,
   });
 
   Future<void> _saveMemoryBookApi(
@@ -48,37 +53,43 @@ class AuxiliarySlotsTab extends ConsumerWidget {
         bottom: MediaQuery.paddingOf(context).bottom + 16,
       ),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Text(
-            'studio_slots_hint'.tr(),
-            style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-          ),
-        ),
-        ApiSlotGroup(
-          key: memoryBookSlotKey ?? const ValueKey('studio-slot-memory_book'),
-          header: 'memory_slot_title'.tr(),
-          description: 'memory_books_slot_desc'.tr(),
-          apiConfigId: pipeline.memoryBookApi.apiConfigId,
-          onApiConfigChanged: (id) => _saveMemoryBookApi(
-            ref,
-            (api) => api.copyWith(
-              apiConfigId: id,
-              generationSource: 'current',
-              generationModel: '',
-            ),
-          ),
-          modelRows: [
-            ApiSlotModelRow(
-              value: pipeline.memoryBookApi.generationModel,
-              onChanged: (value) => _saveMemoryBookApi(
-                ref,
-                (api) => api.copyWith(generationModel: value),
+        if (showHint)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Text(
+              'studio_slots_hint'.tr(),
+              style: TextStyle(
+                fontSize: 12,
+                color: context.cs.onSurfaceVariant,
               ),
             ),
-          ],
-        ),
-        const LorebookBuildLlmGroup(key: ValueKey('studio-slot-lorebook')),
+          ),
+        ...GroupColumns.inList(context, [
+          ApiSlotGroup(
+            key: memoryBookSlotKey ?? const ValueKey('studio-slot-memory_book'),
+            header: 'memory_slot_title'.tr(),
+            description: 'memory_books_slot_desc'.tr(),
+            apiConfigId: pipeline.memoryBookApi.apiConfigId,
+            onApiConfigChanged: (id) => _saveMemoryBookApi(
+              ref,
+              (api) => api.copyWith(
+                apiConfigId: id,
+                generationSource: 'current',
+                generationModel: '',
+              ),
+            ),
+            modelRows: [
+              ApiSlotModelRow(
+                value: pipeline.memoryBookApi.generationModel,
+                onChanged: (value) => _saveMemoryBookApi(
+                  ref,
+                  (api) => api.copyWith(generationModel: value),
+                ),
+              ),
+            ],
+          ),
+          const LorebookBuildLlmGroup(key: ValueKey('studio-slot-lorebook')),
+        ]),
       ],
     );
   }

@@ -3,18 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/state/shared_prefs_provider.dart';
+import 'workspace_sizes.dart';
 
 /// Width of the sidebar when it only shows icons.
 const double kSideNavRailWidth = 80;
-
-const double _expandedWidth = 228;
-const double _wideExpandedWidth = 280;
-
-/// Narrower windows start with the icon rail, so the page keeps its room.
-const double kSideNavAutoCollapseWidth = 1100;
-
-/// From here on the sidebar is wide enough for full names and dates.
-const double kSideNavWideWindow = 1900;
 
 const _prefsKey = 'gz_side_nav_collapsed';
 
@@ -47,8 +39,5 @@ final sideNavStateProvider =
 bool sideNavCollapsed(({bool wide, bool narrow}) state, double windowWidth) =>
     windowWidth < kSideNavAutoCollapseWidth ? state.narrow : state.wide;
 
-double sideNavWidth(double windowWidth, {required bool collapsed}) => collapsed
-    ? kSideNavRailWidth
-    : windowWidth >= kSideNavWideWindow
-    ? _wideExpandedWidth
-    : _expandedWidth;
+double sideNavWidth(double windowWidth, {required bool collapsed}) =>
+    collapsed ? kSideNavRailWidth : WorkspaceSizes.of(windowWidth).sideNav;

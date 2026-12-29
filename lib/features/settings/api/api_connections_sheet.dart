@@ -20,13 +20,17 @@ import 'api_settings_form.dart';
 /// The list of saved connections: switching, adding, sorting and deleting.
 ///
 /// Every switch goes through [setActiveApiConfig], the selection chat reads,
-/// and [form] follows it. [context] and [ref] belong to the API screen.
+/// and every open [ApiSettingsForm] follows it, saving what was typed to the
+/// connection being left. [context] and [ref] belong to the screen it is on.
 class ApiConnectionsSheet {
-  ApiConnectionsSheet(this.context, this.ref, this.form);
+  ApiConnectionsSheet(this.context, this.ref, {this.column = false});
 
   final BuildContext context;
   final WidgetRef ref;
-  final ApiSettingsForm form;
+
+  /// The list stands beside the open connection instead of in a sheet. Its
+  /// rows then look like the presets' next to it.
+  final bool column;
 
   /// A bulk delete can outlive the sheet, and closing "the sheet" once it is
   /// gone would pop whatever took its place.
@@ -48,18 +52,20 @@ class ApiConnectionsSheet {
         closesSwitcher: true,
         onTap: create,
       ),
-      selection: PresetSwitcherSelection(
-        isActive: (ref) => ref.watch(apiPresetSelectionProvider).active,
-        header: (_, ref) =>
-            _selectionActions(ref.watch(apiPresetSelectionProvider)),
-      ),
-      entriesBuilder: _entries,
+      selection: selection,
+      entriesBuilder: entries,
     );
     _open = false;
     if (!context.mounted) return;
     // The selection belongs to the open sheet.
     ref.read(apiPresetSelectionProvider.notifier).clear();
   }
+
+  late final selection = PresetSwitcherSelection(
+    isActive: (ref) => ref.watch(apiPresetSelectionProvider).active,
+    header: (_, ref) =>
+        _selectionActions(ref.watch(apiPresetSelectionProvider)),
+  );
 
   /// Asks who to connect to, then makes that connection the active one. The
   /// form opens on it with everything but the key filled in.
@@ -101,8 +107,6 @@ class ApiConnectionsSheet {
     ApiConfig Function(String id, String name) build,
   ) async {
     _pop();
-    // Whatever is still pending belongs to the connection being left.
-    form.flush();
     final taken = {
       for (final config in ref.read(apiListProvider).value ?? <ApiConfig>[])
         config.name,
@@ -122,7 +126,7 @@ class ApiConnectionsSheet {
     await setActiveApiConfig(ref, config.id);
   }
 
-  List<PresetSwitcherEntry> _entries(BuildContext _, WidgetRef ref) {
+  List<PresetSwitcherEntry> entries(BuildContext _, WidgetRef ref) {
     final list = ref.watch(apiListProvider).value ?? const <ApiConfig>[];
     final selection = ref.watch(apiPresetSelectionProvider);
     final activeId = ref.watch(activeApiConfigProvider)?.id;
@@ -163,8 +167,10 @@ class ApiConnectionsSheet {
           ? (isSelected
                 ? Icons.check_circle_rounded
                 : Icons.radio_button_unchecked_rounded)
+          : column
+          ? (isActive ? Icons.check_rounded : Icons.cloud_outlined)
           : null,
-      mark: selection.active ? null : _markFor(config),
+      mark: selection.active || column ? null : _markFor(config),
       closeOnTap: !selection.active,
       onLongPress: () => picker.start(config.id),
       menu: [
@@ -189,7 +195,6 @@ class ApiConnectionsSheet {
           picker.toggle(config.id);
           return;
         }
-        form.flush();
         setActiveApiConfig(ref, config.id);
       },
     );
@@ -222,11 +227,7 @@ class ApiConnectionsSheet {
       IconButton(
         icon: Icon(Icons.delete_outline_rounded, color: context.cs.error),
         tooltip: 'action_delete'.tr(),
-        onPressed: () => _confirmDelete(
-          selection.ids,
-          title: 'action_delete'.tr(),
-          description: 'api_delete_many_confirm'.plural(selection.count),
-        ),
+        onPressed: deleteSelected,
       ),
       IconButton(
         icon: Icon(Icons.close_rounded, color: context.cs.onSurfaceVariant),
@@ -235,6 +236,15 @@ class ApiConnectionsSheet {
       ),
     ],
   );
+
+  void deleteSelected() {
+    final selection = ref.read(apiPresetSelectionProvider);
+    _confirmDelete(
+      selection.ids,
+      title: 'action_delete'.tr(),
+      description: 'api_delete_many_confirm'.plural(selection.count),
+    );
+  }
 
   void _confirmDelete(
     Set<String> ids, {
@@ -272,7 +282,7 @@ class ApiConnectionsSheet {
   Future<void> _delete(Set<String> ids) async {
     final activeId = ref.read(activeApiConfigProvider)?.id;
     // A save must not write a deleted row back.
-    await form.dropEditsOf(ids);
+    await ApiSettingsForm.dropAllEditsOf(ids);
     for (final id in ids) {
       // Each delete awaits the database; stop if the screen went away.
       if (!context.mounted) return;

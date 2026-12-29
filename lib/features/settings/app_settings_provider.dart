@@ -168,10 +168,10 @@ abstract class AppSettings with _$AppSettings {
     // app versions sharing the same sync data keep their value.
     @Default(true) bool showOurPicks,
 
-    /// Widest the chat column is allowed to get, in logical pixels. 0 means
-    /// "fill the column". Only ever binds on desktop — phones are narrower than
-    /// the default — and is dragged directly by the chat column's edge grips.
-    @Default(900) double chatMaxWidth,
+    /// Widest the chat column is allowed to get on desktop, in logical pixels.
+    /// 0 means it fills its room; the chat column's edge is dragged to change
+    /// it. Widths from the centred layout (`gz_chat_max_width`) are not read.
+    @Default(0) double chatMaxWidth,
 
     /// Desktop (>=768px wide) three-column layout is the default on wide
     /// windows and on a tablet held in landscape; a tablet in portrait keeps the
@@ -268,7 +268,7 @@ abstract final class AppSettingsPreferences {
     'showOurPicks',
     'gz_force_mobile_layout',
     'gz_nav_rail_left',
-    'gz_chat_max_width',
+    'gz_chat_column_width',
     'addBlockAtTop',
     'openCardAfterImport',
     'hapticFeedback',
@@ -340,7 +340,7 @@ abstract final class AppSettingsPreferences {
       navRailLeft:
           _coerceBool(prefs.get('gz_nav_rail_left')) ?? defaults.navRailLeft,
       chatMaxWidth:
-          _coerceDouble(prefs.get('gz_chat_max_width')) ??
+          _coerceDouble(prefs.get('gz_chat_column_width')) ??
           defaults.chatMaxWidth,
       addBlockAtTop:
           _coerceBool(prefs.get('addBlockAtTop')) ?? defaults.addBlockAtTop,
@@ -404,7 +404,7 @@ abstract final class AppSettingsPreferences {
       'showOurPicks': normalized.showOurPicks,
       'gz_force_mobile_layout': normalized.forceMobileLayout,
       'gz_nav_rail_left': normalized.navRailLeft,
-      'gz_chat_max_width': normalized.chatMaxWidth,
+      'gz_chat_column_width': normalized.chatMaxWidth,
       'addBlockAtTop': normalized.addBlockAtTop,
       'openCardAfterImport': normalized.openCardAfterImport,
       'hapticFeedback': normalized.hapticFeedback,
@@ -567,7 +567,7 @@ abstract final class AppSettingsPreferences {
       showOurPicks: values['showOurPicks'] as bool,
       forceMobileLayout: values['gz_force_mobile_layout'] as bool,
       navRailLeft: values['gz_nav_rail_left'] as bool,
-      chatMaxWidth: values['gz_chat_max_width'] as double,
+      chatMaxWidth: values['gz_chat_column_width'] as double,
       addBlockAtTop: values['addBlockAtTop'] as bool,
       openCardAfterImport: values['openCardAfterImport'] as bool,
       hapticFeedback: values['hapticFeedback'] as bool,

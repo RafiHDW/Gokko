@@ -17,10 +17,6 @@ import '../app_title_bar.dart' show kAppCaptionButtonsWidth;
 /// The strip pages already keep clear for their title row.
 const double kWorkspaceHeaderHeight = kTitleBarHiddenHeaderHeight;
 
-/// How wide the page at [path] lays out its content, so the header can start
-/// and end on the same edges. Infinite for a page that uses the full width.
-double workspacePageWidth(String path) => path == '/' ? 800 : double.infinity;
-
 /// Pages whose cards fill the window. Their actions follow the title instead of
 /// sitting at the far end, a whole screen away from it.
 bool _wide(String path) => path == '/characters' || path == '/browse';
@@ -38,6 +34,7 @@ class WorkspaceHeader extends ConsumerWidget {
     required this.currentIndex,
     this.reachesWindowEdge = true,
     this.contentWidth,
+    this.showBack = true,
     this.trailing,
   });
 
@@ -47,9 +44,12 @@ class WorkspaceHeader extends ConsumerWidget {
   /// Whether the window's own buttons sit over the end of this header.
   final bool reachesWindowEdge;
 
-  /// Width of the page's centred content, where [workspacePageWidth] does not
-  /// know it.
+  /// Where the page's content ends, for a page that does not fill its room. The
+  /// title of such a page starts with its content, at 32.
   final double? contentWidth;
+
+  /// Off for a page whose way out is the list beside it.
+  final bool showBack;
 
   /// Follows the page's own actions.
   final Widget? trailing;
@@ -64,7 +64,7 @@ class WorkspaceHeader extends ConsumerWidget {
     );
     final config = entry?.config;
     final isRoot = kNavTabItems.any((item) => item.location == path);
-    final back = config?.showBack == true || !isRoot;
+    final back = showBack && (config?.showBack == true || !isRoot);
 
     return SizedBox(
       height: kWorkspaceHeaderHeight,
@@ -80,20 +80,23 @@ class WorkspaceHeader extends ConsumerWidget {
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final width = math.min(
-                    box.maxWidth,
-                    contentWidth ?? workspacePageWidth(path),
+                  final rest = math.max(
+                    box.maxWidth - (contentWidth ?? box.maxWidth),
+                    0.0,
                   );
-                  final gutter = (box.maxWidth - width) / 2;
                   final captions = usesCustomAppTitleBar && reachesWindowEdge
                       ? kAppCaptionButtonsWidth
                       : 0.0;
                   return Padding(
                     padding: EdgeInsets.only(
-                      left: gutter + (back ? 4 : 16),
+                      left: back
+                          ? 4
+                          : contentWidth != null
+                          ? 32
+                          : 16,
                       // Only a header that reaches the window buttons has to
                       // stop short of them.
-                      right: math.max(gutter, captions) + 8,
+                      right: math.max(rest, captions) + 8,
                     ),
                     child: AnimatedSwitcher(
                       duration: MediaQuery.disableAnimationsOf(context)

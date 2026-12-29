@@ -53,6 +53,12 @@ final activeApiConfigProvider = Provider<ApiConfig?>((ref) {
   return list.firstWhere((c) => c.id == id, orElse: () => list.first);
 });
 
+/// Whether there is a connection to list, or it is not known yet.
+final hasConnectionsProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(apiListProvider.select((s) => s.value?.isNotEmpty ?? true)),
+);
+
 /// The chat presets — everything the LLM tab, Studio slots and the model
 /// pickers work with. Embedding presets are filtered out here and served by
 /// [embeddingPresetListProvider] instead.

@@ -146,10 +146,13 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
   final double chatFontSize;
   final double chatLetterSpacing;
 
-  /// Width the messages keep to, centred, on desktop (see [ChatColumnWidth]);
+  /// Width the messages keep to on desktop (see [ChatColumnWidth]);
   /// 0 lets them span the WebView. The WebView itself always spans the
-  /// column, so the chat's background is one surface edge to edge.
+  /// room, so the chat's background is one surface edge to edge.
   final double chatColumnWidth;
+
+  /// Where that column starts; null centres it.
+  final double? chatColumnStart;
   final List<dynamic> memoryEntries;
   final List<dynamic> memoryDrafts;
   final String? sessionId;
@@ -240,6 +243,7 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
     this.chatFontSize = 15.0,
     this.chatLetterSpacing = 0.0,
     this.chatColumnWidth = 0,
+    this.chatColumnStart,
     this.memoryEntries = const [],
     this.memoryDrafts = const [],
     this.sessionId,
@@ -1241,6 +1245,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       chatFontSize: w.chatFontSize,
       chatLetterSpacing: w.chatLetterSpacing,
       chatColumnWidth: w.chatColumnWidth,
+      chatColumnStart: w.chatColumnStart,
       isSelectionMode: w.isSelectionMode,
       batterySaver: w.batterySaver,
       hideMessageId: w.hideMessageId,
@@ -1592,6 +1597,10 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       'chat-column-width': widget.chatColumnWidth > 0
           ? '${widget.chatColumnWidth.toStringAsFixed(1)}px'
           : 'none',
+      'chat-column-start': switch (widget.chatColumnStart) {
+        final start? => '${start.toStringAsFixed(1)}px',
+        null => 'auto',
+      },
     };
   }
 

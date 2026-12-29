@@ -386,10 +386,9 @@ export function createCards(ctx) {
   function place() {
     const layout = ctx.layout;
     const top = (layout.headerInset ?? ((layout.safeTop || 0) + 10 + HEADER_HEIGHT)) + HEADER_GAP;
-    const side = px(12 + (layout.gutter || 0));
     css(root, 'top', px(top));
-    css(root, 'left', side);
-    css(root, 'right', side);
+    css(root, 'left', px(12 + layout.gutter));
+    css(root, 'right', px(12 + layout.gutterEnd));
   }
 
   return {

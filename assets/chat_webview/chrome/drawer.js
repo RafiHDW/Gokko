@@ -413,7 +413,7 @@ export function createDrawer(ctx, composer) {
       : Number.POSITIVE_INFINITY;
     const height = S.mathMin(S.mathMax(0, d.height || 0), available);
     css(root, 'left', px(layout.gutter));
-    css(root, 'right', px(layout.gutter));
+    css(root, 'right', px(layout.gutterEnd));
     css(root, 'height', px(height));
     css(root, 'bottom', px(-height * (1 - d.progress) - ctx.shrink()));
     setClass(edge, st.effects && !ctx.theme.batterySaver ? 'gc-drw-edge' : 'gc-drw-edge gc-flat');

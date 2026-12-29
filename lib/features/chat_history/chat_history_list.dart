@@ -20,6 +20,8 @@ class ChatHistoryList extends ConsumerStatefulWidget {
     this.selectable = false,
     this.onPick,
     this.excludedSessionIds = const {},
+    this.pane = false,
+    this.activeSessionId,
   });
 
   final String searchQuery;
@@ -28,6 +30,10 @@ class ChatHistoryList extends ConsumerStatefulWidget {
   final bool selectable;
   final ValueChanged<ChatSessionInfo>? onPick;
   final Set<String> excludedSessionIds;
+
+  /// Draws the rows for a narrow column beside the open chat, which is marked.
+  final bool pane;
+  final String? activeSessionId;
 
   @override
   ConsumerState<ChatHistoryList> createState() => _ChatHistoryListState();
@@ -101,11 +107,18 @@ class _ChatHistoryListState extends ConsumerState<ChatHistoryList> {
               itemBuilder: (_, i) {
                 final row = rows[i];
                 final id = row.info.variantGroupId;
+                bool isOpen(ChatSessionInfo s) =>
+                    s.sessionId == widget.activeSessionId;
                 return HistoryRow(
                   key: row.key,
                   entry: row,
                   selectable: widget.selectable,
                   onPick: widget.onPick,
+                  pane: widget.pane,
+                  // Folded, a character stands for the open chat inside it.
+                  active: row.group == null
+                      ? isOpen(row.info)
+                      : !row.expanded && row.group!.any(isOpen),
                   toggleGroup: () => setState(() {
                     if (!_expanded.remove(id)) _expanded.add(id);
                   }),

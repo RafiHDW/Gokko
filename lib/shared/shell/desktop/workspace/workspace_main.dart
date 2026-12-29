@@ -1,22 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:window_manager/window_manager.dart';
 
+import '../../../../core/platform/desktop_window.dart';
 import '../../../../core/state/active_selection_provider.dart';
 import '../../../../features/chat/widgets/chat_column_width.dart';
+import '../../../../features/chat_history/chat_history_screen.dart';
 import '../../../../features/presets/preset_list_provider.dart';
+import '../../../../features/settings/api_list_provider.dart';
+import '../../../theme/app_colors.dart';
 import '../../../theme/surface_colors.dart';
 import '../../../widgets/content_width.dart';
 import 'docked_pages_provider.dart';
 import 'chat_room.dart';
+import 'chats_pane.dart';
 import 'chat_tools_pane.dart';
 import 'chat_tools_state.dart';
 import 'docked_pages.dart';
 import 'docked_place.dart';
+import 'last_chat_provider.dart';
 import 'page_area.dart';
 import 'workspace_header.dart';
+import 'workspace_sizes.dart';
 
-/// Everything beside the sidebar: the open page under its header, and next to
-/// it the chat's tools or the docked page.
+/// Everything beside the sidebar: the list of chats, the open page under its
+/// header, and next to it the chat's tools or the docked page.
 class WorkspaceMain extends ConsumerStatefulWidget {
   const WorkspaceMain({
     super.key,
@@ -39,6 +48,9 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
   /// while another tab is up.
   String? _chatId;
 
+  /// Whether the chat list was needed yet. It then stays as it was left.
+  bool _chatsSeen = false;
+
   /// Kept for [dispose], where `ref` can no longer be read.
   late final PageAreaNotifier _pageArea;
 
@@ -52,6 +64,14 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     super.initState();
     _chatId = _chatIdOf(widget.location);
     _pageArea = ref.read(pageAreaProvider.notifier);
+    _rememberChat(_chatId);
+  }
+
+  void _rememberChat(String? chatId) {
+    if (chatId == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(lastChatProvider.notifier).opened(chatId);
+    });
   }
 
   @override
@@ -103,6 +123,7 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     }
     final chatId = _chatIdOf(widget.location);
     if (chatId == null || chatId == _chatId) return;
+    _rememberChat(chatId);
     // Another chat starts from its list of tools: the open one was about the
     // chat that was left.
     if (_chatId != null) {
@@ -125,12 +146,27 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
     }
   }
 
+  /// Unfolds the chat list, which takes the room of the tools. In a window too
+  /// small even then it takes the chat's.
+  void _unfoldChats(double width, WorkspaceSizes sizes) {
+    final shown = chatToolsShown(ref.read(chatToolsStateProvider), width);
+    if (ChatRoom.of(width, sizes: sizes, shown: false).strip) {
+      context.go('/');
+      return;
+    }
+    if (shown || dockedAt(ref.read(dockedPagesProvider), kChatPlace) != null) {
+      _setChatTools(false, width);
+    }
+  }
+
   /// A list never stands beside an empty page: it opens on Gokko Settings, or
-  /// on the preset in use.
+  /// on the preset or connection in use.
   void _openDefault(String place, String? activePreset) {
     final view = switch (place) {
       kSettingsPlace => 'settings',
       kPresetsPlace when activePreset != null => presetEditorView(activePreset),
+      kConnectionPlace => 'connection',
+      kAgentsPlace => 'agents',
       _ => null,
     };
     if (view == null) return;
@@ -149,59 +185,109 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
       dockedPagesProvider.select((pages) => dockedAt(pages, place)),
     );
     String? activePreset;
-    var hasPresets = false;
+    var items = true;
     if (place == kPresetsPlace) {
       final presets = ref.watch(presetListProvider).value ?? const [];
       final activeId = ref.watch(activePresetIdProvider);
-      hasPresets = presets.isNotEmpty;
+      items = presets.isNotEmpty;
       if (presets.any((p) => p.id == activeId)) activePreset = activeId;
+    } else if (place == kConnectionPlace) {
+      items = ref.watch(hasConnectionsProvider);
     }
-    if (docked == null) _openDefault(place, activePreset);
+    if (docked == null && items) _openDefault(place, activePreset);
 
     final chatId = _chatIdOf(widget.location);
+    final chats =
+        (chatId != null || path == '/') && ref.watch(hasChatsProvider);
+    _chatsSeen |= chats;
     final tools = ref.watch(chatToolsStateProvider);
-    final chatColumn = ref.watch(desktopChatColumnProvider);
+    final choseColumn = ref.watch(desktopChatColumnProvider);
     final placed = ref.watch(
       placedPagesProvider.select((pages) => pages.any((p) => !p.wholeArea)),
     );
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final sizes = WorkspaceSizes.of(windowWidth);
 
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
+        final height = box.maxHeight;
         final toolsShown = chatId != null && chatToolsShown(tools, width);
+        final occupied = docked != null || placed;
         final room = chatId == null
             ? null
             : ChatRoom.of(
                 width,
-                columnWidth: chatColumn,
-                shown: toolsShown || docked != null || placed,
+                sizes: sizes,
+                shown: toolsShown || occupied,
                 editor:
                     placed ||
                     docked != null &&
                         dockedViewName(docked.rootView) != 'chat-tool',
               );
-        final layout = DockLayout.of(place, width, hasPresets: hasPresets);
-        final mode = room != null && !room.over ? DockMode.beside : layout.mode;
+        final mode = room != null && !room.over
+            ? DockMode.beside
+            : dockModeOf(place, items: items);
         final list = mode == DockMode.list;
-        final pageWidth = room?.pageWidth ?? (list ? layout.listWidth : width);
+        final chatsWidth = !chats ? 0.0 : room?.listWidth ?? sizes.list;
+        final pageWidth = list
+            ? sizes.list
+            : room == null
+            ? width - chatsWidth
+            // The very first chat has no list to stand beside yet.
+            : room.pageWidth + (chats ? 0 : room.listWidth);
         // Beside the chat it starts under the header, clear of the window's
         // buttons.
         final dock = switch (mode) {
-          DockMode.list => Rect.fromLTRB(pageWidth, 0, width, box.maxHeight),
+          DockMode.list => Rect.fromLTRB(pageWidth, 0, width, height),
           DockMode.beside => Rect.fromLTRB(
             room!.paneLeft,
             kWorkspaceHeaderHeight,
-            room.paneLeft + room.paneWidth,
-            box.maxHeight,
+            width,
+            height,
           ),
-          DockMode.cover => Offset.zero & box.biggest,
+          DockMode.cover => Rect.fromLTRB(
+            room == null ? chatsWidth : 0,
+            0,
+            width,
+            height,
+          ),
         };
         _publishArea(box.biggest, dock, mode);
         final settings = path.startsWith('/settings') || path == '/setup';
+        final chatColumn = desktopChatColumn(
+          pageWidth,
+          windowWidth: windowWidth,
+          chose: choseColumn,
+        );
         return Stack(
           children: [
+            if (_chatsSeen)
+              Positioned(
+                key: const ValueKey('chats'),
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: chats ? chatsWidth : sizes.list,
+                child: Offstage(
+                  offstage: !chats,
+                  child: TickerMode(
+                    enabled: chats,
+                    child: ExcludeFocus(
+                      excluding: !chats,
+                      child: ChatsPane(
+                        location: widget.location,
+                        fullWidth: sizes.list,
+                        strip: room?.strip ?? false,
+                        onUnfold: () => _unfoldChats(width, sizes),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
-              left: 0,
+              key: const ValueKey('page'),
+              left: chatsWidth,
               top: 0,
               bottom: 0,
               width: pageWidth,
@@ -210,39 +296,58 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
                   WorkspaceHeader(
                     path: path,
                     currentIndex: widget.currentIndex,
-                    reachesWindowEdge: pageWidth == width,
-                    contentWidth: room?.columnWidth,
+                    reachesWindowEdge: chatsWidth + pageWidth == width,
+                    contentWidth: room == null
+                        ? null
+                        : 2 * kChatColumnGutter + chatColumn,
+                    // The list beside it is the way out.
+                    showBack: !chats,
                     trailing: room == null
                         ? null
                         : ChatToolsButton(
-                            shown: toolsShown || docked != null || placed,
-                            onTap: () => _setChatTools(
-                              !(toolsShown || docked != null || placed),
-                              width,
-                            ),
+                            shown: toolsShown || occupied,
+                            onTap: () =>
+                                _setChatTools(!(toolsShown || occupied), width),
                           ),
                   ),
                   Expanded(
                     key: const ValueKey('desktop-content'),
                     child: PaneContent(
-                      maxWidth: settings ? 752 : null,
+                      maxWidth: settings ? double.infinity : null,
                       child: widget.page,
                     ),
                   ),
                 ],
               ),
             ),
-            if (list)
+            if (list || chats)
               Positioned(
-                left: pageWidth - 1,
+                key: const ValueKey('list-edge'),
+                left: (list ? pageWidth : chatsWidth) - 1,
                 top: 0,
                 bottom: 0,
                 width: 1,
                 child: ColoredBox(color: context.surfaces.quietHairlineBorder),
               ),
+            // Above the tools, under the window's buttons.
+            if (mode == DockMode.beside && (toolsShown || occupied))
+              Positioned(
+                key: const ValueKey('tools-top'),
+                left: room!.paneLeft,
+                top: 0,
+                height: kWorkspaceHeaderHeight,
+                width: room.paneWidth,
+                child: SidePaneSurface(
+                  color: occupied ? context.cs.surface : null,
+                  child: usesCustomAppTitleBar
+                      ? const DragToMoveArea(child: SizedBox.expand())
+                      : const SizedBox.expand(),
+                ),
+              ),
             // Stays in the tree under an open tool, so it is as it was left.
             if (room != null && toolsShown)
               Positioned(
+                key: const ValueKey('tools'),
                 left: room.paneLeft,
                 top: kWorkspaceHeaderHeight,
                 bottom: 0,
@@ -255,7 +360,7 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain> {
             Positioned.fromRect(
               key: const ValueKey('docked'),
               rect: dock,
-              child: DockedPages(place: place, mode: mode),
+              child: DockedPages(place: place, mode: mode, items: items),
             ),
           ],
         );

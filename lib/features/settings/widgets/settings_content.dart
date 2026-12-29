@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/surface_colors.dart';
 import '../../../shared/widgets/content_width.dart';
+import '../../../shared/widgets/group_columns.dart';
 import '../../../shared/widgets/menu_group.dart';
 
 class SettingsContent extends StatelessWidget {
@@ -72,12 +73,16 @@ class SettingsSections extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?leading,
-          for (final section in sections)
-            Padding(
-              key: ValueKey(section.label),
-              padding: const EdgeInsets.only(bottom: 4),
-              child: section.child,
-            ),
+          GroupColumns(
+            children: [
+              for (final section in sections)
+                Padding(
+                  key: ValueKey(section.label),
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: section.child,
+                ),
+            ],
+          ),
         ],
       ),
     ),
