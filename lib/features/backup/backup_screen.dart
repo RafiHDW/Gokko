@@ -3,11 +3,14 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app.dart';
+import '../../core/diagnostics/app_log.dart';
 import '../../core/services/backup/backup_cancel.dart';
+import '../../core/services/backup/backup_storage.dart';
 import '../../core/services/backup/library_replacement.dart';
 import '../../core/services/backup/tavo_backup_importer.dart';
 import '../../core/services/backup_service.dart';
@@ -51,7 +54,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String _importProgressText = '';
 
   /// Set when the last restore stopped before its end.
-  ({bool cancelled, bool dataTouched, bool nothingToImport, String? error})?
+  ({
+    bool cancelled,
+    bool dataTouched,
+    bool nothingToImport,
+    String? reason,
+    String? error,
+  })?
   _stopped;
 
   /// What the last restore could not bring over.
@@ -163,6 +172,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         cancelled: stopped.cancelled,
         dataTouched: stopped.dataTouched,
         nothingToImport: stopped.nothingToImport,
+        reason: stopped.reason,
         onChooseFile: _triggerImport,
         onDetails: error == null
             ? null
@@ -215,16 +225,35 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   ];
 
   Future<void> _triggerImport() async {
-    final result = await FilePicker.pickFiles(
-      type: Platform.isIOS ? FileType.any : FileType.custom,
-      allowMultiple: false,
-      allowedExtensions: Platform.isIOS ? null : _importExtensions,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final path = result.files.single.path;
+    await BackupTempFiles.sweep();
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.pickFiles(
+        type: Platform.isIOS ? FileType.any : FileType.custom,
+        allowMultiple: false,
+        allowedExtensions: Platform.isIOS ? null : _importExtensions,
+      );
+    } on PlatformException catch (e, st) {
+      AppLog.error(e, st, context: 'Picking a backup failed');
+      _stop(
+        cancelled: false,
+        // Android's picker reports a copy it could not finish this way.
+        reason: e.code == 'unknown_path' ? 'backup_err_pick_failed'.tr() : null,
+        error: '$e',
+      );
+      return;
+    }
+    final path = result?.files.firstOrNull?.path;
     if (path == null) return;
 
+    try {
+      await _restoreFrom(path);
+    } finally {
+      await BackupTempFiles.discardPicked(path);
+    }
+  }
+
+  Future<void> _restoreFrom(String path) async {
     final service = await ref.read(backupServiceProvider.future);
     TavoBackupInspection? tavo;
     var fromNewerApp = false;
@@ -314,7 +343,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     } on NothingToImportException catch (e) {
       _stop(cancelled: false, nothingToImport: true, error: '$e');
     } catch (e, st) {
-      _stop(cancelled: false, error: '$e\n\n$st');
+      _stop(
+        cancelled: false,
+        reason: isOutOfSpace(e) ? 'backup_err_no_space'.tr() : null,
+        error: '$e\n\n$st',
+      );
     }
   }
 
@@ -322,14 +355,17 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   void _stop({
     required bool cancelled,
     bool nothingToImport = false,
+    String? reason,
     String? error,
   }) {
     if (!mounted) return;
     setState(() {
       _stopped = (
         cancelled: cancelled,
-        dataTouched: _hasReplaced,
+        // A pick that failed says nothing new about an earlier restore.
+        dataTouched: _hasReplaced || (_stopped?.dataTouched ?? false),
         nothingToImport: nothingToImport,
+        reason: reason,
         error: error,
       );
       _isImporting = false;

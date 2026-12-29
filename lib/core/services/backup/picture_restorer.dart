@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../db/app_db.dart';
 import '../image_storage_service.dart';
 import 'backup_cancel.dart';
+import 'backup_storage.dart';
 import 'generated_pictures.dart';
 
 /// Writes the gallery and chat pictures of a backup into the data folder.
@@ -72,6 +73,8 @@ class PictureRestorer {
         ext.isEmpty ? 'png' : ext,
       );
     } catch (e) {
+      // One bad picture is left out; a full disk would leave out all the rest.
+      if (isOutOfSpace(e)) rethrow;
       skipped.add('Image ${file.name}: $e');
       return null;
     } finally {

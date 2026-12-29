@@ -8,9 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/app_db.dart';
 import '../db/repositories/api_config_repo.dart';
+import '../diagnostics/app_log.dart';
 import '../models/api_config.dart';
 import 'backup/backup_cancel.dart';
 import 'backup/backup_exporter.dart';
+import 'backup/backup_storage.dart';
 import 'backup/backup_sync_history.dart';
 import 'backup/flutter_backup_importer.dart';
 import 'backup/js_backup_importer.dart';
@@ -85,22 +87,61 @@ class BackupService {
     void Function()? onReplaced,
   }) async {
     _cancelFlag.reset();
-    void replaced() {
-      _cancelFlag.reset();
-      onReplaced?.call();
+    // Flushed line by line: when the system kills the app halfway, the last
+    // line of the log has to say which stage it was in.
+    void log(String message) {
+      AppLog.info('Restore: $message');
+      AppLog.flush();
     }
 
+    try {
+      final megabytes = await File(filePath).length() / (1024 * 1024);
+      log('${megabytes.toStringAsFixed(1)} MB');
+      final skipped = await _import(
+        filePath,
+        onProgress: (stage) {
+          log(stage);
+          onProgress?.call(stage);
+        },
+        onCount: onCount,
+        onDetected: (format) {
+          log(format.name);
+          onDetected?.call(format);
+        },
+        onReplaced: () {
+          _cancelFlag.reset();
+          onReplaced?.call();
+        },
+      );
+      log('finished, ${skipped.length} skipped');
+      return skipped;
+    } on ImportCancelledException {
+      log('cancelled');
+      rethrow;
+    } catch (e, st) {
+      AppLog.error(describeBackupError(e), st, context: 'Restore failed');
+      rethrow;
+    }
+  }
+
+  Future<List<String>> _import(
+    String filePath, {
+    required void Function(String stage) onProgress,
+    required void Function(BackupFormat format) onDetected,
+    required void Function() onReplaced,
+    void Function(int done, int total)? onCount,
+  }) async {
     var skipped = const <String>[];
     _missingKeys = const [];
     final format = await _detectFormat(filePath);
-    onDetected?.call(format);
+    onDetected(format);
     switch (format) {
       case BackupFormat.sillyTavernZip:
         final result = await StBackupImporter(_db, _imageStorage, _cancel)
             .importFromFile(
               filePath,
               onProgress: onProgress,
-              onReplaced: replaced,
+              onReplaced: onReplaced,
             );
         skipped = result.errors;
         break;
@@ -112,7 +153,7 @@ class BackupService {
               data: data,
               onProgress: onProgress,
               onCount: onCount,
-              onReplaced: replaced,
+              onReplaced: onReplaced,
             );
         skipped = result.errors;
         break;
@@ -121,7 +162,7 @@ class BackupService {
         await importer.importFromZipFile(
           filePath,
           onProgress: onProgress,
-          onReplaced: replaced,
+          onReplaced: onReplaced,
         );
         _missingKeys = importer.missingKeys;
         skipped = importer.skipped;
@@ -130,7 +171,7 @@ class BackupService {
         skipped = await _importLegacyJsonGlaze(
           filePath,
           onProgress: onProgress,
-          onReplaced: replaced,
+          onReplaced: onReplaced,
         );
         break;
     }

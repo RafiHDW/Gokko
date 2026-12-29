@@ -337,6 +337,9 @@ class BackupStoppedView extends StatelessWidget {
   /// Whether it stopped because nothing in the file could be read.
   final bool nothingToImport;
 
+  /// What went wrong, where the app can tell in plain words.
+  final String? reason;
+
   final VoidCallback onChooseFile;
   final VoidCallback? onDetails;
 
@@ -349,6 +352,7 @@ class BackupStoppedView extends StatelessWidget {
     required this.cancelled,
     required this.dataTouched,
     this.nothingToImport = false,
+    this.reason,
     required this.onChooseFile,
     required this.onLeave,
     this.onDetails,
@@ -364,11 +368,14 @@ class BackupStoppedView extends StatelessWidget {
     title: cancelled
         ? 'backup_cancelled_title'.tr()
         : 'backup_failed_title'.tr(),
-    body: dataTouched
-        ? 'backup_stopped_partial'.tr()
-        : nothingToImport
-        ? 'backup_stopped_nothing'.tr()
-        : 'backup_stopped_untouched'.tr(),
+    body: [
+      ?reason,
+      dataTouched
+          ? 'backup_stopped_partial'.tr()
+          : nothingToImport
+          ? 'backup_stopped_nothing'.tr()
+          : 'backup_stopped_untouched'.tr(),
+    ].join('\n\n'),
     live: true,
     actions: [
       GlazeActionButton(

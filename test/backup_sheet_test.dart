@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:glaze_flutter/core/services/backup_service.dart';
 import 'package:glaze_flutter/features/backup/backup_provider.dart';
 import 'package:glaze_flutter/features/backup/backup_screen.dart';
+import 'package:glaze_flutter/features/backup/backup_views.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
 
 /// Without EasyLocalization `.tr()` returns the key, which is what these
@@ -86,6 +87,31 @@ void main() {
       expect(en['backup_progress_preparing'], contains('import'));
       expect(en['backup_progress_preparing_export'], contains('export'));
     });
+  });
+
+  testWidgets('a full disk says so, and what state the data is in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: BackupStoppedView(
+              cancelled: false,
+              dataTouched: false,
+              reason: 'backup_err_no_space',
+              onChooseFile: () {},
+              onLeave: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('backup_err_no_space\n\nbackup_stopped_untouched'),
+      findsOneWidget,
+    );
   });
 
   group('reload after restore', () {
