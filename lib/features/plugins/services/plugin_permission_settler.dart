@@ -12,6 +12,7 @@ const kPluginPermissionFields = {
   'localNetwork',
   kPluginLinkHostsKey,
   kPluginReviewKey,
+  kPluginSharedVariablesKey,
 };
 
 /// What this device allowed one plugin before its files were replaced.
@@ -76,7 +77,8 @@ class PluginPermissionSettler {
         ..['revoked'] = manifest.permissions.toList()
         ..['networkHosts'] = const <String>[]
         ..['blockedHosts'] = const <String>[]
-        ..['localNetwork'] = false;
+        ..['localNetwork'] = false
+        ..[kPluginSharedVariablesKey] = true;
       return out;
     }
     final had = local.manifest!.permissions;
@@ -98,6 +100,9 @@ class PluginPermissionSettler {
       hosts: review.hosts.intersection(manifest.hosts.toSet()),
     );
     if (pending.isNotEmpty) out[kPluginReviewKey] = pending.toJson();
+    if (old[kPluginSharedVariablesKey] == true) {
+      out[kPluginSharedVariablesKey] = true;
+    }
     out
       ..['grants'] = old['grants'] ?? const <String>[]
       ..['revoked'] = {

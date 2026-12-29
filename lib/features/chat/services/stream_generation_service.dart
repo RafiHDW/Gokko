@@ -292,7 +292,13 @@ class StreamGenerationService {
           promptResult.globalVars.isNotEmpty) {
         pendingSessionVars = promptResult.sessionVars;
         if (promptResult.globalVars.isNotEmpty) {
-          updateGlobalVarsRef(_ref, promptResult.globalVars);
+          unawaited(
+            applyGlobalVarChangesRef(
+              _ref,
+              before: payload.globalVars,
+              after: promptResult.globalVars,
+            ),
+          );
         }
       }
 

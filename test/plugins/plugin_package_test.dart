@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/plugins/compat/tavo/tavo_manifest_converter.dart';
+import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_manifest.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_settings_schema.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_file_store.dart';
@@ -594,6 +595,38 @@ void main() {
         expect((await store.loadAll()).single.revoked, contains('generate'));
       },
     );
+
+    test('variables allowed before they were shared are asked again', () async {
+      final installed = await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              main: "tavo.set('hp', 1);",
+            ),
+          ),
+        ),
+      );
+      expect(installed.manifest.permissions, contains('variables'));
+      await store.save(installed.copyWith(revoked: const {}));
+      expect((await store.loadAll()).single.allows('variables'), isTrue);
+
+      // As the registry of a version before sharing has it.
+      final records = await store.readRecords();
+      records.single.remove(kPluginSharedVariablesKey);
+      await store.writeRecords(records);
+      final asked = (await store.loadAll()).single;
+      expect(asked.allows('variables'), isFalse);
+      expect(asked.review.permissions, {'variables'});
+
+      // Once: allowed again, it stays so.
+      await store.save(
+        asked.copyWith(revoked: const {}, review: PluginAccessReview.none),
+      );
+      final again = (await store.loadAll()).single;
+      expect(again.allows('variables'), isTrue);
+      expect(again.review.isEmpty, isTrue);
+    });
 
     test('a Glaze package declares everything it asks for', () async {
       final installed = await store.install(package(['composer']));

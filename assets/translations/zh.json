@@ -3656,6 +3656,7 @@
   "plugins_permission_composer": "读取和修改输入框，在消息发送前改写消息",
   "plugins_permission_messages": "读取和修改当前聊天的消息、记忆和世界书关联，查看其世界书名称，跟踪其中发生的事件",
   "plugins_permission_variables": "读写它自己的变量：按聊天、按消息和全局",
+  "plugins_permission_variables_tavo": "读取和修改聊天的所有变量以及应用的全局变量。预设、提示词和其他 Tavo 插件也会用到它们",
   "plugins_permission_files": "存储和读取它自己的文件",
   "plugins_permission_images": "Gokko 不支持",
   "plugins_consent_title": "{name} 想要：",

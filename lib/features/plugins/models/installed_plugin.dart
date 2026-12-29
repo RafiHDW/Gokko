@@ -52,6 +52,11 @@ class PluginAccessReview {
   };
 }
 
+/// Registry key saying the user was told that a Tavo plugin's variables are
+/// the chat's and the app's own. A plugin installed before that was so lacks
+/// it, and has to be allowed again.
+const String kPluginSharedVariablesKey = 'sharedVariables';
+
 /// A plugin unpacked under `<data>/plugins/<id>/` plus its saved state.
 class InstalledPlugin {
   const InstalledPlugin({
@@ -264,5 +269,6 @@ class InstalledPlugin {
     'hub': ?hubSlug,
     if (hubDeclined) 'hubDeclined': true,
     if (review.isNotEmpty) kPluginReviewKey: review.toJson(),
+    if (manifest.compat == 'tavo') kPluginSharedVariablesKey: true,
   };
 }

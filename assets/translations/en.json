@@ -3600,6 +3600,7 @@
   "plugins_permission_composer": "Read and change the message box, rewrite messages before they are sent",
   "plugins_permission_messages": "Read and change the open chat's messages, memory and lorebook links, see the names of its lorebooks, follow what happens in it",
   "plugins_permission_variables": "Read and write its own variables: per chat, per message and global",
+  "plugins_permission_variables_tavo": "Read and change all variables of the chat and the app's global ones. Presets, prompts and other Tavo plugins use them too",
   "plugins_permission_files": "Store and read its own files",
   "plugins_permission_images": "Not supported in Gokko",
   "plugins_consent_title": "{name} wants to:",

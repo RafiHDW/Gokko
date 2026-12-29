@@ -9,12 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/file_export_service.dart';
+import '../../../core/state/active_selection_provider.dart';
+import '../../../core/state/db_provider.dart';
 import '../../../shared/utils/external_link.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/image_viewer.dart';
 import '../../chat/chat_provider.dart';
+import '../../chat/chat_session_service.dart';
 import '../../chat/composer_text_bridge.dart';
+import '../compat/tavo/tavo_manifest_converter.dart';
+import '../models/plugin_manifest.dart';
+import '../providers/plugin_library_provider.dart';
 import '../providers/plugin_history_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import '../services/plugin_store.dart';
@@ -23,6 +29,7 @@ import 'plugin_api.dart';
 import 'plugin_file_store.dart';
 import 'plugin_link.dart';
 import 'plugin_variable_store.dart';
+import 'tavo_shared_variables.dart';
 
 /// [PluginApiHost] and [PluginUi] for the chat [charId], backed by the app's
 /// providers and the chat screen's context.
@@ -86,6 +93,63 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
   @override
   void filesChanged(String pluginId, List<String> paths) =>
       onFilesChanged(pluginId, paths);
+
+  @override
+  void sharedVariablesChanged(String scope, Map<String, dynamic> root) {
+    pushSharedVariables(scope, root);
+    if (scope == 'chat') unawaited(adoptChatVariables());
+  }
+
+  /// Sends the chat's or the app's variables to the frames of every Tavo
+  /// plugin that may read them.
+  void pushSharedVariables(String scope, Map<String, dynamic> root) {
+    if (scope == 'global') {
+      unawaited(_pushGlobalVariables());
+      return;
+    }
+    for (final plugin in ref.read(enabledPluginsProvider)) {
+      if (plugin.manifest.compat != kTavoCompat ||
+          !plugin.allows(PluginPermission.variables)) {
+        continue;
+      }
+      onVariablesChanged(plugin.id, scope, root);
+    }
+  }
+
+  /// The app's global variables, for each plugin along with those only it
+  /// sees because they were too big to share.
+  Future<void> _pushGlobalVariables() async {
+    for (final plugin in ref.read(enabledPluginsProvider)) {
+      if (plugin.manifest.compat != kTavoCompat ||
+          !plugin.allows(PluginPermission.variables)) {
+        continue;
+      }
+      try {
+        final own = await variables.ownTavoGlobals(plugin.id);
+        // The chat was closed meanwhile.
+        if (contextResolver() == null) return;
+        onVariablesChanged(plugin.id, 'global', {
+          ...own,
+          ...readSharedVariables({...ref.read(globalVarsProvider)}),
+        });
+      } catch (e) {
+        debugPrint('[ChatPluginApiHost] global variables not sent: $e');
+      }
+    }
+  }
+
+  /// Hands the open chat the variables a plugin just wrote to the database:
+  /// the prompt's `{{getvar}}` reads them from the chat.
+  Future<void> adoptChatVariables() async {
+    final id = sessionId;
+    if (id == null) return;
+    final session = await ref.read(chatRepoProvider).getById(id);
+    if (session == null) return;
+    ChatSessionService.updateCachedVars(id, session.sessionVars);
+    ref
+        .read(chatProvider(charId).notifier)
+        .adoptSessionVars(id, session.sessionVars);
+  }
 
   @override
   void networkUsed(String pluginId, String host, {required bool blocked}) =>
