@@ -100,6 +100,13 @@ jobs:
         if: matrix.shard == 0
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
+      - name: Compile the published version
+        # Everything else here compiles the dev channel, the default. Constants
+        # that depend on the channel can still be invalid on stable, and then
+        # only the release build would fail.
+        if: matrix.shard == 0
+        run: flutter build bundle --debug --dart-define=BUILD_CHANNEL=stable
+
       - name: Test
         # Shard by file, not with `--total-shards`: that flag splits individual
         # tests, so every shard still compiles most test files and compiling is

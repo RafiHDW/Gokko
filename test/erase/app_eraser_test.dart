@@ -35,6 +35,9 @@ class _DamagedPreferences extends InMemorySharedPreferencesStore {
   }
 }
 
+/// The data folder of the channel this run is not.
+const otherChannel = isStableChannel ? 'Gokko-dev' : 'Gokko';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -89,7 +92,7 @@ void main() {
 
   test('neighbours in the same place are not touched', () async {
     write(p.join(dataDir, 'glaze.db'));
-    final other = write(p.join(root.path, 'Gokko', 'glaze.db'), 'chats');
+    final other = write(p.join(root.path, otherChannel, 'glaze.db'), 'chats');
     final foreign = write(p.join(root.path, 'Other app', 'notes.txt'), 'mine');
 
     final target = eraser();
@@ -166,7 +169,7 @@ void main() {
     debugDesktopDataRoot = root.path;
     write(p.join(dataDir, 'glaze.db'));
     expect(AppEraser.sharesSettingsWithAnotherInstall(), isFalse);
-    write(p.join(root.path, 'Gokko', 'glaze.db'));
+    write(p.join(root.path, otherChannel, 'glaze.db'));
     expect(AppEraser.sharesSettingsWithAnotherInstall(), isTrue);
   });
 

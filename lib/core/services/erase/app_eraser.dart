@@ -155,7 +155,8 @@ class AppEraser {
   /// Every platform's folder is one the app named, so any other path is a
   /// mistake that must not cost someone their files.
   void _checkDataDir() {
-    const known = {glazeDataFolderName, legacyDataFolderName, 'Glaze-R'};
+    // A list: on stable two of these are the same, which a const set refuses.
+    const known = [glazeDataFolderName, legacyDataFolderName, 'Glaze-R'];
     if (!p.isAbsolute(dataDir) || !known.contains(p.basename(dataDir))) {
       throw StateError('Not a data folder of this app');
     }
