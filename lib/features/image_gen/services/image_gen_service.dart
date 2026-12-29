@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -7,18 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/chat_message.dart';
-import '../../../core/state/db_provider.dart';
-import '../../../core/utils/error_format.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../chat/chat_provider.dart';
 import '../drawing_pictures_provider.dart';
 import '../image_gen_settings.dart';
 import '../message_pictures.dart';
 import '../scene_backgrounds_provider.dart';
+import 'image_failure.dart';
+import 'picture_drawer.dart';
 import 'scene_prompt_writer.dart';
-import 'swarm_client.dart';
-
-final swarmClientProvider = Provider<SwarmClient>((ref) => SwarmClient());
 
 final imageGenServiceProvider = Provider<ImageGenService>(ImageGenService.new);
 
@@ -44,15 +40,8 @@ class ImageGenService {
   int _failures = 0;
   ImageGenSettings? _failedWith;
 
-  /// Markers drawn by themselves in one reply. A model that lost count could
-  /// write a hundred.
+  /// Markers drawn in one go. A model that lost count could write a hundred.
   static const maxMarked = 4;
-
-  static const _pictureSide = 1024;
-  static const _sceneLong = 1216;
-  static const _sceneShort = 832;
-  static const _sceneTags = 'scenery, no humans';
-  static const _sceneNegative = 'people, 1girl, 1boy, character, text, logo';
 
   // ── After a reply ──
 
@@ -95,17 +84,24 @@ class ImageGenService {
 
       _automatic[session.id]?.cancel();
       final token = _automatic[session.id] = CancelToken();
+      final job = _Job(settings, charId, session, message, token);
       try {
-        // Side by side: the model words the background while SwarmUI draws.
-        await Future.wait([
-          if (marked.isNotEmpty)
-            _drawMarked(settings, charId, session.id, message, marked, token),
-          if (scene) _drawScene(settings, charId, session, token),
-        ]);
+        if (settings.connection.service.onOwnComputer) {
+          // Side by side: the model words the background while it draws.
+          await Future.wait([
+            if (marked.isNotEmpty) _drawMarked(job, marked),
+            if (scene) _drawScene(job),
+          ]);
+        } else if (!scene || !await _drawScene(job)) {
+          await _drawMarked(job, marked);
+        }
         _failures = 0;
       } catch (e) {
         if (token.isCancelled) return;
-        debugPrint('[image-gen] after reply: $e');
+        debugPrint(
+          '[image-gen] after reply: '
+          '${imageFailureForLog(e, settings.connection)}',
+        );
         _failed(settings, e);
       } finally {
         if (identical(_automatic[session.id], token)) {
@@ -126,70 +122,53 @@ class ImageGenService {
         : message;
   }
 
-  /// What [message] marked for drawing by itself.
+  /// What [message] marked for drawing by itself. A service that may charge
+  /// for it draws one picture per reply, the background included.
   List<String> _marked(ImageGenSettings settings, ChatMessage message) =>
       settings.isReady && settings.replyPictures
-      ? MessagePictures.missing(message).take(maxMarked).toList()
+      ? MessagePictures.missing(message)
+            .take(settings.connection.service.onOwnComputer ? maxMarked : 1)
+            .toList()
       : const [];
 
-  Future<void> _drawMarked(
-    ImageGenSettings settings,
-    String charId,
-    String sessionId,
-    ChatMessage message,
-    List<String> places,
-    CancelToken token,
-  ) async {
-    final swarm = await _ref.read(swarmClientProvider).openSession(settings);
+  Future<void> _drawMarked(_Job job, List<String> places) async {
+    final drawer = _drawer(job);
     for (final place in places) {
-      if (token.isCancelled) return;
+      if (job.token.isCancelled) return;
       await _drawInto(
-        settings,
-        charId,
-        sessionId,
-        message,
-        swarm: swarm,
-        prompt: MessagePictures.promptOf(place),
+        job,
+        drawer,
+        MessagePictures.promptOf(place),
         place: place,
-        token: token,
       );
     }
   }
 
-  Future<void> _drawScene(
-    ImageGenSettings settings,
-    String charId,
-    ChatSession session,
-    CancelToken token,
-  ) async {
-    final client = _ref.read(swarmClientProvider);
-    // Asked before the model is: with SwarmUI off, the request would be paid
-    // for nothing.
-    final swarm = await client.openSession(settings);
+  /// Returns whether the scene has changed, and with it the background.
+  Future<bool> _drawScene(_Job job) async {
+    final sessionId = job.session.id;
+    final drawer = _drawer(job);
+    // Asked before the model is: with the service off, the request would be
+    // paid for nothing.
+    await drawer.check();
     final scenes = await _ref.read(sceneBackgroundsProvider.future);
-    if (token.isCancelled) return;
+    if (job.token.isCancelled) return false;
     final scene = await _writer.background(
-      settings,
-      charId,
-      session,
-      currentScene: scenes[session.id]?.scene ?? '',
-      token: token,
+      job.settings,
+      job.charId,
+      job.session,
+      currentScene: scenes[sessionId]?.scene ?? '',
+      token: job.token,
     );
-    if (scene == null || token.isCancelled) return;
-    final portrait = Platform.isAndroid || Platform.isIOS;
-    final bytes = await client.draw(
-      settings,
-      session: swarm,
-      prompt: _joined([settings.style, scene, _sceneTags]),
-      negativePrompt: _joined([settings.negativePrompt, _sceneNegative]),
-      width: portrait ? _sceneShort : _sceneLong,
-      height: portrait ? _sceneLong : _sceneShort,
-      cancelToken: token,
-    );
-    if (token.isCancelled) return;
+    if (scene == null || job.token.isCancelled) return false;
+    // It takes the place of what the reply marked.
+    if (!job.settings.connection.service.onOwnComputer) giveUp(job.message.id);
+    final bytes = await drawer.background(scene);
+    if (job.token.isCancelled) return true;
     await _ref
         .read(sceneBackgroundsProvider.notifier)
-        .put(session.id, bytes, scene);
+        .put(sessionId, bytes, scene);
+    return true;
   }
 
   bool _isResting(ImageGenSettings settings) {
@@ -204,7 +183,7 @@ class ImageGenService {
     if (_failures != 1 && _failures != maxFailures) return;
     GlazeToast.warningWithoutContext(
       (_failures == 1 ? 'images_failed' : 'images_resting').tr(
-        namedArgs: {'error': reason(error)},
+        namedArgs: {'error': imageFailure(error, settings.connection)},
       ),
       duration: 6000,
     );
@@ -223,44 +202,42 @@ class ImageGenService {
   }) async {
     final session = _ref.read(chatProvider(charId)).value?.session;
     final at = session?.messages.indexWhere((m) => m.id == messageId) ?? -1;
-    if (session == null || at < 0 || !_asked.add(messageId)) return;
+    if (session == null || at < 0) return;
+    final settings = await _ref.read(imageGenSettingsProvider.future);
+    if (!_asked.add(messageId)) return;
     final message = session.messages[at];
-    final places = place == null
-        ? MessagePictures.missing(message)
-        : [if (place != MessagePictures.below) place];
+    final missing = MessagePictures.missing(message);
+    final places = place != null
+        ? [if (place != MessagePictures.below) place]
+        : settings.connection.service.onOwnComputer
+        ? missing
+        : missing.take(maxMarked).toList();
+    final job = _Job(settings, charId, session, message, CancelToken());
     GlazeToast.showWithoutContext('images_drawing'.tr());
     try {
-      final settings = await _ref.read(imageGenSettingsProvider.future);
-      final token = CancelToken();
       if (places.isNotEmpty) {
         _ref.read(drawingPicturesProvider.notifier).add(messageId);
-        await _drawMarked(settings, charId, session.id, message, places, token);
+        await _drawMarked(job, places);
       } else {
-        final swarm = await _ref
-            .read(swarmClientProvider)
-            .openSession(settings);
+        final drawer = _drawer(job);
+        await drawer.check();
         final prompt = await _writer.picture(
           settings,
           charId,
           session,
           index: at,
-          token: token,
+          token: job.token,
         );
-        await _drawInto(
-          settings,
-          charId,
-          session.id,
-          message,
-          swarm: swarm,
-          prompt: prompt,
-          token: token,
-        );
+        await _drawInto(job, drawer, prompt);
       }
       _failures = 0;
     } catch (e) {
-      debugPrint('[image-gen] on request: $e');
+      final connection = settings.connection;
+      debugPrint(
+        '[image-gen] on request: ${imageFailureForLog(e, connection)}',
+      );
       GlazeToast.showWithoutContext(
-        'images_failed'.tr(namedArgs: {'error': reason(e)}),
+        'images_failed'.tr(namedArgs: {'error': imageFailure(e, connection)}),
         isError: true,
         duration: 6000,
       );
@@ -272,62 +249,44 @@ class ImageGenService {
 
   // ── Shared ──
 
-  /// Draws one picture and stores it at [place] of [message].
+  PictureDrawer _drawer(_Job job) =>
+      PictureDrawer(_ref, job.settings, job.charId, job.token);
+
+  /// Draws one picture and stores it at [place] of the message.
   Future<void> _drawInto(
-    ImageGenSettings settings,
-    String charId,
-    String sessionId,
-    ChatMessage message, {
-    required String swarm,
-    required String prompt,
-    required CancelToken token,
+    _Job job,
+    PictureDrawer drawer,
+    String prompt, {
     String place = MessagePictures.below,
   }) async {
-    final bytes = await _ref
-        .read(swarmClientProvider)
-        .draw(
-          settings,
-          session: swarm,
-          prompt: _joined([settings.style, prompt]),
-          negativePrompt: settings.negativePrompt.trim(),
-          width: _pictureSide,
-          height: _pictureSide,
-          cancelToken: token,
-        );
-    if (token.isCancelled) return;
-    final path = await _save(bytes);
+    final path = await drawer.picture(prompt);
+    if (path == null) return;
     await _ref
-        .read(chatProvider(charId).notifier)
+        .read(chatProvider(job.charId).notifier)
         .changePictures(
-          sessionId: sessionId,
-          messageId: message.id,
-          swipeId: message.swipeId,
-          content: message.content,
+          sessionId: job.session.id,
+          messageId: job.message.id,
+          swipeId: job.message.swipeId,
+          content: job.message.content,
           place: place,
           change: (pictures) => pictures.adding((path: path, prompt: prompt)),
         );
   }
+}
 
-  Future<String> _save(Uint8List bytes) async {
-    final images = await _ref.read(imageStorageProvider.future);
-    final name = 'drawn_${DateTime.now().microsecondsSinceEpoch}';
-    await images.saveBytes(bytes, 'generated', name, 'png');
-    return 'generated/$name.png';
-  }
+/// What is being drawn for one message.
+class _Job {
+  const _Job(
+    this.settings,
+    this.charId,
+    this.session,
+    this.message,
+    this.token,
+  );
 
-  static String _joined(List<String> parts) => [
-    for (final part in parts)
-      if (part.trim().isNotEmpty) part.trim(),
-  ].join(', ');
-
-  /// What went wrong, in one line for a toast.
-  static String reason(Object error) => switch (error) {
-    DioException(
-      type: DioExceptionType.connectionError ||
-          DioExceptionType.connectionTimeout,
-    ) =>
-      'images_unreachable'.tr(),
-    FormatException(:final message) => message,
-    _ => formatError(error).split('\n').first,
-  };
+  final ImageGenSettings settings;
+  final String charId;
+  final ChatSession session;
+  final ChatMessage message;
+  final CancelToken token;
 }

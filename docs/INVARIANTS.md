@@ -191,6 +191,29 @@ nothing when the text they were drawn from is no longer there.
 
 Covered by `image_gen_test.dart`.
 
+### INV-IG16: A key goes to the service it was entered for, and nowhere else
+
+Every `ImageService` has an `ImageConnection` of its own, with a key sealed
+under its own preference (`ImageService.keyPref`, listed in
+`SecretPrefs.logins`, so backups to share and cloud sync leave it out). The
+address of a service without an address field is a constant: a stored one is
+ignored. Requests that carry a key follow no redirect, and a picture on
+another host is downloaded without it. Failures reach the reader and the log only through
+`imageFailure` and `imageFailureForLog`, which take the key out. Addresses stay
+on their device when the settings are synced (`SyncedSettings`).
+
+Covered by `image_gen_settings_test.dart`, `image_clients_test.dart`.
+
+### INV-IG17: A service that may cost money draws one picture per reply by itself
+
+Unless the service runs on the reader's own computer
+(`ImageService.onOwnComputer`), `ImageGenService.afterReply` first finds out
+whether the scene changed. If so the background is that one picture;
+otherwise it is the first marker of the reply. A failure is not retried within
+the reply. What the reader asks for from the message menu does not count.
+
+Covered by `image_gen_test.dart`.
+
 The invariants below are about blocks inside the text, which only chats from
 older versions have. The generator they mention was removed.
 

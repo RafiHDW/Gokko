@@ -347,8 +347,8 @@ lib/
 │   │   │   ├── dropbox/                # dropbox_adapter, dropbox_auth
 │   │   │   └── gdrive/                 # gdrive_adapter, gdrive_auth, gdrive_files, gdrive_folders
 │   │   └── widgets/                    # sync_sheet, sync_sheet_widgets, sync_icons
-│   ├── image_gen/                    # SwarmUI pictures: settings, screen, scene backgrounds, message pictures (§ 8)
-│   │   └── services/                    # image_gen_service, swarm_client, picture_marker, scene_prompt, scene_prompt_writer
+│   ├── image_gen/                    # Pictures: services, settings, screen, scene backgrounds, message pictures (§ 8)
+│   │   └── services/                    # image_gen_service, picture_drawer, avatar_reference, picture_marker, scene_prompt, clients/ (one per API)
 │   ├── glossary/
 │   │   └── glossary_sheet.dart         # Glossary UI (route `/menu/glossary`)
 │   ├── onboarding/                   # First-run setup: look, name, provider + key check, battery limit (Android), character; also single steps for the chat's setup checklist
@@ -1178,14 +1178,17 @@ Appearance and More search open the same saved theme library. Generic folder mem
 
 ## 8. Image Generation
 
-One service, SwarmUI, on the reader's own computer (`lib/features/image_gen/`):
+The reader picks who draws (`lib/features/image_gen/`):
 
-- `image_gen_settings.dart` — address, model, look, and the two switches: `backgrounds` and `replyPictures`. The access token is sealed apart from the rest (`SecretPrefs`, `gz_swarm_token`).
-- `services/swarm_client.dart` — session, model list, draw, interrupt. Every job opens a session of its own, so cancelling one stops only its drawing.
+- `image_service.dart` — the services: SwarmUI on the reader's own computer, OpenAI, Google AI Studio, and a custom address that works like one of them (`ImageService.customApis`). Each says which API it speaks (`ImageApi`), where it is, where its key is kept and whether drawing is free (`onOwnComputer`).
+- `image_connection.dart` — address, key, model and tuning of one service. Every service has its own, see INV-IG16.
+- `image_gen_settings.dart` — the chosen service, the connections, the look, and the switches: `backgrounds`, `replyPictures` and `sendAvatar`. SwarmUI's fields stay at the top of the stored JSON, where they were while it was the only service.
+- `services/clients/` — `ImageClient` is all the rest of the app knows of a service: `check`, `listModels`, `draw`. One client per API, made anew for every job. SwarmUI's opens a session of its own, so cancelling one job stops only its drawing. To add a service, add it to `ImageService`, and a client if it speaks an API of its own.
+- `services/picture_drawer.dart` — turns the words of one job into requests to the client: style tags, shape, and with `sendAvatar` the character's avatar (`avatar_reference.dart`), re-encoded so the card inside the picture is not uploaded. Never with a background.
 - `services/picture_marker.dart` — the instruction the chat request carries while pictures in replies are on (a runtime prompt block at depth 0, on send and regenerate, shown in the prompt preview). The model writes `[IMG:GEN:<prompt>]` where a picture belongs.
 - `services/scene_prompt.dart` — the separate requests: whether the scene changed and what it looks like now (one per reply, only with backgrounds on), and a picture the reader asks for from the message menu. Backgrounds never show people: a face drawn anew each time never stays the same.
 - `services/scene_prompt_writer.dart` — sends those requests to the connection picked for them, or the chat's own.
-- `services/image_gen_service.dart` — runs from `PostGenCoordinator` beside the chat and never holds it up. It draws the markers of the reply and the background side by side. For a background it asks SwarmUI before it asks the model, a newer reply cancels an older job, and after three failures in a row it rests until a setting changes or a picture the reader asked for works.
+- `services/image_gen_service.dart` — runs from `PostGenCoordinator` beside the chat and never holds it up. On the reader's own computer it draws the markers of the reply and the background side by side; any other service draws one picture per reply, see INV-IG17. For a background it asks the service before it asks the model, a newer reply cancels an older job, and after three failures in a row it rests until a setting changes or a picture the reader asked for works.
 - `scene_backgrounds_provider.dart` — session id to its drawn background: files in `generated/scene_*`, index in the preferences, on this device only.
 - `message_pictures.dart` — pictures inside and under a reply, see INV-IG15.
 - `drawing_pictures_provider.dart` — the messages being drawn for. Their markers show the page's placeholder; any other marker without a picture is hidden.

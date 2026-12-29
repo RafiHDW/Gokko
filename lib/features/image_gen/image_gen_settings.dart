@@ -5,11 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/credentials/secret_prefs.dart';
 import '../../core/state/shared_prefs_provider.dart';
+import 'image_connection.dart';
+import 'image_service.dart';
 
-/// How pictures are drawn, and which of them are drawn by themselves.
-///
-/// SwarmUI is the only service: it runs on the reader's own computer and
-/// takes any model they have there.
+/// Who draws the pictures and how, and which of them are drawn by themselves.
 @immutable
 class ImageGenSettings {
   /// Redraw the chat's background when the scene of the story changes.
@@ -18,14 +17,13 @@ class ImageGenSettings {
   /// Have the chat's model mark a picture in every new reply, and draw it.
   final bool replyPictures;
 
-  final String endpoint;
+  /// Show the service the character's avatar with pictures of the story.
+  final bool sendAvatar;
 
-  /// Only for a SwarmUI that asks for an account.
-  final String token;
+  final ImageService service;
 
-  final String model;
-  final int steps;
-  final double cfgScale;
+  /// The services the reader has set something for.
+  final Map<ImageService, ImageConnection> connections;
 
   /// Tags put in front of every prompt.
   final String style;
@@ -40,33 +38,28 @@ class ImageGenSettings {
   const ImageGenSettings({
     this.backgrounds = false,
     this.replyPictures = false,
-    this.endpoint = defaultEndpoint,
-    this.token = '',
-    this.model = '',
-    this.steps = 10,
-    this.cfgScale = 1,
+    this.sendAvatar = false,
+    this.service = ImageService.swarm,
+    this.connections = const {},
     this.style = '',
     this.negativePrompt = '',
     this.apiConfigId = '',
     this.writerModel = '',
   });
 
-  static const defaultEndpoint = 'http://127.0.0.1:7801';
-  static const minSteps = 1;
-  static const maxSteps = 60;
-  static const minCfgScale = 1.0;
-  static const maxCfgScale = 12.0;
+  /// The one of [service].
+  ImageConnection get connection => connectionOf(service);
 
-  bool get isReady => model.trim().isNotEmpty;
+  ImageConnection connectionOf(ImageService service) =>
+      connections[service] ?? ImageConnection.of(service);
+
+  bool get isReady => connection.isReady;
 
   ImageGenSettings copyWith({
     bool? backgrounds,
     bool? replyPictures,
-    String? endpoint,
-    String? token,
-    String? model,
-    int? steps,
-    double? cfgScale,
+    bool? sendAvatar,
+    ImageService? service,
     String? style,
     String? negativePrompt,
     String? apiConfigId,
@@ -74,25 +67,43 @@ class ImageGenSettings {
   }) => ImageGenSettings(
     backgrounds: backgrounds ?? this.backgrounds,
     replyPictures: replyPictures ?? this.replyPictures,
-    endpoint: endpoint ?? this.endpoint,
-    token: token ?? this.token,
-    model: model ?? this.model,
-    steps: steps ?? this.steps,
-    cfgScale: cfgScale ?? this.cfgScale,
+    sendAvatar: sendAvatar ?? this.sendAvatar,
+    service: service ?? this.service,
+    connections: connections,
     style: style ?? this.style,
     negativePrompt: negativePrompt ?? this.negativePrompt,
     apiConfigId: apiConfigId ?? this.apiConfigId,
     writerModel: writerModel ?? this.writerModel,
   );
 
-  /// Everything but [token], which is stored sealed on its own.
+  /// With [connection] in place of the one its service had.
+  ImageGenSettings connecting(ImageConnection connection) => ImageGenSettings(
+    backgrounds: backgrounds,
+    replyPictures: replyPictures,
+    sendAvatar: sendAvatar,
+    service: service,
+    connections: {...connections, connection.service: connection},
+    style: style,
+    negativePrompt: negativePrompt,
+    apiConfigId: apiConfigId,
+    writerModel: writerModel,
+  );
+
+  /// Everything but the keys, which are stored sealed on their own.
+  ///
+  /// SwarmUI keeps its fields at the top, where they were while it was the
+  /// only service.
   Map<String, dynamic> toJson() => {
     'backgrounds': backgrounds,
     'replyPictures': replyPictures,
-    'endpoint': endpoint,
-    'model': model,
-    'steps': steps,
-    'cfgScale': cfgScale,
+    'sendAvatar': sendAvatar,
+    'service': service.name,
+    ...connectionOf(ImageService.swarm).toJson(),
+    'services': {
+      for (final connection in connections.values)
+        if (connection.service != ImageService.swarm)
+          connection.service.name: connection.toJson(),
+    },
     'style': style,
     'negativePrompt': negativePrompt,
     'apiConfigId': apiConfigId,
@@ -101,28 +112,33 @@ class ImageGenSettings {
 
   factory ImageGenSettings.fromJson(
     Map<String, dynamic> json, {
-    String token = '',
+    Map<ImageService, String> keys = const {},
   }) {
-    const base = ImageGenSettings();
-    String text(String key, String fallback) =>
-        json[key] is String ? json[key] as String : fallback;
-    num number(String key, num fallback) =>
-        json[key] is num ? json[key] as num : fallback;
+    String text(String key) => json[key] is String ? json[key] as String : '';
+    final services = json['services'];
     return ImageGenSettings(
       backgrounds: json['backgrounds'] == true,
       replyPictures: json['replyPictures'] == true,
-      endpoint: text('endpoint', base.endpoint),
-      token: token,
-      model: text('model', base.model),
-      steps: number('steps', base.steps).toInt().clamp(minSteps, maxSteps),
-      cfgScale: number(
-        'cfgScale',
-        base.cfgScale,
-      ).toDouble().clamp(minCfgScale, maxCfgScale),
-      style: text('style', base.style),
-      negativePrompt: text('negativePrompt', base.negativePrompt),
-      apiConfigId: text('apiConfigId', base.apiConfigId),
-      writerModel: text('writerModel', base.writerModel),
+      sendAvatar: json['sendAvatar'] == true,
+      service:
+          ImageService.values.asNameMap()[json['service']] ??
+          ImageService.swarm,
+      connections: {
+        for (final service in ImageService.values)
+          service: ImageConnection.fromJson(service, switch (service ==
+                  ImageService.swarm
+              ? json
+              : services is Map
+              ? services[service.name]
+              : null) {
+            final Map<dynamic, dynamic> stored => stored,
+            _ => const {},
+          }, key: keys[service] ?? ''),
+      },
+      style: text('style'),
+      negativePrompt: text('negativePrompt'),
+      apiConfigId: text('apiConfigId'),
+      writerModel: text('writerModel'),
     );
   }
 }
@@ -134,21 +150,24 @@ final imageGenSettingsProvider =
 
 class ImageGenSettingsNotifier extends AsyncNotifier<ImageGenSettings> {
   static const settingsKey = 'gz_image_gen';
-  static const tokenKey = 'gz_swarm_token';
 
   @override
   Future<ImageGenSettings> build() async {
     final prefs = await ref.watch(sharedPreferencesProvider.future);
-    final token = prefs.getSecret(tokenKey) ?? '';
+    final keys = {
+      for (final service in ImageService.values)
+        service: prefs.getSecret(service.keyPref) ?? '',
+    };
+    Object? json;
     try {
-      final json = jsonDecode(prefs.getString(settingsKey) ?? '{}');
-      if (json is Map<String, dynamic>) {
-        return ImageGenSettings.fromJson(json, token: token);
-      }
+      json = jsonDecode(prefs.getString(settingsKey) ?? '{}');
     } on FormatException catch (e) {
       debugPrint('[image-gen] unreadable settings: $e');
     }
-    return ImageGenSettings(token: token);
+    return ImageGenSettings.fromJson(
+      json is Map<String, dynamic> ? json : const {},
+      keys: keys,
+    );
   }
 
   Future<void> change(
@@ -161,8 +180,16 @@ class ImageGenSettingsNotifier extends AsyncNotifier<ImageGenSettings> {
     state = AsyncData(after);
     final prefs = await ref.read(sharedPreferencesProvider.future);
     await prefs.setString(settingsKey, jsonEncode(after.toJson()));
-    if (after.token != before.token) {
-      await prefs.setSecret(tokenKey, after.token);
+    for (final service in ImageService.values) {
+      final key = after.connectionOf(service).key;
+      if (key != before.connectionOf(service).key) {
+        await prefs.setSecret(service.keyPref, key);
+      }
     }
   }
+
+  /// Changes the connection of the chosen service.
+  Future<void> connect(
+    ImageConnection Function(ImageConnection connection) update,
+  ) => change((s) => s.connecting(update(s.connection)));
 }

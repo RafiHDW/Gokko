@@ -22,6 +22,9 @@ extension SecretPrefs on SharedPreferences {
     'gz_imggen_api_key',
     'gz_embedding_key',
     'gz_swarm_token',
+    'gz_images_openai_key',
+    'gz_images_gemini_key',
+    'gz_images_custom_key',
   };
 
   /// Settings documents (JSON) with a key among other fields: only the key

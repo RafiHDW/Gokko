@@ -5,8 +5,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/features/image_gen/image_connection.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_screen.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
+import 'package:glaze_flutter/features/image_gen/image_service.dart';
 import 'package:glaze_flutter/features/menu/menu_screen.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
@@ -53,12 +55,28 @@ void main() {
     if (_runGoldens) await _loadFonts();
   });
 
+  ImageGenSettings swarm(String model) => ImageGenSettings(
+    backgrounds: model.isNotEmpty,
+  ).connecting(ImageConnection.of(ImageService.swarm).copyWith(model: model));
+
+  ImageGenSettings online(
+    ImageService service, {
+    String key = 'sk-not-a-real-key',
+    String? model,
+    String? endpoint,
+  }) => ImageGenSettings(service: service, replyPictures: true).connecting(
+    ImageConnection.of(
+      service,
+    ).copyWith(key: key, model: model, endpoint: endpoint),
+  );
+
   Future<LibraryFixture> openPictures(
     WidgetTester tester, {
     required String mode,
     Size size = _phone,
-    String model = 'anima/turbo.safetensors',
+    ImageGenSettings? settings,
   }) async {
+    final shown = settings ?? swarm('anima/turbo.safetensors');
     final app = setupApp(tester, FakeTransport());
     await app.connections([harbour]);
     await app.open(
@@ -66,12 +84,9 @@ void main() {
       pixelRatio: size == _phone ? 2 : 1,
       location: '/settings',
       prefs: {
-        ImageGenSettingsNotifier.settingsKey: jsonEncode(
-          ImageGenSettings(
-            model: model,
-            backgrounds: model.isNotEmpty,
-          ).toJson(),
-        ),
+        ImageGenSettingsNotifier.settingsKey: jsonEncode(shown.toJson()),
+        for (final connection in shown.connections.values)
+          connection.service.keyPref: connection.key,
       },
     );
     await tester.runAsync(
@@ -117,17 +132,78 @@ void main() {
     }, skip: !_runGoldens);
   }
 
-  const models = {
-    'no_model': '',
-    'long_model':
-        'illustrious/community-merges/a-very-long-model-name-that-nobody-'
-        'shortened-v14-final-fp16.safetensors',
+  for (final mode in ['dark', 'light']) {
+    testWidgets('online, $mode', (tester) async {
+      final settings = online(ImageService.gemini);
+      final app = await openPictures(tester, mode: mode, settings: settings);
+      await shoot('online_$mode');
+      final page = find.descendant(
+        of: find.byType(ImageGenScreen),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(page, const Offset(0, -2000));
+      await app.settle();
+      await tester.tap(find.text('Advanced'));
+      await app.settle();
+      await tester.drag(page, const Offset(0, -2000));
+      await app.settle();
+      await shoot('online_${mode}_end');
+      await app.finish();
+    }, skip: !_runGoldens);
+
+    testWidgets('online desktop, $mode', (tester) async {
+      final app = await openPictures(
+        tester,
+        mode: mode,
+        size: _desktop,
+        settings: online(ImageService.gemini),
+      );
+      await shoot('online_desktop_$mode');
+      await app.finish();
+    }, skip: !_runGoldens);
+
+    testWidgets('services, $mode', (tester) async {
+      final app = await openPictures(tester, mode: mode);
+      await tester.tap(find.text('Drawn by'));
+      await app.settle();
+      await shoot('services_$mode');
+      await app.finish();
+    }, skip: !_runGoldens);
+  }
+
+  const long =
+      'illustrious/community-merges/a-very-long-model-name-that-nobody-'
+      'shortened-v14-final-fp16.safetensors';
+  final states = {
+    'no_model': swarm(''),
+    'long_model': swarm(long),
+    'no_key': online(ImageService.openai, key: ''),
+    'custom': online(
+      ImageService.custom,
+      endpoint: 'http://127.0.0.1:1',
+      model: long,
+    ),
   };
-  for (final MapEntry(key: name, value: model) in models.entries) {
+  for (final MapEntry(key: name, value: settings) in states.entries) {
     testWidgets('phone, $name', (tester) async {
-      final app = await openPictures(tester, mode: 'dark', model: model);
+      final app = await openPictures(tester, mode: 'dark', settings: settings);
       await shoot('phone_$name');
       await app.finish();
     }, skip: !_runGoldens);
   }
+
+  testWidgets('phone, an error', (tester) async {
+    final app = await openPictures(
+      tester,
+      mode: 'dark',
+      settings: states['custom'],
+    );
+    final list = find.byTooltip('Select a model');
+    await tester.ensureVisible(list);
+    await app.settle();
+    await tester.tap(list);
+    await app.settle();
+    await shoot('phone_error');
+    await app.finish();
+  }, skip: !_runGoldens);
 }

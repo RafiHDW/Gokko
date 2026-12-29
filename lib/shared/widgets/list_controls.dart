@@ -38,17 +38,22 @@ class GlazePickerItem {
 }
 
 /// Single-choice picker opened by a [GlazeDropdownChip]: each row carries its
-/// own glyph and a radio mark, so it reads as "one of these".
+/// own glyph and a radio mark, so it reads as "one of these". With a
+/// [searchHint] a list too long to look through gets a search field.
 void showGlazePickerSheet(
   BuildContext context, {
   required String title,
   required List<GlazePickerItem> items,
   required ValueChanged<dynamic> onSelect,
   Widget? headerAction,
+  String? searchHint,
 }) {
+  final searchable = searchHint != null && items.length > 12;
   GlazeBottomSheet.show<void>(
     context,
     title: title,
+    searchable: searchable,
+    searchHint: searchHint,
     headerAction: headerAction,
     items: items.map((item) {
       void select() {

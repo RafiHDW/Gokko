@@ -62,8 +62,10 @@ abstract final class SyncedSettings {
 
   static const _imageGen = 'gz_image_gen';
 
-  /// Where the image program runs, seen from one device.
+  /// Where an image service is, seen from one device. SwarmUI's is at the top
+  /// of the settings, the others are each under their name in [_imageServices].
   static const _imageAddress = 'endpoint';
+  static const _imageServices = 'services';
 
   static bool holds(String key) =>
       _keys.contains(key) || _prefixes.any(key.startsWith);
@@ -80,7 +82,7 @@ abstract final class SyncedSettings {
           ? prefs.getSecret(key)
           : prefs.get(key);
       if (key == _imageGen && value is String) {
-        value = _withAddress(value, null);
+        value = _withAddresses(value, null);
       }
       out[key] = switch (value) {
         null => null,
@@ -119,7 +121,7 @@ abstract final class SyncedSettings {
           final mine = prefs.getString(key);
           await prefs.setString(
             key,
-            _withAddress(_refill(key, text, mine), _addressIn(mine)),
+            _withAddresses(_refill(key, text, mine), mine),
           );
         case final String text when SecretPrefs.documents.contains(key):
           await prefs.setSecret(key, _refill(key, text, prefs.getSecret(key)));
@@ -146,15 +148,31 @@ abstract final class SyncedSettings {
     }
   }
 
-  static Object? _addressIn(String? raw) => _object(raw)?[_imageAddress];
-
-  static String _withAddress(String raw, Object? address) {
+  /// The image settings [raw] with the addresses of [local], or none.
+  static String _withAddresses(String raw, String? local) {
     final json = _object(raw);
     if (json == null) return raw;
-    return jsonEncode(
-      {...json}
-        ..remove(_imageAddress)
-        ..addAll({_imageAddress: ?address}),
-    );
+    final mine = _object(local);
+    final services = json[_imageServices];
+    final myServices = mine?[_imageServices];
+    return jsonEncode({
+      ..._at(json, mine),
+      if (services is Map)
+        _imageServices: {
+          for (final MapEntry(:key, :value) in services.entries)
+            key: value is Map
+                ? _at(value, myServices is Map ? myServices[key] : null)
+                : value,
+        },
+    });
+  }
+
+  static Map<String, dynamic> _at(Map<dynamic, dynamic> service, Object? mine) {
+    final address = mine is Map ? mine[_imageAddress] : null;
+    return {
+      for (final MapEntry(:key, :value) in service.entries)
+        if (key != _imageAddress) '$key': value,
+      _imageAddress: ?address,
+    };
   }
 }

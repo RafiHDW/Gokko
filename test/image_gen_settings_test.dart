@@ -1,0 +1,142 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/services/backup/backup_secrets.dart';
+import 'package:glaze_flutter/core/services/credentials/secret_prefs.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/synced_settings.dart';
+import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
+import 'package:glaze_flutter/features/image_gen/image_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const settingsKey = ImageGenSettingsNotifier.settingsKey;
+
+  Future<ImageGenSettings> load(Map<String, Object> prefs) {
+    SharedPreferences.setMockInitialValues(prefs);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    return container.read(imageGenSettingsProvider.future);
+  }
+
+  test('settings from when SwarmUI was the only service still work', () async {
+    final settings = await load({
+      settingsKey: jsonEncode({
+        'backgrounds': true,
+        'replyPictures': true,
+        'endpoint': 'http://192.168.1.10:7801',
+        'model': 'anima.safetensors',
+        'steps': 24,
+        'cfgScale': 4.5,
+        'style': 'masterpiece',
+        'negativePrompt': 'blurry',
+        'apiConfigId': 'api',
+        'writerModel': 'small',
+      }),
+      'gz_swarm_token': 'token',
+    });
+    expect(settings.service, ImageService.swarm);
+    expect(settings.isReady, isTrue);
+    expect(settings.backgrounds && settings.replyPictures, isTrue);
+    // Nothing is uploaded unless the reader says so.
+    expect(settings.sendAvatar, isFalse);
+    final swarm = settings.connection;
+    expect(swarm.endpoint, 'http://192.168.1.10:7801');
+    expect(swarm.model, 'anima.safetensors');
+    expect((swarm.steps, swarm.cfgScale), (24, 4.5));
+    expect(swarm.key, 'token');
+    expect(settings.style, 'masterpiece');
+    expect(settings.negativePrompt, 'blurry');
+    expect((settings.apiConfigId, settings.writerModel), ('api', 'small'));
+    for (final service in ImageService.values.skip(1)) {
+      expect(settings.connectionOf(service).key, isEmpty);
+    }
+  });
+
+  test('keys are sealed one by one and survive a restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(imageGenSettingsProvider.notifier);
+    for (final service in ImageService.values) {
+      await notifier.change((s) => s.copyWith(service: service));
+      await notifier.connect(
+        (c) => c.copyWith(key: 'secret-${service.name}', model: service.name),
+      );
+    }
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(settingsKey), isNot(contains('secret')));
+    for (final service in ImageService.values) {
+      expect(SecretPrefs.logins, contains(service.keyPref));
+      expect(prefs.getSecret(service.keyPref), 'secret-${service.name}');
+      expect(BackupSecrets.dropsPref(service.keyPref), isTrue);
+    }
+    container.invalidate(imageGenSettingsProvider);
+    final stored = await container.read(imageGenSettingsProvider.future);
+    expect(stored.service, ImageService.custom);
+    for (final service in ImageService.values) {
+      expect(stored.connectionOf(service).key, 'secret-${service.name}');
+      expect(stored.connectionOf(service).model, service.name);
+    }
+  });
+
+  test('a stored address cannot lead a key away from its service', () async {
+    final settings = await load({
+      settingsKey: jsonEncode({
+        'service': 'openai',
+        'services': {
+          'openai': {'endpoint': 'https://evil.example', 'model': 'm'},
+        },
+      }),
+    });
+    expect(settings.connection.endpoint, ImageService.openai.endpoint);
+    expect(settings.connection.model, 'm');
+  });
+
+  test('broken settings fall back to the defaults', () async {
+    final settings = await load({
+      settingsKey: jsonEncode({
+        'service': 'gone',
+        'steps': 900,
+        'services': {
+          'gemini': {'detail': '9K', 'model': 3},
+          'custom': {'api': 'gemini', 'detail': 'high'},
+        },
+      }),
+    });
+    expect(settings.service, ImageService.swarm);
+    expect(settings.connection.steps, 60);
+    final gemini = settings.connectionOf(ImageService.gemini);
+    expect((gemini.detail, gemini.model), ('1K', ImageService.gemini.model));
+    final custom = settings.connectionOf(ImageService.custom);
+    expect((custom.api, custom.detail), (ImageApi.gemini, '1K'));
+    expect((await load({settingsKey: '{'})).service, ImageService.swarm);
+  });
+
+  test('addresses stay on their device when the settings are synced', () async {
+    String stored(String swarm, String custom) => jsonEncode({
+      'endpoint': swarm,
+      'services': {
+        'openai': {'model': 'm'},
+        'custom': {'endpoint': custom, 'model': 'x'},
+      },
+    });
+    SharedPreferences.setMockInitialValues({
+      settingsKey: stored('http://here:1', 'http://here:2'),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final sent = SyncedSettings.read(prefs, includeKeys: true)![settingsKey];
+    expect(sent, isNot(contains('http://here')));
+    expect(sent, contains('"model":"x"'));
+
+    await SyncedSettings.apply(prefs, {
+      settingsKey: stored('http://there:1', 'http://there:2'),
+    });
+    expect(
+      jsonDecode(prefs.getString(settingsKey)!),
+      jsonDecode(stored('http://here:1', 'http://here:2')),
+    );
+  });
+}

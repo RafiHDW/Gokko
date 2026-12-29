@@ -2,9 +2,12 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/list_controls.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../settings/widgets/api_slot_group.dart';
+import '../image_connection.dart';
 import '../image_gen_settings.dart';
+import '../image_service.dart';
 import 'image_gen_field.dart';
 
 /// What most people leave alone: how the model runs, who writes the prompts
@@ -16,69 +19,113 @@ class ImageGenAdvancedSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final change = ref.read(imageGenSettingsProvider.notifier).change;
+    final notifier = ref.read(imageGenSettingsProvider.notifier);
+    final connection = settings.connection;
+    final ownComputer = connection.service.onOwnComputer;
     return MenuCollapsibleSection(
       label: 'section_advanced'.tr(),
       children: [
         MenuGroup(
           header: 'images_tuning'.tr(),
-          description: 'images_tuning_desc'.tr(),
-          items: [
-            MenuRangeItem(
-              label: 'images_steps'.tr(),
-              value: settings.steps.toDouble(),
-              min: ImageGenSettings.minSteps.toDouble(),
-              max: ImageGenSettings.maxSteps.toDouble(),
-              divisions: ImageGenSettings.maxSteps - ImageGenSettings.minSteps,
-              decimalPlaces: 0,
-              onChanged: (v) => change((s) => s.copyWith(steps: v.round())),
-            ),
-            MenuRangeItem(
-              label: 'images_cfg'.tr(),
-              value: settings.cfgScale,
-              min: ImageGenSettings.minCfgScale,
-              max: ImageGenSettings.maxCfgScale,
-              divisions: 22,
-              decimalPlaces: 1,
-              onChanged: (v) => change((s) => s.copyWith(cfgScale: v)),
-            ),
-            ImageGenField(
-              label: 'images_negative'.tr(),
-              initial: settings.negativePrompt,
-              placeholder: 'worst quality, low quality',
-              helper: 'images_negative_hint'.tr(),
-              maxLines: 3,
-              update: (s, text) => s.copyWith(negativePrompt: text),
-            ),
-          ],
+          description: ownComputer ? 'images_tuning_desc'.tr() : null,
+          items: ownComputer
+              ? _tuning(connection, notifier)
+              : [_detail(context, connection, notifier)],
         ),
         ApiSlotGroup(
           header: 'images_writer'.tr(),
           description: 'images_writer_desc'.tr(),
           apiConfigId: settings.apiConfigId,
-          onApiConfigChanged: (id) =>
-              change((s) => s.copyWith(apiConfigId: id, writerModel: '')),
+          onApiConfigChanged: (id) => notifier.change(
+            (s) => s.copyWith(apiConfigId: id, writerModel: ''),
+          ),
           modelRows: [
             ApiSlotModelRow(
               value: settings.writerModel,
               onChanged: (model) =>
-                  change((s) => s.copyWith(writerModel: model)),
+                  notifier.change((s) => s.copyWith(writerModel: model)),
             ),
           ],
         ),
-        MenuGroup(
-          header: 'images_sign_in'.tr(),
-          items: [
-            ImageGenField(
-              label: 'images_token'.tr(),
-              initial: settings.token,
-              obscure: true,
-              helper: 'images_token_hint'.tr(),
-              update: (s, text) => s.copyWith(token: text),
-            ),
-          ],
-        ),
+        if (connection.service == ImageService.swarm)
+          MenuGroup(
+            header: 'images_sign_in'.tr(),
+            items: [
+              ImageGenField.of(
+                connection,
+                label: 'images_token'.tr(),
+                initial: connection.key,
+                obscure: true,
+                helper: 'images_token_hint'.tr(),
+                update: (c, text) => c.copyWith(key: text),
+              ),
+            ],
+          ),
       ],
     );
   }
+
+  List<Widget> _tuning(
+    ImageConnection connection,
+    ImageGenSettingsNotifier notifier,
+  ) => [
+    MenuRangeItem(
+      label: 'images_steps'.tr(),
+      value: connection.steps.toDouble(),
+      min: ImageConnection.minSteps.toDouble(),
+      max: ImageConnection.maxSteps.toDouble(),
+      divisions: ImageConnection.maxSteps - ImageConnection.minSteps,
+      decimalPlaces: 0,
+      onChanged: (v) => notifier.connect((c) => c.copyWith(steps: v.round())),
+    ),
+    MenuRangeItem(
+      label: 'images_cfg'.tr(),
+      value: connection.cfgScale,
+      min: ImageConnection.minCfgScale,
+      max: ImageConnection.maxCfgScale,
+      divisions: 22,
+      decimalPlaces: 1,
+      onChanged: (v) => notifier.connect((c) => c.copyWith(cfgScale: v)),
+    ),
+    ImageGenField(
+      label: 'images_negative'.tr(),
+      initial: settings.negativePrompt,
+      placeholder: 'worst quality, low quality',
+      helper: 'images_negative_hint'.tr(),
+      maxLines: 3,
+      update: (s, text) => s.copyWith(negativePrompt: text),
+    ),
+  ];
+
+  Widget _detail(
+    BuildContext context,
+    ImageConnection connection,
+    ImageGenSettingsNotifier notifier,
+  ) => MenuSelectorItem(
+    label: 'images_detail'.tr(),
+    description: 'images_detail_desc'.tr(),
+    currentValue: _detailName(connection.detail),
+    onTap: () => showGlazePickerSheet(
+      context,
+      title: 'images_detail'.tr(),
+      items: [
+        for (final detail in connection.api.details)
+          GlazePickerItem(
+            label: _detailName(detail),
+            value: detail,
+            isActive: detail == connection.detail,
+          ),
+      ],
+      onSelect: (detail) =>
+          notifier.connect((c) => c.copyWith(detail: '$detail')),
+    ),
+  );
+
+  static String _detailName(String detail) => switch (detail) {
+    '' => 'images_detail_auto'.tr(),
+    'low' => 'images_detail_low'.tr(),
+    'medium' => 'images_detail_medium'.tr(),
+    'high' => 'images_detail_high'.tr(),
+    _ => detail,
+  };
 }
