@@ -27,6 +27,7 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart'
     show isDesktopLayout;
 import '../../shared/shell/shell_header_provider.dart' show DetachedShellHost;
+import '../../shared/shell/desktop/workspace/workspace_sizes.dart';
 import '../../shared/shell/title_bar_header.dart';
 import 'widgets/chat_column_width.dart';
 import 'widgets/chat_header_search.dart';
@@ -1621,6 +1622,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       batterySaverMode,
       chatFontStyleProvider,
     );
+    // The page draws its own text, so it does not follow the app's text size.
+    final textScale = isDesktopLayout(context)
+        ? workspaceTextScale(MediaQuery.sizeOf(context).width)
+        : 1.0;
     final fontDataUrl = batteryAware(
       ref,
       batterySaverMode,
@@ -1725,10 +1730,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
           // scroll behind the pill on both built-in and imported themes.
           _lastMessageListBottom = insets.messageBottom;
           _lastNonScrollingInset = insets.nonScrolling;
-          final gutter = ChatColumnScope.maybeOf(context)?.gutter ?? 0;
+          final column = ChatColumnScope.maybeOf(context);
+          final gutter = column?.gutter ?? 0;
+          final gutterEnd = column?.gutterEnd ?? 0;
           final composerSides = EdgeInsets.only(
             left: math.max(gutter, sidePadding.left),
-            right: math.max(gutter, sidePadding.right),
+            right: math.max(gutterEnd, sidePadding.right),
           );
           final showScrollBtn =
               _showScrollToBottom &&
@@ -1758,12 +1765,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
             'softKeyboard': widget.keyboardHeight > 0,
             'viewportH': _webViewBoxHeight,
             'gutter': gutter,
+            'gutterEnd': gutterEnd,
             'headerInset': messageListTop,
             'composerInset': _inputBarHeight,
           });
           _scheduleBlurMeasure();
 
-          final column = ChatColumnScope.maybeOf(context);
           final avatarBannerCrop = BannerCrop.fromExtensions(
             character?.extensions,
           );
@@ -1845,9 +1852,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         chatBgColor: preset.chatBgColorParsed,
                         chatFontName: fontStyle.fontFamily,
                         chatFontDataUrl: fontDataUrl,
-                        chatFontSize: fontStyle.fontSize,
+                        chatFontSize: fontStyle.fontSize * textScale,
                         chatLetterSpacing: fontStyle.letterSpacing,
                         chatColumnWidth: column?.columnWidth ?? 0,
+                        chatColumnStart: column != null && !column.centred
+                            ? gutter
+                            : null,
                         memoryEntries: memBook.value?.entries ?? [],
                         memoryDrafts: memBook.value?.pendingDrafts ?? [],
                         sessionId: widget.state.session?.id,

@@ -19,6 +19,27 @@ String apiConfigLabel(ApiConfig config) {
   return 'unnamed_entry'.tr();
 }
 
+/// Tries the connection and says how it went; a failure stays on
+/// [ApiConnectionProbe.statusError].
+Future<void> testApiConnection(
+  BuildContext context,
+  ApiConnectionProbe probe,
+) async {
+  if (!probe.canConnect) {
+    GlazeToast.show(context, 'settings_err_endpoint_key'.tr());
+    return;
+  }
+  final result = await probe.test();
+  if (!context.mounted || result is! ApiTestSuccess) return;
+  final adopted = probe.adoptResolvedEndpoint();
+  GlazeToast.show(
+    context,
+    adopted == null
+        ? result.message
+        : 'settings_endpoint_autofixed'.tr(namedArgs: {'url': adopted}),
+  );
+}
+
 /// Which connection chat runs on, and whether it answers.
 class ApiConnectionRows extends StatelessWidget {
   const ApiConnectionRows({
@@ -31,22 +52,6 @@ class ApiConnectionRows extends StatelessWidget {
   final ApiConfig config;
   final ApiConnectionProbe probe;
   final VoidCallback onSwitch;
-
-  Future<void> _test(BuildContext context) async {
-    if (!probe.canConnect) {
-      GlazeToast.show(context, 'settings_err_endpoint_key'.tr());
-      return;
-    }
-    final result = await probe.test();
-    if (!context.mounted || result is! ApiTestSuccess) return;
-    final adopted = probe.adoptResolvedEndpoint();
-    GlazeToast.show(
-      context,
-      adopted == null
-          ? result.message
-          : 'settings_endpoint_autofixed'.tr(namedArgs: {'url': adopted}),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -160,13 +165,13 @@ class ApiConnectionRows extends StatelessWidget {
                           label: 'btn_test_connection'.tr(),
                           tone: GlazeActionTone.primary,
                           busy: probe.status == ApiConnectionStatus.connecting,
-                          onTap: () => _test(context),
+                          onTap: () => testApiConnection(context, probe),
                         ),
                       ),
                     ),
                     if (probe.status != ApiConnectionStatus.idle) ...[
                       const SizedBox(width: 12),
-                      Flexible(flex: 2, child: _ProbeStatus(probe.status)),
+                      Flexible(flex: 2, child: ApiProbeStatus(probe.status)),
                     ],
                   ],
                 ),
@@ -184,11 +189,16 @@ class ApiConnectionRows extends StatelessWidget {
   }
 }
 
-/// The last connection test's outcome, right-aligned beside the test button.
-class _ProbeStatus extends StatelessWidget {
+/// The last connection test's outcome.
+class ApiProbeStatus extends StatelessWidget {
   final ApiConnectionStatus status;
+  final MainAxisAlignment alignment;
 
-  const _ProbeStatus(this.status);
+  const ApiProbeStatus(
+    this.status, {
+    super.key,
+    this.alignment = MainAxisAlignment.end,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +221,7 @@ class _ProbeStatus extends StatelessWidget {
       ),
     };
     return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+      mainAxisAlignment: alignment,
       children: [
         Icon(icon, size: 18, color: color),
         const SizedBox(width: 6),

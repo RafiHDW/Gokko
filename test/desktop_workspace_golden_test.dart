@@ -58,6 +58,7 @@ void main() {
     'chats': '/',
     'setup': '/setup',
     'setup_api': '/setup?section=api',
+    'setup_agents': '/setup?section=agents',
     'settings': '/settings',
     'chat': '/chat/c0?session=0',
   };
@@ -77,6 +78,7 @@ void main() {
         final app = await workspaceApp(
           tester,
           art: art,
+          connections: true,
           presets: const [
             'Quiet prose',
             'Vivid prose, long replies',
@@ -103,6 +105,8 @@ void main() {
           if (key == 'settings') {
             await app.tap(find.text('Appearance').first);
             await shoot(app, '${name}_settings_appearance');
+            await app.tap(find.text('Customize').first);
+            await shoot(app, '${name}_settings_customize');
           }
         }
         if (find.byType(ChatToolsPane).evaluate().isEmpty) {

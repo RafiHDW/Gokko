@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// The widest a list or a form gets on a desktop.
+/// The widest a list or a form gets on a desktop in one column.
 const double kContentMaxWidth = 900;
 
 /// Centres [child] and keeps it from running wider than [maxWidth]. Lays out
@@ -26,7 +26,12 @@ class ContentWidth extends StatelessWidget {
           : AlignmentDirectional.topStart,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: pane == null ? maxWidth : math.min(maxWidth, pane),
+          maxWidth: switch (pane) {
+            null => maxWidth,
+            // The page takes its room in columns.
+            double.infinity => pane,
+            _ => math.min(maxWidth, pane),
+          },
         ),
         child: child,
       ),
@@ -38,7 +43,7 @@ class ContentWidth extends StatelessWidget {
 /// its edge and stop at [maxWidth], next to the list they were opened from,
 /// instead of sitting in the middle of the room that is left.
 class PaneContent extends InheritedWidget {
-  /// Null leaves the page to its own widths.
+  /// Null leaves the page to its own widths; infinity gives it all the room.
   final double? maxWidth;
 
   const PaneContent({super.key, required this.maxWidth, required super.child});

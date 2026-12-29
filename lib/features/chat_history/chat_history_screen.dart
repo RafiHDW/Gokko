@@ -2,26 +2,60 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/header_scroll_hider.dart';
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/scroll_to_top.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
-
+import '../character_list/widgets/library_message.dart';
 import 'chat_history_actions.dart';
 import 'chat_history_list.dart';
 import 'chat_history_provider.dart';
 import 'chat_history_selection_provider.dart';
 
-class ChatHistoryScreen extends ConsumerStatefulWidget {
+/// Whether there is a chat to list, or it is not known yet.
+final hasChatsProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(chatHistoryProvider.select((s) => s.value?.isNotEmpty ?? true)),
+);
+
+/// The Chats tab. The desktop layout keeps the list in a column of its own
+/// beside whatever is open (`ChatsPane`), so there this page is only what
+/// stands next to it while no chat is.
+class ChatHistoryScreen extends ConsumerWidget {
   const ChatHistoryScreen({super.key});
 
   @override
-  ConsumerState<ChatHistoryScreen> createState() => _ChatHistoryScreenState();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      isDesktopLayout(context) && ref.watch(hasChatsProvider)
+      ? Material(
+          type: MaterialType.transparency,
+          child: LibraryMessage(
+            icon: Icons.forum_outlined,
+            title: 'desktop_pick_chat'.tr(),
+            hint: 'desktop_pick_chat_hint'.tr(),
+          ),
+        )
+      : const ChatHistoryPage();
 }
 
-class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
+/// The list of chats with its search and selection, as a page or, as a [pane],
+/// as a column beside the open chat.
+class ChatHistoryPage extends ConsumerStatefulWidget {
+  const ChatHistoryPage({super.key, this.pane = false, this.activeSessionId});
+
+  final bool pane;
+
+  /// The chat that is open beside the pane.
+  final String? activeSessionId;
+
+  @override
+  ConsumerState<ChatHistoryPage> createState() => _ChatHistoryPageState();
+}
+
+class _ChatHistoryPageState extends ConsumerState<ChatHistoryPage> {
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
 
@@ -33,15 +67,17 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   // Cached so [dispose] can use them without reading `ref`.
   late final ShellHeaderRegistry _registry;
   late final ChatHistorySelectionNotifier _selectionNotifier;
+  late final int _branch;
 
   @override
   void initState() {
     super.initState();
     _registry = ref.read(shellHeaderProvider.notifier);
     _selectionNotifier = ref.read(chatHistorySelectionProvider.notifier);
+    _branch = shellHeaderBranchFor(context, kDialogsBranchIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _registry.publish(this, kDialogsBranchIndex, _shellHeader());
+      _registry.publish(this, _branch, _shellHeader());
       // The hidden flag is branch-scoped and outlives this screen, so a list
       // left scrolled down would re-open with its header still slid away.
       _showHeader();
@@ -66,7 +102,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 
   void _refreshShellHeader() {
     if (!mounted) return;
-    _registry.publish(this, kDialogsBranchIndex, _shellHeader());
+    _registry.publish(this, _branch, _shellHeader());
   }
 
   /// Slides the shell header out of view while scrolling down the list and back
@@ -76,9 +112,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     if (_searchExpanded || ref.read(chatHistorySelectionProvider).active) {
       return false;
     }
-    final notifier = ref.read(
-      shellHeaderHiddenProvider(kDialogsBranchIndex).notifier,
-    );
+    final notifier = ref.read(shellHeaderHiddenProvider(_branch).notifier);
     _headerScrollHider.handle(n, (hidden) => notifier.state = hidden);
     return false;
   }
@@ -87,9 +121,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
   /// would keep believing the header is hidden and swallow the next hide.
   void _showHeader() {
     _headerScrollHider.reset();
-    final notifier = ref.read(
-      shellHeaderHiddenProvider(kDialogsBranchIndex).notifier,
-    );
+    final notifier = ref.read(shellHeaderHiddenProvider(_branch).notifier);
     if (notifier.state) notifier.state = false;
   }
 
@@ -206,7 +238,8 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.of(context).padding.top + 56;
+    // Beside a chat its header is a row of its own above the list.
+    final topPad = widget.pane ? 8.0 : MediaQuery.of(context).padding.top + 56;
     final bottomPad = ref.watch(navHeightProvider) + 8;
 
     // The header *is* the selection bar, so it has to be on screen and current
@@ -227,7 +260,7 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
     // The shell reveals the header when this branch is re-entered (see
     // [ShellScreen]). Re-baseline the hider so it agrees, instead of holding a
     // stale `hidden` that would swallow the next hide.
-    ref.listen(shellHeaderHiddenProvider(kDialogsBranchIndex), (_, hidden) {
+    ref.listen(shellHeaderHiddenProvider(_branch), (_, hidden) {
       if (!hidden && _headerScrollHider.hidden) _headerScrollHider.reset();
     });
 
@@ -237,6 +270,8 @@ class _ChatHistoryScreenState extends ConsumerState<ChatHistoryScreen> {
       topPadding: topPad,
       bottomPadding: bottomPad,
       selectable: true,
+      pane: widget.pane,
+      activeSessionId: widget.activeSessionId,
     );
     final body = Center(
       child: ConstrainedBox(

@@ -20,6 +20,7 @@ import '../../../../features/plugins/screens/plugin_history_screen.dart';
 import '../../../../features/plugins/screens/plugins_screen.dart';
 import '../../../../features/presets/preset_editor_screen.dart';
 import '../../../../features/regex/regex_sheet.dart';
+import '../../../../features/settings/api_settings_screen.dart';
 import '../../../../features/settings/app_settings_screen.dart';
 import '../../../../features/settings/chat_customize_screen.dart';
 import '../../../../features/settings/chat_text_screen.dart';
@@ -52,6 +53,8 @@ String dockedPageTitle(String viewId) => switch (dockedViewName(viewId)) {
   'stats' => 'stats_title'.tr(),
   'images' => 'images_title'.tr(),
   'preset-editor' => 'preset_edit'.tr(),
+  'connection' => 'tab_api'.tr(),
+  'agents' => 'studio_agents'.tr(),
   _ => '',
 };
 
@@ -112,6 +115,8 @@ Widget dockedPageContent(String viewId) {
           ) ??
           const SizedBox.shrink(),
     'images' => const ImageGenScreen(),
+    'connection' => const ApiSettingsScreen(besideList: true),
+    'agents' => const ApiSettingsScreen(besideList: true, showAgents: true),
     'preset-editor' => DockedPresetEditor(presetId: view.queryParameters['id']),
     _ => const SizedBox.shrink(),
   };

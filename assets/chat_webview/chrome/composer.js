@@ -692,7 +692,7 @@ export function createComposer(ctx) {
       full = false;
       css(root, 'top', '');
       css(root, 'left', px(layout.gutter));
-      css(root, 'right', px(layout.gutter));
+      css(root, 'right', px(layout.gutterEnd));
       return;
     }
     if (full) {
@@ -703,7 +703,7 @@ export function createComposer(ctx) {
       hideHeader(false);
       const height = layout.viewportH || box.height;
       const under = 16;
-      frame(height - (layout.safeBottom || 0) - under - pillHeight, layout.gutter + 16, layout.gutter + 16, under);
+      frame(height - (layout.safeBottom || 0) - under - pillHeight, layout.gutter + 16, layout.gutterEnd + 16, under);
       leaveTimer = S.setTimer(() => {
         leaveTimer = 0;
         shown = false;

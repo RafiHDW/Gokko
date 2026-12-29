@@ -28,6 +28,7 @@ import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/folder_name_dialog.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'preset_cover_service.dart';
@@ -665,8 +666,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildIdentity(),
-            _buildParts(),
-            _buildAdvanced(),
+            GroupColumns(children: [_buildParts(), _buildAdvanced()]),
             const SizedBox(height: 60),
           ],
         ),

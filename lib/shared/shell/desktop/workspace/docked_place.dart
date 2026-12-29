@@ -1,3 +1,4 @@
+import '../../../../features/settings/setup_section.dart';
 import 'docked_pages_provider.dart';
 
 /// Where a page is docked in the desktop layout. Each place keeps its
@@ -5,14 +6,26 @@ import 'docked_pages_provider.dart';
 const kChatPlace = 'chat';
 const kSettingsPlace = 'settings';
 const kPresetsPlace = 'setup-presets';
+const kConnectionPlace = 'setup-api';
+const kAgentsPlace = 'setup-agents';
+
+/// Whether [place] is a list with an item of it always open beside it.
+bool isListPlace(String place) =>
+    place == kSettingsPlace ||
+    place == kPresetsPlace ||
+    place == kConnectionPlace ||
+    place == kAgentsPlace;
 
 String dockPlaceOf(Uri location) {
   final path = location.path;
   if (path.startsWith('/chat/')) return kChatPlace;
   if (path == '/settings') return kSettingsPlace;
   if (path == '/setup') {
-    final section = location.queryParameters['section'];
-    return section == null || section == 'presets' ? kPresetsPlace : 'setup';
+    return switch (SetupSection.fromUri(location)) {
+      SetupSection.presets => kPresetsPlace,
+      SetupSection.api => kConnectionPlace,
+      SetupSection.agents => kAgentsPlace,
+    };
   }
   return path;
 }
@@ -29,29 +42,11 @@ enum DockMode {
   cover,
 }
 
-/// The room at any place but a chat, which has rules of its own (`ChatRoom`).
-class DockLayout {
-  const DockLayout(this.mode, {this.listWidth = 0});
-
-  /// [width] is the room beside the sidebar.
-  factory DockLayout.of(String place, double width, {bool hasPresets = true}) {
-    if (place == kSettingsPlace || (place == kPresetsPlace && hasPresets)) {
-      return DockLayout(
-        DockMode.list,
-        listWidth: width >= 1600
-            ? 360
-            : width >= 960
-            ? 300
-            // Setup's three tabs still fit.
-            : 272,
-      );
-    }
-    return const DockLayout(DockMode.cover);
-  }
-
-  final DockMode mode;
-  final double listWidth;
-}
+/// The room at any place but a chat, which has rules of its own (`ChatRoom`):
+/// the page is a list with its open item beside it where it has [items], and
+/// has all of it otherwise.
+DockMode dockModeOf(String place, {required bool items}) =>
+    items && isListPlace(place) ? DockMode.list : DockMode.cover;
 
 /// The page docked at [place], on top of any other still closing there.
 DockedPage? dockedAt(List<DockedPage> pages, String place) {

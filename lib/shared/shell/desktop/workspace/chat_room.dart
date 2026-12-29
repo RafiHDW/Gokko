@@ -1,64 +1,59 @@
 import 'dart:math' as math;
 
 import 'chat_tools_state.dart';
+import 'workspace_sizes.dart';
 
-/// Width of the tools beside a chat, and of a tool opened from them.
-const double kChatToolsWidth = 380;
+/// Width of the chat list while it only shows pictures.
+const double kChatStripWidth = 72;
 
-/// How far an editor opened beside a chat may grow past [kChatToolsWidth].
-const double _editorMaxWidth = 560;
+/// The least the chat keeps before the list beside it folds to pictures.
+const double _chatMinWidth = 520;
 
-/// How a chat shares the room beside the sidebar with its tools.
-///
-/// The messages keep to the middle, and the tools start where the messages
-/// end, so neither is a whole screen away from the other. With enough room on
-/// either side the tools fit in the margin and the text never moves.
+/// How wide an editor opened beside a chat gets where there is room.
+const double _editorWidth = 560;
+
+/// Width of the tools while they lie over the chat.
+const double _overWidth = 380;
+
+/// How the chat list, the chat and its tools share the room beside the
+/// sidebar. They fill it: the list and the tools have their share, and the
+/// chat gets everything between them.
 class ChatRoom {
   const ChatRoom._({
     required this.over,
+    required this.strip,
+    required this.listWidth,
     required this.pageWidth,
-    required this.columnWidth,
     required this.paneLeft,
     required this.paneWidth,
   });
 
-  /// [columnWidth] is the width the messages keep to; 0 for all of it.
-  /// [editor] is whether what stands beside the chat is more than a tool.
+  /// [shown] is whether anything stands beside the chat, and [editor] whether
+  /// that is more than a tool.
   factory ChatRoom.of(
     double width, {
-    required double columnWidth,
+    required WorkspaceSizes sizes,
     required bool shown,
     bool editor = false,
   }) {
-    final column = columnWidth <= 0 ? width : math.min(columnWidth, width);
-    if (width < kChatToolsBesideWidth) {
-      final pane = math.min(kChatToolsWidth, width);
-      return ChatRoom._(
-        over: true,
-        pageWidth: width,
-        columnWidth: column,
-        paneLeft: width - pane,
-        paneWidth: pane,
-      );
-    }
-    final margin = (width - column) / 2;
-    if (margin >= kChatToolsWidth) {
-      return ChatRoom._(
-        over: false,
-        pageWidth: width,
-        columnWidth: column,
-        paneLeft: width - margin,
-        paneWidth: editor ? math.min(margin, _editorMaxWidth) : kChatToolsWidth,
-      );
-    }
-    final pane = editor
-        ? (width - column).clamp(kChatToolsWidth, _editorMaxWidth)
-        : kChatToolsWidth;
-    final page = shown ? width - pane : width;
+    final over = width < kChatToolsBesideWidth;
+    final beside = shown && !over;
+    final strip =
+        width - sizes.list - (beside ? sizes.tools : 0) < _chatMinWidth;
+    final list = strip ? kChatStripWidth : sizes.list;
+    final pane = over
+        ? math.min(_overWidth, width)
+        : editor
+        ? math.max(
+            sizes.tools,
+            math.min(_editorWidth, width - list - _chatMinWidth),
+          )
+        : sizes.tools;
     return ChatRoom._(
-      over: false,
-      pageWidth: page,
-      columnWidth: math.min(column, page),
+      over: over,
+      strip: strip,
+      listWidth: list,
+      pageWidth: width - list - (beside ? pane : 0),
       paneLeft: width - pane,
       paneWidth: pane,
     );
@@ -67,11 +62,12 @@ class ChatRoom {
   /// The tools lie over the chat instead of beside it.
   final bool over;
 
-  /// Room the chat page itself gets, from the sidebar's edge.
-  final double pageWidth;
+  /// The list is folded to a column of pictures.
+  final bool strip;
+  final double listWidth;
 
-  /// Width of the messages, centred in [pageWidth].
-  final double columnWidth;
+  /// Room the chat page itself gets, from the list's edge.
+  final double pageWidth;
   final double paneLeft;
   final double paneWidth;
 }

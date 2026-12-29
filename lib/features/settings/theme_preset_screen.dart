@@ -18,6 +18,7 @@ import 'theme_preset_actions.dart';
 import 'widgets/chat_layout_picker.dart';
 import 'widgets/palette_preview.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/menu_group.dart';
 import 'app_settings_provider.dart';
 import 'widgets/settings_content.dart';
@@ -52,65 +53,67 @@ class ThemePresetScreen extends ConsumerWidget {
         child: ListView(
           padding: EdgeInsets.fromLTRB(0, topPad + 8, 0, bottomPad),
           children: [
-            if (activePreset.isGokkoMade)
+            ...GroupColumns.inList(context, [
+              if (activePreset.isGokkoMade)
+                MenuGroup(
+                  header: 'theme_yours'.tr(),
+                  items: [
+                    MenuItem(
+                      icon: Icons.drive_file_rename_outline,
+                      label: 'theme_name_label'.tr(),
+                      value: activePreset.name,
+                      onTap: () => _rename(context, ref, activePreset),
+                    ),
+                  ],
+                ),
+              _buildModeGroup(ref, activePreset),
+              _buildAccentGroup(
+                context,
+                ref,
+                currentHex: currentHex,
+                isMaterialYou: isMaterialYou,
+                theme: theme,
+              ),
               MenuGroup(
-                header: 'theme_yours'.tr(),
+                header: 'theme_presets'.tr(),
+                helpTerm: 'themes',
                 items: [
                   MenuItem(
-                    icon: Icons.drive_file_rename_outline,
-                    label: 'theme_name_label'.tr(),
-                    value: activePreset.name,
-                    onTap: () => _rename(context, ref, activePreset),
+                    icon: Icons.folder_open_rounded,
+                    label: 'theme_tab_my'.tr(),
+                    value: activePreset.isBuiltIn ? null : activePreset.name,
+                    onTap: () => openThemeLibrary(context),
                   ),
                 ],
               ),
-            _buildModeGroup(ref, activePreset),
-            _buildAccentGroup(
-              context,
-              ref,
-              currentHex: currentHex,
-              isMaterialYou: isMaterialYou,
-              theme: theme,
-            ),
-            MenuGroup(
-              header: 'theme_presets'.tr(),
-              helpTerm: 'themes',
-              items: [
-                MenuItem(
-                  icon: Icons.folder_open_rounded,
-                  label: 'theme_tab_my'.tr(),
-                  value: activePreset.isBuiltIn ? null : activePreset.name,
-                  onTap: () => openThemeLibrary(context),
-                ),
-              ],
-            ),
-            MenuGroup(
-              header: 'settings_group_chat'.tr(),
-              items: [
-                MenuItem(
-                  icon: Icons.palette_outlined,
-                  label: 'chat_customize_title'.tr(),
-                  subtitle: 'chat_customize_desc'.tr(),
-                  onTap: () => openChatCustomize(context),
-                ),
-                MenuItem(
-                  icon: Icons.text_fields_rounded,
-                  label: 'chat_text_title'.tr(),
-                  subtitle: 'chat_text_desc'.tr(),
-                  onTap: () => openChatText(context),
-                ),
-                MenuItem(
-                  icon: Icons.view_agenda_outlined,
-                  label: 'menu_chat_layout'.tr(),
-                  value: chatLayoutLabel(activePreset.chatLayout),
-                  onTap: () => showChatLayoutPicker(
-                    context,
-                    current: activePreset.chatLayout,
-                    onSelect: ref.read(themeProvider.notifier).setChatLayout,
+              MenuGroup(
+                header: 'settings_group_chat'.tr(),
+                items: [
+                  MenuItem(
+                    icon: Icons.palette_outlined,
+                    label: 'chat_customize_title'.tr(),
+                    subtitle: 'chat_customize_desc'.tr(),
+                    onTap: () => openChatCustomize(context),
                   ),
-                ),
-              ],
-            ),
+                  MenuItem(
+                    icon: Icons.text_fields_rounded,
+                    label: 'chat_text_title'.tr(),
+                    subtitle: 'chat_text_desc'.tr(),
+                    onTap: () => openChatText(context),
+                  ),
+                  MenuItem(
+                    icon: Icons.view_agenda_outlined,
+                    label: 'menu_chat_layout'.tr(),
+                    value: chatLayoutLabel(activePreset.chatLayout),
+                    onTap: () => showChatLayoutPicker(
+                      context,
+                      current: activePreset.chatLayout,
+                      onSelect: ref.read(themeProvider.notifier).setChatLayout,
+                    ),
+                  ),
+                ],
+              ),
+            ]),
           ],
         ),
       ),

@@ -367,13 +367,15 @@ lib/
 │   │       ├── app_title_bar.dart    # Window buttons over the layout (Windows, custom title bar)
 │   │       ├── desktop_window_chrome.dart    # Frame of the centred dialogs
 │   │       └── workspace/
-│   │           ├── side_nav*.dart    # Left sidebar: tabs, recent chats, Settings
+│   │           ├── side_nav*.dart    # Left sidebar: tabs, Settings
+│   │           ├── workspace_sizes.dart      # How the columns and the text grow with the window
 │   │           ├── workspace_main.dart       # The page under its one header, and what is docked by it
+│   │           ├── chats_*.dart      # The chat list beside the open chat, or folded to pictures
 │   │           ├── docked_pages_provider.dart # Pages opened from a page; openDocked, goOrDock
 │   │           ├── docked_place.dart # Where they go: beside a list, beside the chat, or over the page
 │   │           ├── page_in_place.dart # What showGlazeSheet opens on desktop, except quick picks
 │   │           │                     # marked windowDialog
-│   │           └── chat_*.dart       # The centred chat and its tools
+│   │           └── chat_*.dart       # The chat, its tools, and how they share the room
 │   ├── theme/                        # ThemePreset, storage, provider, fonts, app_colors, app_theme
 │   ├── utils/
 │   │   └── color_utils.dart

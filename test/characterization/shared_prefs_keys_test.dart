@@ -29,7 +29,7 @@ void main() {
       'showOurPicks': bool,
       'gz_force_mobile_layout': bool,
       'gz_nav_rail_left': bool,
-      'gz_chat_max_width': double,
+      'gz_chat_column_width': double,
       'addBlockAtTop': bool,
       'openCardAfterImport': bool,
       'hapticFeedback': bool,
@@ -98,8 +98,8 @@ void main() {
             }
           // ignore: type_literal_in_constant_pattern
           case double:
-            if (entry.key == 'gz_chat_max_width') {
-              expect(defaults.chatMaxWidth, 900);
+            if (entry.key == 'gz_chat_column_width') {
+              expect(defaults.chatMaxWidth, 0);
             }
         }
       }

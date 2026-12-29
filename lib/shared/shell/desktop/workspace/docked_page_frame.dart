@@ -12,13 +12,30 @@ import 'chat_tools_pane.dart';
 import 'docked_place.dart';
 import 'workspace_header.dart';
 
-/// How wide a docked page lays its content out.
-const double kDockedPageMaxWidth = 752;
+/// How wide a docked page lays its content out, unless it fills its room.
+const double kDockedPageMaxWidth = kContentMaxWidth;
+
+/// Pages that fill the room beside their list: their groups stand in two
+/// columns where one would run too wide (see `GroupColumns`).
+const _fillingViews = {
+  'settings',
+  'theme-settings',
+  'chat-customize',
+  'chat-text',
+  'connection',
+  'agents',
+  'preset-editor',
+  'images',
+  'about',
+};
 
 /// The same for the page of [viewId]. The character editor puts its fields
 /// beside a list of sections.
-double dockedPageMaxWidth(String viewId) =>
-    dockedViewName(viewId) == 'character-editor' ? 960 : kDockedPageMaxWidth;
+double dockedPageMaxWidth(String viewId) {
+  final name = dockedViewName(viewId);
+  if (_fillingViews.contains(name)) return double.infinity;
+  return name == 'character-editor' ? 960 : kDockedPageMaxWidth;
+}
 
 /// Header, surface and content width of a page that stands beside a list or a
 /// chat, or covers the page it was opened from.
@@ -45,9 +62,7 @@ class DockedPageFrame extends StatelessWidget {
     final gutter = mode == DockMode.list
         ? (MediaQuery.sizeOf(context).width < 1200 ? 4.0 : 16.0)
         : 0.0;
-    final headerWidth = mode == DockMode.beside
-        ? double.infinity
-        : gutter + maxWidth;
+    final headerWidth = mode == DockMode.cover ? maxWidth : double.infinity;
     final Widget page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -90,7 +105,7 @@ class DockedPageFrame extends StatelessWidget {
         ),
         Expanded(
           child: Padding(
-            padding: EdgeInsetsDirectional.only(start: gutter),
+            padding: EdgeInsets.symmetric(horizontal: gutter),
             // Everything starts under the title and stops at one width, the
             // page's floating button included.
             child: Align(

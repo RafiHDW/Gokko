@@ -22,6 +22,7 @@ import '../image_gen/image_gen_settings.dart';
 import 'chat_text_screen.dart';
 import 'widgets/chat_customize_preview.dart';
 import 'widgets/chat_layout_picker.dart';
+import 'widgets/preview_beside_groups.dart';
 import 'widgets/settings_content.dart';
 import 'widgets/theme_color_picker.dart';
 
@@ -79,116 +80,109 @@ class ChatCustomizeScreen extends ConsumerWidget {
       body: SettingsContent(
         child: Padding(
           padding: EdgeInsets.only(top: topPad),
-          child: Column(
-            children: [
-              // Stays put while the settings scroll, so every change is seen.
-              const ChatCustomizePreview(),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.only(
-                    top: 8,
-                    bottom: MediaQuery.paddingOf(context).bottom + 24,
-                  ),
-                  children: [
-                    MenuGroup(
-                      header: 'theme_chat_bg'.tr(),
-                      items: [
-                        _BackgroundModes(
-                          mode: mode,
-                          inheritsImage: preset.hasBgImage,
-                          onSelect: (value) =>
-                              unawaited(_setMode(context, ref, value)),
-                        ),
-                        if (mode == 'color')
-                          MenuItem(
-                            icon: Icons.colorize_rounded,
-                            label: 'theme_chat_bg_color'.tr(),
-                            value: (preset.chatBgColor ?? '').toUpperCase(),
-                            onTap: () => _pickColor(context, ref, preset),
-                          ),
-                        if (mode == 'custom')
-                          MenuItem(
-                            icon: Icons.photo_library_outlined,
-                            label: 'chat_bg_change_photo'.tr(),
-                            onTap: () => unawaited(_pickPhoto(context, ref)),
-                          ),
-                        if (hasImage) ...[
-                          MenuRangeItem(
-                            label: 'chat_bg_blur'.tr(),
-                            value: preset.bgBlur.clamp(0, 30),
-                            min: 0,
-                            max: 30,
-                            divisions: 30,
-                            decimalPlaces: 0,
-                            unit: 'px',
-                            onChanged: (v) => _update(
-                              ref,
-                              (p) => p.copyWith(bgBlur: v.roundToDouble()),
-                            ),
-                          ),
-                          MenuRangeItem(
-                            label: 'chat_bg_dim'.tr(),
-                            value: (preset.bgDim * 100).clamp(0, 100),
-                            min: 0,
-                            max: 100,
-                            divisions: 20,
-                            decimalPlaces: 0,
-                            unit: '%',
-                            onChanged: (v) =>
-                                _update(ref, (p) => p.copyWith(bgDim: v / 100)),
-                          ),
-                        ],
-                      ],
+          child: PreviewBesideGroups(
+            preview: const ChatCustomizePreview(),
+            groups: ListView(
+              padding: EdgeInsets.only(
+                top: 8,
+                bottom: MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                MenuGroup(
+                  header: 'theme_chat_bg'.tr(),
+                  items: [
+                    _BackgroundModes(
+                      mode: mode,
+                      inheritsImage: preset.hasBgImage,
+                      onSelect: (value) =>
+                          unawaited(_setMode(context, ref, value)),
                     ),
-                    MenuGroup(
-                      header: 'chat_text_title'.tr(),
-                      items: [
-                        MenuRangeItem(
-                          label: 'theme_font_size'.tr(),
-                          value: preset.chatFontSizeValue.clamp(10, 28),
-                          min: 10,
-                          max: 28,
-                          divisions: 18,
-                          decimalPlaces: 0,
-                          unit: 'px',
-                          onChanged: (v) => _update(
-                            ref,
-                            (p) => p.copyWith(chatFontSize: v.roundToDouble()),
-                          ),
-                        ),
-                        MenuItem(
-                          icon: Icons.text_fields_rounded,
-                          label: 'chat_customize_font_colors'.tr(),
-                          onTap: () => unawaited(openChatText(context)),
-                        ),
-                      ],
-                    ),
-                    MenuGroup(
-                      header: 'menu_chat_layout'.tr(),
-                      items: [
-                        ChatLayoutCards(
-                          current: preset.chatLayout,
-                          onSelect: (layout) => _update(
-                            ref,
-                            (p) => p.copyWith(chatLayout: layout),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Text(
-                        'chat_customize_scope'.tr(),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: context.cs.onSurfaceVariant,
+                    if (mode == 'color')
+                      MenuItem(
+                        icon: Icons.colorize_rounded,
+                        label: 'theme_chat_bg_color'.tr(),
+                        value: (preset.chatBgColor ?? '').toUpperCase(),
+                        onTap: () => _pickColor(context, ref, preset),
+                      ),
+                    if (mode == 'custom')
+                      MenuItem(
+                        icon: Icons.photo_library_outlined,
+                        label: 'chat_bg_change_photo'.tr(),
+                        onTap: () => unawaited(_pickPhoto(context, ref)),
+                      ),
+                    if (hasImage) ...[
+                      MenuRangeItem(
+                        label: 'chat_bg_blur'.tr(),
+                        value: preset.bgBlur.clamp(0, 30),
+                        min: 0,
+                        max: 30,
+                        divisions: 30,
+                        decimalPlaces: 0,
+                        unit: 'px',
+                        onChanged: (v) => _update(
+                          ref,
+                          (p) => p.copyWith(bgBlur: v.roundToDouble()),
                         ),
                       ),
+                      MenuRangeItem(
+                        label: 'chat_bg_dim'.tr(),
+                        value: (preset.bgDim * 100).clamp(0, 100),
+                        min: 0,
+                        max: 100,
+                        divisions: 20,
+                        decimalPlaces: 0,
+                        unit: '%',
+                        onChanged: (v) =>
+                            _update(ref, (p) => p.copyWith(bgDim: v / 100)),
+                      ),
+                    ],
+                  ],
+                ),
+                MenuGroup(
+                  header: 'chat_text_title'.tr(),
+                  items: [
+                    MenuRangeItem(
+                      label: 'theme_font_size'.tr(),
+                      value: preset.chatFontSizeValue.clamp(10, 28),
+                      min: 10,
+                      max: 28,
+                      divisions: 18,
+                      decimalPlaces: 0,
+                      unit: 'px',
+                      onChanged: (v) => _update(
+                        ref,
+                        (p) => p.copyWith(chatFontSize: v.roundToDouble()),
+                      ),
+                    ),
+                    MenuItem(
+                      icon: Icons.text_fields_rounded,
+                      label: 'chat_customize_font_colors'.tr(),
+                      onTap: () => unawaited(openChatText(context)),
                     ),
                   ],
                 ),
-              ),
-            ],
+                MenuGroup(
+                  header: 'menu_chat_layout'.tr(),
+                  items: [
+                    ChatLayoutCards(
+                      current: preset.chatLayout,
+                      onSelect: (layout) =>
+                          _update(ref, (p) => p.copyWith(chatLayout: layout)),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Text(
+                    'chat_customize_scope'.tr(),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

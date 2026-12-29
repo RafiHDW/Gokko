@@ -203,10 +203,9 @@ export function createHeader(ctx) {
     // The floating bar keeps to the chat column, like the composer under it:
     // on a phone held sideways that column is narrowed clear of the notch.
     // The flush desktop bar spans the window.
-    const side = px(16 + (layout.gutter || 0));
     css(slot, 'padding', state.flush
       ? `${px(top)} 0 0 0`
-      : `${px(top)} ${side} 0 ${side}`);
+      : `${px(top)} ${px(16 + layout.gutterEnd)} 0 ${px(16 + layout.gutter)}`);
     // Hide-on-scroll slides the bar up by one and a half times the header's
     // whole slot (status bar included) while it fades. Animated on the bar
     // itself: an ancestor going translucent would cut the glass off from the

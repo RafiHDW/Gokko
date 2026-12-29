@@ -30,6 +30,7 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   final Widget? badge;
 
   final String? subtitle;
+  final int subtitleLines;
 
   /// Trailing actions or a chevron.
   final Widget? trailing;
@@ -56,6 +57,7 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
     this.child,
     this.badge,
     this.subtitle,
+    this.subtitleLines = 2,
     this.trailing,
     this.onTap,
     this.onLongPress,
@@ -102,7 +104,7 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
-                  maxLines: 2,
+                  maxLines: subtitleLines,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: roomy ? 13 : 11.5,

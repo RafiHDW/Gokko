@@ -144,91 +144,24 @@ class PresetSwitcher {
       // A plain child list of the shared row, not the sheet's own card list:
       // the API and External Blocks switchers must read exactly like the
       // prompt-preset list.
-      child: Consumer(
-        builder: (context, ref, _) {
-          final entries = entriesBuilder(context, ref);
-          final sortState = sort == null
-              ? const PresetSortState()
-              : ref.watch(sort.sort).value ?? const PresetSortState();
-          final sorted = sort == null
-              ? entries
-              : sortPresetItems(
-                  entries,
-                  sortState,
-                  idOf: (e) => e.id,
-                  nameOf: (e) => e.sortName ?? e.label,
-                  createdAtOf: (e) => e.createdAt,
-                );
-          final reordering =
-              sort != null && sortState.mode == PresetSortMode.manual;
-          final selecting = selection?.isActive(ref) ?? false;
-
-          Widget row(PresetSwitcherEntry entry) {
-            return GlazeListItem(
-              leading: _SwitcherLeading(entry: entry),
-              title: entry.label,
-              subtitle: entry.sublabel,
-              isActive: entry.isActive,
-              onTap: () {
-                if (entry.closeOnTap) {
-                  Navigator.of(context, rootNavigator: true).pop();
-                }
-                entry.onSelect();
-              },
-              onLongPress: reordering ? null : entry.onLongPress,
-              // One overflow button, never a row of loose icons: a preset's
-              // actions are all one tap away and none of them is a mis-tap's
-              // reach from selecting the preset.
-              trailing: entry.menu.isEmpty
-                  ? null
-                  : GlazeListMenuButton(
-                      tooltip: entry.label,
-                      onTap: () => _showMenu(context, entry.label, entry.menu),
-                    ),
-            );
-          }
-
-          final Widget list = reordering
-              ? CustomScrollView(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  slivers: [
-                    HoldReorderSliver(
-                      itemCount: sorted.length,
-                      itemKey: (i) => ValueKey(sorted[i].id),
-                      enabled: !selecting,
-                      onReorder: (oldIndex, newIndex) =>
-                          _onReorder(ref, sort, sorted, oldIndex, newIndex),
-                      onHold: (i) => sorted[i].onLongPress?.call(),
-                      itemBuilder: (_, i) => row(sorted[i]),
-                    ),
-                  ],
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [for (final entry in sorted) row(entry)],
-                );
-
-          // Rows of the sheet itself, edge to edge, not cards inside it.
-          return QuietMenuGroups(child: list);
-        },
+      child: PresetSwitcherList(
+        entriesBuilder: entriesBuilder,
+        sort: sort,
+        selection: selection,
       ),
     );
   }
 
-  static void _onReorder(
+  /// Asks how the list of [sort] is ordered.
+  static void pickSort(
+    BuildContext context,
     WidgetRef ref,
     PresetSwitcherSort sort,
-    List<PresetSwitcherEntry> shown,
-    int oldIndex,
-    int newIndex,
-  ) {
-    if (oldIndex == newIndex) return;
-    final order = [for (final entry in shown) entry.id];
-    order.insert(newIndex, order.removeAt(oldIndex));
-    ref.read(sort.sort.notifier).setManualOrder(order);
-  }
+  ) => showPresetSortPicker(
+    context,
+    current: (ref.read(sort.sort).value ?? const PresetSortState()).mode,
+    onSelect: (mode) => ref.read(sort.sort.notifier).setMode(mode),
+  );
 
   /// An overflow menu, as its own sheet over the switcher.
   static void _showMenu(
@@ -257,6 +190,109 @@ class PresetSwitcher {
           ),
       ],
     );
+  }
+}
+
+/// The rows of a switcher: in its sheet, or as a column beside the open item.
+class PresetSwitcherList extends ConsumerWidget {
+  const PresetSwitcherList({
+    super.key,
+    required this.entriesBuilder,
+    this.sort,
+    this.selection,
+    this.inSheet = true,
+  });
+
+  final PresetSwitcherEntriesBuilder entriesBuilder;
+  final PresetSwitcherSort? sort;
+  final PresetSwitcherSelection? selection;
+
+  /// Whether picking a row closes the sheet it is in.
+  final bool inSheet;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sort = this.sort;
+    final entries = entriesBuilder(context, ref);
+    final sortState = sort == null
+        ? const PresetSortState()
+        : ref.watch(sort.sort).value ?? const PresetSortState();
+    final sorted = sort == null
+        ? entries
+        : sortPresetItems(
+            entries,
+            sortState,
+            idOf: (e) => e.id,
+            nameOf: (e) => e.sortName ?? e.label,
+            createdAtOf: (e) => e.createdAt,
+          );
+    final reordering = sort != null && sortState.mode == PresetSortMode.manual;
+    final selecting = selection?.isActive(ref) ?? false;
+
+    Widget row(PresetSwitcherEntry entry) {
+      return GlazeListItem(
+        leading: _SwitcherLeading(entry: entry),
+        title: entry.label,
+        subtitle: entry.sublabel,
+        subtitleLines: inSheet ? 2 : 1,
+        isActive: entry.isActive,
+        onTap: () {
+          if (inSheet && entry.closeOnTap) {
+            Navigator.of(context, rootNavigator: true).pop();
+          }
+          entry.onSelect();
+        },
+        onLongPress: reordering ? null : entry.onLongPress,
+        // One overflow button, never a row of loose icons: a preset's
+        // actions are all one tap away and none of them is a mis-tap's
+        // reach from selecting the preset.
+        trailing: entry.menu.isEmpty
+            ? null
+            : GlazeListMenuButton(
+                tooltip: entry.label,
+                onTap: () =>
+                    PresetSwitcher._showMenu(context, entry.label, entry.menu),
+              ),
+      );
+    }
+
+    final Widget list = reordering
+        ? CustomScrollView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              HoldReorderSliver(
+                itemCount: sorted.length,
+                itemKey: (i) => ValueKey(sorted[i].id),
+                enabled: !selecting,
+                onReorder: (oldIndex, newIndex) =>
+                    _onReorder(ref, sort, sorted, oldIndex, newIndex),
+                onHold: (i) => sorted[i].onLongPress?.call(),
+                itemBuilder: (_, i) => row(sorted[i]),
+              ),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final entry in sorted) row(entry)],
+          );
+
+    // Rows of the sheet itself, edge to edge, not cards inside it.
+    return QuietMenuGroups(child: list);
+  }
+
+  static void _onReorder(
+    WidgetRef ref,
+    PresetSwitcherSort sort,
+    List<PresetSwitcherEntry> shown,
+    int oldIndex,
+    int newIndex,
+  ) {
+    if (oldIndex == newIndex) return;
+    final order = [for (final entry in shown) entry.id];
+    order.insert(newIndex, order.removeAt(oldIndex));
+    ref.read(sort.sort.notifier).setManualOrder(order);
   }
 }
 
@@ -331,11 +367,7 @@ class _Header extends ConsumerWidget {
       if (sortState != null)
         GlazeSortIconChip(
           tooltip: sortState.mode.label,
-          onTap: () => showPresetSortPicker(
-            context,
-            current: sortState.mode,
-            onSelect: (mode) => ref.read(sort!.sort.notifier).setMode(mode),
-          ),
+          onTap: () => PresetSwitcher.pickSort(context, ref, sort!),
         ),
       if (addAction != null) _actionIcon(context, addAction!),
       if (menu.isNotEmpty)

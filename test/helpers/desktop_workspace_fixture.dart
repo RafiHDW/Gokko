@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
@@ -39,6 +40,7 @@ Future<LibraryFixture> workspaceApp(
   WidgetTester tester, {
   int characters = 14,
   List<String> presets = const [],
+  bool connections = false,
   Directory? art,
   List<Override> overrides = const [],
 }) async {
@@ -89,6 +91,32 @@ Future<LibraryFixture> workspaceApp(
             ],
           ),
         );
+    if (connections) {
+      for (final (i, (name, endpoint, model)) in const [
+        (
+          'OpenRouter',
+          'https://openrouter.ai/api/v1',
+          'deepseek/deepseek-chat',
+        ),
+        (
+          'Gemini, long context',
+          'https://generativelanguage.googleapis.com',
+          'gemini-2.5-pro',
+        ),
+        ('Home computer', 'http://localhost:1234/v1', 'mistral-small'),
+      ].indexed) {
+        await app.container
+            .read(apiConfigRepoProvider)
+            .put(
+              ApiConfig(
+                id: 'api$i',
+                name: name,
+                endpoint: endpoint,
+                model: model,
+              ),
+            );
+      }
+    }
     for (final (i, name) in presets.indexed) {
       await app.container
           .read(presetRepoProvider)

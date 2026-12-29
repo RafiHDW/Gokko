@@ -14,6 +14,7 @@ import '../chat_history_actions.dart';
 import '../chat_history_provider.dart';
 import '../chat_history_selection_provider.dart';
 import '../history_group_actions.dart';
+import 'history_pane_row.dart';
 import 'history_portrait.dart';
 import 'message_preview_text.dart';
 
@@ -55,11 +56,19 @@ class HistoryRow extends ConsumerWidget {
     required this.selectable,
     required this.onPick,
     required this.toggleGroup,
+    this.pane = false,
+    this.active = false,
   });
   final HistoryEntry entry;
   final bool selectable;
   final ValueChanged<ChatSessionInfo>? onPick;
   final VoidCallback toggleGroup;
+
+  /// The shorter row of the desktop layout's list column.
+  final bool pane;
+
+  /// Its chat is the one open beside the pane.
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -97,6 +106,7 @@ class HistoryRow extends ConsumerWidget {
         toggle();
         return;
       }
+      if (active) return;
       await openHistorySession(context, ref, info);
     }
 
@@ -115,6 +125,28 @@ class HistoryRow extends ConsumerWidget {
 
     final cs = context.cs;
     final sub = group == null ? sessionTitle(info) : _groupTitle(group);
+    if (pane) {
+      return HistoryPaneRow(
+        entry: entry,
+        sub: sub,
+        active: active && !selecting,
+        selected: selected,
+        unread: unread,
+        generating: generating,
+        onTap: open,
+        onLongPress: actions,
+        onMenu: selecting
+            ? null
+            : () => unawaited(
+                group != null || entry.standaloneGroup
+                    ? showHistoryGroupActions(context, ref, info)
+                    : showChatSessionActions(context, ref, [info]),
+              ),
+        onSecondaryTap: group != null || selecting
+            ? actions
+            : () => unawaited(showChatSessionActions(context, ref, [info])),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final art = HistoryPortrait(

@@ -368,6 +368,7 @@ class ChatWebViewSyncDispatcher {
         current.elementBlur != old.elementBlur ||
         current.chatFontSize != old.chatFontSize ||
         current.chatColumnWidth != old.chatColumnWidth ||
+        current.chatColumnStart != old.chatColumnStart ||
         current.avatarRoundness != old.avatarRoundness ||
         current.avatarScale != old.avatarScale ||
         current.avatarStyle != old.avatarStyle ||
@@ -791,6 +792,7 @@ class ChatWebViewWidgetFields {
     required this.chatFontSize,
     required this.chatLetterSpacing,
     required this.chatColumnWidth,
+    this.chatColumnStart,
     required this.isSelectionMode,
     required this.batterySaver,
     required this.hideMessageId,
@@ -881,6 +883,7 @@ class ChatWebViewWidgetFields {
   final double chatFontSize;
   final double chatLetterSpacing;
   final double chatColumnWidth;
+  final double? chatColumnStart;
   final bool isSelectionMode;
   final bool batterySaver;
   final bool hideMessageId;

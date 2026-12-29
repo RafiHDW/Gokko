@@ -3,36 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/nav_retap_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/shell/title_bar_header.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_tab_bar.dart';
 import '../presets/preset_list_screen.dart';
+import 'api/api_connections_pane.dart';
 import 'api_settings_screen.dart';
+import 'setup_section.dart';
 
-enum SetupSection {
-  presets('tab_presets'),
-  api('tab_api'),
-  agents('studio_agents');
-
-  const SetupSection(this.labelKey);
-  final String labelKey;
-
-  /// `section=models` is the retired Models tab; its model picker lives in API.
-  static SetupSection fromUri(Uri uri) {
-    final name = uri.queryParameters['section'];
-    if (name == 'models') return api;
-    return values.asNameMap()[name] ?? presets;
-  }
-
-  String location([Uri? source]) => (source ?? Uri())
-      .replace(
-        path: '/setup',
-        queryParameters: {...?source?.queryParametersAll, 'section': name},
-      )
-      .toString();
-}
+export 'setup_section.dart';
 
 /// Pseudo-branches the two kept-alive screens publish their headers under, so
 /// the one behind never reaches the app bar. Between the title bar's (-800)
@@ -162,7 +144,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                   DetachedShellHost(
                     hasChrome: true,
                     headerBranch: _apiHeaderBranch,
-                    child: _visitedApi
+                    child: _visitedApi && isDesktopLayout(context)
+                        ? ApiConnectionsPane(
+                            showAgents: _showAgents,
+                            onShowAgents: (on) => _go(
+                              on ? SetupSection.agents : SetupSection.api,
+                            ),
+                          )
+                        : _visitedApi
                         ? ApiSettingsScreen(
                             startExpanded: true,
                             inSetup: true,

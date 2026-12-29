@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/debug/perf_debug.dart';
+import '../../../shared/shell/desktop/workspace/workspace_sizes.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/surface_colors.dart';
 import '../../../shared/theme/theme_preset.dart';
@@ -99,7 +100,9 @@ Map<String, Object?> chromeTheme(
     'noiseIntensity': noise ? preset.noiseIntensity : 0,
     'batterySaver': batterySaver,
     'desktop': desktop,
-    'fontScale': preset.uiFontSize is num ? preset.uiFontSizeValue / 15.0 : 1.0,
+    'fontScale':
+        (preset.uiFontSize is num ? preset.uiFontSizeValue / 15.0 : 1.0) *
+        (desktop ? workspaceTextScale(MediaQuery.sizeOf(context).width) : 1),
     'letterSpacing': preset.uiLetterSpacing,
     'cornerScale': scale.cornerScale,
     'avatarRoundness': scale.avatarRoundness,

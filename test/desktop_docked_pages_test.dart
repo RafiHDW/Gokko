@@ -13,9 +13,12 @@ import 'package:glaze_flutter/features/menu/settings_list_pane.dart';
 import 'package:glaze_flutter/features/lorebooks/lorebook_list_screen.dart';
 import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/features/presets/preset_editor_screen.dart';
+import 'package:glaze_flutter/features/settings/api/api_connections_pane.dart';
+import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 import 'package:glaze_flutter/features/settings/api_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/app_settings_screen.dart';
 import 'package:glaze_flutter/features/settings/theme_library.dart';
+import 'package:glaze_flutter/features/settings/widgets/api_slot_group.dart';
 import 'package:glaze_flutter/features/settings/theme_preset_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/chat_room.dart';
@@ -24,6 +27,7 @@ import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_place.dart';
 
 import 'package:glaze_flutter/shared/shell/desktop/workspace/workspace_header.dart';
+import 'package:glaze_flutter/shared/shell/desktop/workspace/workspace_sizes.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
 import 'helpers/character_library_fixture.dart';
@@ -53,43 +57,69 @@ void main() {
       .path;
 
   group('the room a docked page gets', () {
-    test('a list keeps its column beside it', () {
-      for (final (width, list) in [
-        (640.0, 272),
-        (1212.0, 300),
-        (2280.0, 360),
+    WorkspaceSizes sizes(double window) => WorkspaceSizes.of(window);
+    test('the columns grow with the window, up to a big screen', () {
+      for (final (window, nav, list, tools) in [
+        (1000.0, 228, 272, 320),
+        (1440.0, 228, 300, 320),
+        (1920.0, 280, 360, 400),
+        (2560.0, 336, 482, 549),
+        (3440.0, 336, 482, 549),
       ]) {
-        final layout = DockLayout.of(kSettingsPlace, width);
-        expect(layout.mode, DockMode.list);
-        expect(layout.listWidth, list);
+        final columns = sizes(window);
+        expect(columns.sideNav, nav, reason: '$window');
+        expect(columns.list, list, reason: '$window');
+        expect(columns.tools, tools, reason: '$window');
       }
     });
-    test('a chat keeps its place while there is a margin to use', () {
-      ChatRoom room(double width, {bool shown = true, bool editor = false}) =>
-          ChatRoom.of(width, columnWidth: 680, shown: shown, editor: editor);
-      for (final width in [1440.0, 1640.0, 2280.0]) {
-        expect(room(width).pageWidth, width);
-        expect(room(width).paneLeft, (width + 680) / 2);
-        expect(
-          room(width, editor: true).paneLeft +
-              room(width, editor: true).paneWidth,
-          lessThanOrEqualTo(width),
-        );
-      }
-      // Without one the page makes room, and never drops below a phone's.
-      for (final width in [860.0, 1212.0]) {
-        expect(room(width).pageWidth, width - kChatToolsWidth);
-        expect(room(width, editor: true).pageWidth, greaterThanOrEqualTo(480));
-        expect(room(width, shown: false).pageWidth, width);
-      }
-      expect(room(700).over, isTrue);
-      expect(room(700).pageWidth, 700);
+    test('text grows only from 1920 on', () {
+      expect(workspaceTextScale(1440), 1);
+      expect(workspaceTextScale(1920), 1);
+      expect(workspaceTextScale(2560), closeTo(1.12, .001));
+      expect(workspaceTextScale(3840), closeTo(1.12, .001));
     });
-    test('an empty preset list has the page to itself', () {
-      expect(
-        DockLayout.of(kPresetsPlace, 1212, hasPresets: false).mode,
-        DockMode.cover,
-      );
+    test('the list, the chat and its tools fill the window', () {
+      for (var window = 1000.0; window <= 2560; window += 20) {
+        final width = window - sizes(window).sideNav;
+        for (final shown in [true, false]) {
+          for (final editor in [true, false]) {
+            final room = ChatRoom.of(
+              width,
+              sizes: sizes(window),
+              shown: shown,
+              editor: editor,
+            );
+            final beside = shown && !room.over;
+            expect(
+              room.listWidth + room.pageWidth + (beside ? room.paneWidth : 0),
+              width,
+              reason: '$window',
+            );
+            expect(room.paneLeft + room.paneWidth, width);
+            if (!room.over) {
+              expect(room.pageWidth, greaterThanOrEqualTo(440));
+            }
+            if (!room.strip && !room.over) {
+              expect(room.pageWidth, greaterThanOrEqualTo(520));
+            }
+          }
+        }
+      }
+    });
+    test('the chat list folds when the tools need its room', () {
+      ChatRoom room(double width, {required bool shown}) =>
+          ChatRoom.of(width, sizes: sizes(width + 80), shown: shown);
+      expect(room(1000, shown: true).strip, isTrue);
+      expect(room(1000, shown: false).strip, isFalse);
+      expect(room(1212, shown: true).strip, isFalse);
+      expect(room(700, shown: true).over, isTrue);
+    });
+    test('an empty list has the page to itself', () {
+      for (final place in [kPresetsPlace, kConnectionPlace]) {
+        expect(dockModeOf(place, items: false), DockMode.cover);
+        expect(dockModeOf(place, items: true), DockMode.list);
+      }
+      expect(dockModeOf('characters', items: true), DockMode.cover);
     });
   });
 
@@ -115,6 +145,58 @@ void main() {
     app.container.read(routerProvider).go('/settings');
     await app.settle();
     expect(find.byType(ThemePresetScreen), findsOneWidget);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets('connections are a list, and picking one uses it', (t) async {
+    final app = await workspaceApp(t, characters: 1, connections: true);
+    await app.open(size: _size, desktop: true, location: '/setup?section=api');
+    final list = find.byType(ApiConnectionsPane);
+    Finder row(String name) =>
+        find.descendant(of: list, matching: find.text(name));
+    expect(t.getRect(list).width, 300);
+    final page = find.byType(ApiSettingsScreen);
+    expect(page, findsOneWidget);
+    expect(t.getRect(page).left, greaterThanOrEqualTo(t.getRect(list).right));
+    expect(find.text('Test Connection'), findsOneWidget);
+
+    await app.tap(row('Home computer'));
+    expect(app.container.read(activeApiConfigProvider)?.id, 'api2');
+    expect(
+      find.descendant(of: page, matching: find.text('mistral-small')),
+      findsOneWidget,
+    );
+
+    // Picking another one before the typing is saved keeps it where it was
+    // typed.
+    await t.enterText(
+      find.descendant(
+        of: page,
+        matching: find.widgetWithText(TextField, 'mistral-small'),
+      ),
+      'mistral-typed',
+    );
+    await app.tap(row('OpenRouter'));
+    await app.settle();
+    final models = {
+      for (final c in app.container.read(apiListProvider).value!)
+        c.name: c.model,
+    };
+    expect(models['Home computer'], 'mistral-typed');
+    expect(models['OpenRouter'], 'deepseek/deepseek-chat');
+
+    await app.tap(find.text('Agents'));
+    expect(find.byType(ApiSlotGroup), findsWidgets);
+    await app.finish();
+  }, variant: _windows);
+
+  testWidgets('Setup without a connection offers one over the whole page', (
+    t,
+  ) async {
+    final app = await workspaceApp(t, characters: 1);
+    await app.open(size: _size, desktop: true, location: '/setup?section=api');
+    expect(t.getRect(find.byType(ApiConnectionsPane)).width, 1440 - 228);
+    expect(find.byType(ApiSettingsScreen), findsNothing);
     await app.finish();
   }, variant: _windows);
 
@@ -171,10 +253,10 @@ void main() {
       expect(find.byType(PresetBlockEditorWindow), findsNothing);
       expect(t.state(editor), same(state));
 
-      // The connection form has no list, so nothing stands beside it.
+      // Without a connection there is no list, so nothing stands beside it.
       app.container.read(routerProvider).go('/setup?section=api');
       await app.settle();
-      expect(find.byType(ApiSettingsScreen), findsOneWidget);
+      expect(find.byType(ApiConnectionsPane), findsOneWidget);
       expect(editor, findsNothing);
       await app.finish();
     },

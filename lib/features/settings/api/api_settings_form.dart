@@ -26,10 +26,19 @@ const apiDefaults = ApiConfig(id: '');
 /// is always written to the connection it was made on.
 class ApiSettingsForm extends ChangeNotifier {
   ApiSettingsForm(this._container) {
+    _open.add(this);
     for (final field in _fields) {
       field.addListener(_onTextChanged);
     }
   }
+
+  /// The forms on screen: Setup's own, and one opened over a chat.
+  static final _open = <ApiSettingsForm>{};
+
+  /// [dropEditsOf] for every form, since the list a connection is deleted from
+  /// need not be on the same screen as the form.
+  static Future<void> dropAllEditsOf(Set<String> ids) =>
+      Future.wait([for (final form in _open) form.dropEditsOf(ids)]);
 
   static const _debounce = Duration(milliseconds: 800);
 
@@ -320,6 +329,7 @@ class ApiSettingsForm extends ChangeNotifier {
   void dispose() {
     flush();
     _disposed = true;
+    _open.remove(this);
     for (final field in _fields) {
       field.dispose();
     }
