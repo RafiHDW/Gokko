@@ -152,6 +152,102 @@ void main() {
       expect(call.text, contains('old library'));
     });
 
+    group('at an address of the reader', () {
+      final drawn = {
+        'data': [
+          {'b64_json': FakeImageServer.picture64},
+        ],
+      };
+      List<String> paths() => [for (final call in server.calls) call.path];
+
+      test('sends the avatar another way when one is refused', () async {
+        final connection = at(ImageApi.openai, model: 'gemini-x-image');
+        server.answer = (call) => call.path.endsWith(':generateContent')
+            ? (404, const {})
+            : (
+                200,
+                {
+                  'choices': [
+                    {
+                      'message': {
+                        'images': [
+                          {'b64_json': FakeImageServer.picture64},
+                        ],
+                      },
+                    },
+                  ],
+                },
+              );
+        expect(
+          await draw(connection, reference: reference),
+          FakeImageServer.picture,
+        );
+        expect(paths(), [
+          '/v1beta/models/gemini-x-image:generateContent',
+          '/v1/chat/completions',
+        ]);
+
+        // The way that worked comes first from then on.
+        server.calls.clear();
+        await draw(connection, reference: reference);
+        expect(paths(), ['/v1/chat/completions']);
+      });
+
+      test('sends it with the words when nothing else is there', () async {
+        server.answer = (call) => switch (call.path) {
+          '/v1/images/edits' => (200, utf8.encode('<html>Welcome</html>')),
+          '/v1/images/generations' => (200, drawn),
+          _ => (404, const {}),
+        };
+        await draw(
+          at(ImageApi.openai, model: 'seedream'),
+          reference: reference,
+        );
+        expect(paths(), [
+          '/v1/images/edits',
+          '/v1/chat/completions',
+          '/v1/images/generations',
+        ]);
+        expect(server.calls.last.json['image'], reference.dataUrl);
+      });
+
+      test('tells why the picture was refused, not what is missing', () async {
+        server.answer = (call) => call.path == '/v1/chat/completions'
+            ? (400, {'error': 'One picture is too small'})
+            : (404, {'error': 'No such page'});
+        await expectLater(
+          draw(at(ImageApi.openai, model: 'flux'), reference: reference),
+          throwsA(
+            isA<DioException>().having(
+              (e) => '${e.response?.data}',
+              'answer',
+              contains('too small'),
+            ),
+          ),
+        );
+        expect(server.calls, hasLength(3));
+      });
+
+      test('asks once when another way would be no better', () async {
+        for (final (status, error) in [
+          (401, 'Bad key'),
+          (402, 'Pay first'),
+          (429, 'Slow down'),
+          (503, 'Busy'),
+          (400, 'Refused by the content filter'),
+          (400, 'Billing limit reached'),
+        ]) {
+          server.calls.clear();
+          server.answer = (_) => (status, {'error': error});
+          await expectLater(
+            draw(at(ImageApi.openai, model: 'flux-2'), reference: reference),
+            throwsA(isA<DioException>()),
+          );
+          expect(server.calls, hasLength(1), reason: error);
+        }
+      });
+    });
+
     test('says what the service said, without the key', () async {
       server.answer = (_) => (
         400,

@@ -10,11 +10,20 @@ const pictureRule =
     'from a published series, with the series. Anyone who is or looks under 18 '
     'is fully clothed and shown in a non-sexual way.';
 
+/// Added for a model that takes everyone in the picture apart from the scene
+/// (`splitNovelAiPrompt`).
+const charactersRule =
+    'With two or more people in the picture, write the scene first: how many '
+    'they are, place, light and what they do together. Then describe each of '
+    'them, starting with girl, boy or other, with a | before each: 1girl, '
+    '1boy, old library, night | girl, long silver hair, black coat | boy, '
+    'short brown hair, glasses. With one person write no |.';
+
 /// What the chat request says about pictures while they are switched on, so
 /// no preset has to.
 List<RuntimePromptBlock> pictureMarkerBlocks(ImageGenSettings settings) => [
   if (settings.isReady && settings.replyPictures)
-    const RuntimePromptBlock(
+    RuntimePromptBlock(
       id: 'pictures',
       depth: 0,
       role: 'system',
@@ -27,7 +36,9 @@ List<RuntimePromptBlock> pictureMarkerBlocks(ImageGenSettings settings) => [
           'Replace the example with a prompt for an anime image model: '
           'Danbooru tags and short phrases separated by commas, in English '
           'whatever language the story is in, without square brackets or line '
-          'breaks. $pictureRule The marker is not part of the story: never '
+          'breaks. $pictureRule '
+          '${settings.connection.takesCharacters ? '$charactersRule ' : ''}'
+          'The marker is not part of the story: never '
           'mention or explain it.',
     ),
 ];

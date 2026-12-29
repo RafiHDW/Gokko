@@ -10,11 +10,14 @@ import 'image_http.dart';
 /// The OpenAI images API, which many other services copy.
 /// https://developers.openai.com/api/reference/resources/images
 class OpenAiClient implements ImageClient {
-  OpenAiClient(this._connection, {Dio? dio})
+  /// With [referenceInJson], a picture to draw from goes with the words, as
+  /// some copies of the API want it.
+  OpenAiClient(this._connection, {Dio? dio, this.referenceInJson = false})
     : _http = ImageHttp.bearer(_connection.key, dio: dio);
 
   final ImageConnection _connection;
   final ImageHttp _http;
+  final bool referenceInJson;
 
   String _url(String route) => ImageHttp.url(_connection.endpoint, route);
 
@@ -66,9 +69,12 @@ class OpenAiClient implements ImageClient {
         'response_format': 'b64_json',
     };
     final reference = request.reference;
+    final uploads = reference != null && !referenceInJson;
     final json = await _http.post(
-      _url(reference == null ? '/images/generations' : '/images/edits'),
-      reference == null ? fields : ImageHttp.form(fields, reference),
+      _url(uploads ? '/images/edits' : '/images/generations'),
+      uploads
+          ? ImageHttp.form(fields, reference)
+          : {...fields, 'image': ?reference?.dataUrl},
       receiveTimeout: ImageHttp.drawTimeout,
       cancelToken: cancelToken,
     );

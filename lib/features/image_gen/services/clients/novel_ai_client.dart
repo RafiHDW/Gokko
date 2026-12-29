@@ -11,6 +11,7 @@ import '../../image_model_rules.dart';
 import 'image_client.dart';
 import 'image_http.dart';
 import 'novel_ai_models.dart';
+import 'novel_ai_prompt.dart';
 import 'novel_ai_reference.dart';
 
 /// NovelAI, and services that resell it.
@@ -75,7 +76,13 @@ class NovelAiClient implements ImageClient {
     if (_connection.savesAnlas) await _mustBeFree(cancelToken);
     final id = _connection.model.trim();
     final model = NovelAiModel.of(id);
-    final prompt = '${request.prompt}, ${model.quality}';
+    final (:scene, :characters) = isNovelAi4(id)
+        ? splitNovelAiPrompt(request.prompt, most: isNovelAi5(id) ? 22 : 6)
+        : (scene: request.prompt, characters: const <String>[]);
+    final prompt = addNovelAiTags(
+      scene,
+      novelAiQuality(model.quality, request.prompt),
+    );
     final negative = [
       model.avoid,
       if (request.negativePrompt.isNotEmpty) request.negativePrompt,
@@ -86,15 +93,25 @@ class NovelAiClient implements ImageClient {
       'action': 'generate',
       'parameters': {
         ..._parameters(id, request.shape),
+        'characterPrompts': [
+          for (final character in characters)
+            {
+              'prompt': character,
+              'uc': '',
+              'center': _anywhere,
+              'enabled': true,
+            },
+        ],
         'negative_prompt': negative,
         if (isNovelAi4(id)) ...{
           'v4_prompt': {
-            'caption': _caption(prompt),
+            'caption': _caption(prompt, characters),
             'use_coords': false,
             'use_order': true,
           },
           'v4_negative_prompt': {
-            'caption': _caption(negative),
+            // One for each of them, also when there is nothing to leave out.
+            'caption': _caption(negative, [for (final _ in characters) '']),
             'legacy_uc': false,
           },
         } else
@@ -130,13 +147,24 @@ class NovelAiClient implements ImageClient {
       'legacy_uc': false,
       'add_original_image': false,
       'use_coords': false,
-      'characterPrompts': const <Object>[],
     };
   }
 
-  static Map<String, Object> _caption(String text) => {
+  /// NovelAI finds a place for everyone itself while `use_coords` is off.
+  static const _anywhere = {'x': 0.5, 'y': 0.5};
+
+  static Map<String, Object> _caption(
+    String text, [
+    List<String> characters = const [],
+  ]) => {
     'base_caption': text,
-    'char_captions': const <Object>[],
+    'char_captions': [
+      for (final character in characters)
+        {
+          'char_caption': character,
+          'centers': const [_anywhere],
+        },
+    ],
   };
 
   /// Precise Reference, set to learn who is in the picture and leave their

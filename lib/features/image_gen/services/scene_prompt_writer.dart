@@ -58,6 +58,7 @@ class ScenePromptWriter {
       session,
       ScenePrompt.picture(
         messages: session.messages.sublist(0, index + 1),
+        apart: settings.connection.takesCharacters,
         character: _character(charId),
         persona: _persona(charId, session.id),
       ),

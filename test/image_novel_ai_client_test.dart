@@ -7,10 +7,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/image_gen/image_connection.dart';
+import 'package:glaze_flutter/features/image_gen/image_gen_settings.dart';
 import 'package:glaze_flutter/features/image_gen/image_service.dart';
 import 'package:glaze_flutter/features/image_gen/services/clients/image_client.dart';
 import 'package:glaze_flutter/features/image_gen/services/clients/novel_ai_client.dart';
+import 'package:glaze_flutter/features/image_gen/services/clients/novel_ai_prompt.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_failure.dart';
+import 'package:glaze_flutter/features/image_gen/services/picture_marker.dart';
 import 'package:image/image.dart' as img;
 
 import 'helpers/fake_image_server.dart';
@@ -62,12 +65,13 @@ void main() {
 
   Future<Uint8List> draw(
     ImageConnection connection, {
+    String prompt = '1girl, library',
     ImageReference? reference,
     CancelToken? cancelToken,
     Dio? dio,
   }) => NovelAiClient(connection, dio: dio ?? toServer).draw(
     ImageRequest(
-      prompt: '1girl, library',
+      prompt: prompt,
       negativePrompt: 'hat',
       shape: ImageShape.portrait,
       reference: reference,
@@ -98,6 +102,67 @@ void main() {
     await draw(novelAi(model: 'nai-diffusion-3'));
     expect(parameters()['prompt'], startsWith('1girl, library, '));
     expect(parameters(), isNot(contains('v4_prompt')));
+  });
+
+  test('describes everyone apart from the scene', () async {
+    await draw(
+      novelAi(),
+      prompt: '1girl, 1boy, library | girl, silver hair, :| | boy, glasses,',
+    );
+    final sent = parameters();
+    Map<dynamic, dynamic> caption(String prompt) =>
+        (sent[prompt] as Map)['caption'] as Map;
+    List<Object?> captions(String prompt) => [
+      for (final one in caption(prompt)['char_captions'] as List)
+        (one as Map)['char_caption'],
+    ];
+    expect(
+      caption('v4_prompt')['base_caption'],
+      '1girl, 1boy, library, very aesthetic, masterpiece, no text',
+    );
+    expect(captions('v4_prompt'), ['girl, silver hair, :|', 'boy, glasses']);
+    expect(captions('v4_negative_prompt'), ['', '']);
+    expect(
+      [for (final one in sent['characterPrompts'] as List) one['prompt']],
+      ['girl, silver hair, :|', 'boy, glasses'],
+    );
+
+    await draw(novelAi(model: 'nai-diffusion-3'), prompt: 'a | b');
+    expect(parameters()['prompt'], startsWith('a | b, best quality'));
+    expect(parameters()['characterPrompts'], isEmpty);
+  });
+
+  test('keeps those past the limit in the scene', () {
+    final (:scene, :characters) = splitNovelAiPrompt(
+      'park | girl | boy | dog',
+      most: 2,
+    );
+    expect((scene, characters.join(';')), ('park, dog', 'girl;boy'));
+    expect(splitNovelAiPrompt('||red|blue|| hat', most: 6).characters, isEmpty);
+  });
+
+  test('tells the model that words the picture only where it helps', () {
+    String told(ImageConnection connection) => pictureMarkerBlocks(
+      ImageGenSettings(
+        service: connection.service,
+        connections: {connection.service: connection},
+        replyPictures: true,
+      ),
+    ).single.content;
+    expect(told(novelAi()), contains(charactersRule));
+    expect(
+      told(novelAi(model: 'nai-diffusion-3')),
+      isNot(contains(charactersRule)),
+    );
+  });
+
+  test('writes only the line that was asked for', () async {
+    await draw(novelAi(), prompt: 'cafe, sign, Text: Open late');
+    final caption = (parameters()['v4_prompt'] as Map)['caption'] as Map;
+    expect(
+      caption['base_caption'],
+      'cafe, sign, very aesthetic, masterpiece\nText: Open late',
+    );
   });
 
   group('while saving Anlas', () {
