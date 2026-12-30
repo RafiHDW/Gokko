@@ -182,9 +182,11 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
     }
   }
 
-  void _resumeChat() => _openChat(() => resumeChatRoute(ref, widget.charId));
+  void _resumeChat() =>
+      _openChat(() => resumeChatRoute(ref, widget.charId, askIn: context));
 
-  void _startNewChat() => _openChat(() => newChatRoute(ref, widget.charId));
+  void _startNewChat() =>
+      _openChat(() => newChatRoute(context, ref, widget.charId));
 
   void _importChat() =>
       _openChat(() => importChatRoute(context, ref, widget.charId));

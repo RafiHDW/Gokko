@@ -12,14 +12,16 @@ import '../../core/utils/error_format.dart';
 import '../../core/llm/generation_phase.dart';
 import '../../core/llm/tokenizer.dart';
 import '../../core/models/chat_message.dart';
+import '../../core/models/persona.dart';
 import '../../core/db/repositories/lorebook_use_manifest_repo.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/state/db_provider.dart';
-import '../../core/state/persona_resolution.dart';
+import '../../core/state/active_selection_provider.dart';
 import '../chat_history/chat_history_provider.dart';
 import '../image_gen/message_pictures.dart';
 import '../memory/state/memory_book_revision_provider.dart';
+import '../personas/persona_list_provider.dart';
 import 'abort_handler.dart';
 import 'chat_session_service.dart';
 import 'chat_state.dart';
@@ -607,6 +609,18 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
 
   Future<void> newSession() => _runSessionChange(_sessionCtrl.createNewSession);
 
+  /// A chat keeps the persona it is played as, so that picking another one
+  /// elsewhere does not change it. One bound to its character stays that way.
+  void _rememberPersona(String sessionId, Persona? persona) {
+    if (persona == null) return;
+    final bound = hasPersonaBinding(
+      ref.read(personaListProvider).value ?? const [],
+      ref.read(personaConnectionsProvider),
+      (charId: arg, sessionId: sessionId),
+    );
+    if (!bound) setPersonaConnectionRef(ref, 'chat', sessionId, persona.id);
+  }
+
   Future<void> _runSessionChange(Future<void> Function() operation) async {
     _sessionChangesInFlight++;
     try {
@@ -759,6 +773,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
           sessionId: current.session!.id,
         )),
       );
+      _rememberPersona(current.session!.id, sendingPersona);
       // Attachments are stored split across `imagePath` (the first) and
       // `extraImagePaths` (the rest) — see [splitAttachments].
       final attachments = splitAttachments(

@@ -84,6 +84,7 @@ import 'widgets/chat_header_tools.dart';
 import 'widgets/chat_input_bar.dart';
 import 'widgets/chat_load_error.dart';
 import 'widgets/chat_menu_button.dart';
+import 'widgets/composer_away.dart';
 import 'widgets/chat_page_header.dart';
 import 'widgets/chat_quick_switchers.dart';
 import 'widgets/chat_webview_widget.dart';
@@ -966,7 +967,28 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       final key = (charId: widget.charId, sessionId: widget.state.session?.id);
       if (ref.read(lastOpenChatProvider) == key) return;
       ref.read(lastOpenChatProvider.notifier).state = key;
+      unawaited(_rememberPersona(key));
     });
+  }
+
+  /// A chat from before chats kept their persona gets the one it was last
+  /// played as, so picking another elsewhere no longer changes it.
+  Future<void> _rememberPersona(EffectivePersonaChatKey key) async {
+    final sessionId = key.sessionId;
+    if (sessionId == null) return;
+    final (_, personas) = await (
+      ref.read(activeSelectionsLoadedProvider.future),
+      ref.read(personaListProvider.future),
+    ).wait;
+    if (!mounted || widget.state.session?.id != sessionId) return;
+    final personaId = personaToRemember(
+      personas,
+      ref.read(personaConnectionsProvider),
+      key,
+      widget.state.messages,
+    );
+    if (personaId == null) return;
+    await setPersonaConnection(ref, 'chat', sessionId, personaId);
   }
 
   /// Waits for the keep-alive WebView to finish initializing, then scrolls to
@@ -1104,6 +1126,15 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     if (mounted) setState(() {});
   }
 
+  /// On a phone the text being edited needs the message box's room, and nothing
+  /// can be sent meanwhile. A reply that is still coming keeps its Stop.
+  bool _composerAway(bool editingMessage) =>
+      editingMessage &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      !widget.search.showSearch &&
+      !widget.state.isGenerating;
+
   void _scheduleBlurMeasure() {
     if ((!widget.blurChrome && _blurRegions.isEmpty) || _blurMeasureScheduled) {
       return;
@@ -1113,8 +1144,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       _blurMeasureScheduled = false;
       if (!mounted) return;
       final box = _webViewBoxKey.currentContext?.findRenderObject();
+      final away = _composerAway(
+        ref.read(editingMessageIdProvider(widget.charId)) != null,
+      );
       final regions = widget.blurChrome && box is RenderBox && box.hasSize
-          ? _blurRegistry.measure(box)
+          ? [
+              for (final region in _blurRegistry.measure(box))
+                if (!away || region.rect.top < _headerHeight) region,
+            ]
           : const <ChatOverlayBlurRegion>[];
       if (!listEquals(regions, _blurRegions)) {
         setState(() => _blurRegions = regions);
@@ -2294,28 +2331,31 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                 messageListTop,
                           ),
                         ),
-                        child: SingleChildScrollView(
-                          reverse: true,
-                          primary: false,
-                          child: ExcludeFocus(
-                            excluding: widget.busy,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SetupChecklistCard(
-                                  chat: (
-                                    charId: widget.charId,
-                                    sessionId: widget.state.session?.id,
+                        child: ComposerAway(
+                          away: _composerAway(isEditingMessage),
+                          child: SingleChildScrollView(
+                            reverse: true,
+                            primary: false,
+                            child: ExcludeFocus(
+                              excluding: widget.busy,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  SetupChecklistCard(
+                                    chat: (
+                                      charId: widget.charId,
+                                      sessionId: widget.state.session?.id,
+                                    ),
                                   ),
-                                ),
-                                _buildComposer(
-                                  context,
-                                  desktop: desktop,
-                                  editingMessage: isEditingMessage,
-                                  batterySaver: batterySaver,
-                                ),
-                              ],
+                                  _buildComposer(
+                                    context,
+                                    desktop: desktop,
+                                    editingMessage: isEditingMessage,
+                                    batterySaver: batterySaver,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

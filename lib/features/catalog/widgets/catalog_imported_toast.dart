@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../chat/services/new_chat_persona.dart';
 
 /// Says that a character arrived, and that its picture did not when
 /// [withoutPicture] is set. [startChatWith] is the character a button in it
@@ -43,6 +44,11 @@ ToastAction? startChatAction(BuildContext context, String characterId) {
   if (router == null) return null;
   return ToastAction(
     label: 'character_start'.tr(),
-    onTap: () => router.go('/chat/$characterId'),
+    onTap: () async {
+      final open = router.routerDelegate.navigatorKey.currentContext;
+      if (open == null || await askNewChatPersona(open, characterId)) {
+        router.go('/chat/$characterId');
+      }
+    },
   );
 }

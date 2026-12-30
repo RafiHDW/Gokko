@@ -76,7 +76,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   static const Set<String> _desktopHiddenIds = {'glossary'};
 
   /// Cards the phone drops: its header has them, also while the drawer is up.
-  static const Set<String> _phoneHiddenIds = {'customize'};
+  static const Set<String> _phoneHiddenIds = {'customize', 'new-chat'};
 
   /// The catalog minus whatever the current layout hides. Composer pins still
   /// resolve against the full [_allItems], so a hidden card can stay pinned.

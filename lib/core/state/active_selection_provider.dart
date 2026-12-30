@@ -28,6 +28,12 @@ final presetConnectionsProvider = StateProvider<PresetConnections>((ref) {
   return const PresetConnections();
 });
 
+/// The saved selections and links, read once at startup. Wait for it before
+/// writing a link nobody asked for: written earlier, it would be the only one.
+final activeSelectionsLoadedProvider = FutureProvider<void>(
+  (ref) => loadActiveSelections(ref.read),
+);
+
 Future<void> loadActiveSelections(ReadProvider read) async {
   final prefs = await read(sharedPreferencesProvider.future);
   read(activePresetIdProvider.notifier).state = prefs.getString(

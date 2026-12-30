@@ -174,7 +174,7 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
           .finish(defaultPersonaName: 'onboarding_persona_default_name'.tr());
       final route = characterId == null
           ? '/characters'
-          : await resumeChatRoute(ref, characterId);
+          : await resumeChatRoute(ref, characterId) ?? '/chat/$characterId';
       if (!mounted) return;
       final router = GoRouter.maybeOf(context);
       Navigator.of(context).pop();

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../models/chat_message.dart';
 import '../models/persona.dart';
 import 'active_selection_provider.dart';
 import 'db_provider.dart';
@@ -80,9 +81,8 @@ bool hasPersonaBinding(
 }
 
 /// Makes [personaId] the persona the chat [key] speaks as, or, with no chat,
-/// the global one. A chat whose character or own binding overrides the global
-/// selection is rebound itself — setting only the global persona there changed
-/// nothing in the chat while the list showed the pick as active.
+/// the global one. A pick made in a chat stays in that chat: every chat keeps
+/// the persona it was last played as.
 Future<void> selectPersonaFor(
   WidgetRef ref,
   EffectivePersonaChatKey? key,
@@ -91,15 +91,51 @@ Future<void> selectPersonaFor(
   final personas = ref.read(personaListProvider).value ?? const <Persona>[];
   final connections = ref.read(personaConnectionsProvider);
   final sessionId = key?.sessionId;
-  if (key != null &&
-      sessionId != null &&
-      hasPersonaBinding(personas, connections, key)) {
-    // Deselecting drops the chat's own binding: the chat falls back to its
-    // character's binding, or to the global persona when there is none.
-    await setPersonaConnection(ref, 'chat', sessionId, personaId);
+  if (key == null || sessionId == null) {
+    await setActivePersona(ref, personaId);
     return;
   }
-  await setActivePersona(ref, personaId);
+  final globalId = ref.read(activePersonaIdProvider);
+  Persona? shown() => getEffectivePersona(
+    personas,
+    key.charId,
+    sessionId,
+    globalId,
+    ref.read(personaConnectionsProvider),
+  );
+  final before = shown();
+  final saved = setPersonaConnection(ref, 'chat', sessionId, personaId);
+  // The first one picked is also what other chats start with. Deselecting
+  // falls back to the character's persona or the global one; where that is the
+  // very one that was deselected, it goes too.
+  final changesGlobal = personaId != null
+      ? globalId == null
+      : before != null &&
+            before.id == shown()?.id &&
+            connections.character[key.charId] == null;
+  await Future.wait([
+    saved,
+    if (changesGlobal) setActivePersona(ref, personaId),
+  ]);
+}
+
+/// The persona a chat that has none of its own should keep: the one its last
+/// message was sent as. Null when it or its character already has one, or when
+/// that persona is gone.
+String? personaToRemember(
+  List<Persona> personas,
+  PersonaConnections connections,
+  EffectivePersonaChatKey key,
+  List<ChatMessage> messages,
+) {
+  if (key.sessionId == null || hasPersonaBinding(personas, connections, key)) {
+    return null;
+  }
+  final last = messages.reversed
+      .where((m) => m.role == 'user' && m.personaId != null)
+      .firstOrNull
+      ?.personaId;
+  return personas.any((p) => p.id == last) ? last : null;
 }
 
 final effectivePersonaForChatProvider =

@@ -123,6 +123,13 @@ class HistoryRow extends ConsumerWidget {
       toggle();
     }
 
+    /// A character's menu on its own row, a chat's on every other.
+    void menu() => unawaited(
+      group != null || entry.standaloneGroup
+          ? showHistoryGroupActions(context, ref, info)
+          : showChatSessionActions(context, ref, [info]),
+    );
+
     final cs = context.cs;
     final sub = group == null ? sessionTitle(info) : _groupTitle(group);
     if (pane) {
@@ -135,13 +142,7 @@ class HistoryRow extends ConsumerWidget {
         generating: generating,
         onTap: open,
         onLongPress: actions,
-        onMenu: selecting
-            ? null
-            : () => unawaited(
-                group != null || entry.standaloneGroup
-                    ? showHistoryGroupActions(context, ref, info)
-                    : showChatSessionActions(context, ref, [info]),
-              ),
+        onMenu: selecting ? null : menu,
         onSecondaryTap: group != null || selecting
             ? actions
             : () => unawaited(showChatSessionActions(context, ref, [info])),
@@ -159,8 +160,7 @@ class HistoryRow extends ConsumerWidget {
           unread: unread,
           generating: generating,
         );
-        final showGroupMenu =
-            entry.standaloneGroup && !selecting && onPick == null;
+        final showMenu = !selecting && onPick == null;
         return Semantics(
           button: true,
           selected: selected,
@@ -190,7 +190,7 @@ class HistoryRow extends ConsumerWidget {
                 ),
                 padding: EdgeInsetsDirectional.only(
                   start: entry.nested ? 24 : 13,
-                  end: showGroupMenu ? 0 : 16,
+                  end: showMenu ? 0 : 16,
                   top: 9,
                   bottom: 9,
                 ),
@@ -222,13 +222,12 @@ class HistoryRow extends ConsumerWidget {
                         dateWidth: box.maxWidth * .3,
                       ),
                     ),
-                    if (showGroupMenu)
+                    if (showMenu)
                       IconButton(
                         tooltip: MaterialLocalizations.of(
                           context,
                         ).moreButtonTooltip,
-                        onPressed: () =>
-                            showHistoryGroupActions(context, ref, info),
+                        onPressed: menu,
                         icon: Icon(
                           Icons.more_vert_rounded,
                           size: 19,

@@ -12,6 +12,7 @@ import '../../core/state/shared_prefs_provider.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/state/db_provider.dart';
 import 'initial_message_builder.dart';
+import 'services/new_chat_persona.dart';
 
 class ChatSessionService {
   final Ref _ref;
@@ -91,13 +92,16 @@ class ChatSessionService {
     final connections = _ref.read(personaConnectionsProvider);
     final character = await charRepo.getById(charId);
     final personas = await personaRepo.getAll();
-    final persona = getEffectivePersona(
-      personas,
-      charId,
-      null,
-      activePersonaId,
-      connections,
-    );
+    final picked = _pickedPersona(charId, personas);
+    final persona =
+        picked ??
+        getEffectivePersona(
+          personas,
+          charId,
+          null,
+          activePersonaId,
+          connections,
+        );
 
     final session = await _insertNewSession(
       charId: charId,
@@ -105,6 +109,7 @@ class ChatSessionService {
       persona: persona,
       stampUpdatedAt: false,
     );
+    _keepPersona(session.id, picked);
     updateCache(session);
     return session;
   }
@@ -229,21 +234,39 @@ class ChatSessionService {
     final connections = _ref.read(personaConnectionsProvider);
     final character = await charRepo.getById(charId);
     final personas = await personaRepo.getAll();
-    final persona = getEffectivePersona(
-      personas,
-      charId,
-      null,
-      activePersonaId,
-      connections,
-    );
+    final picked = _pickedPersona(charId, personas);
+    final persona =
+        picked ??
+        getEffectivePersona(
+          personas,
+          charId,
+          null,
+          activePersonaId,
+          connections,
+        );
     final session = await _insertNewSession(
       charId: charId,
       character: character,
       persona: persona,
       stampUpdatedAt: true,
     );
+    _keepPersona(session.id, picked);
     updateCache(session);
     return session;
+  }
+
+  /// The persona the user chose for the chat that is being made.
+  Persona? _pickedPersona(String charId, List<Persona> personas) {
+    final id = _ref.read(newChatPersonasProvider).take(charId);
+    return id == null ? null : personas.where((p) => p.id == id).firstOrNull;
+  }
+
+  /// Ids are used again once a character has no chats left, so a persona that
+  /// a deleted chat left behind is dropped here too.
+  void _keepPersona(String sessionId, Persona? picked) {
+    final left = _ref.read(personaConnectionsProvider).chat[sessionId];
+    if (left == picked?.id) return;
+    setPersonaConnectionRef(_ref, 'chat', sessionId, picked?.id);
   }
 
   Future<ChatSession> _insertNewSession({
