@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -174,6 +175,19 @@ class LibraryFixture {
       for (var j = 0; j < 4; j++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
+    }
+  }
+
+  /// Waits for work that takes real time, such as files and imports. A fixed
+  /// number of [settle]s is not enough on a busy machine. Gives up in the end,
+  /// so that the test's own expectation says what is missing.
+  Future<void> until(FutureOr<bool> Function() done) async {
+    for (var i = 0; i < 150; i++) {
+      if (await tester.runAsync(() async => done()) ?? false) return;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
     }
   }
 

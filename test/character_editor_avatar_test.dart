@@ -87,6 +87,11 @@ void main() {
           cards!.map((card) => card.avatarPath),
           save ? [avatar] : isEmpty,
         );
+        if (!save) {
+          await library.until(
+            () => !File(avatar).existsSync() && !File(thumb).existsSync(),
+          );
+        }
         expect(File(avatar).existsSync(), save);
         expect(File(thumb).existsSync(), save);
         expect(file.existsSync(), isTrue);
