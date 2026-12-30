@@ -89,7 +89,7 @@ void main() {
 
     for (final (label, screen) in [
       ('Setup', SetupScreen),
-      ('Settings', MenuScreen),
+      ('More', MenuScreen),
       ('Chats', ChatScreen),
     ]) {
       await app.tap(inNav(label));
@@ -243,7 +243,7 @@ void main() {
     t.view.physicalSize = const Size(780, 600);
     await app.settle();
     expect(t.takeException(), isNull);
-    expect(inNav('Settings').hitTestable(), findsOneWidget);
+    expect(inNav('More').hitTestable(), findsOneWidget);
     await app.finish();
   }, variant: _windows);
 

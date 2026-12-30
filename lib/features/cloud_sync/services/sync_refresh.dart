@@ -56,6 +56,7 @@ class SyncRefresh {
     _ref.invalidate(chatProvider, asReload: true);
     await _settings();
     _connections();
+    await _ref.read(characterRepoProvider).promoteMissingCovers();
     _ref.invalidate(charactersProvider);
     await _lorebooks();
     _personas();
@@ -78,6 +79,9 @@ class SyncRefresh {
       final colon = key.indexOf(':');
       if (colon < 0) continue;
       (ids[key.substring(0, colon)] ??= {}).add(key.substring(colon + 1));
+    }
+    if (ids.containsKey('character')) {
+      await _ref.read(characterRepoProvider).promoteMissingCovers();
     }
     if (ids['chat'] case final chats?) await _chats(chats);
     if (ids.containsKey('local_storage')) await _settings();

@@ -17,6 +17,7 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../catalog/third_party_providers_provider.dart';
+import '../duplicates/duplicates_note.dart';
 import 'character_actions.dart';
 import 'character_add_sheet.dart';
 import 'character_detail_launcher.dart';
@@ -452,6 +453,8 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
                   _buildTopBarSpace(context),
                   _buildTabRow(context, tabs, tab),
                   Divider(height: 1, color: context.cs.outlineVariant),
+                  if (tab.isAll && !selecting && _search.isEmpty)
+                    const DuplicatesNote(padding: EdgeInsets.only(top: 8)),
                   Expanded(
                     child: NotificationListener<ScrollNotification>(
                       onNotification: _onScrollNotification,

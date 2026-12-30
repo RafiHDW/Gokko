@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../models/character.dart';
 import 'character_import_persistence_coordinator.dart';
 import 'character_import_write_buffer.dart';
 import 'character_importer.dart';
@@ -62,6 +63,9 @@ class CharacterBulkImportReport {
   final int imported;
   final int failed;
 
+  /// Cards left out because `accept` turned them down.
+  final int skipped;
+
   /// The last character that was added: *the* character of an import of one.
   final String? lastImportedId;
 
@@ -74,6 +78,7 @@ class CharacterBulkImportReport {
   const CharacterBulkImportReport({
     required this.imported,
     required this.failed,
+    this.skipped = 0,
     this.lastImportedId,
     this.lastError,
     this.cancelled = false,
@@ -106,13 +111,16 @@ class CharacterBulkImportService {
 
   static Future<void> _tick() => Future<void>.delayed(Duration.zero);
 
+  /// [accept] sees each card before it is saved, and can turn it down.
   Future<CharacterBulkImportReport> run(
     List<CharacterImportSource> sources, {
+    Future<bool> Function(Character card)? accept,
     void Function(CharacterBulkImportProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
     var imported = 0;
     var failed = 0;
+    var skipped = 0;
     var cancelled = false;
     String? lastImportedId;
     String? lastError;
@@ -139,6 +147,10 @@ class CharacterBulkImportService {
 
       try {
         final result = await _read(source);
+        if (accept != null && !await accept(result.character)) {
+          skipped++;
+          continue;
+        }
         final persisted = await _persistence.persist(result);
         if (persisted case CharacterImportPersistenceFailure()) {
           persisted.rethrowError();
@@ -171,6 +183,7 @@ class CharacterBulkImportService {
     return CharacterBulkImportReport(
       imported: imported,
       failed: failed,
+      skipped: skipped,
       lastImportedId: lastImportedId,
       lastError: lastError,
       cancelled: cancelled,

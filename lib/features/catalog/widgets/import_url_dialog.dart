@@ -9,10 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/models/character.dart';
 import '../../../core/services/character_import_persistence_coordinator.dart';
 import '../../../core/services/character_importer.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/state/db_provider.dart';
+import '../../../core/state/library_picture_cleanup_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_expansion_tile.dart';
@@ -20,6 +22,7 @@ import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../character_list/character_import_persistence_provider.dart';
+import '../../duplicates/known_card_sheet.dart';
 import '../../settings/app_settings_provider.dart';
 import '../catalog_models.dart';
 import '../catalog_provider.dart';
@@ -250,13 +253,13 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       }
 
       if (mounted) {
-        final notifier = ref.read(catalogProvider.notifier);
-        final downloaded = DownloadedCharacter(
-          charData: result.charData!,
-          avatarUrl: result.avatarUrl,
+        await _importDownloaded(
+          DownloadedCharacter(
+            charData: result.charData!,
+            avatarUrl: result.avatarUrl,
+          ),
+          sourceUrl: url,
         );
-        final id = await notifier.importCharacter(downloaded, sourceUrl: url);
-        _finished(result.charData!.name, id);
       }
     } catch (e) {
       if (mounted) {
@@ -312,10 +315,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
           .read(saucepanExtractorProvider)
           .extractCompanion(url);
       if (!mounted) return;
-      final id = await ref
-          .read(catalogProvider.notifier)
-          .importCharacter(result.character, sourceUrl: url);
-      _finished(result.character.charData.name, id);
+      await _importDownloaded(result.character, sourceUrl: url);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -474,6 +474,16 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
   /// not be saved is not worth an error: the character is in the library, and
   /// importing the link again would add a second one.
   Future<void> _persistImported(CharacterImportResult result) async {
+    // Read now: the dialog may be gone once the question is answered.
+    final pictures = ref.read(libraryPictureCleanupProvider.future);
+    final choice = await _choose(result.character);
+    if (choice == null) {
+      // Reading the file has saved its picture already.
+      await (await pictures).afterDeletion(
+        avatars: [result.character.avatarPath],
+      );
+      return;
+    }
     final persisted = await ref
         .read(characterImportPersistenceCoordinatorProvider)
         .persist(result);
@@ -482,7 +492,36 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     ) when stage != CharacterImportPersistenceStage.gallery) {
       persisted.rethrowError();
     }
+    if (mounted) await choice.imported(ref, result.character.id);
     _finished(result.character.name, result.character.id);
+  }
+
+  /// Asks about a card that is in the library already. Null when it is not to
+  /// be imported; the dialog is then back at the link, or gone to that card.
+  Future<ImportChoice?> _choose(Character card) async {
+    final choice = await chooseImport(context, ref, card);
+    if (choice.import) return choice;
+    if (!mounted) return null;
+    if (choice.openId == null || !widget.openImported) {
+      setState(() => _loading = false);
+      return null;
+    }
+    final router = GoRouter.of(context);
+    Navigator.pop(context);
+    router.go('/characters?open=${choice.openId}');
+    return null;
+  }
+
+  Future<void> _importDownloaded(
+    DownloadedCharacter downloaded, {
+    String? sourceUrl,
+  }) async {
+    final notifier = ref.read(catalogProvider.notifier);
+    final choice = await _choose(notifier.cardOf(downloaded));
+    if (choice == null) return;
+    final id = await notifier.importCharacter(downloaded, sourceUrl: sourceUrl);
+    if (mounted) await choice.imported(ref, id);
+    _finished(downloaded.charData.name, id);
   }
 
   void _finished(String name, String characterId) {
@@ -505,18 +544,13 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     CharacterData data, {
     String? avatarUrl,
     List<int>? avatarBytes,
-  }) async {
-    final id = await ref
-        .read(catalogProvider.notifier)
-        .importCharacter(
-          DownloadedCharacter(
-            charData: data,
-            avatarUrl: avatarUrl,
-            avatarBytes: avatarBytes,
-          ),
-        );
-    _finished(data.name, id);
-  }
+  }) => _importDownloaded(
+    DownloadedCharacter(
+      charData: data,
+      avatarUrl: avatarUrl,
+      avatarBytes: avatarBytes,
+    ),
+  );
 
   /// Maps a Character Card V2 `data` block onto [CharacterData].
   CharacterData _characterDataFromV2(Map<String, dynamic> data) {

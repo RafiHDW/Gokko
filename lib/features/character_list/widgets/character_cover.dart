@@ -88,14 +88,17 @@ class _CoverFallback extends StatelessWidget {
       color: fill,
       child: Align(
         alignment: const Alignment(0, -0.2),
-        child: Text(
-          // By grapheme, so an emoji or an accented letter stays whole.
-          name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-          style: TextStyle(
-            fontSize: 56,
-            fontWeight: FontWeight.w500,
-            color: (onDark ? Colors.white : Colors.black).withValues(
-              alpha: 0.7,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Text(
+            // By grapheme, so an emoji or an accented letter stays whole.
+            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+            style: TextStyle(
+              // Smaller on the small cover of a row, where 56 is cut off.
+              fontSize: math.min(56, constraints.maxHeight * 0.4),
+              fontWeight: FontWeight.w500,
+              color: (onDark ? Colors.white : Colors.black).withValues(
+                alpha: 0.7,
+              ),
             ),
           ),
         ),

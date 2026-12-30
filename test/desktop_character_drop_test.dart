@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
+import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/services/character_bulk_import_service.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/features/catalog/third_party_providers_provider.dart';
@@ -142,6 +143,7 @@ class _RecordingImporter extends Fake implements CharacterBulkImportService {
   @override
   Future<CharacterBulkImportReport> run(
     List<CharacterImportSource> sources, {
+    Future<bool> Function(Character card)? accept,
     void Function(CharacterBulkImportProgress)? onProgress,
     bool Function()? isCancelled,
   }) async {

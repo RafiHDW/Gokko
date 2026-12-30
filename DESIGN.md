@@ -220,7 +220,7 @@ is held sideways; phones, and tablets held upright, have the phone layout.
 | | Phone | Desktop |
 |---|---|---|
 | Navigation | Bottom bar, five tabs | Sidebar on the left, full height |
-| Chats, Setup, Settings | A list, then its page | The list stays, the open item beside it |
+| Chats, Setup, More | A list, then its page | The list stays, the open item beside it |
 | Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar replaces the list controls |
 | Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |

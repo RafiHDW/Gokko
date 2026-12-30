@@ -1,0 +1,55 @@
+--- a/custom_platform_view/custom_platform_view.cc
++++ b/custom_platform_view/custom_platform_view.cc
+@@ -200,7 +200,17 @@ namespace flutter_inappwebview_plugin
+   {
+     debugLog("dealloc CustomPlatformView");
+     event_sink_ = nullptr;
+-    texture_registrar_->UnregisterTexture(texture_id_, nullptr);
++
++    // The raster thread can be inside the texture's callback right now, or
++    // enter it once more before it hears that the texture is gone. Close()
++    // waits for a running copy and makes a later one return without a frame;
++    // the objects behind the callback live until the engine is done with them.
++    texture_bridge_->Close();
++    std::shared_ptr<TextureBridge> bridge = std::move(texture_bridge_);
++    std::shared_ptr<flutter::TextureVariant> texture =
++      std::move(flutter_texture_);
++    texture_registrar_->UnregisterTexture(texture_id_,
++      [bridge, texture]() {});
+   }
+ 
+   void CustomPlatformView::RegisterEventHandlers()
+--- a/custom_platform_view/texture_bridge.cc
++++ b/custom_platform_view/texture_bridge.cc
+@@ -96,6 +96,18 @@ namespace flutter_inappwebview_plugin
+     StopInternal();
+   }
+ 
++  void TextureBridge::Close()
++  {
++    const std::lock_guard<std::mutex> lock(mutex_);
++    StopInternal();
++    frame_available_ = nullptr;
++    frame_pool_ = nullptr;
++    if (capture_item_) {
++      capture_item_->remove_Closed(on_closed_token_);
++      capture_item_ = nullptr;
++    }
++  }
++
+   void TextureBridge::StopInternal()
+   {
+     if (is_running_) {
+--- a/custom_platform_view/texture_bridge.h
++++ b/custom_platform_view/texture_bridge.h
+@@ -31,6 +31,10 @@ namespace flutter_inappwebview_plugin
+     bool Start();
+     void Stop();
+ 
++    // Stops for good and lets go of everything tied to the web view. The
++    // object itself can then be freed later, and on another thread.
++    void Close();
++
+     void SetOnFrameAvailable(FrameAvailableCallback callback)
+     {
+       frame_available_ = std::move(callback);

@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/models/character.dart';
 import '../../../core/utils/error_format.dart';
@@ -11,6 +12,7 @@ import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../../character_list/character_detail_screen.dart';
 import '../../character_list/widgets/library_message.dart';
+import '../../duplicates/known_card_sheet.dart';
 import '../../settings/app_settings_provider.dart';
 import '../catalog_models.dart';
 import '../catalog_provider.dart';
@@ -387,9 +389,13 @@ class _CatalogDetailLauncherState
     }
 
     try {
+      final withLorebooks =
+          mode.importsLorebooks && lorebookArgs != null && _hasAnyLorebooks;
       final imported = _importCharacter(
         downloaded,
         skipExtraction: skipExtraction,
+        // The capture sheet is over the preview by then.
+        askFirst: !withLorebooks,
         onPhase: onPhase,
       );
       // Character + lorebooks: the capture sheet goes up straight away, over
@@ -397,13 +403,14 @@ class _CatalogDetailLauncherState
       // sheet offers the lorebook options — including what to send to make the
       // closed entries fire — with the books scoped to the imported character.
       // The preview closes once the user is done with the sheet.
-      if (mode.importsLorebooks && lorebookArgs != null && _hasAnyLorebooks) {
+      if (withLorebooks) {
         await showJanitorLorebookCaptureSheet(
           context,
           args: lorebookArgs,
           pendingCharacter: JanitorPendingCharacter(
             phase: phase,
-            result: imported,
+            // Never declined: nothing was asked.
+            result: imported.then((result) => result!),
           ),
         );
       }
@@ -411,6 +418,7 @@ class _CatalogDetailLauncherState
       // until it is done.
       final result = await imported;
       if (!mounted) return;
+      if (result == null) return setState(() => _importing = false);
       Navigator.of(context, rootNavigator: true).pop(result.characterId);
     } catch (e) {
       if (!mounted) return;
@@ -453,9 +461,13 @@ class _CatalogDetailLauncherState
   /// "Character + lorebooks" every book — public, private or scripted — goes
   /// through the capture sheet, so it is the single place they are saved from
   /// and nothing lands in the library twice.
-  Future<JanitorImportedCharacter> _importCharacter(
+  ///
+  /// With [askFirst] a card that is in the library already is asked about.
+  /// Null when it is not to be imported again.
+  Future<JanitorImportedCharacter?> _importCharacter(
     DownloadedCharacter downloaded, {
     required bool skipExtraction,
+    required bool askFirst,
     required void Function(String) onPhase,
   }) async {
     if (_useLocalExtraction && !skipExtraction && !_refusalAcknowledged) {
@@ -464,6 +476,8 @@ class _CatalogDetailLauncherState
         _sourceUrl() ?? widget.item.id,
         onPhase: onPhase,
       );
+      final choice = askFirst ? await _choose(result.character) : null;
+      if (askFirst && choice == null) return null;
       final commit = await extractor.commit(
         result,
         rebuildLorebook: false,
@@ -471,6 +485,7 @@ class _CatalogDetailLauncherState
         janitorMeta: _janitorMeta,
         onPhase: onPhase,
       );
+      if (mounted) await choice?.imported(ref, commit.glazeCharacterId);
       // The capture is handed on so the sheet can offer its entries instead of
       // making a second capture mandatory.
       return JanitorImportedCharacter(
@@ -478,6 +493,8 @@ class _CatalogDetailLauncherState
         extraction: result,
       );
     }
+    final choice = askFirst ? await _choose(downloaded) : null;
+    if (askFirst && choice == null) return null;
     final id = await ref
         .read(catalogProvider.notifier)
         .importCharacter(
@@ -486,7 +503,22 @@ class _CatalogDetailLauncherState
           attachLorebooks: false,
           janitorMeta: _janitorMeta,
         );
+    if (mounted) await choice?.imported(ref, id);
     return JanitorImportedCharacter(characterId: id);
+  }
+
+  /// Asks about a card that is in the library already. Null when it is not to
+  /// be imported; the preview has then made way for that card, if asked to.
+  Future<ImportChoice?> _choose(DownloadedCharacter downloaded) async {
+    if (!mounted) return null;
+    final card = ref.read(catalogProvider.notifier).cardOf(downloaded);
+    final choice = await chooseImport(context, ref, card);
+    if (choice.import) return choice;
+    if (!mounted || choice.openId == null) return null;
+    final router = GoRouter.of(context);
+    Navigator.of(context, rootNavigator: true).pop();
+    router.go('/characters?open=${choice.openId}');
+    return null;
   }
 
   /// Whether [mode] would run the local JanitorAI capture — the step a refusal

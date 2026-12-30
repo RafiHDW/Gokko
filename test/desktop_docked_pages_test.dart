@@ -371,7 +371,7 @@ void main() {
   testWidgets('every Settings page opens and none keeps a window', (t) async {
     final app = await workspaceApp(t, characters: 1);
     await app.open(size: const Size(1440, 1200), desktop: true);
-    await app.tap(find.text('Settings').first);
+    await app.tap(find.text('More').first);
     for (final label in [
       'Personas',
       'Lorebooks',

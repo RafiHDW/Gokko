@@ -68,6 +68,21 @@ class LorebookRepo implements SyncLorebookStore {
     return next;
   });
 
+  /// Leaves [keep] of several copies. It is switched on for every chat when one
+  /// of the copies was.
+  Future<void> combineCopies(String keep, Set<String> extras) =>
+      _db.transaction(() async {
+        final rows = await (_db.select(
+          _db.lorebooks,
+        )..where((t) => t.lorebookId.isIn({keep, ...extras}))).get();
+        // Without the copy that stays there is nothing to combine into.
+        if (!rows.any((row) => row.lorebookId == keep)) return;
+        if (rows.any((row) => row.enabled)) await setEnabled(keep, true);
+        await (_db.delete(
+          _db.lorebooks,
+        )..where((t) => t.lorebookId.isIn(extras.difference({keep})))).go();
+      });
+
   @override
   Future<void> delete(String id) async {
     await (_db.delete(

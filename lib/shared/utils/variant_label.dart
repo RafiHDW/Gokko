@@ -2,15 +2,20 @@ import 'package:easy_localization/easy_localization.dart';
 
 import '../../core/models/character.dart';
 
-/// Display label for one variation: its name, or "Original" for the unnamed row
-/// the variation group grew out of.
+/// Display label for one variation: its name, "Original" for the unnamed row
+/// the variation group grew out of, or its number for another unnamed one: a
+/// character that was combined with this one.
 ///
 /// Shared so every variation picker — the variations sheet, the detail screen's
 /// "which variation" prompt, the chat list's new-session prompt — names the same
 /// row identically.
 String variantLabel(Character variant) {
   final name = variant.variantName?.trim();
-  return (name != null && name.isNotEmpty) ? name : 'variation_original'.tr();
+  if (name != null && name.isNotEmpty) return name;
+  if (variant.variantOrder == 0) return 'variation_original'.tr();
+  return 'variation_default_name'.tr(
+    namedArgs: {'n': '${variant.variantOrder + 1}'},
+  );
 }
 
 /// Secondary line under [variantLabel] in a variation picker: how many chats the

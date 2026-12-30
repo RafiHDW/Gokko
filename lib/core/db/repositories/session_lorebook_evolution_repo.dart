@@ -40,6 +40,19 @@ class SessionLorebookEvolutionRepo {
 
   final AppDatabase db;
 
+  /// Lorebooks at least one chat has its own changes to, now or in its history.
+  Future<Set<String>> getChangedLorebookIds() async {
+    final current = db.sessionLorebookEvolutionRows.lorebookId;
+    final rows = await (db.selectOnly(
+      db.sessionLorebookEvolutionRows,
+      distinct: true,
+    )..addColumns([current])).get();
+    return {
+      for (final row in rows) row.read(current)!,
+      ...await SessionLorebookRevisionRepo(db).getChangedLorebookIds(),
+    };
+  }
+
   Future<List<Lorebook>> applyOverlays({
     required String sessionId,
     required List<Lorebook> lorebooks,

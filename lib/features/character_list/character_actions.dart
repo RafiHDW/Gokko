@@ -11,6 +11,7 @@ import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../duplicates/library_duplicates_provider.dart';
 import 'character_editor_screen.dart';
 import 'character_selection_provider.dart';
 import 'character_update_from_file_helper.dart';
@@ -338,6 +339,15 @@ void showVariationActions(
         run: () => notifier.addVariant(variation, ''),
         hint: 'variation_duplicate_hint'.tr(),
       ),
+      // The one the others grew out of has nothing to leave.
+      if (variation.id != characterGroupId(variation))
+        menuAction(
+          context,
+          icon: Icons.call_split_rounded,
+          label: 'variation_separate'.tr(),
+          run: () => separateVariation(ref, variation),
+          hint: 'variation_separate_hint'.tr(),
+        ),
       menuAction(
         context,
         icon: Icons.favorite_rounded,

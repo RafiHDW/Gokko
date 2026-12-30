@@ -14,6 +14,7 @@ import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
+import '../../duplicates/duplicates_note.dart';
 import '../services/auto_sync.dart';
 import '../services/sync_conflict.dart';
 import '../services/sync_controller.dart';
@@ -160,6 +161,7 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
             onResolveAll: _resolveAllConflicts,
           ),
         if (copies.isNotEmpty) SyncCopiesNote(names: copies),
+        const DuplicatesNote(padding: EdgeInsets.only(top: 16)),
         const SizedBox(height: 20),
         MenuGroup(
           items: [

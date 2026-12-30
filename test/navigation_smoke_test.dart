@@ -375,12 +375,9 @@ void main() {
         const labels = ['Characters', 'Setup', 'Chats', 'Browse', 'More'];
         final chrome = find.byType(desktop ? DesktopSideNav : GlassNavBar);
         expect(chrome, findsOneWidget);
-        // The sidebar names More for what it opens beside itself.
         Finder tab(int index) => desktop
             ? find.byWidgetPredicate(
-                (w) =>
-                    w is SideNavItem &&
-                    w.label == (index == 4 ? 'Settings' : labels[index]),
+                (w) => w is SideNavItem && w.label == labels[index],
               )
             : find
                   .descendant(of: chrome, matching: find.byType(NavTabButton))
@@ -420,7 +417,7 @@ void main() {
                   : tab(index),
             ),
             isSemantics(
-              label: desktop && index == 4 ? 'Settings' : labels[index],
+              label: labels[index],
               isButton: true,
               isSelected: true,
               hasTapAction: true,
