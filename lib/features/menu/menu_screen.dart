@@ -69,10 +69,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
   int get headerBranchIndex => kSettingsBranchIndex;
 
   @override
-  ShellHeaderConfig buildShellHeader() => ShellHeaderConfig(
-    flat: true,
-    title: (_isListPane ? 'title_settings' : 'tab_more').tr(),
-  );
+  ShellHeaderConfig buildShellHeader() =>
+      ShellHeaderConfig(flat: true, title: 'tab_more'.tr());
 
   /// On desktop this page is the list column, and what it opens is docked beside
   /// it.

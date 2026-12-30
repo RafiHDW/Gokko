@@ -232,16 +232,17 @@ void main() {
     await app.finish();
   });
 
-  testWidgets('a double tap imports once, importing again keeps both', (
+  testWidgets('a double tap imports once, importing again asks first', (
     tester,
   ) async {
     final app = await open(tester);
-    Future<void> import() async {
+    Future<void> import({String? answer}) async {
       await app.tap(card(1));
       final button = find.text('Import to library');
       await tester.tap(button);
       await tester.tap(button, warnIfMissed: false);
       await app.settle();
+      if (answer != null) await app.tap(find.text(answer));
       await app.settle();
       if (find.byType(CharacterDetailScreen).evaluate().isNotEmpty) {
         await app.back();
@@ -252,7 +253,11 @@ void main() {
     expect(await app.library(), hasLength(1));
     app.container.read(routerProvider).go('/browse');
     await app.settle();
-    await import();
+    await import(answer: 'Open existing');
+    expect(await app.library(), hasLength(1));
+    app.container.read(routerProvider).go('/browse');
+    await app.settle();
+    await import(answer: 'Import anyway');
     final library = await app.library();
     expect(library.map((c) => c.name), ['Ilse', 'Ilse']);
     expect(library.map((c) => c.id).toSet(), hasLength(2));

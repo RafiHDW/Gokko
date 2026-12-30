@@ -215,6 +215,88 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     }
   }
 
+  /// Links every book of character [from] to the characters [to] as well.
+  Future<void> copyCharacterLinks(String from, Set<String> to) async {
+    final current = ref.read(lorebookActivationsProvider);
+    final books = {
+      ...?current.character[from],
+      for (final book
+          in await ref
+              .read(lorebookRepoProvider)
+              .getByScopeAndTarget('character', from))
+        book.id,
+    };
+    if (books.isEmpty) return;
+    await _saveActivations(
+      current.copyWith(
+        character: {
+          ...current.character,
+          for (final id in {from, ...to})
+            id: {...?current.character[id], ...books}.toList(),
+        },
+      ),
+    );
+  }
+
+  /// Leaves [keep] of several copies of a book, in every place one of them was
+  /// used: characters, chats and folders.
+  Future<void> combineCopies(String keep, Set<String> extras) async {
+    final repo = ref.read(lorebookRepoProvider);
+    final current = ref.read(lorebookActivationsProvider);
+    final character = {...current.character};
+    final chat = {...current.chat};
+    // A book names one of its links itself, and the map can be without it.
+    for (final id in {keep, ...extras}) {
+      final book = await repo.getById(id);
+      final target = book?.activationTargetId;
+      if (book == null || target == null) continue;
+      final links = switch (book.activationScope) {
+        'character' => character,
+        'chat' => chat,
+        _ => null,
+      };
+      if (links == null) continue;
+      links[target] = {...?links[target], id}.toList();
+    }
+    Map<String, List<String>> moved(Map<String, List<String>> links) => {
+      for (final MapEntry(:key, :value) in links.entries)
+        key: {for (final id in value) extras.contains(id) ? keep : id}.toList(),
+    };
+    final updated = LorebookActivations(
+      character: moved(character),
+      chat: moved(chat),
+    );
+
+    // The links first: stopped halfway, no chat is without its book.
+    final linked = [
+      ...updated.character.values,
+      ...updated.chat.values,
+    ].any((books) => books.contains(keep));
+    if (linked) {
+      await setConnections(keep, updated, scope: 'character');
+    } else {
+      await _saveActivations(updated);
+    }
+    final folders = ref.read(folderRepoProvider);
+    for (final id in extras) {
+      await folders.copyMemberships(FolderDomain.lorebook, from: id, to: keep);
+    }
+    await repo.combineCopies(keep, extras);
+    for (final id in extras) {
+      await folders.deleteMembersForMember(FolderDomain.lorebook, id);
+      await ref.read(embeddingRepoProvider).deleteBySourceId(id);
+    }
+    ref.invalidateSelf();
+  }
+
+  Future<void> _saveActivations(LorebookActivations updated) async {
+    ref.read(lorebookActivationsProvider.notifier).state = updated;
+    await saveLorebookActivations(
+      updated,
+      ref.read(sharedPreferencesProvider).value,
+    );
+  }
+
   /// Stops using book [id] with [character], whichever of its ids the link is
   /// stored under.
   Future<void> unlinkFromCharacter(String id, Character character) {

@@ -128,6 +128,28 @@ class FolderRepo {
         .go();
   }
 
+  /// Puts [to] in every folder of [domain] that holds [from].
+  Future<void> copyMemberships(
+    FolderDomain domain, {
+    required String from,
+    required String to,
+  }) => _db.transaction(() async {
+    final folders =
+        await (_db.select(_db.folderMembers).join([
+              innerJoin(
+                _db.folders,
+                _db.folders.folderId.equalsExp(_db.folderMembers.folderId),
+              ),
+            ])..where(
+              _db.folders.domain.equals(domain.wireName) &
+                  _db.folderMembers.memberId.equals(from),
+            ))
+            .get();
+    for (final row in folders) {
+      await addMember(row.readTable(_db.folderMembers).folderId, to);
+    }
+  });
+
   /// Drops every membership row for one member across [domain]. Called when the
   /// member itself is deleted so folders don't keep dangling members.
   Future<void> deleteMembersForMember(

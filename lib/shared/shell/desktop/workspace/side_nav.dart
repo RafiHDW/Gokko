@@ -132,10 +132,8 @@ class DesktopSideNav extends ConsumerWidget {
                 item(
                   icon: syncFailed
                       ? Icons.sync_problem_rounded
-                      : currentIndex == kSettingsBranchIndex
-                      ? Icons.settings
-                      : Icons.settings_outlined,
-                  label: 'title_settings'.tr(),
+                      : Icons.more_horiz,
+                  label: 'tab_more'.tr(),
                   selected: currentIndex == kSettingsBranchIndex,
                   fold: t,
                   onTap: () => select(kSettingsBranchIndex),

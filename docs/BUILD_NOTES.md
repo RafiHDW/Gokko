@@ -55,7 +55,17 @@ For a dedicated build on an affected PC, set the CMake option
 The PixelBuffer build applies `windows/webview_capture_frames.patch` to a
 build-local copy of the plugin. It keeps each Windows capture frame checked
 out through the raster thread's readback, so scrolling cannot overwrite a
-frame during the copy. Check the patch when updating the Windows plugin.
+frame during the copy.
+
+`windows/webview_texture_lifetime.patch` goes on top of it. The plugin freed a
+closed web view's texture while the engine's raster thread could still be in
+its callback, and passed no callback to `UnregisterTexture`. Gokko then closed
+without a word shortly after a chat or the window was closed. Windows' event
+log shows `0xc0000409` in `flutter_windows.dll` (its `abort`) or `0xc0000005`
+in the graphics driver. The patch stops the capture first and frees the
+texture once the engine says it is done with it.
+
+Check both patches when updating the Windows plugin.
 
 ## MSVC 14.51+ rejects `<experimental/coroutine>`
 

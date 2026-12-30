@@ -367,7 +367,7 @@ lib/
 │   │       ├── app_title_bar.dart    # Window buttons over the layout (Windows, custom title bar)
 │   │       ├── desktop_window_chrome.dart    # Frame of the centred dialogs
 │   │       └── workspace/
-│   │           ├── side_nav*.dart    # Left sidebar: tabs, Settings
+│   │           ├── side_nav*.dart    # Left sidebar: tabs, More
 │   │           ├── workspace_sizes.dart      # How the columns and the text grow with the window
 │   │           ├── workspace_main.dart       # The page under its one header, and what is docked by it
 │   │           ├── column_motion.dart, side_pane_motion.dart, out_of_sight.dart  # How columns slide, pages fade in

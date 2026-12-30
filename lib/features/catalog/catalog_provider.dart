@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/models/character.dart';
 import '../../../core/services/character_book_converter.dart';
 import '../../../core/services/character_importer.dart';
 import '../../../core/state/character_provider.dart';
@@ -507,6 +508,12 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
 
   bool cameWithoutPicture(String characterId) =>
       _withoutPicture.contains(characterId);
+
+  /// The card [downloaded] would be in the library, without saving it.
+  Character cardOf(DownloadedCharacter downloaded) =>
+      CharacterImporter.parseCardData(
+        downloaded.charData.toCardData(),
+      ).character;
 
   Future<String> importCharacter(
     DownloadedCharacter downloaded, {

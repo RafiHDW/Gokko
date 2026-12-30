@@ -9,6 +9,15 @@ class SessionLorebookRevisionRepo {
 
   final AppDatabase db;
 
+  Future<Set<String>> getChangedLorebookIds() async {
+    final book = db.sessionLorebookRevisionRows.lorebookId;
+    final rows = await (db.selectOnly(
+      db.sessionLorebookRevisionRows,
+      distinct: true,
+    )..addColumns([book])).get();
+    return {for (final row in rows) row.read(book)!};
+  }
+
   Future<List<SessionLorebookRevisionRow>> getForSession(String sessionId) =>
       (db.select(db.sessionLorebookRevisionRows)
             ..where((row) => row.chatSessionId.equals(sessionId))

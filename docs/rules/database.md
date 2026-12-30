@@ -537,6 +537,27 @@ A new table that holds settings needs nothing: "To share" backups filter every
 table by default. Add a table to `BackupSecrets.contentTables` only when it holds
 what the user wrote or generated.
 
+## Copies of one card
+
+Importing a card gives it a new id, and cloud sync matches by id only. The same
+card imported on two devices is therefore there twice after a sync.
+`findLibraryDuplicates` (`lib/core/services/library_duplicates.dart`) finds the
+copies, and the user decides on the Duplicates page.
+
+- Only exact copies count: all card text, and for a lorebook its entries and
+  settings. Pictures, favorites and folders do not.
+- The copy that stays is picked from the content alone, so that two devices that
+  both combine before they sync end up with the same result.
+- Combining characters only joins their variation groups
+  (`CharacterRepo.joinGroups`). No chat is moved and no card is deleted.
+  `separateVariant` undoes it.
+- A lorebook copy is deleted only while an identical one stays, and never one
+  that a chat has changed (`getChangedLorebookIds`).
+- `LibraryCombiner` looks again right before it writes. A card that was edited
+  since the page was shown is left alone.
+- Two devices can join and delete at the same time and leave a group without its
+  first card. `promoteMissingCovers` gives it one after every pull.
+
 ## Lorebook entries this build cannot read
 
 `LorebookRepo` parses entries one by one and keeps the unreadable ones as raw

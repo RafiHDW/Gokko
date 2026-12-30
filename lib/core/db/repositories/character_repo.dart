@@ -494,6 +494,80 @@ class CharacterRepo implements SyncCharacterStore {
         .write(CharactersCompanion(variantGroupId: Value(charId)));
   }
 
+  /// Makes every character of the groups [from] a variation of [into], after
+  /// the ones it has. Only their place in the library changes: the cards keep
+  /// their ids, and with them their chats.
+  Future<void> joinGroups(String into, List<String> from) =>
+      _db.transaction(() async {
+        await normalizeGroupId(into);
+        var order = await nextVariantOrder(into);
+        // The card the others were to join is gone.
+        if (order == 0) return;
+        for (final groupId in from) {
+          if (groupId == into) continue;
+          for (final member in await getVariants(groupId)) {
+            await (_db.update(
+              _db.characters,
+            )..where((t) => t.charId.equals(member.id))).write(
+              CharactersCompanion(
+                variantGroupId: Value(into),
+                variantOrder: Value(order++),
+              ),
+            );
+          }
+        }
+      });
+
+  /// Takes one variation out of its group, as a character of its own. Returns
+  /// the group it left, or null when it cannot: the group is named after the
+  /// variation it grew out of, so that one stays.
+  Future<String?> separateVariant(String charId) => _db.transaction(() async {
+    final card = await getById(charId);
+    if (card == null) return null;
+    final groupId = characterGroupId(card);
+    if (groupId == charId) return null;
+    await (_db.update(
+      _db.characters,
+    )..where((t) => t.charId.equals(charId))).write(
+      CharactersCompanion(
+        variantGroupId: Value(charId),
+        variantOrder: const Value(0),
+      ),
+    );
+    await promoteMissingCovers();
+    return groupId;
+  });
+
+  /// Gives every group without a first variation one. The library lists only
+  /// those, so without it the whole group is out of sight. Two devices that
+  /// grouped the same characters differently can leave one behind.
+  Future<void> promoteMissingCovers() => _db.transaction(() async {
+    final query = _db.selectOnly(_db.characters)
+      ..addColumns([
+        _db.characters.charId,
+        _db.characters.variantGroupId,
+        _db.characters.variantOrder,
+      ])
+      ..orderBy([
+        OrderingTerm.asc(_db.characters.variantOrder),
+        OrderingTerm.asc(_db.characters.charId),
+      ]);
+    final first = <String, (String, int)>{};
+    for (final row in await query.get()) {
+      final id = row.read(_db.characters.charId)!;
+      final group = row.read(_db.characters.variantGroupId) ?? '';
+      first.putIfAbsent(
+        group.isEmpty ? id : group,
+        () => (id, row.read(_db.characters.variantOrder) ?? 0),
+      );
+    }
+    for (final (id, order) in first.values) {
+      if (order == 0) continue;
+      await (_db.update(_db.characters)..where((t) => t.charId.equals(id)))
+          .write(const CharactersCompanion(variantOrder: Value(0)));
+    }
+  });
+
   Future<void> renameVariant(String charId, String? name) async {
     final trimmed = name?.trim();
     await (_db.update(

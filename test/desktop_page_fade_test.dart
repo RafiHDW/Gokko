@@ -68,7 +68,7 @@ void main() {
   }
 
   for (final (tab, next) in [
-    ('Settings', find.byType(MenuScreen, skipOffstage: false)),
+    ('More', find.byType(MenuScreen, skipOffstage: false)),
     ('Characters', find.byType(CharacterListScreen, skipOffstage: false)),
   ]) {
     testWidgets('leaving a chat for $tab fades it out where it stood', (
@@ -112,7 +112,7 @@ void main() {
   testWidgets('a chat fades in at its own size', (t) async {
     final app = await openChat(t);
     final place = t.getRect(chat);
-    await app.tap(inNav('Settings'));
+    await app.tap(inNav('More'));
     expect(chat, findsNothing);
     final settings = find.byType(MenuScreen, skipOffstage: false);
     final settingsPlace = t.getRect(settings);

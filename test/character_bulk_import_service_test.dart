@@ -245,4 +245,21 @@ void main() {
       ]);
     });
   });
+
+  test('a card that is turned down is not saved', () async {
+    final service = serviceWith(writes.buffer());
+    final seen = <String>[];
+
+    final report = await service.run(
+      [_source('Keep'), _source('Known')],
+      accept: (card) async {
+        seen.add(card.name);
+        return card.name != 'Known';
+      },
+    );
+
+    expect(seen, ['Keep', 'Known']);
+    expect(writes.characters, ['Keep']);
+    expect((report.imported, report.skipped, report.failed), (1, 1, 0));
+  });
 }

@@ -7,9 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
 
+import '../../core/models/character.dart';
 import '../../core/services/character_bulk_import_service.dart';
+import '../../core/services/library_duplicates.dart';
+import '../../core/state/db_provider.dart';
+import '../../core/state/library_picture_cleanup_provider.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../catalog/widgets/catalog_imported_toast.dart';
+import '../duplicates/known_card_sheet.dart';
 import 'character_import_persistence_provider.dart';
 import 'widgets/import_progress_dialog.dart';
 
@@ -63,6 +68,9 @@ Future<int> importDroppedCharacterFiles(
 ]);
 
 /// Runs a mass character import serially behind a progress dialog.
+///
+/// One card that is in the library already is asked about first. Several are
+/// not stopped for each: the message at the end says how many were there.
 Future<int> runCharacterBulkImport(
   BuildContext context,
   WidgetRef ref,
@@ -100,10 +108,30 @@ Future<int> runCharacterBulkImport(
     );
   }
 
+  ImportChoice? choice;
+  var alreadyHere = 0;
+  Future<bool> Function(Character card) accept;
+  if (sources.length == 1) {
+    accept = (card) async {
+      if (!context.mounted) return true;
+      final picked = choice = await chooseImport(context, ref, card);
+      // Reading the file has saved its picture already.
+      if (!picked.import) await _dropPicture(ref, card);
+      return picked.import;
+    };
+  } else {
+    final known = KnownCards(await ref.read(characterRepoProvider).getAll());
+    accept = (card) async {
+      if (known.copiesOf(card).isNotEmpty) alreadyHere++;
+      return true;
+    };
+  }
+
   CharacterBulkImportReport report;
   try {
     report = await service.run(
       sources,
+      accept: accept,
       onProgress: (value) => progress.value = value,
       isCancelled: () => cancelled,
     );
@@ -119,6 +147,14 @@ Future<int> runCharacterBulkImport(
   }
 
   if (!context.mounted) return report.imported;
+  if (choice case final choice?) {
+    if (!choice.import) {
+      choice.open(context);
+      return 0;
+    }
+    if (report.lastImportedId case final id?) await choice.imported(ref, id);
+    if (!context.mounted) return report.imported;
+  }
   if (report.imported > 0) {
     final summary = StringBuffer(
       '${'import_success'.tr()}: ${report.imported} '
@@ -127,6 +163,9 @@ Future<int> runCharacterBulkImport(
     if (report.failed > 0) {
       final failed = 'import_failed_count'.tr(args: ['${report.failed}']);
       summary.write(' — $failed');
+    }
+    if (alreadyHere > 0) {
+      summary.write('\n${'import_known_n'.plural(alreadyHere)}');
     }
     if (report.cancelled) summary.write(' (${'import_cancelled'.tr()})');
     final only = report.imported == 1 ? report.lastImportedId : null;
@@ -142,4 +181,12 @@ Future<int> runCharacterBulkImport(
     GlazeToast.show(context, report.lastError!);
   }
   return report.imported;
+}
+
+/// Deletes the picture of a card that was read but not imported.
+Future<void> _dropPicture(WidgetRef ref, Character card) async {
+  final picture = card.avatarPath;
+  if (picture == null) return;
+  final cleanup = await ref.read(libraryPictureCleanupProvider.future);
+  await cleanup.afterDeletion(avatars: [picture]);
 }

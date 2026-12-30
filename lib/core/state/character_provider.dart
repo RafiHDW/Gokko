@@ -375,6 +375,36 @@ class CharactersNotifier extends AsyncNotifier<List<Character>>
     return variant;
   }
 
+  /// Makes the characters of the groups [from] variations of [into], each with
+  /// the chats and lorebooks it has.
+  Future<void> joinGroups(String into, List<String> from) async {
+    final repo = ref.read(characterRepoProvider);
+    final books = ref.read(lorebooksProvider.notifier);
+    for (final groupId in from) {
+      // Links go by the group, and that is about to be another one.
+      await books.copyCharacterLinks(groupId, {
+        for (final member in await repo.getVariants(groupId)) member.id,
+      });
+    }
+    await repo.joinGroups(into, from);
+    ref.invalidateSelf();
+  }
+
+  /// Makes a variation a character of its own again. Returns the group it left,
+  /// or null when nothing changed.
+  Future<String?> separateVariant(String charId) async {
+    final repo = ref.read(characterRepoProvider);
+    final card = await repo.getById(charId);
+    if (card == null) return null;
+    await ref.read(lorebooksProvider.notifier).copyCharacterLinks(
+      characterGroupId(card),
+      {charId},
+    );
+    final left = await repo.separateVariant(charId);
+    ref.invalidateSelf();
+    return left;
+  }
+
   Future<void> renameVariant(String charId, String name) async {
     await ref.read(characterRepoProvider).renameVariant(charId, name);
     ref.invalidateSelf();
