@@ -33,6 +33,12 @@ List<MagicDrawerItemDef> buildMagicDrawerItems() => [
     category: MagicDrawerCategory.session,
   ),
   MagicDrawerItemDef(
+    id: 'new-chat',
+    label: 'action_new_session'.tr(),
+    icon: Icons.add_comment,
+    category: MagicDrawerCategory.session,
+  ),
+  MagicDrawerItemDef(
     id: 'char-card',
     label: 'menu_characters'.tr(),
     icon: Icons.account_box,

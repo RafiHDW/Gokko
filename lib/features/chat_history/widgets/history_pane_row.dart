@@ -1,5 +1,4 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
@@ -12,7 +11,7 @@ import 'history_row.dart';
 /// A chat, or a character with several, in the list column of the desktop
 /// layout: picture, name, chat name and date, with the open one marked the way
 /// the sidebar marks its page.
-class HistoryPaneRow extends StatefulWidget {
+class HistoryPaneRow extends StatelessWidget {
   const HistoryPaneRow({
     super.key,
     required this.entry,
@@ -37,35 +36,15 @@ class HistoryPaneRow extends StatefulWidget {
   /// Null while rows are being selected.
   final VoidCallback? onMenu;
 
-  @override
-  State<HistoryPaneRow> createState() => _HistoryPaneRowState();
-}
-
-class _HistoryPaneRowState extends State<HistoryPaneRow> {
   static const double _artWidth = 40;
-
-  bool _hovered = false;
-  bool _focused = false;
-
-  /// With no pointer to hover with, the open row keeps its menu in view.
-  bool get _touch =>
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final entry = widget.entry;
     final info = entry.info;
-    final marked = widget.active || widget.selected;
+    final marked = active || selected;
     final radius = context.glazeBorderRadius(kGlazeControlRadius);
-    final date = info.lastMessageTime == 0
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(info.lastMessageTime);
     final locale = MaterialLocalizations.of(context);
-    final showMenu =
-        widget.onMenu != null &&
-        (_hovered || _focused || (_touch && widget.active));
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
@@ -75,18 +54,16 @@ class _HistoryPaneRowState extends State<HistoryPaneRow> {
         expanded: entry.group == null ? null : entry.expanded,
         label: [
           if (entry.nested) info.characterName,
-          if (widget.unread) 'character_unread_chat'.tr(),
+          if (unread) 'character_unread_chat'.tr(),
         ].join(', '),
         child: Material(
           color: marked ? cs.primaryContainer : Colors.transparent,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            onSecondaryTap: widget.onSecondaryTap,
-            onHover: (on) => setState(() => _hovered = on),
-            onFocusChange: (on) => setState(() => _focused = on),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onSecondaryTap: onSecondaryTap,
             hoverColor: cs.onSurface.withValues(alpha: .07),
             focusColor: cs.primary.withValues(alpha: .23),
             child: Padding(
@@ -102,11 +79,11 @@ class _HistoryPaneRowState extends State<HistoryPaneRow> {
                       SizedBox(
                         width: _artWidth,
                         child: Icon(
-                          widget.selected
+                          selected
                               ? Icons.check_circle_rounded
                               : Icons.subdirectory_arrow_right_rounded,
                           size: 20,
-                          color: marked || widget.unread
+                          color: marked || unread
                               ? cs.primary
                               : cs.onSurfaceVariant,
                         ),
@@ -118,12 +95,12 @@ class _HistoryPaneRowState extends State<HistoryPaneRow> {
                             ? info.avatarPath
                             : info.groupAvatarPath ?? info.avatarPath,
                         width: _artWidth,
-                        selected: widget.selected,
-                        unread: widget.unread,
-                        generating: widget.generating,
+                        selected: selected,
+                        unread: unread,
+                        generating: generating,
                       ),
                     const SizedBox(width: 12),
-                    Expanded(child: _labels(cs)),
+                    Expanded(child: _labels(context, cs)),
                     if (entry.group != null)
                       AnimatedRotation(
                         turns: entry.expanded ? 0.5 : 0,
@@ -136,30 +113,16 @@ class _HistoryPaneRowState extends State<HistoryPaneRow> {
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                    if (showMenu)
+                    if (onMenu != null)
                       IconButton(
                         tooltip: locale.moreButtonTooltip,
-                        onPressed: widget.onMenu,
+                        onPressed: onMenu,
                         icon: Icon(
                           Icons.more_vert_rounded,
                           size: 20,
                           color: cs.onSurfaceVariant,
                         ),
-                      )
-                    else if (date != null) ...[
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: locale.formatFullDate(date),
-                        child: Text(
-                          historyDate(locale, date, DateTime.now()),
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -170,51 +133,84 @@ class _HistoryPaneRowState extends State<HistoryPaneRow> {
     );
   }
 
-  Widget _labels(ColorScheme cs) {
-    final entry = widget.entry;
+  /// When it was last written in, in at most [room].
+  Widget? _time(BuildContext context, ColorScheme cs, double room) {
+    final info = entry.info;
+    if (info.lastMessageTime == 0) return null;
+    final date = DateTime.fromMillisecondsSinceEpoch(info.lastMessageTime);
+    final locale = MaterialLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: room),
+        child: Tooltip(
+          message: locale.formatFullDate(date),
+          child: Text(
+            historyDate(locale, date, DateTime.now()),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _labels(BuildContext context, ColorScheme cs) {
     final variant = entry.group == null ? entry.info.variantName : null;
-    final strong = widget.unread || widget.generating;
-    final second = widget.generating
+    final strong = unread || generating;
+    final second = generating
         ? 'model_typing'.tr()
         : entry.nested
         ? null
-        : widget.sub;
+        : sub;
+    // The name comes first: the time stands under it where there is a line.
+    final below = second != null || variant != null;
+    Widget timed(bool here, List<Widget> children) => LayoutBuilder(
+      builder: (context, box) => Row(
+        children: [
+          Expanded(child: Row(children: children)),
+          if (here) ?_time(context, cs, box.maxWidth * .45),
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          entry.nested ? widget.sub : entry.info.characterName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: entry.nested ? 14 : 15,
-            height: 1.25,
-            fontWeight: entry.nested ? FontWeight.w400 : FontWeight.w500,
-            color: widget.active ? navSelectedColor(cs) : cs.onSurface,
+        timed(!below, [
+          Flexible(
+            child: Text(
+              entry.nested ? sub : entry.info.characterName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: entry.nested ? 14 : 15,
+                height: 1.25,
+                fontWeight: entry.nested ? FontWeight.w400 : FontWeight.w500,
+                color: active ? navSelectedColor(cs) : cs.onSurface,
+              ),
+            ),
           ),
-        ),
-        if (second != null || variant != null) ...[
+        ]),
+        if (below) ...[
           const SizedBox(height: 2),
-          Row(
-            children: [
-              if (second != null)
-                Flexible(
-                  child: Text(
-                    second,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.3,
-                      color: strong ? cs.onSurface : cs.onSurfaceVariant,
-                    ),
+          timed(true, [
+            if (second != null)
+              Flexible(
+                child: Text(
+                  second,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.3,
+                    color: strong ? cs.onSurface : cs.onSurfaceVariant,
                   ),
                 ),
-              if (variant != null)
-                Flexible(child: VariationChip(name: variant)),
-            ],
-          ),
+              ),
+            if (variant != null) Flexible(child: VariationChip(name: variant)),
+          ]),
         ],
       ],
     );

@@ -31,6 +31,7 @@ import '../widgets/authors_note_sheet.dart';
 import '../widgets/memory_sheet.dart';
 import '../widgets/prompt_inspector_sheet.dart';
 import '../widgets/session_picker_sheet.dart';
+import 'new_chat_persona.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 
 /// Opens the sheet behind a Tools-tab card, by card id.
@@ -77,6 +78,8 @@ class DrawerItemLauncher {
         await showMemorySheet(context, charId);
       case 'sessions':
         await _showSessionsSheet(context);
+      case 'new-chat':
+        await startNewChat(context, ref, charId);
       case 'char-card':
         final result = await showCharacterDetailSheet(context, charId);
         if (result != null && result.isNotEmpty && context.mounted) {
@@ -203,6 +206,17 @@ Widget? chatToolScreen(String id, {String? charId, String? presetId}) =>
       _ => null,
     };
 
+/// Starts another chat with [charId] in the chat screen that is open, once the
+/// user has said who they are in it.
+Future<void> startNewChat(
+  BuildContext context,
+  WidgetRef ref,
+  String charId,
+) async {
+  final chat = ref.read(chatProvider(charId).notifier);
+  if (await askNewChatPersona(context, charId)) await chat.newSession();
+}
+
 /// Carries out what was picked in the session picker for [charId]'s chat:
 /// switches to that session, starts a new one, or imports a chat file.
 ///
@@ -238,7 +252,7 @@ Future<void> applySessionPick(
         }
       }
     case SessionPickerAction.newSession:
-      await ref.read(chatProvider(charId).notifier).newSession();
+      await startNewChat(context, ref, charId);
     case SessionPickerAction.importChat:
       await _importChat(context, ref, charId);
   }

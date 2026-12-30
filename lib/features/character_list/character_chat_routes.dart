@@ -11,18 +11,30 @@ import '../../core/state/chat_session_ops_provider.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../chat/chat_actions_service.dart';
+import '../chat/services/new_chat_persona.dart';
 import '../chat_history/chat_history_provider.dart';
 
 /// The most recent chat, the one heading the session list, or the first one
-/// when there is none yet.
+/// when there is none yet. That one asks for a persona where [askIn] is given,
+/// and the route is null when the user closed the question.
 ///
 /// Like [newChatRoute], it reads the sessions afresh: the list on screen can be
 /// a moment behind a delete or an import.
-Future<String> resumeChatRoute(WidgetRef ref, String charId) async {
+Future<String?> resumeChatRoute(
+  WidgetRef ref,
+  String charId, {
+  BuildContext? askIn,
+}) async {
   final sessions = await ref
       .read(chatSessionOpsProvider.notifier)
       .getSessionMetadataByCharacter(charId);
-  if (sessions.isEmpty) return '/chat/$charId';
+  if (sessions.isEmpty) {
+    if (askIn != null) {
+      if (!askIn.mounted || !await askNewChatPersona(askIn, charId))
+        return null;
+    }
+    return '/chat/$charId';
+  }
   final last = sessions.reduce(
     (a, b) =>
         sessionPreviewAndTime(b).time > sessionPreviewAndTime(a).time ? b : a,
@@ -31,8 +43,14 @@ Future<String> resumeChatRoute(WidgetRef ref, String charId) async {
 }
 
 /// A separate chat. `?new=1` asks the chat screen to *add* a session; a
-/// character with none yet gets its first one from the plain route.
-Future<String> newChatRoute(WidgetRef ref, String charId) async {
+/// character with none yet gets its first one from the plain route. Null when
+/// the user closed the question who they are in it.
+Future<String?> newChatRoute(
+  BuildContext context,
+  WidgetRef ref,
+  String charId,
+) async {
+  if (!await askNewChatPersona(context, charId)) return null;
   final sessions = await ref
       .read(chatSessionOpsProvider.notifier)
       .getSessionMetadataByCharacter(charId);

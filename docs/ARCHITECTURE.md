@@ -232,7 +232,7 @@ lib/
 │       ├── global_regex_provider.dart # GlobalRegexNotifier
 │       ├── memory_settings_provider.dart # MemoryGlobalSettings + notifier
 │       ├── chat_session_ops_provider.dart # Cross-session ops (branch, delete, etc.)
-│       ├── persona_resolution.dart   # Resolves active persona for a character
+│       ├── persona_resolution.dart   # Which persona a chat speaks as; a pick made in a chat stays in it
 │       ├── preset_resolution.dart    # Resolves active preset for a character
 │       └── dev_mode_provider.dart    # Developer mode flag
 ├── features/

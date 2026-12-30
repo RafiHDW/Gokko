@@ -7,9 +7,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
-import '../../core/state/chat_session_ops_provider.dart';
 import '../../shared/utils/variant_label.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
+import '../character_list/character_chat_routes.dart';
 import '../character_list/character_editor_screen.dart';
 import '../chat/chat_actions_service.dart';
 import '../chat/widgets/session_actions.dart' show exportChatItem;
@@ -76,13 +76,8 @@ Future<void> showHistoryGroupActions(
     variants,
   );
   if (charId == null || !context.mounted) return;
-  final hasSessions =
-      (await ref
-              .read(chatSessionOpsProvider.notifier)
-              .getSessionMetadataByCharacter(charId))
-          .isNotEmpty;
-  if (!context.mounted) return;
-  context.go(hasSessions ? '/chat/$charId?new=1' : '/chat/$charId');
+  final route = await newChatRoute(context, ref, charId);
+  if (route != null && context.mounted) context.go(route);
 }
 
 /// The character a new session should be created for: the group's only

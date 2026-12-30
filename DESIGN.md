@@ -132,7 +132,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 **Lists**
 
 - Rows run edge to edge. Drag handle at the start, only in manual order.
-- Tap a row to open it. Long press selects. ⋮ holds the rest.
+- Tap a row to open it. Long press selects. ⋮ holds the rest. It is always in view, also on
+  the rows inside an opened group.
 - The active item has the tinted row and a check. One marker, not several.
 - Search, filter and sort live in the header on phones.
 - Settings that belong to the whole list go under ⋮ or a header icon, never
@@ -205,6 +206,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
   picture stays up until the page has drawn itself again (`ResizeCover`).
 - Chevron and small state changes: 150 ms. Scroll to a section: 220 ms,
   ease-out. Header hide and show: 300 ms, ease-out.
+- On a phone the message box sinks and fades while a message is edited, 200 ms,
+  and comes back the same way (`ComposerAway`).
 - Motion shows where something came from. No looping or decorative motion.
 - A tap answers at once, even when the work behind it takes longer.
 - Respect the system's reduced-motion setting and Battery Saver.

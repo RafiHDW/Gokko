@@ -546,6 +546,8 @@ void main() {
     }
 
     for (final action in ChatMenuAction.values) {
+      // It starts a chat instead of opening a page.
+      if (action == ChatMenuAction.newChat) continue;
       await openFromMenu(action);
       await f.library.back();
       expectChat(action.name, 'back gesture');

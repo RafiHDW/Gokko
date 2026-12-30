@@ -125,7 +125,10 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     _stuckKeyboard.attach();
     saveBeforeDesktopClose = _saveBeforeClose;
     ref.read(llmRequestCaptureInstallationProvider);
-    _initInBackground(loadActiveSelections(ref.read), 'active selections');
+    _initInBackground(
+      ref.read(activeSelectionsLoadedProvider.future),
+      'active selections',
+    );
     _initInBackground(
       loadLorebookActivations(ref.read),
       'lorebook activations',

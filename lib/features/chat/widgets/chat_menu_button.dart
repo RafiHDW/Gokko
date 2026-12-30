@@ -14,6 +14,7 @@ import '../services/drawer_item_launcher.dart';
 import 'chat_quick_switchers.dart';
 
 enum ChatMenuAction {
+  newChat(Icons.add_comment_outlined, 'action_new_session'),
   inspector(Icons.travel_explore_rounded, 'prompt_inspector_title'),
   memory(Icons.subject_rounded, 'memory_sheet_title'),
   api(Icons.cloud_outlined, 'chat_menu_api'),
@@ -28,8 +29,10 @@ enum ChatMenuAction {
   final String labelKey;
 }
 
-/// What answers and as whom, what it knows, and how to look at it.
+/// Another chat, then what answers and as whom, what it knows, and how to look
+/// at it.
 const _groups = [
+  [ChatMenuAction.newChat],
   [ChatMenuAction.api, ChatMenuAction.preset, ChatMenuAction.personas],
   [ChatMenuAction.lorebooks, ChatMenuAction.memory],
   [ChatMenuAction.customize, ChatMenuAction.inspector],
@@ -124,6 +127,7 @@ class ChatMenuButton extends ConsumerWidget {
     Future<void> tool(String id) =>
         DrawerItemLauncher(ref: ref, charId: charId).open(context, id);
     return switch (action) {
+      ChatMenuAction.newChat => startNewChat(context, ref, charId),
       ChatMenuAction.inspector => tool('inspector'),
       ChatMenuAction.memory => tool('memory'),
       ChatMenuAction.api => showChatModelPicker(context, ref, charId: charId),

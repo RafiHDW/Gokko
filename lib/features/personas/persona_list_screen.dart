@@ -9,11 +9,9 @@ import '../../core/models/persona.dart';
 import '../../core/services/persona_character_converter.dart';
 import '../../core/state/active_selection_provider.dart';
 import '../../core/state/folder_provider.dart';
-import '../../core/utils/platform_paths.dart';
 import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/state/preset_sort.dart';
 import '../../shared/theme/app_colors.dart';
-import '../../shared/utils/sized_picture.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
@@ -31,6 +29,7 @@ import 'persona_connections_sheet.dart';
 import 'persona_editor.dart';
 import 'persona_list_controls.dart';
 import 'persona_list_provider.dart';
+import 'widgets/persona_avatar.dart';
 
 class PersonaListScreen extends ConsumerStatefulWidget {
   final bool startExpanded;
@@ -705,57 +704,9 @@ class _PersonaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displayName = personaListName(persona);
-    final rawAvatarPath = persona.avatarPath?.trim();
-    final avatarPath = (rawAvatarPath != null && rawAvatarPath.isNotEmpty)
-        ? resolveGlazeThumbnailPath(rawAvatarPath)
-        : null;
-    final hasAvatar = avatarPath != null && avatarPath.isNotEmpty;
     final prompt = persona.prompt;
 
-    final avatar = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: context.cs.surfaceContainerHighest,
-          backgroundImage: hasAvatar
-              ? sizedPicture(context, avatarPath, 88)
-              : null,
-          child: hasAvatar
-              ? null
-              : Text(
-                  displayName.isNotEmpty
-                      ? displayName.characters.first.toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w500,
-                    color: context.cs.onSurface,
-                  ),
-                ),
-        ),
-        // The persona in use is marked by a shape, not by the tint alone.
-        if (isActive)
-          Positioned(
-            right: -3,
-            bottom: -3,
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: context.cs.primary,
-                border: Border.all(color: context.cs.surface, width: 2),
-              ),
-              child: Icon(
-                Icons.check_rounded,
-                size: 12,
-                color: context.cs.onPrimary,
-                semanticLabel: 'label_active'.tr(),
-              ),
-            ),
-          ),
-      ],
-    );
+    final avatar = PersonaAvatar(persona: persona, active: isActive);
 
     return GlazeListItem(
       isActive: isActive,
