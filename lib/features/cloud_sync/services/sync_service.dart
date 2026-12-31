@@ -99,6 +99,9 @@ class SyncService {
   /// Whether a reply is being written in a chat. It stores that chat as a
   /// whole when it ends, over whatever a pull put there meanwhile.
   final bool Function(String sessionId)? _chatInUse;
+
+  /// Shows a chat that a pull has just stored.
+  final Future<void> Function(String sessionId)? _chatStored;
   final CloudAdapter Function(SyncProvider)? _adapterFor;
 
   SyncProvider _provider = SyncProvider.dropbox;
@@ -178,6 +181,7 @@ class SyncService {
     Future<void> Function(Set<String>)? reconcilePulledSessions,
     this._transaction,
     this._chatInUse,
+    this._chatStored,
     @visibleForTesting this._adapterFor,
   }) : _sessionDeletionStore = sessionDeletionStore,
        _characterDeletionStore = characterDeletionStore,
@@ -236,40 +240,43 @@ class SyncService {
     themeFolderStore: _themeFolderStore,
   );
 
-  SyncEngine get _engine => SyncEngine(
-    _adapter,
-    _manifestBuilder,
-    _characterRepo,
-    _chatRepo,
-    _personaRepo,
-    _presetRepo,
-    _apiRepo,
-    _memoryBookRepo,
-    _lorebookRepo,
-    _embeddingRepo,
-    _imageStorage,
-    _themePresetRepo,
-    _trackerSnapshotStore,
-    _trackerValueStore,
-    _studioConfigStore,
-    _studioPresetStore,
-    _chatSummaryStore,
-    _characterFolderStore,
-    _folderStore,
-    _memoryGraphStore,
-    _characterKnowledgeStore,
-    _sessionDeletionStore,
-    _characterDeletionStore,
-    _saveLorebookActivations,
-    _reconciliationStateStore,
-    _sessionLorebookOverlayStore,
-    _reconcilePulledSessions,
-    300,
-    const Duration(seconds: 2),
-    _pluginStore,
-    _themeFolderStore,
-    _transaction ?? (action) => action(),
-  )..chatInUse = _chatInUse;
+  SyncEngine get _engine =>
+      SyncEngine(
+          _adapter,
+          _manifestBuilder,
+          _characterRepo,
+          _chatRepo,
+          _personaRepo,
+          _presetRepo,
+          _apiRepo,
+          _memoryBookRepo,
+          _lorebookRepo,
+          _embeddingRepo,
+          _imageStorage,
+          _themePresetRepo,
+          _trackerSnapshotStore,
+          _trackerValueStore,
+          _studioConfigStore,
+          _studioPresetStore,
+          _chatSummaryStore,
+          _characterFolderStore,
+          _folderStore,
+          _memoryGraphStore,
+          _characterKnowledgeStore,
+          _sessionDeletionStore,
+          _characterDeletionStore,
+          _saveLorebookActivations,
+          _reconciliationStateStore,
+          _sessionLorebookOverlayStore,
+          _reconcilePulledSessions,
+          300,
+          const Duration(seconds: 2),
+          _pluginStore,
+          _themeFolderStore,
+          _transaction ?? (action) => action(),
+        )
+        ..chatInUse = _chatInUse
+        ..chatStored = _chatStored;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();

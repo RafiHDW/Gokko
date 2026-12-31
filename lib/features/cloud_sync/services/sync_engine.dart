@@ -60,6 +60,9 @@ class SyncProgress {
   final String? message;
 
   const SyncProgress({this.current = 0, this.total = 0, this.message});
+
+  /// Whether something newer is on its way from the cloud.
+  bool get isDownload => total > 0 && (message?.startsWith('Pulling') ?? false);
 }
 
 class SyncEngine {
@@ -161,6 +164,10 @@ class SyncEngine {
 
   /// Whether a reply is being written in a chat.
   bool Function(String sessionId)? chatInUse;
+
+  /// Called as soon as a pull has stored a chat, long before it is done with
+  /// everything else.
+  Future<void> Function(String sessionId)? chatStored;
 
   int get _delayMs => automatic ? 0 : _operationDelayMs;
 
@@ -1187,6 +1194,11 @@ class SyncEngine {
       chatOf: _chatPictures.read,
     ).settle(conflicts);
     changedHere.addAll(settled.written);
+    for (final key in settled.written) {
+      if (key.startsWith('chat:')) {
+        await chatStored?.call(key.substring('chat:'.length));
+      }
+    }
     return settled;
   }
 
@@ -1440,6 +1452,7 @@ class SyncEngine {
             applied = await _pullEntry(entry);
             if (!entry.deleted) await _landed.stored(entry);
             changedHere.add(entry.key);
+            if (entry.type == 'chat') await chatStored?.call(entry.id);
           } catch (e) {
             errors[entry] = e;
             rethrow;

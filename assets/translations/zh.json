@@ -67,6 +67,8 @@
   "sync_status_last": "上次同步：{}",
   "sync_status_never": "已连接，尚未同步过任何内容。",
   "sync_status_failed": "上次同步失败",
+  "sync_notice_failed": "同步未完成",
+  "sync_notice_done": "同步完成",
   "sync_status_waiting": "等待你在下方做出选择",
   "sync_wipe_hint": "删除云端副本，影响你的所有设备",
   "sync_disconnect_hint": "在此设备上退出登录。不会删除任何内容。",
