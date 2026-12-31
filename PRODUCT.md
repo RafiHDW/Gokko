@@ -30,7 +30,7 @@ Visitors come from Discord, Reddit or a friend's link, mostly on a phone. They n
 ## Capabilities and Constraints
 
 - Platforms: Android and Windows are the primary targets.
-- The first release, v26.12.1, came out on 24 December 2026. Download links point to https://github.com/RafiHDW/Gokko/releases/latest.
+- The first release, v26.12.1, came out on 24 December 2026. The Changelog page and the version in the download box are filled from the GitHub releases on every deploy. Download links point to https://github.com/RafiHDW/Gokko/releases/latest.
 - Docs (plugins, themes) are English Markdown in `site/docs/*.en.md`. The plugin API namespace is `glaze.*` and keeps that name.
 - English only.
 
@@ -45,7 +45,7 @@ Visitors come from Discord, Reddit or a friend's link, mostly on a phone. They n
 ## Evidence on Hand
 
 - Brand art: `assets/logos/gokko.svg`, `gokko_mono.svg`, `gokko_logo.svg`, `gokko.png`.
-- Gokko screenshots: the chat and the character library, in `site/assets/img/`. Do not show Glaze screenshots as Gokko.
+- Gokko screenshots: the chat on a phone and on a computer, and the character library, in `site/assets/img/`. Do not show Glaze screenshots as Gokko.
 - The site's cast (Mirelle Mistletein, Nerys, Oswin, Juno, Bram, Sable and "Totally Not Rafi") are example characters. They do not ship with the app.
 - No testimonials, user counts, ratings or press. Do not invent any.
 

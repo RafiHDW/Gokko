@@ -135,6 +135,7 @@
 .features { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .features > * { grid-column: span 12; }
 .features > .w7 { grid-column: span 7; }
+.features > .w8 { grid-column: span 8; }
 .features > .w5 { grid-column: span 5; }
 .features > .w4 { grid-column: span 4; }
 
@@ -172,6 +173,17 @@
 .lore .bubble { left: 3%; top: 5%; max-width: 270px; }
 .lore .said { left: 4%; top: 41%; }
 .lore .caption { max-width: min(20.5rem, calc(100% - 28px)); }
+
+/* As tall as the two notes beside it, when those need more. */
+.desk { height: auto; min-height: 540px; }
+.desk .screen {
+  position: absolute; left: 9%; top: 26px; width: 100%; max-width: none; height: auto; rotate: -2deg;
+  /* The frame is padding: a border leaves light specks along the tilted edge. */
+  padding: 6px; background: var(--black); border-radius: 16px; box-shadow: 0 0 0 5px var(--paper);
+}
+.desk .caption { max-width: 16.5rem; }
+.stack { display: grid; gap: var(--gap); }
+.stack .note { display: flex; flex-direction: column; justify-content: center; }
 
 .plugins .figure { right: 0; width: min(65%, 466px); }
 .plugins .bubble { left: 4%; top: 9%; }
@@ -214,6 +226,9 @@
   .bubble.shout { padding: 1.3rem 1.6rem; font-size: 1.2rem; }
   .scene { height: 440px; }
   .again, .persona { height: 460px; }
+  .desk { height: auto; min-height: 470px; }
+  .desk .caption { max-width: 13.5rem; }
+  .desk .caption h3 { font-size: 1.3rem; }
   .scene .caption { font-size: 1rem; line-height: 1.35; }
   .memory .caption { left: 36%; max-width: 19rem; }
   .memory .second { max-width: 230px; }
@@ -249,7 +264,7 @@
   .cards img { bottom: -3%; left: 29%; width: 42%; }
   .stuff { height: auto; }
   .library img { width: 300px; }
-  .features > .w7, .features > .w5, .features > .w4 { grid-column: span 12; }
+  .features > .w8, .features > .w7, .features > .w5, .features > .w4 { grid-column: span 12; }
 
   .memory { height: 790px; }
   .memory .mirelle { left: -2%; top: 92px; bottom: auto; width: 76%; }
@@ -274,6 +289,11 @@
   .lore .figure { bottom: 84px; width: 92%; }
   .lore .bubble { top: 2%; max-width: 215px; }
   .lore .said { left: 3%; top: 22%; }
+
+  /* The chat list, the chat and the edge of the tools; the menu is cut off. */
+  .desk { min-height: 500px; }
+  .desk .caption { max-width: calc(100% - 28px); }
+  .desk .screen { left: auto; right: -118px; top: 20px; width: 640px; }
 
   .plugins { height: 530px; }
   .plugins .figure { bottom: 70px; width: 96%; }

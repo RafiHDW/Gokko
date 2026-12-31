@@ -6,7 +6,7 @@ A plugin gets only what it lists in `permissions` in its manifest, and only what
 |---|---|
 | `composer` | The message box: read, change and send its text (`gokko.composer`); the `send:*` hooks. |
 | `messages` | The open chat: its messages and variants, the memory book, the chat's settings (`gokko.messages`, `gokko.memory`, `gokko.chats.current`); the `chat:*` and `message:*` events. |
-| `variables` | The plugin's own variables: per chat, per message and global. |
+| `variables` | The plugin's own variables: per chat, per message and global. For a Tavo extension, the variables it shares with the chat and its prompts. |
 | `variables.shared` | The `shared` variables, which every plugin reads and writes together. |
 | `files` | The plugin's own files (`gokko.files`), import and export through files. |
 | `generate` | Text generation with the chat's connection (`gokko.generate`); the `generation:*` hooks. |

@@ -237,6 +237,9 @@ jobs:
         working-directory: test/webview_js
         run: npm test
 
+      - name: Test the site's release list
+        run: node --test .github/scripts/build_site.test.mjs
+
   ci-passed:
     # The one check the `main` merge rule requires. Requiring this instead of
     # each job by name means adding, renaming or re-sharding a job never needs

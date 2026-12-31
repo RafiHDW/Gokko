@@ -95,12 +95,31 @@ A release is made by hand: run *Build Release (Publish)*
 1. The run makes a draft release that only people with write access can see. It
    has no tag yet, and the in-app update check does not find it.
 2. Download the files from the draft and try them.
-3. Press *Publish release* on GitHub. That creates the tag and makes it public.
+3. Check the site's own texts against the release notes (below).
+4. Press *Publish release* on GitHub. That creates the tag, makes it public and
+   updates the site.
 
 A draft does not use up its version number. Building again in the same month
 updates the same draft: its files, commit and notes are replaced, so edit the
 notes last. Untick *Draft* to publish straight from the run. A draft is never
 announced in the Telegram group.
+
+**The site.** Publishing, editing or deleting a release deploys `site/` again
+(`.github/workflows/pages.yml`). `.github/scripts/build_site.mjs` writes the
+notes of every published release into `changelog.html` and the newest version
+into the download box. It uses the notes' `#` title and leaves out "Which file
+do I download?" and "Good to know", so keep those headings as they are.
+
+The rest of the site is written by hand. Before publishing, whoever prepares
+the release checks:
+
+- `site/index.html`: does a panel or an answer under "Ask Rafi" say something
+  that is no longer true? "Where do my chats go?" must name everything that
+  leaves the device. Is there a new feature big enough for a panel?
+- `site/docs/`: did plugins, permissions or themes change?
+- `README.md`: the same for "What it does".
+
+Fix these in a pull request and merge it before pressing *Publish release*.
 
 When a release turns out to be broken, revert the squashed commit of the
 offending feature on `main` and release again — that is what squash-merging
