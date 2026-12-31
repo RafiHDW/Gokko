@@ -171,6 +171,8 @@ A chat:
 }
 ```
 
+`lorebooks` lists every lorebook that applies to the chat: its own, the character's and the global ones. `update` compares your list with that. Books that already apply are left alone, new ones are attached to the chat, and the chat's own books missing from the list are detached.
+
 ## gokko.memory
 
 The open chat's memory book. Needs `messages`.
@@ -201,7 +203,7 @@ Data the plugin keeps between runs. Needs `variables`; the `shared` scope needs 
 | `{ scope: 'message', id }` | One message; goes away with it. In a message panel `'message'` is enough. |
 | `'shared'` | Shared by all plugins. |
 
-Every plugin has its own variables; other plugins see only `shared`. Limits: 1 MB per chat or message, 16 MB for `global` and for `shared`.
+Every plugin has its own variables; other plugins see only `shared`. Tavo extensions are the exception: as in Tavo, their chat and global variables are the ones prompts read with `{{getvar}}` and `{{getglobalvar}}`, so all Tavo extensions in a chat share them. Limits: 1 MB per chat or message, 16 MB for `global` and for `shared`.
 
 ```js
 await gokko.variables.update('stats', { hp: 10 });

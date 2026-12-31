@@ -122,6 +122,13 @@ The chat has the app's controls over it: the status bar, the header, the message
 
 What a panel draws shows over the app's controls too. Small fixed elements, such as floating buttons, are moved back between the status bar and the message box if they end up behind them (after a drag, for example).
 
+When two or more plugins float a button over the chat, Gokko gathers the buttons under one shared button. A tap opens a small window with all of them, and a tap there reaches your button as usual. Gokko finds the buttons by itself: floating boxes of 16 to 96 px a side that are not much wider than tall. To decide for yourself, set an attribute on the element:
+
+- `data-glaze-dock="off"` keeps it out of the shared button.
+- `data-glaze-dock="on"` takes it in even if it is bigger, up to 200 px.
+
+The user can switch the shared button off for all plugins, or for one on its page.
+
 A **message panel** sits inside the message, before or after its text (`slot`). Its height follows its content. `gokko.plugin.messageId` is the message's id, and the `message` scope of variables refers to it by default.
 
 ### Package files in a panel

@@ -2,7 +2,7 @@
 version: 1
 slug: "site-index-html"
 primary_target: "site/index.html"
-related_targets: ["site/docs.html"]
+related_targets: ["site/docs.html", "site/changelog.html"]
 ---
 
 # Gokko site (site/index.html, site/docs.html)
@@ -22,7 +22,8 @@ FIRST VIEWPORT: 3 slanted panels: the headline in a burst with a growing ご sou
 RULES:
 - A speech bubble with a tail needs a character in the panel. `home.js` aims the tail at the mouth given in `data-mouth`. A line nobody in the panel says is a plain box.
 - Text-only panels are fine. A small panel beats a big empty one.
-- Copy is short, plain and a bit silly, in Rafi's voice. No feature the released app does not have (cloud sync and built-in presets are out).
+- Copy is short, plain and a bit silly, in Rafi's voice. No feature the released app does not have (built-in presets are out).
 - One motion moment: the big ご slams in. Still under reduced motion.
 - Night and day share one set of colour tokens in `site.css`. At night, panels keep their day colours and get a white outline, so the black ones still show against the page. The phone in the first panel shows the app's own dark theme. The sun/moon button sits left of Questions and the choice is remembered; the device setting is ignored.
+- The Changelog is a reading page like the docs: one row per version, the number beside the notes, yellow only on the newest.
 - Docs share the logo, fonts and colours, but stay calm: no panels, no characters.

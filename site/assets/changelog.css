@@ -1,0 +1,27 @@
+/* Changelog: one row per version, its number beside the notes. The text itself
+   uses .prose from docs.css. */
+
+.changelog { padding-top: 40px; font-weight: 400; }
+.changelog h1 { margin-bottom: 36px; font-size: clamp(2.2rem, 1.6rem + 2.6vw, 3.4rem); }
+
+.release {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 56px;
+  padding: 32px 0 44px; border-top: var(--line) solid var(--ink); scroll-margin-top: 12px;
+}
+.release header { position: sticky; top: 24px; align-self: start; }
+.release .version { font: 400 1.7rem/1.2 var(--display); text-decoration: none; }
+.release:first-child .version { background: var(--gold); color: var(--black); padding: 0.05em 0.3em; margin-left: -0.3em; }
+.release time { display: block; margin-top: 6px; font-weight: 400; }
+.release h2 { margin-bottom: 1rem; max-width: 26ch; font-size: clamp(1.5rem, 1.3rem + 1vw, 2.1rem); }
+.release .prose h3 { margin: 1.6em 0 0.5em; }
+.release .more { margin: 1.6em 0 0; }
+
+.changelog + .footer { border-top: var(--line) solid var(--ink); }
+
+@media (max-width: 860px) {
+  .changelog { padding-top: 18px; }
+  .changelog h1 { margin-bottom: 22px; }
+  .release { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 0 34px; }
+  .release header { position: static; display: flex; align-items: baseline; gap: 14px; }
+  .release time { margin-top: 0; }
+}

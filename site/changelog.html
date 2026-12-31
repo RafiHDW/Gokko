@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Changelog · Gokko</title>
+  <meta name="description" content="What's new and what got fixed in every version of Gokko.">
+  <link rel="canonical" href="https://rafihdw.github.io/Gokko/changelog.html">
+  <meta name="theme-color" content="#100e14">
+  <script>
+    document.documentElement.classList.add('js');
+    try { if (localStorage.getItem('gokko-theme') === 'day') document.documentElement.dataset.theme = 'day'; } catch {}
+  </script>
+  <link rel="icon" href="assets/gokko.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/ReggaeOne.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/ComicNeue-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/docs.css">
+  <link rel="stylesheet" href="assets/changelog.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the page</a>
+
+  <header class="page top">
+    <a href="./" aria-label="Gokko home"><img src="assets/gokko_logo.svg" alt="Gokko" width="128" height="44"></a>
+    <nav aria-label="Site">
+      <button class="theme" type="button" aria-label="Switch to day mode">
+        <svg class="night-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5v2.6M12 19.9v2.6M1.5 12h2.6M19.9 12h2.6M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/><circle cx="12" cy="12" r="4.6"/></svg>
+        <svg class="day-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A9 9 0 1 1 9.4 3.5a7.2 7.2 0 0 0 11.1 11.1Z"/></svg>
+      </button>
+      <a class="wide-only" href="./#questions">Questions</a>
+      <a href="changelog.html" aria-current="page">Changelog</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/RafiHDW/Gokko">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="page changelog" id="main">
+    <h1>Changelog</h1>
+    <!-- build_site.mjs fills this from the GitHub releases when the site is deployed. -->
+    <div data-releases>
+      <p>Every version and its notes are on <a href="https://github.com/RafiHDW/Gokko/releases">GitHub</a>.</p>
+    </div>
+  </main>
+
+  <footer class="page footer">
+    <p>Made by RafiHDW, based on <a href="https://github.com/hydall/Glaze">Glaze</a> by hydall and its contributors.</p>
+    <p><a href="https://github.com/RafiHDW/Gokko">Open source</a>, <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL v3</a>.</p>
+  </footer>
+
+  <script src="assets/theme.js" defer></script>
+</body>
+</html>

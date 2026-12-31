@@ -695,6 +695,9 @@ jobs:
   release:
     needs: [metadata, build-android, build-windows, build-ios, build-linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write # starts pages.yml
     # An unselected platform leaves its build job "skipped", which would block
     # the implicit success() gate, so the results are checked explicitly: no
     # failure among the needs, and at least one platform actually built.
@@ -764,6 +767,14 @@ jobs:
           prerelease: ${{ needs.metadata.outputs.build_channel != 'stable' }}
           files: release-assets/*
           fail_on_unmatched_files: false
+
+      # Publishing a draft by hand updates the site through the release event.
+      # A release made with this token sends no such event.
+      - name: Update the site
+        if: github.event.inputs.draft != 'true'
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # ── telegram notify ────────────────────────────────────────────────────────
   notify:
