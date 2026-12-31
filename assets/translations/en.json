@@ -55,6 +55,8 @@
   "sync_status_last": "Last synced {}",
   "sync_status_never": "Connected. Nothing has been synced yet.",
   "sync_status_failed": "The last sync failed",
+  "sync_notice_failed": "Sync didn’t finish",
+  "sync_notice_done": "Sync complete",
   "sync_status_waiting": "Waiting for your choice below",
   "sync_wipe_hint": "Deletes the cloud copy for all your devices",
   "sync_disconnect_hint": "Signs out here. Nothing is deleted.",

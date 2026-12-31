@@ -42,6 +42,8 @@ import 'features/plugins/screens/plugin_access_review.dart';
 import 'core/services/update_check_coordinator.dart';
 import 'features/cloud_sync/sync_config.dart';
 import 'features/cloud_sync/services/auto_sync.dart';
+import 'features/cloud_sync/widgets/sync_notice_pill.dart';
+import 'features/menu/menu_actions.dart' show openCloudSyncSheet;
 
 import 'shared/theme/app_theme.dart';
 import 'shared/theme/theme_preset.dart';
@@ -54,6 +56,8 @@ import 'features/chat/widgets/continue_failure_listener.dart';
 import 'shared/widgets/app_launch_splash.dart';
 import 'shared/shell/desktop/app_title_bar.dart';
 import 'shared/shell/desktop/desktop_layout_provider.dart';
+import 'shared/shell/desktop/workspace/docked_pages_provider.dart'
+    show openDocked;
 import 'shared/widgets/build_watermark.dart';
 import 'shared/widgets/glaze_toast.dart' show toastOverlayKey;
 import 'shared/widgets/root_overlay.dart';
@@ -476,6 +480,16 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     ref.read(routerProvider).go(uri.toString());
   }
 
+  void _openCloudSync() {
+    final root = ref
+        .read(routerProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    if (root == null || openDocked(root, 'sync')) return;
+    unawaited(openCloudSyncSheet(root));
+  }
+
   Future<void> _switchLanguage(Locale locale) async {
     if (context.locale == locale) return;
     await context.setLocale(locale);
@@ -571,7 +585,16 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
                 child: ChatWebViewPreloader(
                   child: Overlay(
                     key: toastOverlayKey,
-                    initialEntries: [OverlayEntry(builder: (_) => child!)],
+                    initialEntries: [
+                      OverlayEntry(
+                        builder: (_) => Stack(
+                          children: [
+                            Positioned.fill(child: child!),
+                            SyncNoticePill(onTap: _openCloudSync),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               )

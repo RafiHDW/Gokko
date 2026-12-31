@@ -401,6 +401,76 @@ class _ToastAnimatorState extends State<_ToastAnimator>
   }
 }
 
+/// The chip every notice over the app is drawn on: a toast, or one that stays
+/// until something is done. Text on it is white, and dark on [isWarning].
+class ToastSurface extends ConsumerWidget {
+  /// Every toast — error or not — carries the same grey hairline outline, so
+  /// the chip keeps a defined edge against a light bubble or a bright image
+  /// underneath it. Only the fill separates the two kinds.
+  static const _borderColor = Color(0x59A0A0A0);
+
+  final bool isError;
+  final bool isWarning;
+  final EdgeInsets padding;
+  final Widget child;
+
+  const ToastSurface({
+    super.key,
+    this.isError = false,
+    this.isWarning = false,
+    required this.padding,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Battery saver drops the backdrop blur, so its fill stays a touch more
+    // opaque — without the blur behind it, chat text would otherwise read
+    // straight through the chip.
+    final opaque = ref.watch(
+      appSettingsProvider.select((s) => s.value?.batterySaver ?? false),
+    );
+    final Color fill;
+    if (isError) {
+      fill = opaque ? const Color(0xE65C1A1A) : const Color(0xC25C1A1A);
+    } else if (isWarning) {
+      // Amber reads as a notice, not a failure; the dark text keeps it legible
+      // where white on yellow would not.
+      fill = opaque ? const Color(0xE6F5B301) : const Color(0xC2F5B301);
+    } else {
+      fill = opaque ? const Color(0xE61E1E1E) : const Color(0xC21E1E1E);
+    }
+    final content = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width - 48,
+      ),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: _borderColor, width: 1),
+        borderRadius: context.glazeBorderRadius(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x401A1A1A),
+            blurRadius: 20,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+    return ClipRRect(
+      borderRadius: context.glazeBorderRadius(24),
+      child: opaque
+          ? content
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: content,
+            ),
+    );
+  }
+}
+
 // ── Visual chip ───────────────────────────────────────────────────────────────
 
 class _ToastChip extends ConsumerStatefulWidget {
@@ -430,11 +500,6 @@ class _ToastChip extends ConsumerStatefulWidget {
 }
 
 class _ToastChipState extends ConsumerState<_ToastChip> {
-  /// Every toast — error or not — carries the same grey hairline outline, so
-  /// the chip keeps a defined edge against a light bubble or a bright image
-  /// underneath it. Only the fill separates the two kinds.
-  static const _toastBorderColor = Color(0x59A0A0A0);
-
   bool _copied = false;
 
   void _copy() {
@@ -456,14 +521,11 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
             : () {
                 Clipboard.setData(ClipboardData(text: widget.text));
               },
-        child: ClipRRect(
-          borderRadius: context.glazeBorderRadius(24),
-          child: (ref.watch(appSettingsProvider).value?.batterySaver ?? false)
-              ? _toastContent(opaque: true)
-              : BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                  child: _toastContent(),
-                ),
+        child: ToastSurface(
+          isError: widget.isError,
+          isWarning: widget.isWarning,
+          padding: EdgeInsets.fromLTRB(20, 10, _button == null ? 20 : 8, 10),
+          child: _toastContent(),
         ),
       ),
     );
@@ -485,89 +547,58 @@ class _ToastChipState extends ConsumerState<_ToastChip> {
     );
   }
 
-  Widget _toastContent({bool opaque = false}) {
-    // Battery saver drops the backdrop blur, so its fill stays a touch more
-    // opaque — without the blur behind it, chat text would otherwise read
-    // straight through the chip.
-    final Color bgColor;
-    if (widget.isError) {
-      bgColor = opaque ? const Color(0xE65C1A1A) : const Color(0xC25C1A1A);
-    } else if (widget.isWarning) {
-      // Amber reads as a notice, not a failure; the dark text keeps it legible
-      // where white on yellow would not.
-      bgColor = opaque ? const Color(0xE6F5B301) : const Color(0xC2F5B301);
-    } else {
-      bgColor = opaque ? const Color(0xE61E1E1E) : const Color(0xC21E1E1E);
-    }
+  Widget _toastContent() {
     final textColor = widget.isWarning ? const Color(0xFF2A1E00) : Colors.white;
-    return Container(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width - 48,
-      ),
-      padding: EdgeInsets.fromLTRB(20, 10, _button == null ? 20 : 8, 10),
-      decoration: BoxDecoration(
-        color: bgColor,
-        border: Border.all(color: _toastBorderColor, width: 1),
-        borderRadius: context.glazeBorderRadius(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x401A1A1A),
-            blurRadius: 20,
-            offset: Offset(0, 4),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Semantics(
+            liveRegion: true,
+            container: true,
+            child: _text(textColor),
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(
-            child: Semantics(
-              liveRegion: true,
-              container: true,
-              child: _text(textColor),
-            ),
-          ),
-          if (_button case (final label, final onTap)) ...[
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              label: label,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  borderRadius: context.glazeBorderRadius(12),
-                  onTap: onTap,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: widget.showCopyButton ? 10 : 14,
-                      vertical: widget.showCopyButton ? 4 : 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: widget.isWarning
-                          ? const Color(0x332A1E00)
-                          : const Color(0x33FFFFFF),
-                      borderRadius: context.glazeBorderRadius(12),
-                    ),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: widget.showCopyButton ? 11 : 13,
-                          fontWeight: FontWeight.w500,
-                          color: textColor,
-                          decoration: TextDecoration.none,
-                        ),
+        ),
+        if (_button case (final label, final onTap)) ...[
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: label,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                borderRadius: context.glazeBorderRadius(12),
+                onTap: onTap,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.showCopyButton ? 10 : 14,
+                    vertical: widget.showCopyButton ? 4 : 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: widget.isWarning
+                        ? const Color(0x332A1E00)
+                        : const Color(0x33FFFFFF),
+                    borderRadius: context.glazeBorderRadius(12),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: widget.showCopyButton ? 11 : 13,
+                        fontWeight: FontWeight.w500,
+                        color: textColor,
+                        decoration: TextDecoration.none,
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 

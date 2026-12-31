@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,10 @@ class _NoPlugins extends PluginLibraryNotifier {
 class _Service extends Fake implements SyncService {
   final runs = <bool>[];
 
+  /// What the next run reports on its way, and how it ends.
+  List<SyncProgress> steps = const [];
+  Object? error;
+
   @override
   bool isConnected() => true;
   @override
@@ -46,6 +51,8 @@ class _Service extends Fake implements SyncService {
     void Function(SyncProgress)? onProgress,
   }) async {
     runs.add(localChanges);
+    steps.forEach(onProgress ?? (_) {});
+    if (error case final error?) throw error;
     return const AutoSyncResult();
   }
 }
@@ -165,6 +172,109 @@ void main() {
     final shown = c.read(chatProvider('X')).value!.session!;
     expect(shown.id, 'X_0');
     expect(shown.messages.last.content, 'from the phone');
+  });
+
+  test('a chat opens with what arrived before the sync is done', () async {
+    final c = container();
+    addTearDown(() async {
+      c.dispose();
+      await db.close();
+    });
+    const said = ChatMessage(id: 'm1', role: 'user', content: 'hello');
+    const chat = ChatSession(
+      id: 'X_0',
+      characterId: 'X',
+      sessionIndex: 0,
+      messages: [said],
+    );
+    final chats = c.read(chatRepoProvider);
+    await c
+        .read(characterRepoProvider)
+        .put(const Character(id: 'X', name: 'X'));
+    await chats.put(chat);
+    // Opened once and left again: it stays in memory.
+    c.listen(chatProvider('X'), (_, _) {}).close();
+    await c.read(chatProvider('X').future);
+
+    Future<String> arrives(String text) async {
+      await chats.put(
+        chat.copyWith(
+          messages: [
+            said,
+            ChatMessage(id: text, role: 'assistant', content: text),
+          ],
+        ),
+      );
+      await c.read(syncRefreshProvider).chatStored('X_0');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final shown = await c.read(chatProvider('X').future);
+      return shown.session!.messages.last.content;
+    }
+
+    expect(await arrives('while it was closed'), 'while it was closed');
+    final notifications = GenerationNotificationService.instance;
+    notifications.setActiveContext('X', 'X_0');
+    addTearDown(() => notifications.setActiveContext(null, null));
+    expect(await arrives('while it was open'), 'while it was open');
+  });
+
+  test('only what is newer when the app is opened is announced', () async {
+    final c = container();
+    addTearDown(() async {
+      c.dispose();
+      await db.close();
+    });
+    final said = <SyncNotice?>[];
+    c.listen(syncNoticeProvider, (_, next) => said.add(next));
+    final auto = c.read(autoSyncProvider);
+    addTearDown(auto.stopForTest);
+    const download = SyncProgress(total: 2, message: 'Pulling chat:X_0');
+    const upload = SyncProgress(total: 2, message: 'Pushing chat:X_0');
+    Future<List<SyncNotice?>> after(Future<void> Function() work) async {
+      said.clear();
+      await work();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      return [...said];
+    }
+
+    service.steps = const [download, upload];
+    expect(await after(auto.launch), [SyncNotice.syncing, SyncNotice.done]);
+    c.read(syncNoticeProvider.notifier).state = null;
+
+    // While the app is in use, and when only the focus came back.
+    expect(await after(auto.now), isEmpty);
+    expect(await after(() async => auto.resumed()), isEmpty);
+
+    // Opened again.
+    await auto.leaving();
+    service.steps = const [upload];
+    expect(await after(() async => auto.resumed()), isEmpty);
+    await auto.leaving();
+    service.steps = const [download];
+    expect(await after(() async => auto.resumed()), [
+      SyncNotice.syncing,
+      SyncNotice.done,
+    ]);
+
+    // A failure is said once, not on every retry.
+    await auto.leaving();
+    service.error = StateError('broken');
+    expect(await after(() async => auto.resumed()), [
+      SyncNotice.syncing,
+      SyncNotice.failed,
+    ]);
+    expect(await after(auto.now), [SyncNotice.syncing, null]);
+    service.error = null;
+    expect(await after(auto.now), [SyncNotice.syncing, SyncNotice.done]);
+
+    // Being offline is no fault.
+    c.read(syncNoticeProvider.notifier).state = null;
+    await auto.leaving();
+    service.error = DioException.connectionError(
+      requestOptions: RequestOptions(),
+      reason: 'offline',
+    );
+    expect(await after(() async => auto.resumed()), [SyncNotice.syncing, null]);
   });
 
   test('settings that arrive are in use without a restart', () async {

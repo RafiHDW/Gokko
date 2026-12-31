@@ -36,7 +36,7 @@ styling a Material widget with `Colors.white.withValues(alpha: 0.05)` and
 | `TextField` | `GlazeTextField` (`glaze_text_field.dart`) standalone, `MenuFieldItem` inside a menu group, `GenericEditor` for a whole form | |
 | A hand-built settings form | `GenericEditor` + `GenericEditorSection` / `GenericEditorField` (`generic_editor.dart`) | Declarative field list (`text` / `number` / `tags` / `textarea` / `select` / `switch` / `greeting_list` / `info`), renders as `MenuGroup`s, debounced save. |
 | A full-screen text editor route | `FullscreenEditorScreen.show` (`fullscreen_editor.dart`) | |
-| `SnackBar` | `GlazeToast.show` (`glaze_toast.dart`) | Overlay-based, so it survives a popped route. `showWithoutContext` exists for background work. |
+| `SnackBar` | `GlazeToast.show` (`glaze_toast.dart`) | Overlay-based, so it survives a popped route. `showWithoutContext` exists for background work. A notice that stays until something is done draws its own content on `ToastSurface` (`SyncNoticePill`). |
 | `AlertDialog` for a failure | `GlazeErrorDialog.show` (`glaze_error_dialog.dart`) or `GlazeErrorBlock` (`glaze_error_block.dart`) | Dialog when the error interrupts; inline block when the failure should stay on screen next to the action that caused it. |
 | `AlertDialog` for a confirm | `GlazeBottomSheet.show` with `bigInfo` + destructive/cancel `items` | The app confirms in sheets, not dialogs. |
 | `BottomNavigationBar` / `NavigationBar` | `GlassNavBar` (`glass_nav_bar.dart`) | Shell only. |

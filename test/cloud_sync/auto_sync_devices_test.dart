@@ -125,13 +125,16 @@ class _Plugins extends Fake implements SyncPluginStore {
 /// A device with Automatic on.
 class _Auto {
   final Device d;
-  final SyncService service;
+  late final SyncService service;
 
   /// Chats a reply is being written in.
   final Set<String> replying;
   final _Plugins plugins;
 
-  _Auto._(this.d, this.service, this.replying, this.plugins);
+  /// Called for every chat that a pull stored.
+  void Function(String id)? onChat;
+
+  _Auto._(this.d, this.replying, this.plugins);
 
   static Future<_Auto> on(String name, SharedFakeCloud cloud) async {
     final d = Device(name, cloud);
@@ -140,7 +143,8 @@ class _Auto {
     });
     final replying = <String>{};
     final plugins = _Plugins();
-    final service = SyncService(
+    final auto = _Auto._(d, replying, plugins);
+    auto.service = SyncService(
       characterRepo: d.characters,
       chatRepo: d.chats,
       personaRepo: d.personas,
@@ -159,10 +163,11 @@ class _Auto {
       saveLorebookActivations: (_) async {},
       pluginStore: plugins,
       chatInUse: replying.contains,
+      chatStored: (id) async => auto.onChat?.call(id),
       adapterFor: (_) => cloud,
     );
-    await d.run(service.init);
-    return _Auto._(d, service, replying, plugins);
+    await d.run(auto.service.init);
+    return auto;
   }
 
   Future<AutoSyncResult> sync({bool changes = true, bool startOver = false}) =>
@@ -238,6 +243,26 @@ void main() {
     await b.sync(changes: false);
     expect(b.d.characterIds, isEmpty);
     expect(b.d.chats.data, isEmpty);
+  });
+
+  test('a chat is announced while the rest is still on its way', () async {
+    a.d.chats.data['X_0'] = _chat([
+      _said('m1', 'hello'),
+      _said('m2', 'on the laptop'),
+    ]);
+    a.d.characters.data['Y'] = character('Y', updatedAt: nowMs());
+    await a.sync();
+    final path = cloud.files.keys.firstWhere((p) => p.contains('Y'));
+    cloud.slow = path;
+
+    final seen = <String, (String, bool)>{};
+    b.onChat = (id) => seen[id] = (
+      b.d.chats.data[id]!.messages.last.content,
+      b.d.characterIds.contains('Y'),
+    );
+    await b.sync(changes: false);
+    expect(seen, {'X_0': ('on the laptop', false)});
+    expect(b.d.characterIds, contains('Y'));
   });
 
   test('looking costs one request, and writes nothing', () async {

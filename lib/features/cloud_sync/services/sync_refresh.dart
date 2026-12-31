@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -109,6 +110,20 @@ class SyncRefresh {
     }
   }
 
+  /// The moment a pull has stored the chat [id]. The chat list follows the
+  /// database and shows it at once, while the rest of the pull can take long:
+  /// the chat must not open with its old messages meanwhile.
+  Future<void> chatStored(String id) async {
+    try {
+      final charId = _characterIn(id);
+      ChatSessionService.clearCache(charId: charId);
+      await _chat(id, charId);
+    } catch (e) {
+      // It arrived all the same, and is shown once the sync is done.
+      debugPrint('[sync] showing a chat that arrived failed: $e');
+    }
+  }
+
   Future<void> _chats(Set<String> ids) async {
     ChatSessionService.clearCache();
     final owners = {
@@ -116,18 +131,26 @@ class SyncRefresh {
         m.sessionId: m.characterId,
     };
     for (final id in ids) {
-      final cut = id.lastIndexOf('_');
-      final charId = owners[id] ?? (cut < 0 ? id : id.substring(0, cut));
-      final chat = chatProvider(charId);
-      if (!_ref.exists(chat)) continue;
-      if (GenerationNotificationService.instance.isOpenChat(charId)) {
-        await _ref.read(chat.notifier).rowReplaced(id);
-      } else {
-        // Not on screen: it opens where the other device left off.
-        _ref.invalidate(chat, asReload: true);
-      }
+      await _chat(id, owners[id] ?? _characterIn(id));
     }
     _chatLists();
+  }
+
+  Future<void> _chat(String id, String charId) async {
+    final chat = chatProvider(charId);
+    if (!_ref.exists(chat)) return;
+    if (GenerationNotificationService.instance.isOpenChat(charId)) {
+      await _ref.read(chat.notifier).rowReplaced(id);
+    } else {
+      // Not on screen: it opens where the other device left off.
+      _ref.invalidate(chat, asReload: true);
+    }
+  }
+
+  /// Chat ids are the character's id and a number.
+  static String _characterIn(String id) {
+    final cut = id.lastIndexOf('_');
+    return cut < 0 ? id : id.substring(0, cut);
   }
 
   void _chatLists() {

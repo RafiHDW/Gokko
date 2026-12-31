@@ -30,6 +30,11 @@ final syncWaitProvider = StateProvider<SyncWait?>((ref) => null);
 /// two devices had changed it.
 final syncCopiesProvider = StateProvider<List<String>>((ref) => const []);
 
+/// What the pill at the top of the app says, see [AutoSync].
+enum SyncNotice { syncing, done, failed }
+
+final syncNoticeProvider = StateProvider<SyncNotice?>((ref) => null);
+
 final autoSyncProvider = Provider<AutoSync>((ref) {
   final sync = AutoSync(ref);
   ref.listen(syncConnectedProvider, (_, _) => sync._follow());
@@ -41,6 +46,10 @@ final autoSyncProvider = Provider<AutoSync>((ref) {
 /// Keeps this device and the cloud the same while the app runs: tells
 /// [AutoSyncScheduler] what happens here, runs [SyncService.autoSync] when it
 /// says so, and shows the app what came of it.
+///
+/// Most of that is silent. Only what another device did since the app was last
+/// in front is announced ([syncNoticeProvider]): the user is about to go on
+/// with it, and should know that it is still on its way.
 class AutoSync {
   final Ref _ref;
   late final AutoSyncScheduler _scheduler = AutoSyncScheduler(
@@ -57,6 +66,13 @@ class AutoSync {
   /// The user pressed the button: check everything, and start over with a
   /// cloud copy that was deleted.
   bool _asked = false;
+
+  /// The app was opened, and what other devices did meanwhile is not here yet.
+  bool _opened = true;
+  bool _left = false;
+
+  /// One failure is announced per time the app is opened, not every retry.
+  bool _saidFailed = false;
 
   AutoSync(this._ref);
 
@@ -78,10 +94,21 @@ class AutoSync {
     _follow();
   }
 
-  void resumed() => _scheduler.resumed();
+  void resumed() {
+    // Resumed also means that only the focus came back.
+    if (_left) {
+      _left = false;
+      _opened = true;
+      _saidFailed = false;
+    }
+    _scheduler.resumed();
+  }
 
   /// Sends what is waiting before the app goes away.
-  Future<void> leaving() => _scheduler.left();
+  Future<void> leaving() {
+    _left = true;
+    return _scheduler.left();
+  }
 
   /// Something changed that neither the database nor the settings show.
   void changed() => _scheduler.changed();
@@ -102,6 +129,7 @@ class AutoSync {
       _stopListening();
       _scheduler.stop();
       _ref.read(syncWaitProvider.notifier).state = null;
+      _ref.read(syncNoticeProvider.notifier).state = null;
       return;
     }
     final db = _ref.read(appDbProvider);
@@ -189,6 +217,9 @@ class AutoSync {
     final thorough = asked || service.lastSyncTime == null;
     final status = _ref.read(syncStatusProvider.notifier);
     final progress = _ref.read(syncProgressProvider.notifier);
+    final notice = _ref.read(syncNoticeProvider.notifier);
+    // One that began before the app was opened may have looked too early.
+    final sinceOpened = _opened;
     if (thorough) status.state = SyncStatus.syncing;
     try {
       final result = await service.autoSync(
@@ -198,6 +229,7 @@ class AutoSync {
         onProgress: (p) {
           status.state = SyncStatus.syncing;
           progress.state = p;
+          if (_opened && p.isDownload) notice.state = SyncNotice.syncing;
         },
       );
       if (result == null) return AutoSyncEnd.busy;
@@ -206,7 +238,13 @@ class AutoSync {
       _ref.read(syncLastErrorProvider.notifier).state = null;
       _ref.read(syncConflictsProvider.notifier).state = const [];
       await _show(result);
-      return result.unfinished ? AutoSyncEnd.unfinished : AutoSyncEnd.done;
+      if (result.unfinished) {
+        notice.state = null;
+        return AutoSyncEnd.unfinished;
+      }
+      if (sinceOpened) _opened = false;
+      if (notice.state == SyncNotice.syncing) notice.state = SyncNotice.done;
+      return AutoSyncEnd.done;
     } on AutoSyncInterrupted catch (e) {
       await _show(e.result);
       return _failed(e.cause, service);
@@ -228,6 +266,13 @@ class AutoSync {
     _ref.read(syncWaitProvider.notifier).state = offline
         ? SyncWait.connection
         : null;
+    final notice = _ref.read(syncNoticeProvider.notifier);
+    if (offline || !_opened || _saidFailed) {
+      notice.state = null;
+    } else {
+      notice.state = SyncNotice.failed;
+      _saidFailed = true;
+    }
     if (offline) return AutoSyncEnd.failed;
     _ref.read(syncLastErrorProvider.notifier).state = syncErrorText(
       error,

@@ -20,6 +20,7 @@ import 'adapters/plugin_sync_store.dart';
 import 'adapters/theme_folder_sync_store.dart';
 import 'services/sync_conflict.dart';
 import 'services/sync_engine.dart';
+import 'services/sync_refresh.dart';
 import 'services/sync_service.dart';
 import 'sync_config.dart';
 import 'sync_models.dart';
@@ -82,6 +83,7 @@ final syncServiceProvider = FutureProvider<SyncService>((ref) async {
     saveLorebookActivations: saveLorebookActivations,
     transaction: ref.watch(appDbProvider).transaction<void>,
     chatInUse: (id) => ref.read(generatingSessionsProvider).contains(id),
+    chatStored: (id) => ref.read(syncRefreshProvider).chatStored(id),
     reconcilePulledSessions: SyncSessionConsistencyRepo(
       ref.watch(appDbProvider),
     ).reconcile,

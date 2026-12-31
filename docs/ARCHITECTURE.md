@@ -1051,7 +1051,12 @@ On as soon as an account is connected, until the user turns it off
   joined, and one rewritten on both devices keeps both texts. Plugins of both devices
   stay. With Automatic off the user is asked, as before.
 - **Showing it.** `SyncRefresh.only` reads again what changed. The open chat takes
-  its new row in place (`ChatNotifier.rowReplaced`) and is never switched.
+  its new row in place (`ChatNotifier.rowReplaced`) and is never switched. A chat is
+  also shown the moment it is stored (`SyncRefresh.chatStored`): the chat list follows
+  the database, and the rest of the pull can take long.
+- **Saying so.** `SyncNoticePill` announces a download that began when the app was
+  opened or came back (`syncNoticeProvider`), and how it ended. Uploads, looks while
+  the app is in use, and being offline are silent. One failure is said per opening.
 - **A cloud copy that is gone** (`CloudCopyGoneException`) stops it. Filling the cloud
   again would undo a wipe made on another device, so only "Sync now" does that.
 - **Closing on desktop** hides the window and gives the last upload up to 8 s.

@@ -16,20 +16,32 @@ Future<void> openBackupsSheet(BuildContext context) => showGlazeSheet<void>(
   builder: (_) => const BackupScreen(),
 );
 
-Future<void> openCloudSyncSheet(BuildContext context) => showGlazeSheet<void>(
-  context: context,
-  useRootNavigator: true,
-  useSafeArea: true,
-  backgroundColor: Colors.transparent,
-  barrierColor: Colors.black54,
-  isScrollControlled: true,
-  builder: (sheetContext) => Padding(
-    padding: EdgeInsets.only(
-      bottom: MediaQuery.viewPaddingOf(sheetContext).bottom,
-    ),
-    child: const SyncSheet(),
-  ),
-);
+bool _cloudSyncOpen = false;
+
+/// Does nothing while it is open already: the notice about a running sync
+/// stays above it and leads here too.
+Future<void> openCloudSyncSheet(BuildContext context) async {
+  if (_cloudSyncOpen) return;
+  _cloudSyncOpen = true;
+  try {
+    await showGlazeSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewPaddingOf(sheetContext).bottom,
+        ),
+        child: const SyncSheet(),
+      ),
+    );
+  } finally {
+    _cloudSyncOpen = false;
+  }
+}
 
 /// Clears the "onboarding seen" flag and replays the tour from the top.
 Future<void> replayOnboarding(BuildContext context) async {
