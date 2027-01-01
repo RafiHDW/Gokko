@@ -6,6 +6,7 @@ import '../../../shared/theme/ui_scale.dart';
 import '../../../shared/widgets/nav_tab_button.dart' show navSelectedColor;
 import '../../../shared/widgets/variation_chip.dart';
 import 'history_portrait.dart';
+import 'history_portrait_button.dart';
 import 'history_row.dart';
 
 /// A chat, or a character with several, in the list column of the desktop
@@ -43,6 +44,9 @@ class HistoryPaneRow extends StatelessWidget {
     final cs = context.cs;
     final info = entry.info;
     final marked = active || selected;
+    final picture = entry.group == null
+        ? info.avatarPath
+        : info.groupAvatarPath ?? info.avatarPath;
     final radius = context.glazeBorderRadius(kGlazeControlRadius);
     final locale = MaterialLocalizations.of(context);
 
@@ -89,17 +93,25 @@ class HistoryPaneRow extends StatelessWidget {
                         ),
                       )
                     else
-                      HistoryPortrait(
+                      HistoryPortraitButton(
                         name: info.characterName,
-                        path: entry.group == null
-                            ? info.avatarPath
-                            : info.groupAvatarPath ?? info.avatarPath,
-                        width: _artWidth,
-                        selected: selected,
-                        unread: unread,
-                        generating: generating,
+                        path: picture,
+                        enabled: onMenu != null,
+                        onRowTap: onTap,
+                        child: HistoryPortrait(
+                          name: info.characterName,
+                          path: picture,
+                          width: _artWidth,
+                          selected: selected,
+                          unread: unread,
+                          generating: generating,
+                        ),
                       ),
-                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: entry.nested
+                          ? 12
+                          : 12 - HistoryPortraitButton.endGap,
+                    ),
                     Expanded(child: _labels(context, cs)),
                     if (entry.group != null)
                       AnimatedRotation(

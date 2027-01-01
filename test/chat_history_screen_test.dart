@@ -17,11 +17,13 @@ import 'package:glaze_flutter/features/chat/generating_sessions_provider.dart';
 import 'package:glaze_flutter/features/chat/unread_sessions_provider.dart';
 import 'package:glaze_flutter/features/chat_history/chat_history_provider.dart';
 import 'package:glaze_flutter/features/chat_history/chat_history_selection_provider.dart';
+import 'package:glaze_flutter/features/chat_history/widgets/history_portrait_button.dart';
 import 'package:glaze_flutter/features/chat_history/widgets/history_row.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/plugins/services/plugin_store.dart';
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_spinner.dart';
+import 'package:glaze_flutter/shared/widgets/image_viewer.dart';
 
 import 'helpers/character_library_fixture.dart';
 import 'helpers/pump_glaze_app.dart';
@@ -153,6 +155,86 @@ void main() {
       await f.finish();
     },
   );
+
+  for (final desktop in [false, true]) {
+    testWidgets(
+      'a tap on the picture shows it, ${desktop ? 'in the column' : 'on a phone'}',
+      (t) async {
+        final f = await _seed(t);
+        final temp = Directory.systemTemp.createTempSync('gokko_portrait');
+        addTearDown(() {
+          // Windows may still hold the picture open.
+          try {
+            temp.deleteSync(recursive: true);
+          } on FileSystemException catch (_) {}
+        });
+        await t.runAsync(() async {
+          final file = File('${temp.path}/mira.png');
+          await paintPortrait(file, 1);
+          await f.character('m', name: 'Mira', avatarPath: file.path);
+        });
+        await f.open(
+          location: '/',
+          desktop: desktop,
+          size: desktop ? const Size(1440, 900) : const Size(390, 844),
+          prefs: _flat,
+        );
+        final portrait = find.descendant(
+          of: _row(0),
+          matching: find.byType(HistoryPortraitButton),
+        );
+        expect(t.getSize(portrait).width, greaterThanOrEqualTo(44));
+        await f.tap(portrait);
+        expect(find.byType(ImageViewer), findsOneWidget);
+        expect(
+          f.container
+              .read(routerProvider)
+              .routeInformationProvider
+              .value
+              .uri
+              .path,
+          '/',
+        );
+        await f.back();
+        expect(find.byType(ImageViewer), findsNothing);
+
+        // While selecting, the picture is part of the row again.
+        await t.longPress(portrait);
+        await f.settle();
+        expect(
+          f.container.read(chatHistorySelectionProvider).contains('m_0'),
+          isTrue,
+        );
+        await f.tap(portrait);
+        expect(find.byType(ImageViewer), findsNothing);
+        expect(
+          f.container.read(chatHistorySelectionProvider).contains('m_0'),
+          isFalse,
+        );
+        await f.finish();
+      },
+      variant: TargetPlatformVariant.only(
+        desktop ? TargetPlatform.windows : TargetPlatform.android,
+      ),
+    );
+  }
+
+  testWidgets('a picture whose file is gone opens the chat', (t) async {
+    final f = await _seed(t);
+    await f.open(location: '/', prefs: _flat);
+    await f.tap(
+      find.descendant(
+        of: _row(0),
+        matching: find.byType(HistoryPortraitButton),
+      ),
+    );
+    expect(find.byType(ImageViewer), findsNothing);
+    expect(
+      f.container.read(routerProvider).routeInformationProvider.value.uri.path,
+      startsWith('/chat/'),
+    );
+    await f.finish();
+  });
 
   testWidgets('a new language reaches the tab title and the created line', (
     t,
