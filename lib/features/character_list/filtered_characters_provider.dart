@@ -19,12 +19,16 @@ class CharacterQuery {
   final SortDir sortDir;
   final String? folderId;
 
+  /// Leaves out characters that are in any folder.
+  final bool unfiledOnly;
+
   const CharacterQuery({
     required this.search,
     required this.favOnly,
     required this.sortBy,
     required this.sortDir,
     this.folderId,
+    this.unfiledOnly = false,
   });
 
   @override
@@ -34,11 +38,23 @@ class CharacterQuery {
       other.favOnly == favOnly &&
       other.sortBy == sortBy &&
       other.sortDir == sortDir &&
-      other.folderId == folderId;
+      other.folderId == folderId &&
+      other.unfiledOnly == unfiledOnly;
 
   @override
-  int get hashCode => Object.hash(search, favOnly, sortBy, sortDir, folderId);
+  int get hashCode =>
+      Object.hash(search, favOnly, sortBy, sortDir, folderId, unfiledOnly);
 }
+
+/// Characters that are in a folder the library has a tab for. A membership left
+/// behind by a folder that is gone does not count, or its character would be
+/// hidden from All and shown nowhere else.
+final _filedCharactersProvider = Provider.autoDispose<Set<String>>((ref) {
+  final folders = ref.watch(characterFoldersProvider).value ?? const [];
+  final memberships =
+      ref.watch(folderMembershipsProvider).value ?? FolderMemberships.empty;
+  return {for (final folder in folders) ...memberships.charsIn(folder.id)};
+});
 
 /// Filtered + sorted characters for a [CharacterQuery]. Depends on
 /// [charactersProvider] (and [folderMembershipsProvider] when scoped to a
@@ -58,6 +74,10 @@ final filteredCharactersProvider = Provider.autoDispose
             FolderMemberships.empty;
         final ids = memberships.charsIn(q.folderId!);
         list = list.where((g) => ids.contains(g.rep.id));
+      }
+      if (q.unfiledOnly) {
+        final filed = ref.watch(_filedCharactersProvider);
+        list = list.where((g) => !filed.contains(g.rep.id));
       }
 
       final result = list.where((g) => _passes(q, g)).toList();

@@ -33,15 +33,18 @@ final libraryTabsProvider = Provider<List<LibraryTab>>((ref) {
   ];
 });
 
-/// What a library tab shows for [view] and [search].
+/// What a library tab shows for [view] and [search]. [hideFoldered] only
+/// concerns the All tab, and a search there still finds every character.
 CharacterQuery libraryQuery(
   LibraryTab tab,
   LibraryView view, {
   String search = '',
+  bool hideFoldered = false,
 }) => CharacterQuery(
   search: search,
   favOnly: tab.isFavorites || view.favOnly,
   sortBy: view.sortBy,
   sortDir: view.sortDir,
   folderId: tab.folder?.id,
+  unfiledOnly: hideFoldered && tab.isAll && search.isEmpty,
 );

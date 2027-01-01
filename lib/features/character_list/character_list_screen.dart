@@ -26,6 +26,7 @@ import 'character_selection_provider.dart';
 import 'character_sort.dart';
 import 'dropped_files_provider.dart';
 import 'filtered_characters_provider.dart';
+import 'hide_foldered_provider.dart';
 import 'library_folder_actions.dart';
 import 'library_menu.dart';
 import 'library_tabs_provider.dart';
@@ -147,6 +148,9 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
 
   LibraryTab get _currentTab => _activeTab(ref.read(libraryTabsProvider));
 
+  CharacterQuery _query(LibraryTab tab) =>
+      libraryQuery(tab, _view, search: _search, hideFoldered: _hideFoldered);
+
   ScrollController _scrollFor(String tabId) =>
       _scrolls.putIfAbsent(tabId, ScrollController.new);
 
@@ -222,12 +226,18 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
         IconButton(
           tooltip: 'library_sort_filter'.tr(),
           // Tinted while it hides part of the library.
-          color: _view.favOnly ? context.cs.primary : null,
+          color: _view.favOnly || (_currentTab.isAll && _hideFoldered)
+              ? context.cs.primary
+              : null,
           onPressed: () => showLibrarySortSheet(
             context,
             view: _view,
             showFavoritesFilter: !_currentTab.isFavorites,
             onChanged: _onViewChanged,
+            hideFoldered: _currentTab.isAll && _hasFolders
+                ? _hideFoldered
+                : null,
+            onHideFolderedChanged: _setHideFoldered,
           ),
           icon: const Icon(Icons.filter_alt_outlined),
         ),
@@ -255,13 +265,30 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     _update(() => _view = view);
   }
 
+  /// On without any folder it hides nobody, so it does not count as on.
+  bool get _hideFoldered =>
+      _hasFolders && ref.read(hideFolderedCharactersProvider);
+
+  bool get _hasFolders =>
+      ref.read(libraryTabsProvider).any((tab) => tab.folder != null);
+
+  void _setHideFoldered(bool hide) {
+    ref.read(characterSelectionProvider.notifier).clear();
+    unawaited(ref.read(hideFolderedCharactersProvider.notifier).set(hide));
+  }
+
+  void _showEveryone() {
+    _setHideFoldered(false);
+    _onViewChanged(_view.copyWith(favOnly: false));
+  }
+
   void _showMenu() {
     final tab = _currentTab;
     showLibraryMenu(
       context,
       ref,
       tab: tab,
-      randomFrom: libraryQuery(tab, _view, search: _search),
+      randomFrom: _query(tab),
       onFolderCreated: _selectTab,
     );
   }
@@ -415,6 +442,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
       characterSelectionProvider.select((s) => s.active),
     );
     ref.listen(libraryTabsProvider, _onTabsChanged);
+    ref.listen(hideFolderedCharactersProvider, (_, _) => _update(() {}));
     ref.listen(navReTapProvider, (_, next) {
       if (next.branchIndex == kCharactersBranchIndex) _onNavReTap();
     });
@@ -531,7 +559,8 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
         onBrowse: ref.watch(catalogVisibleProvider)
             ? () => context.go('/browse')
             : null,
-        onShowAll: () => _onViewChanged(_view.copyWith(favOnly: false)),
+        hideFoldered: _hideFoldered,
+        onShowAll: _showEveryone,
       ),
     );
   }
@@ -542,11 +571,7 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     final allIds = !selection.active
         ? const <String>{}
         : {
-            for (final c in ref.watch(
-              filteredCharactersProvider(
-                libraryQuery(tab, _view, search: _search),
-              ),
-            ))
+            for (final c in ref.watch(filteredCharactersProvider(_query(tab))))
               c.id,
           };
     final allSelected = allIds.isNotEmpty && selection.ids.containsAll(allIds);
