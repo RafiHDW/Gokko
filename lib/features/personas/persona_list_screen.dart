@@ -15,6 +15,7 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
+import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -27,6 +28,7 @@ import '../../shared/widgets/sheet_view.dart';
 import '../character_list/widgets/library_message.dart';
 import 'persona_connections_sheet.dart';
 import 'persona_editor.dart';
+import 'persona_file_actions.dart';
 import 'persona_list_controls.dart';
 import 'persona_list_provider.dart';
 import 'widgets/persona_avatar.dart';
@@ -509,6 +511,14 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           },
         ),
         BottomSheetItem(
+          icon: Icons.file_upload_outlined,
+          label: 'action_import'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(_import());
+          },
+        ),
+        BottomSheetItem(
           icon: Icons.create_new_folder_rounded,
           label: 'folder_new'.tr(),
           onTap: () {
@@ -518,6 +528,19 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _import() async {
+    try {
+      await pickAndImportPersonas(context, ref, folderId: _currentFolderId);
+    } catch (e) {
+      if (!mounted) return;
+      GlazeErrorDialog.show(
+        context,
+        e,
+        prefix: 'error_import_failed_prefix'.tr(),
+      );
+    }
   }
 
   void _showPersonaMenu(BuildContext context, Persona persona) {
@@ -572,6 +595,14 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           },
         ),
         BottomSheetItem(
+          label: 'action_export'.tr(),
+          icon: Icons.share_rounded,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(exportPersonas(this.context, [persona]));
+          },
+        ),
+        BottomSheetItem(
           label: 'action_delete'.tr(),
           icon: Icons.delete_outline_rounded,
           isDestructive: true,
@@ -591,6 +622,14 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
       context,
       title: '${ids.length} ${'selected_count'.tr()}',
       items: [
+        BottomSheetItem(
+          icon: Icons.share_rounded,
+          label: 'action_export'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(_exportSelected(ids));
+          },
+        ),
         BottomSheetItem(
           icon: Icons.create_new_folder_outlined,
           label: 'action_add_to_folder'.tr(),
@@ -630,6 +669,15 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _exportSelected(List<String> ids) async {
+    final all = ref.read(personaListProvider).value ?? const <Persona>[];
+    final exported = await exportPersonas(context, [
+      for (final persona in all)
+        if (ids.contains(persona.id)) persona,
+    ]);
+    if (exported && mounted) setState(_selected.clear);
   }
 
   void _confirmDeleteSelected(BuildContext context, List<String> ids) {
