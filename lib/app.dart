@@ -58,6 +58,7 @@ import 'shared/shell/desktop/app_title_bar.dart';
 import 'shared/shell/desktop/desktop_layout_provider.dart';
 import 'shared/shell/desktop/workspace/docked_pages_provider.dart'
     show openDocked;
+import 'core/services/shared_files.dart';
 import 'features/file_import/incoming_files.dart';
 import 'shared/widgets/build_watermark.dart';
 import 'shared/widgets/glaze_toast.dart' show toastOverlayKey;
@@ -343,6 +344,14 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     _startupHooksAttached = true;
     unawaited(_startupPrompts());
     DeepLinkService.instance.setWebLinkHandler(openPluginHubLinkInApp);
+    unawaited(
+      _runStartupStep(
+        'shared files',
+        () => listenForSharedFiles(
+          (files) => ref.read(incomingFilesProvider.notifier).add(files),
+        ),
+      ),
+    );
     _listenNotificationNavigation();
     _handleColdStartNotification();
     _syncTokenizerWithConnection();

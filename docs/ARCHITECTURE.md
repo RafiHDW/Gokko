@@ -312,7 +312,7 @@ lib/
 │   ├── presets/                      # Preset UI screens + widgets
 │   ├── personas/                     # Persona UI screens + provider
 │   ├── backup/                       # Backup UI screen + provider
-│   ├── file_import/                  # Sends picked, dropped and shared files to the list they belong in
+│   ├── file_import/                  # Sends picked, dropped and shared files to the list they belong in (sharing: ShareActivity.kt → shared_files.dart)
 │   ├── catalog/                      # Character discovery: UI + provider + API services
 │   │   ├── services/datacat/         # DataCat Client API (v1): discovery, cards, creators, community, account
 │   │   │                             # Contract vendored at docs/external/DATACAT_CLIENT_API{.md,.openapi.json}

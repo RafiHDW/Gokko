@@ -107,6 +107,8 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        SharedFiles.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+
         ApkInstaller.clearLeftovers(applicationContext)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

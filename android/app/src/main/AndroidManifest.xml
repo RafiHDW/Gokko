@@ -73,6 +73,43 @@
                 <data android:pathPrefix="/plugin-market/"/>
             </intent-filter>
         </activity>
+        <!-- "Share" and "Open with" for cards, personas, presets, backups and
+             the rest. What a file holds is found out in the app, so the types
+             only say which ones it can be: many apps know no better than
+             octet-stream. Pictures are for sharing only, or Gokko would offer
+             itself for opening every photo. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/x-ndjson"/>
+                <data android:mimeType="application/jsonl"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="text/json"/>
+                <data android:mimeType="image/png"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/x-ndjson"/>
+                <data android:mimeType="application/jsonl"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="text/json"/>
+            </intent-filter>
+        </activity>
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:exported="false"
