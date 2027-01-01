@@ -212,6 +212,7 @@ lib/
 │   │   └── onboarding_service.dart   # Completion check + showOnboarding (UI in features/onboarding/)
 │   ├── import/
 │   │   ├── silly_tavern_preset_parser.dart  # ST preset JSON → Glaze Preset (pure)
+│   │   ├── persona_file.dart                # Persona files, both ways: Tavo persona, SillyTavern persona backup (pure)
 │   │   └── st_lorebook_importer.dart        # ST lorebook JSON → Glaze Lorebook (pure)
 │   ├── utils/
 │   │   ├── cast_helpers.dart         # computeHash, dataUrlToBytes, toStringList
