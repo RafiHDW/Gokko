@@ -154,7 +154,7 @@ abstract class MemoryBookSettings with _$MemoryBookSettings {
     @Default(false) bool factualContinuityGuardEnabled,
     @Default(true) bool queryIncludeAssistant,
     @Default(6) int queryRecentTurns,
-    @Default(1500) int queryMaxChars,
+    @Default(5000) int queryMaxChars,
     @Default(3) int cadenceInterval,
 
     /// Enables the memory consolidation pass. The consolidation LLM config
