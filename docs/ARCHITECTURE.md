@@ -540,6 +540,28 @@ the result to recover which blocks landed where.
 | Summary block regeneration | `summaryRegenerationProvider` (app-scoped; the Summary tab only starts and reads it) | No | Per-block `CancelToken` (Stop on the card); the result is a draft that waits for approval (INV-S5) |
 | Memory draft | `memoryDraftJobsProvider` (app-scoped; the memory sheet only starts and reads it) | No | Per-draft `CancelToken`; memory-workflow leases via `memory_active_drafts_provider`; 5xx/timeouts retried by `AuxLlmClient` |
 
+### Daily limits in the model list
+
+A provider can say how many requests its key has left today by adding
+`daily_limit` to the entries of its model list (`GET /models`, or Gemini's
+`/v1beta/models`). Nothing else is asked of the provider, and one that leaves the
+field out looks as it always did.
+
+```json
+{ "id": "some-model",
+  "daily_limit": { "remaining": 38, "limit": 50, "reset_at": "2027-01-02T00:00:00Z",
+                   "group": { "name": "Evening", "remaining": 120, "limit": 150 } } }
+```
+
+- `remaining` counts in every limit that applies to the model, the group's too.
+- `group` (optional, `name` too) is a limit several models use up together.
+- `{"unlimited": true}` is for a key without limits.
+
+`ModelDailyLimit.tryParse` reads it, `connectionModelsProvider` hands it on, and
+the chat's model picker (`chat_model_sheet.dart`) shows it. It is asked for each
+time the picker opens and never saved. Whether a request goes through is still
+the provider's decision.
+
 ### Reasoning / Thinking
 
 `ApiConfig.requestReasoning` controls whether Glaze asks the provider for
