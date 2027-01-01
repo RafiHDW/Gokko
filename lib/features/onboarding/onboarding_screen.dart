@@ -21,6 +21,7 @@ import '../backup/backup_screen.dart';
 import '../catalog/widgets/import_url_dialog.dart';
 import '../character_list/character_chat_routes.dart';
 import '../character_list/character_file_import_helper.dart';
+import '../character_list/character_gallery_import.dart';
 import '../settings/api_config_draft.dart';
 import '../settings/api_settings_screen.dart';
 import 'connect/ai_provider_preset.dart';
@@ -276,6 +277,9 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
     ),
     OnboardingStep.character => OnboardingCharacterStep(
       onImportFile: () => unawaited(pickAndImportCharacterFiles(context, ref)),
+      onImportGallery: canImportFromGallery
+          ? () => unawaited(importCharactersFromGallery(context, ref))
+          : null,
       onImportLink: _importLink,
       onBrowse: () => unawaited(OnboardingCatalogPage.open(context)),
       onStartChat: (id) => unawaited(_finish(characterId: id)),

@@ -71,6 +71,31 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test('tells a picture without a card from a broken file', () async {
+    final heic = [0, 0, 0, 24, ...ascii.encode('ftypheic'), 0, 0, 0, 0];
+    for (final (name, bytes) in [
+      ('photo.jpg', [0xff, 0xd8, 0xff, 0xe0]),
+      ('photo.heic', heic),
+      ('photo', heic),
+    ]) {
+      await expectLater(
+        importer.importFromBytes(Uint8List.fromList(bytes), name),
+        throwsA(isA<NoCharacterCardException>()),
+        reason: name,
+      );
+    }
+    await expectLater(
+      importer.importFromBytes(ascii.encode('{broken'), 'card.json'),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e is NoCharacterCardException,
+          'is about a missing card',
+          isFalse,
+        ),
+      ),
+    );
+  });
 }
 
 final _iconBytes = Uint8List.fromList([1, 2, 3, 4]);

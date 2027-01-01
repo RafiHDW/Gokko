@@ -64,7 +64,7 @@ Future<void> updateCharacterFromFile(
     if (context.mounted) {
       GlazeErrorDialog.show(
         context,
-        e,
+        e is NoCharacterCardException ? 'import_no_card'.plural(1) : e,
         prefix: 'error_update_from_file_failed_prefix'.tr(),
       );
     }
