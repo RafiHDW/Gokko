@@ -174,7 +174,9 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 - On desktop nothing floats. `showGlazePage` and `showGlazeSheet` open a page
   where the user is (section 13), with an arrow back. Only a quick pick that
   closes on choice stays a dialog, centred over a dimmed page
-  (`windowDialog: true`).
+  (`windowDialog: true`). The one exception are the two portraits of a chat,
+  which float over it because the reader keeps them in view
+  (`FloatingPortraits`).
 - One title row per page. If the frame draws one, the page inside has none.
 - Confirm in a sheet, never in an alert dialog. Name the thing being deleted.
 - Do not open a sheet from a sheet from a sheet: two levels at most.
