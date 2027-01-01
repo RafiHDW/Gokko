@@ -39,6 +39,8 @@ abstract final class SyncedSettings {
     'personaListManualOrder',
     'lorebookListSortMode',
     'lorebookListManualOrder',
+    'themePresetListSortMode',
+    'themePresetListManualOrder',
     // Memory, summaries, lorebooks, pictures.
     'memorySettings',
     'lorebookSettings',
