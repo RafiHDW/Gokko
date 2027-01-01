@@ -16,6 +16,7 @@ import '../chat_history_selection_provider.dart';
 import '../history_group_actions.dart';
 import 'history_pane_row.dart';
 import 'history_portrait.dart';
+import 'history_portrait_button.dart';
 import 'message_preview_text.dart';
 
 /// A session or its expandable variation group in the lazy list.
@@ -150,15 +151,22 @@ class HistoryRow extends ConsumerWidget {
     }
     return LayoutBuilder(
       builder: (context, box) {
-        final art = HistoryPortrait(
+        final picture = group == null
+            ? info.avatarPath
+            : info.groupAvatarPath ?? info.avatarPath;
+        final art = HistoryPortraitButton(
           name: info.characterName,
-          path: group == null
-              ? info.avatarPath
-              : info.groupAvatarPath ?? info.avatarPath,
-          width: 42,
-          selected: selected,
-          unread: unread,
-          generating: generating,
+          path: picture,
+          enabled: !selecting && onPick == null,
+          onRowTap: open,
+          child: HistoryPortrait(
+            name: info.characterName,
+            path: picture,
+            width: 42,
+            selected: selected,
+            unread: unread,
+            generating: generating,
+          ),
         );
         final showMenu = !selecting && onPick == null;
         return Semantics(
@@ -211,7 +219,7 @@ class HistoryRow extends ConsumerWidget {
                       ),
                     ] else ...[
                       art,
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 12 - HistoryPortraitButton.endGap),
                     ],
                     Expanded(
                       child: _HistoryLabels(

@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
+import 'package:glaze_flutter/features/chat_history/widgets/history_portrait_button.dart';
+import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
 import 'helpers/character_library_fixture.dart';
 import 'helpers/pump_glaze_app.dart';
@@ -144,6 +146,29 @@ void main() {
     skip: !_runGoldens,
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  for (final mode in ['dark', 'light']) {
+    testWidgets(
+      'portrait opened from the list, $mode',
+      (tester) async {
+        final f = await _history(tester, art);
+        await f.open(
+          location: '/',
+          size: const Size(390, 844),
+          prefs: const {'dialogGrouping': false},
+        );
+        // Not awaited: the save runs on a clock that only settling moves.
+        unawaited(f.container.read(themeProvider.notifier).setThemeMode(mode));
+        await _shoot(f, 'portrait_${mode}_list');
+        await f.tap(find.byType(HistoryPortraitButton).first);
+        await _shoot(f, 'portrait_${mode}_open');
+        await f.finish();
+      },
+      skip: !_runGoldens,
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
   for (final (name, size, location) in [
     ('windows', const Size(1440, 900), '/chat/c0?session=0'),
     ('windows_full', const Size(1440, 900), '/'),
