@@ -46,11 +46,15 @@ abstract class MemoryGlobalSettings with _$MemoryGlobalSettings {
     @Default(false) bool factualContinuityGuardEnabled,
     @Default(true) bool queryIncludeAssistant,
     @Default(6) int queryRecentTurns,
-    @Default(1500) int queryMaxChars,
+    @Default(5000) int queryMaxChars,
     @Default(3) int cadenceInterval,
     @Default(false) bool consolidationEnabled,
     @Default(5) int consolidationThreshold,
     @Default([]) List<Map<String, dynamic>> customPrompts,
+
+    /// Which defaults these settings were saved under. Saved ones without it
+    /// are from before [queryMaxChars] went from 1500 to 5000.
+    @Default(1) int defaultsVersion,
   }) = _MemoryGlobalSettings;
 
   factory MemoryGlobalSettings.fromJson(Map<String, dynamic> json) =>
@@ -69,6 +73,11 @@ Map<String, dynamic> _migrateLegacyValuesInPlace(Map<String, dynamic> json) {
     'maxInjectedEntries': 7,
     ...json,
   };
+  // 1500 was the default, too short for one long reply: raised once, so that
+  // a reader can still pick it afterwards.
+  if (json['defaultsVersion'] == null && json['queryMaxChars'] == 1500) {
+    result = {...result, 'queryMaxChars': 5000};
+  }
   final raw = result['injectionTarget'];
   if (raw == 'summary_block') {
     result = {...result, 'injectionTarget': 'hard_block'};

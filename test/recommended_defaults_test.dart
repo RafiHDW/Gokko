@@ -89,6 +89,23 @@ void main() {
       expect(memory.maxInjectedEntries, 7);
     });
 
+    test('the old memory search limit is raised once', () async {
+      Future<int> loaded(Map<String, Object?> saved) async {
+        final container = _container({'memorySettings': jsonEncode(saved)});
+        await container.read(memoryGlobalSettingsProvider.notifier).load();
+        return container.read(memoryGlobalSettingsProvider).queryMaxChars;
+      }
+
+      expect(const MemoryGlobalSettings().queryMaxChars, 5000);
+      expect(await loaded({'queryMaxChars': 1500}), 5000);
+      expect(await loaded({'queryMaxChars': 750}), 750);
+      // Picked after the raise: it is a choice, not the old default.
+      expect(
+        await loaded(const MemoryGlobalSettings(queryMaxChars: 1500).toJson()),
+        1500,
+      );
+    });
+
     test('the old interval setting keeps auto-summary off', () async {
       final container = _container({'summaryAutoInterval': 0});
       final summary = await container.read(

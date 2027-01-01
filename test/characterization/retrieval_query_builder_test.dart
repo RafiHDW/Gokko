@@ -80,6 +80,42 @@ void main() {
       expect(q.length, lessThanOrEqualTo(60));
     });
 
+    test('keeps the end of a message that does not fit', () {
+      final reply = '${'filler ' * 400}She folds the red scarf.';
+      final q = RetrievalQueryBuilder.build(
+        currentText: 'I look at her.',
+        history: [_msg(id: 'a1', role: 'assistant', content: reply)],
+        maxChars: 1500,
+      );
+      expect(q, startsWith('I look at her.\n'));
+      expect(q, endsWith('She folds the red scarf.'));
+      expect(q.length, lessThanOrEqualTo(1500));
+    });
+
+    test('keeps the end of a current message over the cap', () {
+      final q = RetrievalQueryBuilder.build(
+        currentText: '${'filler ' * 400}Where is the scarf?',
+        history: const [],
+        maxChars: 1500,
+      );
+      expect(q, endsWith('Where is the scarf?'));
+      expect(q.length, lessThanOrEqualTo(1500));
+    });
+
+    test('takes each message once, leaving room for older ones', () {
+      final reply = 'reply ' * 100;
+      final q = RetrievalQueryBuilder.build(
+        currentText: 'I nod.',
+        history: [
+          _msg(id: 'u1', role: 'user', content: 'I give her the scarf.'),
+          _msg(id: 'a1', role: 'assistant', content: reply),
+          _msg(id: 'u2', role: 'user', content: 'I nod.'),
+        ],
+        maxChars: 700,
+      );
+      expect(q.split('\n'), ['I nod.', reply.trim(), 'I give her the scarf.']);
+    });
+
     test('includeAssistant=false omits assistant turns', () {
       final history = [
         _msg(id: 'a1', role: 'assistant', content: 'reply1'),

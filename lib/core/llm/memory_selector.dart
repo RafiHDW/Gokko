@@ -530,10 +530,9 @@ class MemorySelector {
 /// Re-exports the glaze whole-word matcher for callers that want the
 /// same key matching behavior the legacy code used in the async path.
 bool memoryKeyMatchesGlaze(String key, String scanText) {
-  return glazeCheckMatch(
-    key,
-    scanText.toLowerCase(),
-    false,
-    WholeWordMode.glaze,
-  );
+  final text = scanText.toLowerCase();
+  // A plain key that is nowhere in the text cannot match as a word either, and
+  // finding that out with a regex per key stalls a chat with many memories.
+  if (!key.startsWith('/') && !text.contains(key.toLowerCase())) return false;
+  return glazeCheckMatch(key, text, false, WholeWordMode.glaze);
 }

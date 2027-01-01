@@ -1,10 +1,10 @@
 import '../models/chat_message.dart';
 
-/// A compact window of recent turns used as the vector retrieval query.
+/// A compact window of recent turns that memory keywords are looked up in.
 ///
 /// Both the live injection service and the isolate worker can build this
 /// without touching each other. The output is plain text (no roles, no
-/// metadata) so the embedding API sees only the actual retrieval cue.
+/// metadata) so a match comes only from what was written in the chat.
 class RetrievalQueryBuilder {
   const RetrievalQueryBuilder._();
 
@@ -42,10 +42,13 @@ class RetrievalQueryBuilder {
   ///   assistant turn that is not hidden/typing/empty.
   /// - Then walk backwards through the [history] collecting up to
   ///   [recentTurns] user/assistant turns (each counts as 1 turn).
-  /// - Stop once the accumulated text exceeds [maxChars]; the cap is
-  ///   inclusive of the prefix/current text.
+  /// - The text never exceeds [maxChars], current text included. A message
+  ///   that does not fit gives its end, where the scene is now, and closes
+  ///   the query.
+  /// - A message is taken once: [currentText] and the latest assistant turn
+  ///   are in [history] too.
   /// - Hidden/typing/empty messages are skipped.
-  /// - Output is single-line, trimmed, ready to embed.
+  /// - Output is trimmed, one message after another.
   static String build({
     required String currentText,
     required List<ChatMessage> history,
@@ -55,17 +58,18 @@ class RetrievalQueryBuilder {
   }) {
     if (maxChars <= 0) return currentText.trim();
     final buffer = StringBuffer();
-    var used = 0;
+    final taken = <String>{};
 
     void append(String chunk) {
-      if (chunk.isEmpty) return;
-      if (used + chunk.length > maxChars) return;
-      if (used == 0) {
-        buffer.write(chunk);
-      } else {
-        buffer.write('\n$chunk');
-      }
-      used += chunk.length + (used == 0 ? 0 : 1);
+      if (chunk.isEmpty || !taken.add(chunk)) return;
+      final separator = buffer.isEmpty ? '' : '\n';
+      final room = maxChars - buffer.length - separator.length;
+      if (room <= 0) return;
+      buffer
+        ..write(separator)
+        ..write(
+          chunk.length > room ? chunk.substring(chunk.length - room) : chunk,
+        );
     }
 
     append(currentText.trim());
