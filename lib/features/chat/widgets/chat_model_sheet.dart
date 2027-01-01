@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/api_config.dart';
+import '../../../core/models/model_daily_limit.dart';
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/utils/time_formatter.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
@@ -43,7 +45,8 @@ Future<void> showChatModelSheet(
 }
 
 /// Which model answers: the connection in use, the models used lately and
-/// everything the connection's provider offers. One tap switches.
+/// everything the connection's provider offers. One tap switches. A provider
+/// that says how many requests are left today has that beside each model.
 ///
 /// The model is saved on its connection, as it is on the API screen, so it
 /// holds for every chat.
@@ -128,11 +131,15 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
     final models = ref.watch(connectionModelsProvider(config.id));
     final query = _query.toLowerCase();
     final found = [
-      for (final model in models.value ?? const <String>[])
-        if (model.toLowerCase().contains(query)) model,
+      for (final model in models.value ?? const <ListedModel>[])
+        if (model.id.toLowerCase().contains(query)) model,
     ];
+    final daily = {
+      for (final model in models.value ?? const <ListedModel>[])
+        model.id: ?model.daily,
+    };
     final typed =
-        query.isNotEmpty && !found.any((m) => m.toLowerCase() == query);
+        query.isNotEmpty && !found.any((m) => m.id.toLowerCase() == query);
 
     return CustomScrollView(
       slivers: [
@@ -142,8 +149,8 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _connectionGroup(config, all),
-                ?_recentGroup(config, all),
+                _connectionGroup(config, all, daily[config.model]),
+                ?_recentGroup(config, all, daily),
               ],
             ),
           ),
@@ -187,19 +194,26 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
         if (!models.isLoading && found.isNotEmpty)
           SliverQuietRows(
             itemCount: found.length,
-            itemBuilder: (_, i) => _modelRow(config, found[i], config),
+            itemBuilder: (_, i) =>
+                _modelRow(config, found[i].id, config, daily: found[i].daily),
           ),
         SliverPadding(padding: EdgeInsets.only(top: insets.bottom + 24)),
       ],
     );
   }
 
-  Widget _connectionGroup(ApiConfig config, List<ApiConfig> all) => MenuGroup(
+  /// [daily] is that of the model in use. Its line takes the place of the
+  /// caption, so the list does not move once the provider has answered.
+  Widget _connectionGroup(
+    ApiConfig config,
+    List<ApiConfig> all,
+    ModelDailyLimit? daily,
+  ) => MenuGroup(
     items: [
       MenuItem(
         icon: Icons.cloud_outlined,
         label: apiConfigLabel(config),
-        subtitle: 'chat_model_connection'.tr(),
+        subtitle: _dailyLine(daily) ?? 'chat_model_connection'.tr(),
         trailing: Icon(
           Icons.keyboard_arrow_right_rounded,
           color: context.cs.onSurfaceVariant,
@@ -212,7 +226,14 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
   );
 
   /// The model in use and those used before it. Null with nothing to show.
-  Widget? _recentGroup(ApiConfig active, List<ApiConfig> all) {
+  ///
+  /// [daily] covers the models of [active] only: the others would take a
+  /// request to each of their providers.
+  Widget? _recentGroup(
+    ApiConfig active,
+    List<ApiConfig> all,
+    Map<String, ModelDailyLimit> daily,
+  ) {
     final byId = {for (final config in all) config.id: config};
     final recent = {
       if (active.model.isNotEmpty)
@@ -222,7 +243,13 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
     final rows = [
       for (final (:connectionId, :model) in recent)
         if (byId[connectionId] case final config?)
-          _modelRow(config, model, active, named: all.length > 1),
+          _modelRow(
+            config,
+            model,
+            active,
+            named: all.length > 1,
+            daily: config.id == active.id ? daily[model] : null,
+          ),
     ];
     if (rows.isEmpty) return null;
     return MenuGroup(header: 'chat_model_recent'.tr(), items: rows);
@@ -234,18 +261,28 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
     String model,
     ApiConfig active, {
     bool named = false,
+    ModelDailyLimit? daily,
   }) {
     final inUse = config.id == active.id && model == active.model;
     return MenuItem(
       label: model,
       subtitle: named ? apiConfigLabel(config) : null,
-      trailing: inUse
-          ? Icon(
-              Icons.check_rounded,
-              color: context.cs.primary,
-              semanticLabel: 'chat_model_in_use'.tr(),
-            )
-          : null,
+      trailing: daily is! LimitedDaily && !inUse
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (daily is LimitedDaily) _DailyLeft(daily.remaining),
+                if (inUse) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.check_rounded,
+                    color: context.cs.primary,
+                    semanticLabel: 'chat_model_in_use'.tr(),
+                  ),
+                ],
+              ],
+            ),
       onTap: () => _use(config, model),
     );
   }
@@ -277,6 +314,47 @@ class _ChatModelSheetState extends ConsumerState<ChatModelSheet> {
     ),
   );
 }
+
+/// "50 left" at the end of a model's row. A model with none left can still be
+/// picked, ahead of the reset.
+class _DailyLeft extends StatelessWidget {
+  const _DailyLeft(this.remaining);
+
+  final int remaining;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: Text(
+      'chat_model_left'.tr(namedArgs: {'count': '$remaining'}),
+      style: TextStyle(
+        color: remaining == 0
+            ? context.semanticWarning
+            : context.cs.onSurfaceVariant,
+        fontSize: 14,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    ),
+  );
+}
+
+/// The limit the model in use shares with others, and when it starts again.
+/// Null when the provider says nothing about it.
+String? _dailyLine(ModelDailyLimit? daily) => switch (daily) {
+  null || LimitedDaily(resetAt: null) => null,
+  UnlimitedDaily() => 'chat_model_no_limit'.tr(),
+  LimitedDaily(:final resetAt?, group: null) => 'chat_model_limits_reset'.tr(
+    namedArgs: {'time': formatClock(resetAt)},
+  ),
+  LimitedDaily(:final resetAt?, :final group?) => 'chat_model_group_left'.tr(
+    namedArgs: {
+      'group': group.name ?? 'chat_model_group'.tr(),
+      'count': '${group.remaining}',
+      'limit': '${group.limit}',
+      'time': formatClock(resetAt),
+    },
+  ),
+};
 
 String? _host(ApiConfig config) {
   final host = Uri.tryParse(config.endpoint)?.host ?? '';

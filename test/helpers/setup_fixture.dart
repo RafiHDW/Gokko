@@ -16,6 +16,9 @@ class FakeTransport implements ChatTransport {
   List<String> models = const ['harbour-mini', 'harbour-large', 'quill-2'];
   Object? error;
 
+  /// What some of [models] carry as `daily_limit`.
+  Map<String, Object> daily = const {};
+
   /// While set, answers wait for it.
   Completer<void>? gate;
   final List<String> endpoints = [];
@@ -29,7 +32,7 @@ class FakeTransport implements ChatTransport {
     await gate?.future;
     if (error case final error?) throw error;
     return [
-      for (final model in models) {'id': model},
+      for (final model in models) {'id': model, 'daily_limit': ?daily[model]},
     ];
   }
 

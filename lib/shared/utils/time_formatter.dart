@@ -62,6 +62,10 @@ String formatOriginPreview(String kind, int epochMs) {
   );
 }
 
+/// The time of day on this device, e.g. "07:00".
+String formatClock(DateTime at) =>
+    DateFormat.Hm(_dateLocale()).format(at.toLocal());
+
 String formatDuration(int seconds) {
   final h = seconds ~/ 3600;
   final m = (seconds % 3600) ~/ 60;
