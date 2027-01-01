@@ -1106,8 +1106,10 @@ export class Bridge {
     const animate = !!msg.swipeDirection;
     if (msg.swipeDirection) section.dataset.swipeDirection = msg.swipeDirection;
 
+    // A message without thinking comes without the key: keeping the old value
+    // would draw it again when an edit ends, and open the next edit with it.
     if (msg.reasoning) section.dataset.reasoning = msg.reasoning;
-    else if (msg.reasoning === null || msg.reasoning === '') delete section.dataset.reasoning;
+    else delete section.dataset.reasoning;
 
     if (msg.text != null) section.dataset.rawText = msg.text;
 
