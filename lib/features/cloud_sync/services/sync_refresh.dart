@@ -38,6 +38,7 @@ import '../../settings/api/recent_models_provider.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/api_preset_sort.dart';
 import '../../settings/app_settings_provider.dart';
+import '../../settings/theme_preset_sort.dart';
 
 final syncRefreshProvider = Provider<SyncRefresh>(SyncRefresh.new);
 
@@ -189,6 +190,7 @@ class SyncRefresh {
     _ref.invalidate(apiPresetSortProvider);
     _ref.invalidate(personaSortProvider);
     _ref.invalidate(lorebookSortProvider);
+    _ref.invalidate(themePresetSortProvider);
   }
 
   void _connections() {
