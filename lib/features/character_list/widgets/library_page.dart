@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/state/character_folder_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/theme/app_colors.dart';
@@ -27,7 +28,10 @@ class LibraryPage extends ConsumerWidget {
   /// Null while the catalog is turned off.
   final VoidCallback? onBrowse;
 
-  /// Turns the favorites filter off.
+  /// Leaves characters in a folder out of the All tab.
+  final bool hideFoldered;
+
+  /// Turns off whatever hides characters.
   final VoidCallback onShowAll;
 
   const LibraryPage({
@@ -40,6 +44,7 @@ class LibraryPage extends ConsumerWidget {
     required this.onAdd,
     required this.onBrowse,
     required this.onShowAll,
+    this.hideFoldered = false,
   });
 
   /// A search scrolls on its own, so leaving it returns to the tab's place.
@@ -48,8 +53,21 @@ class LibraryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (tab.isAll && search.isEmpty && !view.favOnly) {
+    final query = libraryQuery(
+      tab,
+      view,
+      search: search,
+      hideFoldered: hideFoldered,
+    );
+    if (tab.isAll && search.isEmpty && !view.favOnly && !query.unfiledOnly) {
       return _buildPaged(context, ref);
+    }
+    // Who is in a folder has to be known first, or they would show for a
+    // moment and then go.
+    if (query.unfiledOnly &&
+        (ref.watch(characterFoldersProvider).isLoading ||
+            ref.watch(folderMembershipsProvider).isLoading)) {
+      return _loading(context);
     }
     return ref
         .watch(charactersProvider)
@@ -57,16 +75,14 @@ class LibraryPage extends ConsumerWidget {
           loading: () => _loading(context),
           error: (_, _) =>
               _error(onRetry: () => ref.invalidate(charactersProvider)),
-          data: (_) => CharacterGrid(
-            characters: ref.watch(
-              filteredCharactersProvider(
-                libraryQuery(tab, view, search: search),
-              ),
-            ),
+          data: (all) => CharacterGrid(
+            characters: ref.watch(filteredCharactersProvider(query)),
             controller: controller,
             storageId: _storageId,
             bottomPadding: bottomPadding,
-            emptyState: _empty(context),
+            emptyState: all.isEmpty && query.unfiledOnly
+                ? EmptyCharacterState(onAdd: onAdd, onDiscover: onBrowse)
+                : _empty(context),
           ),
         );
   }
@@ -140,6 +156,18 @@ class LibraryPage extends ConsumerWidget {
         icon: Icons.search_off_rounded,
         title: 'no_results'.tr(),
         hint: 'library_search_empty_hint'.tr(),
+      );
+    }
+    if (tab.isAll) {
+      return LibraryMessage(
+        icon: Icons.folder_open_rounded,
+        title: 'library_all_foldered'.tr(),
+        hint: 'library_all_foldered_hint'.tr(),
+        action: GlazeActionButton(
+          icon: Icons.filter_alt_off_outlined,
+          label: 'library_show_all'.tr(),
+          onTap: onShowAll,
+        ),
       );
     }
     return LibraryMessage(

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/core/state/character_folder_provider.dart';
@@ -368,6 +369,67 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'zzz');
     await l.settle();
     expect(find.text('No results'), findsOneWidget);
+    await l.finish();
+  });
+
+  testWidgets('All can leave out characters in folders, and remembers it', (
+    tester,
+  ) async {
+    final l = await library(tester, (l) async {
+      await l.character('Ada', createdAt: 3);
+      await l.character('Ben', createdAt: 2);
+      await l.character('Cleo', createdAt: 1);
+      await l.folder('Fantasy', ['Ben']);
+      // Left behind by a folder that is gone: no tab would show Cleo.
+      await l.container
+          .read(characterFolderRepoProvider)
+          .addMember('gone', 'Cleo');
+    });
+    await l.open();
+    expect(_card('Ben'), findsOneWidget);
+
+    await l.tap(find.byIcon(Icons.filter_alt_outlined));
+    await l.tap(find.text('Hide characters in folders'));
+    await l.back();
+    expect(_card('Ada'), findsOneWidget);
+    expect(_card('Ben'), findsNothing);
+    expect(_card('Cleo'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('library_hide_foldered'), isTrue);
+
+    // The folder has him, and so does a search in All.
+    await l.tap(_tab('Fantasy'));
+    expect(_card('Ben'), findsOneWidget);
+    await l.tap(_tab('All'));
+    await l.tap(find.byTooltip('Search'));
+    await tester.enterText(find.byType(TextField).first, 'ben');
+    await l.settle();
+    expect(_card('Ben'), findsOneWidget);
+    await l.finish();
+  });
+
+  testWidgets('a library with everyone in folders offers to show them', (
+    tester,
+  ) async {
+    final l = await library(tester, (l) async {
+      await l.character('Ada');
+      await l.folder('Fantasy', ['Ada']);
+    });
+    await l.open(prefs: {'library_hide_foldered': true});
+    expect(_card('Ada'), findsNothing);
+    expect(find.text('Everyone is in a folder'), findsOneWidget);
+    await l.tap(find.text('Show all'));
+    expect(_card('Ada'), findsOneWidget);
+    await l.finish();
+  });
+
+  testWidgets('the folder switch waits for a folder', (tester) async {
+    final l = await library(tester, (l) => l.character('Ada'));
+    await l.open(prefs: {'library_hide_foldered': true});
+    expect(_card('Ada'), findsOneWidget);
+    await l.tap(find.byIcon(Icons.filter_alt_outlined));
+    expect(find.text('Favorites only'), findsOneWidget);
+    expect(find.text('Hide characters in folders'), findsNothing);
     await l.finish();
   });
 
