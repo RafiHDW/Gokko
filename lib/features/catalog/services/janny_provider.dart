@@ -89,16 +89,6 @@ String _slugify(String text) {
       .replaceAll(RegExp(r'-+$'), '');
 }
 
-String _stripHtml(String html) {
-  return html
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&=quot;', '"')
-      .replaceAll('&=#39;', "'")
-      .replaceAll('&amp;', '&');
-}
-
 dynamic _decodeAstroValue(dynamic value) {
   if (value is! List) return value;
   if (value.length < 2) return value;
@@ -315,7 +305,7 @@ Future<DownloadedCharacter> jannyCharacterFromPage(String html) async {
       scenario: (character['scenario'] ?? '') as String,
       firstMes: greetings.firstMes,
       mesExample: (character['exampleDialogs'] ?? '') as String,
-      creatorNotes: _stripHtml((character['description'] ?? '') as String),
+      creatorNotes: (character['description'] ?? '') as String,
       systemPrompt: '',
       postHistoryInstructions: '',
       alternateGreetings: greetings.alternates,

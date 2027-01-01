@@ -337,7 +337,7 @@ class JanitorExtractor {
           scenario: scenario,
           firstMes: firstMes,
           mesExample: example,
-          creatorNotes: _htmlToText((meta?['description'] ?? '').toString()),
+          creatorNotes: janitorCreatorNotes(meta),
           tags: tags,
           creator: (meta?['creator_name'] ?? meta?['creator'] ?? '').toString(),
           creatorId: (meta?['creator_id'] ?? '').toString(),

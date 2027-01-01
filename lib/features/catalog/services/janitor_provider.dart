@@ -371,6 +371,12 @@ Future<Map<String, dynamic>> janitorFetchCharacterMeta(String id) async {
   return await _janitorFetch(charUrl) as Map<String, dynamic>;
 }
 
+/// The author's page text in [meta], as the HTML JanitorAI sends. It is kept
+/// that way on the card: the character page draws its pictures and formatting
+/// from it, so nothing may strip it on the way in.
+String janitorCreatorNotes(Map<String, dynamic>? meta) =>
+    (meta?['description'] ?? meta?['creator_notes'] ?? '').toString();
+
 /// Builds a [DownloadedCharacter] from already-fetched [meta].
 DownloadedCharacter janitorCharacterFromMeta(Map<String, dynamic> meta) =>
     _convertToGlaze(meta);
@@ -553,7 +559,7 @@ DownloadedCharacter _convertToGlaze(Map<String, dynamic> m) {
       mesExample:
           (m['example_dialogs'] ?? m['mes_example'] ?? m['example_dialogs'] ?? '')
               as String,
-      creatorNotes: (m['description'] ?? m['creator_notes'] ?? '') as String,
+      creatorNotes: janitorCreatorNotes(m),
       systemPrompt: '',
       postHistoryInstructions: '',
       alternateGreetings: greetings.alternates,

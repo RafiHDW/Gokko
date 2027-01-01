@@ -176,13 +176,14 @@ void main() {
   });
 
   test('a Janny page keeps its tags and every greeting', () async {
-    final props = const HtmlEscape().convert(
+    final props = const HtmlEscape(HtmlEscapeMode.attribute).convert(
       jsonEncode({
         'character': [
           0,
           {
             'name': [0, 'Tomas'],
             'personality': [0, 'Mends boats.'],
+            'description': [0, '<p><img src="https://a.example/b.png"></p>'],
             'firstMessage': [0, 'Morning.'],
             'firstMessages': [
               1,
@@ -204,6 +205,11 @@ void main() {
     );
     final card = await jannyCharacterFromPage(
       '<astro-island component-export="CharacterButtons" props="$props">',
+    );
+    // The card page draws the author's pictures from the markup.
+    expect(
+      card.charData.creatorNotes,
+      '<p><img src="https://a.example/b.png"></p>',
     );
     expect(card.charData.firstMes, 'Morning.');
     expect(card.charData.alternateGreetings, ['Evening.']);
