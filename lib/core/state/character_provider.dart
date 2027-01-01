@@ -473,13 +473,12 @@ class CharactersNotifier extends AsyncNotifier<List<Character>>
     final activations = ref.read(lorebookActivationsProvider);
     var cleaned = activations;
     if (result.characterIds.any(activations.character.containsKey)) {
-      cleaned = LorebookActivations(
+      cleaned = activations.copyWith(
         character: {
           for (final entry in activations.character.entries)
             if (!result.characterIds.contains(entry.key))
               entry.key: List<String>.from(entry.value),
         },
-        chat: activations.chat,
       );
       ref.read(lorebookActivationsProvider.notifier).state = cleaned;
       await saveLorebookActivations(cleaned);

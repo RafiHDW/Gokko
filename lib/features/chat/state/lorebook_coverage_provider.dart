@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/llm/lorebook_coverage.dart';
 import '../../../core/models/lorebook.dart';
+import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
 import '../chat_provider.dart';
@@ -25,7 +26,15 @@ final lorebookCoverageProvider = FutureProvider.autoDispose
       ref.watch(
         chatProvider(charId).select((s) => s.value?.messages.length ?? 0),
       );
-      ref.watch(chatProvider(charId).select((s) => s.value?.session?.id));
+      final sessionId = ref.watch(
+        chatProvider(charId).select((s) => s.value?.session?.id),
+      );
+      final personaId = ref.watch(
+        effectivePersonaForChatProvider((
+          charId: charId,
+          sessionId: sessionId,
+        )).select((persona) => persona?.id),
+      );
       final lorebooks =
           ref.watch(lorebooksProvider).value ?? const <Lorebook>[];
       final settings = ref.watch(lorebookSettingsProvider);
@@ -56,6 +65,7 @@ final lorebookCoverageProvider = FutureProvider.autoDispose
           lorebooks: lorebooks,
           globalSettings: settings,
           activations: activations,
+          personaId: personaId,
         ),
       );
     });

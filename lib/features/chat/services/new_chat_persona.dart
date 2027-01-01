@@ -5,11 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../../shared/widgets/glaze_list_item.dart';
-import '../../../shared/widgets/menu_group.dart';
 import '../../personas/persona_list_controls.dart';
 import '../../personas/persona_list_provider.dart';
-import '../../personas/widgets/persona_avatar.dart';
+import '../../personas/widgets/persona_choices.dart';
 
 /// Personas picked for chats that do not exist yet, by character. The chat
 /// takes its own when it is made, so its greeting already uses the right name.
@@ -44,7 +42,7 @@ Future<bool> askNewChatPersona(BuildContext context, String charId) async {
   final picked = await GlazeBottomSheet.show<Persona>(
     context,
     title: 'persona_required_select'.tr(),
-    child: _PersonaChoices(
+    child: PersonaChoices(
       personas: sortPersonas(personas, sort),
       current: current,
     ),
@@ -52,31 +50,4 @@ Future<bool> askNewChatPersona(BuildContext context, String charId) async {
   if (picked == null) return false;
   container.read(newChatPersonasProvider).pick(charId, picked.id);
   return true;
-}
-
-class _PersonaChoices extends StatelessWidget {
-  const _PersonaChoices({required this.personas, required this.current});
-
-  final List<Persona> personas;
-  final Persona? current;
-
-  @override
-  Widget build(BuildContext context) => QuietMenuGroups(
-    child: Column(
-      children: [
-        for (final persona in personas)
-          GlazeListItem(
-            key: ValueKey(persona.id),
-            isActive: persona.id == current?.id,
-            leading: PersonaAvatar(
-              persona: persona,
-              active: persona.id == current?.id,
-            ),
-            title: personaListName(persona),
-            subtitle: persona.prompt?.replaceAll('\n', ' '),
-            onTap: () => Navigator.of(context).pop(persona),
-          ),
-      ],
-    ),
-  );
 }

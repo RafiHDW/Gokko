@@ -245,6 +245,7 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
     lorebooks: payload.lorebooks,
     settings: payload.lorebookSettings,
     activations: payload.lorebookActivations,
+    personaId: persona?.id,
     vectorEntries: payload.vectorEntries,
     macroContext: currentMacroCtx,
     preScannedEntries: payload.preScannedEntries,

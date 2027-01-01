@@ -143,7 +143,7 @@
                 {
                     "id": "persona",
                     "name": "Persona",
-                    "desc": "Your in-app identity for the roleplay. A persona has a name, an avatar, and a prompt that describes who 'you' are in the story. The prompt is included in the AI's context. You can have multiple personas and assign different ones to different characters or chats."
+                    "desc": "Your in-app identity for the roleplay. A persona has a name, an avatar, and a prompt that describes who 'you' are in the story. The prompt is included in the AI's context. You can have multiple personas and assign different ones to different characters or chats. A persona can also have its own [[lorebook]]s, used only while you play as it."
                 },
                 {
                     "id": "chat-session",

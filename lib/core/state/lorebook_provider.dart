@@ -35,6 +35,7 @@ Future<void> loadLorebookActivations(ReadProvider read) async {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final charMap = <String, List<String>>{};
       final chatMap = <String, List<String>>{};
+      final personaMap = <String, List<String>>{};
 
       final char = decoded['character'] as Map<String, dynamic>?;
       if (char != null) {
@@ -58,9 +59,21 @@ Future<void> loadLorebookActivations(ReadProvider read) async {
         }
       }
 
+      final persona = decoded['persona'] as Map<String, dynamic>?;
+      if (persona != null) {
+        for (final e in persona.entries) {
+          if (e.value is List) {
+            personaMap[e.key] = (e.value as List)
+                .map((v) => v.toString())
+                .toList();
+          }
+        }
+      }
+
       read(lorebookActivationsProvider.notifier).state = LorebookActivations(
         character: charMap,
         chat: chatMap,
+        persona: personaMap,
       );
     } catch (_) {}
   }
@@ -215,6 +228,55 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     }
   }
 
+  /// Uses book [id] whenever the user plays as persona [personaId].
+  Future<void> linkToPersona(String id, String personaId) {
+    final current = ref.read(lorebookActivationsProvider);
+    return _saveActivations(
+      current.copyWith(
+        persona: {
+          ...current.persona,
+          personaId: {...?current.persona[personaId], id}.toList(),
+        },
+      ),
+    );
+  }
+
+  Future<void> unlinkFromPersona(String id, String personaId) {
+    final current = ref.read(lorebookActivationsProvider);
+    final left = [
+      for (final book in current.persona[personaId] ?? const <String>[])
+        if (book != id) book,
+    ];
+    return _saveActivations(
+      current.copyWith(
+        persona: {
+          for (final MapEntry(:key, :value) in current.persona.entries)
+            if (key != personaId) key: value,
+          if (left.isNotEmpty) personaId: left,
+        },
+      ),
+    );
+  }
+
+  /// Gives persona [to], a copy of [from], the same books.
+  Future<void> copyPersonaLinks(String from, String to) async {
+    final current = ref.read(lorebookActivationsProvider);
+    final books = current.persona[from];
+    if (books == null) return;
+    await _saveActivations(
+      current.copyWith(persona: {...current.persona, to: books}),
+    );
+  }
+
+  /// Drops the links of persona [id], which was deleted. Its books stay.
+  Future<void> forgetPersona(String id) async {
+    final current = ref.read(lorebookActivationsProvider);
+    if (!current.persona.containsKey(id)) return;
+    await _saveActivations(
+      current.copyWith(persona: {...current.persona}..remove(id)),
+    );
+  }
+
   /// Links every book of character [from] to the characters [to] as well.
   Future<void> copyCharacterLinks(String from, Set<String> to) async {
     final current = ref.read(lorebookActivationsProvider);
@@ -239,7 +301,7 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
   }
 
   /// Leaves [keep] of several copies of a book, in every place one of them was
-  /// used: characters, chats and folders.
+  /// used: characters, chats, personas and folders.
   Future<void> combineCopies(String keep, Set<String> extras) async {
     final repo = ref.read(lorebookRepoProvider);
     final current = ref.read(lorebookActivationsProvider);
@@ -265,6 +327,7 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     final updated = LorebookActivations(
       character: moved(character),
       chat: moved(chat),
+      persona: moved(current.persona),
     );
 
     // The links first: stopped halfway, no chat is without its book.
@@ -383,6 +446,14 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     for (final e in activations.chat.entries) {
       chatMap[e.key] = List<String>.from(e.value);
     }
+    final personaMap = {
+      for (final e in activations.persona.entries)
+        if (e.value.any((book) => book != id))
+          e.key: [
+            for (final book in e.value)
+              if (book != id) book,
+          ],
+    };
     for (final ids in charMap.values) {
       ids.remove(id);
     }
@@ -391,7 +462,11 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>>
     }
     charMap.removeWhere((_, ids) => ids.isEmpty);
     chatMap.removeWhere((_, ids) => ids.isEmpty);
-    final cleaned = LorebookActivations(character: charMap, chat: chatMap);
+    final cleaned = LorebookActivations(
+      character: charMap,
+      chat: chatMap,
+      persona: personaMap,
+    );
     ref.read(lorebookActivationsProvider.notifier).state = cleaned;
     final prefs = ref.read(sharedPreferencesProvider).value;
     await saveLorebookActivations(cleaned, prefs);

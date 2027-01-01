@@ -120,6 +120,7 @@ CoverageResult computeLorebookCoverage({
   required List<Lorebook> lorebooks,
   required LorebookGlobalSettings globalSettings,
   required LorebookActivations activations,
+  String? personaId,
   List<LorebookEntry> vectorEntries = const [],
   // Maps a namespaced entry id to its lorebook for legacy callers whose vector
   // entries do not carry provenance yet.
@@ -152,6 +153,7 @@ CoverageResult computeLorebookCoverage({
     lorebooks: lorebooks,
     globalSettings: globalSettings,
     activations: activations,
+    personaId: personaId,
     rolls: const PreviewLorebookScanRolls(),
     vectorHits: {
       for (final e in normalizedVector) lorebookEntryKey(e.lorebookId, e.id),

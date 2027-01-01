@@ -199,6 +199,7 @@ List<LorebookCandidate> runLorebookScan({
   required LorebookGlobalSettings globalSettings,
   required LorebookActivations activations,
   required LorebookScanRolls rolls,
+  String? personaId,
   LorebookTimedState? timedState,
   Set<String> vectorHits = const {},
 }) {
@@ -209,6 +210,7 @@ List<LorebookCandidate> runLorebookScan({
     charWorld: char?.world,
     chatId: chatId,
     activations: activations,
+    personaId: personaId,
   );
   if (activeLorebooks.isEmpty) return const [];
 

@@ -12,10 +12,11 @@ const String lorebookLinksKey = 'activations';
 /// it.
 const String lorebookLinksRemovedKey = 'activationsRemoved';
 
-/// Scope (`character` or `chat`), target id, lorebook id.
+/// Scope (`character`, `chat` or `persona`), target id, lorebook id.
 typedef _Link = (String, String, String);
 
-/// Which characters and chats use which lorebooks, merged link by link.
+/// Which characters, chats and personas use which lorebooks, merged link by
+/// link.
 ///
 /// The scope and target stored on a lorebook hold only one of its links, so
 /// the map (`lorebookActivations` in the preferences) is what syncs.
@@ -43,6 +44,7 @@ abstract final class LorebookLinks {
         ? LorebookActivations(
             character: links(json['character']),
             chat: links(json['chat']),
+            persona: links(json['persona']),
           )
         : const LorebookActivations();
   }
@@ -95,7 +97,8 @@ abstract final class LorebookLinks {
 
   /// Merges books from a file without a map: links stored here stay while
   /// their book and target exist, and the link each book names is added,
-  /// unless it was taken off here since [base].
+  /// unless it was taken off here since [base]. Such a file knows no persona
+  /// links, so those all stay.
   static LorebookActivations mergeColumns({
     required LorebookActivations local,
     required LorebookActivations? base,
@@ -107,7 +110,11 @@ abstract final class LorebookLinks {
     final links = <_Link>{
       ..._pairs(
         local,
-      ).where((l) => ids.contains(l.$3) && targetExists(l.$1, l.$2)),
+      ).where(
+        (l) =>
+            ids.contains(l.$3) &&
+            (l.$1 == 'persona' || targetExists(l.$1, l.$2)),
+      ),
     };
     for (final book in books) {
       final scope = book.activationScope;
@@ -123,6 +130,7 @@ abstract final class LorebookLinks {
     for (final (scope, map) in [
       ('character', links.character),
       ('chat', links.chat),
+      ('persona', links.persona),
     ])
       for (final e in map.entries)
         for (final book in e.value) (scope, e.key, book),
@@ -131,11 +139,20 @@ abstract final class LorebookLinks {
   static LorebookActivations _build(Iterable<_Link> links) {
     final character = <String, List<String>>{};
     final chat = <String, List<String>>{};
+    final persona = <String, List<String>>{};
     for (final (scope, target, book) in links) {
-      final map = scope == 'chat' ? chat : character;
+      final map = switch (scope) {
+        'chat' => chat,
+        'persona' => persona,
+        _ => character,
+      };
       map.putIfAbsent(target, () => []).add(book);
     }
-    return LorebookActivations(character: character, chat: chat);
+    return LorebookActivations(
+      character: character,
+      chat: chat,
+      persona: persona,
+    );
   }
 }
 

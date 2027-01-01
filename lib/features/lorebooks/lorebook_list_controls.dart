@@ -32,14 +32,17 @@ class LorebookUse {
   final bool global;
   final int characters;
   final int chats;
+  final int personas;
 
   const LorebookUse({
     required this.global,
     required this.characters,
     required this.chats,
+    required this.personas,
   });
 
-  bool get unused => !global && characters == 0 && chats == 0;
+  bool get unused =>
+      !global && characters == 0 && chats == 0 && personas == 0;
 }
 
 /// What the filter sheet narrows the Lorebooks list to. Each set flag is a
@@ -48,12 +51,14 @@ class LorebookListFilters {
   final bool global;
   final bool character;
   final bool chat;
+  final bool persona;
   final bool unused;
 
   const LorebookListFilters({
     this.global = false,
     this.character = false,
     this.chat = false,
+    this.persona = false,
     this.unused = false,
   });
 
@@ -61,6 +66,7 @@ class LorebookListFilters {
       (global ? 1 : 0) +
       (character ? 1 : 0) +
       (chat ? 1 : 0) +
+      (persona ? 1 : 0) +
       (unused ? 1 : 0);
 
   bool get isActive => activeCount > 0;
@@ -70,6 +76,7 @@ class LorebookListFilters {
     return (global && use.global) ||
         (character && use.characters > 0) ||
         (chat && use.chats > 0) ||
+        (persona && use.personas > 0) ||
         (unused && use.unused);
   }
 }
@@ -94,6 +101,7 @@ class _LorebookFilterSheetState extends State<LorebookFilterSheet> {
   late bool _global = widget.filters.global;
   late bool _character = widget.filters.character;
   late bool _chat = widget.filters.chat;
+  late bool _persona = widget.filters.persona;
   late bool _unused = widget.filters.unused;
 
   @override
@@ -103,6 +111,7 @@ class _LorebookFilterSheetState extends State<LorebookFilterSheet> {
       global: _global,
       character: _character,
       chat: _chat,
+      persona: _persona,
       unused: _unused,
     );
     Future.microtask(() => apply(result));
@@ -132,6 +141,11 @@ class _LorebookFilterSheetState extends State<LorebookFilterSheet> {
               label: 'tab_dialogs'.tr(),
               value: _chat,
               onChanged: (v) => setState(() => _chat = v),
+            ),
+            FilterToggleSection(
+              label: 'menu_personas'.tr(),
+              value: _persona,
+              onChanged: (v) => setState(() => _persona = v),
             ),
             FilterToggleSection(
               label: 'lorebook_filter_unused'.tr(),

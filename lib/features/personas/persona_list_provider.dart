@@ -4,6 +4,7 @@ import '../../core/models/folder.dart';
 import '../../core/models/persona.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/folder_provider.dart';
+import '../../core/state/lorebook_provider.dart';
 import '../../core/state/library_picture_cleanup_provider.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/sync_deletion_tracker.dart';
@@ -43,7 +44,8 @@ class PersonaListNotifier extends AsyncNotifier<List<Persona>> {
 
   /// Creates an independent copy of [persona] with a fresh id and a
   /// "(copy)" suffixed name. The avatar image path is shared with the source
-  /// (personas reference the same avatar file). Returns the new persona.
+  /// (personas reference the same avatar file), and the copy uses the same
+  /// lorebooks. Returns the new persona.
   Future<Persona> clone(Persona persona) async {
     final copy = persona.copyWith(
       id: generateId(),
@@ -51,6 +53,9 @@ class PersonaListNotifier extends AsyncNotifier<List<Persona>> {
       createdAt: currentTimestampSeconds(),
     );
     await ref.read(personaRepoProvider).put(copy);
+    await ref
+        .read(lorebooksProvider.notifier)
+        .copyPersonaLinks(persona.id, copy.id);
     ref.invalidateSelf();
     return copy;
   }
@@ -63,6 +68,7 @@ class PersonaListNotifier extends AsyncNotifier<List<Persona>> {
     await ref
         .read(folderRepoProvider)
         .deleteMembersForMember(FolderDomain.persona, id);
+    await ref.read(lorebooksProvider.notifier).forgetPersona(id);
     ref.invalidateSelf();
     await cleanUpDeletedPicture(ref, avatar);
   }

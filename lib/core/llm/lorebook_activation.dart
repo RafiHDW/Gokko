@@ -20,11 +20,11 @@ bool isLinkedToCharacter(
     (book.activationScope == 'character' &&
         characterTargets.contains(book.activationTargetId));
 
-/// Which lorebooks apply to a given character/chat pair.
+/// Which lorebooks apply to a given character/chat pair, played as [personaId].
 ///
 /// A book is active when it is globally enabled, when it was explicitly
-/// activated for this character or this chat (the `lorebookActivations`
-/// prefs maps), when its own `activationScope`/`activationTargetId` points at
+/// activated for this character, this chat or this persona (the
+/// `lorebookActivations` prefs maps), when its own `activationScope`/`activationTargetId` points at
 /// this character or chat, or when its name matches the character's `world`
 /// field (SillyTavern character-book convention).
 ///
@@ -39,6 +39,7 @@ List<Lorebook> activeLorebooksFor({
   required String? charWorld,
   required String? chatId,
   required LorebookActivations? activations,
+  String? personaId,
 }) {
   final characterTargets = <String>{
     if (charId?.isNotEmpty == true) charId!,
@@ -63,6 +64,7 @@ List<Lorebook> activeLorebooksFor({
     if (chatId != null && activations?.chat[chatId]?.contains(lb.id) == true) {
       return true;
     }
+    if (activations?.persona[personaId]?.contains(lb.id) == true) return true;
     if (chatId != null &&
         lb.activationScope == 'chat' &&
         lb.activationTargetId == chatId) {
@@ -75,7 +77,7 @@ List<Lorebook> activeLorebooksFor({
   }).toList();
 }
 
-/// Enabled entries across every book active for this character/chat.
+/// Enabled entries across every book active for this character/chat/persona.
 ///
 /// Disabled entries are excluded because they can never be injected. Entries
 /// that only activate through vector search are counted — they are still live
@@ -87,6 +89,7 @@ int activeLorebookEntryCount({
   required String? charWorld,
   required String? chatId,
   required LorebookActivations? activations,
+  String? personaId,
 }) {
   final active = activeLorebooksFor(
     lorebooks: lorebooks,
@@ -95,6 +98,7 @@ int activeLorebookEntryCount({
     charWorld: charWorld,
     chatId: chatId,
     activations: activations,
+    personaId: personaId,
   );
   var count = 0;
   for (final lb in active) {
