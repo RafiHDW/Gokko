@@ -17,6 +17,7 @@ import '../../core/utils/time_helpers.dart';
 import '../../shared/widgets/deleted_item_sheet.dart';
 import '../../shared/widgets/generic_editor.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
+import '../lorebooks/widgets/persona_lorebooks_field.dart';
 import 'persona_list_provider.dart';
 
 /// The persona editor's form: the persona [existing] names, or a new one.
@@ -49,7 +50,7 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
     _rootContext = Navigator.of(context, rootNavigator: true).context;
   }
 
-  List<GenericEditorSection> get _config => [
+  List<GenericEditorSection> _config({required bool stored}) => [
     GenericEditorSection(
       fields: [
         GenericEditorField(
@@ -65,6 +66,27 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
           rows: 10,
           expandable: true,
         ),
+      ],
+    ),
+    GenericEditorSection(
+      title: 'menu_lorebooks'.tr(),
+      description: 'persona_lorebooks_hint'.tr(),
+      fields: [
+        // Links point at the stored persona, so a new one is saved first.
+        if (stored)
+          GenericEditorField(
+            key: 'lorebooks',
+            label: 'menu_lorebooks'.tr(),
+            type: 'custom',
+            builder: (_) => PersonaLorebooksField(personaId: _personaId),
+          )
+        else
+          GenericEditorField(
+            key: 'lorebooks_need_name',
+            label: '',
+            type: 'info',
+            text: 'persona_lorebooks_need_name'.tr(),
+          ),
       ],
     ),
     GenericEditorSection(
@@ -220,9 +242,14 @@ class _PersonaEditorBodyState extends ConsumerState<PersonaEditorBody> {
     final name = (_item['display_name']?.toString().trim().isNotEmpty ?? false)
         ? _item['display_name'].toString().trim()
         : (_item['name']?.toString().trim() ?? '');
+    final stored = ref.watch(
+      personaListProvider.select(
+        (s) => s.value?.any((p) => p.id == _personaId) ?? false,
+      ),
+    );
     return GenericEditor(
       item: _item,
-      config: _config,
+      config: _config(stored: stored),
       showAvatar: true,
       avatarPlaceholder: name.isNotEmpty ? name[0].toUpperCase() : '?',
       onAvatarTap: _pickAvatar,

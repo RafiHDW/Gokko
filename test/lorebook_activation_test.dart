@@ -26,6 +26,25 @@ void main() {
     expect(active, [book]);
   });
 
+  test('a persona book applies only while that persona is played', () {
+    List<Lorebook> activeAs(String? personaId) => activeLorebooksFor(
+      lorebooks: const [book],
+      charId: 'c',
+      charWorld: null,
+      chatId: 's',
+      activations: const LorebookActivations(
+        persona: {
+          'sailor': ['book'],
+        },
+      ),
+      personaId: personaId,
+    );
+
+    expect(activeAs('sailor'), [book]);
+    expect(activeAs('scholar'), isEmpty);
+    expect(activeAs(null), isEmpty);
+  });
+
   test('legacy activation for a concrete variation remains valid', () {
     final active = activeLorebooksFor(
       lorebooks: const [book],

@@ -4,6 +4,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
+import 'package:glaze_flutter/features/cloud_sync/services/sync_lorebook_links.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_serialization.dart';
 import 'package:glaze_flutter/features/cloud_sync/sync_models.dart';
 
@@ -71,6 +72,56 @@ void main() {
       const left = {'character X L1', 'character Y L1', 'character Y L2'};
       expect(linkSet(a.links), left);
       expect(linkSet(b.links), left);
+    });
+
+    test('of a persona reach the other device and stay removed', () async {
+      const played = LorebookActivations(
+        persona: {
+          'P': ['L1', 'L2'],
+        },
+      );
+      a.links = played;
+      await a.push();
+      final b = await syncedPeer('B', cloud);
+      expect(b.links.persona, played.persona);
+      b.links = const LorebookActivations(
+        persona: {
+          'P': ['L2'],
+        },
+      );
+      for (final device in [b, a, b]) {
+        expect(await device.fullSync(), isEmpty);
+      }
+      expect(a.links.persona, {
+        'P': ['L2'],
+      });
+      expect(b.links.persona, a.links.persona);
+    });
+
+    test('of a persona survive a file from a version without them', () {
+      const played = LorebookActivations(
+        character: {
+          'gone': ['L1'],
+        },
+        persona: {
+          'P': ['L1'],
+        },
+      );
+      final columns = LorebookLinks.mergeColumns(
+        local: played,
+        base: played,
+        books: [lorebook('L1')],
+        targetExists: (_, _) => false,
+      );
+      expect(columns.character, isEmpty);
+      expect(columns.persona, played.persona);
+      final merged = LorebookLinks.merge(
+        local: played,
+        cloud: played.copyWith(persona: const {}),
+        gone: const LorebookActivations(),
+        base: played,
+      );
+      expect(merged.persona, played.persona);
     });
 
     test('a removed link can be set again', () async {

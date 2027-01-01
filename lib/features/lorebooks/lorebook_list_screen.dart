@@ -207,6 +207,9 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
         chats: activations.chat.values
             .where((list) => list.contains(lb.id))
             .length,
+        personas: activations.persona.values
+            .where((list) => list.contains(lb.id))
+            .length,
       );
 
   // ── Build ──────────────────────────────────────────────────────────────────
@@ -925,6 +928,8 @@ class _LorebookRow extends StatelessWidget {
           if (use.characters > 0)
             'lore_use_characters'.tr(args: ['${use.characters}']),
           if (use.chats > 0) 'lore_use_chats'.tr(args: ['${use.chats}']),
+          if (use.personas > 0)
+            'lore_use_personas'.tr(args: ['${use.personas}']),
         ],
       ].join(' · '),
       selected: selected,

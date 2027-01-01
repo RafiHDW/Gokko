@@ -79,13 +79,15 @@ Future<ChatSession?> _session(PluginCall c, String id) async {
 }
 
 /// Every lorebook that applies to [s] under [activations]: the ones attached
-/// to the chat, the character's own (a card's embedded book among them) and
-/// the global ones, as generation resolves them (`activeLorebooksFor`).
+/// to the chat, the character's own (a card's embedded book among them), those
+/// of the persona [personaId] and the global ones, as generation resolves them
+/// (`activeLorebooksFor`).
 List<Lorebook> _activeLorebooks(
   ChatSession s,
   Character? character,
   List<Lorebook> books,
   LorebookActivations activations,
+  String? personaId,
 ) => activeLorebooksFor(
   lorebooks: books,
   charId: s.characterId,
@@ -93,6 +95,7 @@ List<Lorebook> _activeLorebooks(
   charWorld: character?.world,
   chatId: s.id,
   activations: activations,
+  personaId: personaId,
 );
 
 /// The `glaze.chats` object for [s]. Its `lorebooks` are every book that
@@ -130,6 +133,7 @@ Future<Map<String, Object?>> chatJson(
           character,
           books,
           ref.read(lorebookActivationsProvider),
+          persona?.id,
         );
   return {
     'id': s.id,
@@ -220,6 +224,15 @@ Future<Object?> _update(PluginCall c) async {
     await c.ref.read(chatHistoryProvider.notifier).renameSession(id, name);
   }
   String? refId(Object? v) => v is Map ? v['id']?.toString() : v?.toString();
+  String? personaId() => c.ref
+      .read(
+        effectivePersonaForChatProvider((
+          charId: session.characterId,
+          sessionId: id,
+        )),
+      )
+      ?.id;
+  final personaBefore = personaId();
   if (data.containsKey('persona')) {
     setPersonaConnectionRef(c.ref, 'chat', id, refId(data['persona']));
   }
@@ -239,26 +252,29 @@ Future<Object?> _update(PluginCall c) async {
     final chat = {...current.chat}..remove(id);
     final own = current.chat[id] ?? const <String>[];
     // What applies to the chat on its own: the global and character-bound
-    // books and those matching the character's world. A chat-scoped mirror
-    // pointing at this chat is the chat's own attachment (the scope fields
-    // mirror the activation maps), not an inherited book, so it must not
-    // count here.
+    // books, those of its persona (also of the one this update replaces, whose
+    // books the list may still carry) and those matching the character's world.
+    // A chat-scoped mirror pointing at this chat is the chat's own attachment
+    // (the scope fields mirror the activation maps), not an inherited book, so
+    // it must not count here.
     final inherited = {
-      for (final b in activeLorebooksFor(
-        lorebooks: [
-          for (final b in books)
-            if (b.activationScope == 'chat' && b.activationTargetId == id)
-              b.copyWith(activationScope: 'global', activationTargetId: null)
-            else
-              b,
-        ],
-        charId: session.characterId,
-        charGroupId: character?.variantGroupId,
-        charWorld: character?.world,
-        chatId: id,
-        activations: current.copyWith(chat: chat),
-      ))
-        b.id,
+      for (final persona in {personaBefore, personaId()})
+        for (final b in activeLorebooksFor(
+          lorebooks: [
+            for (final b in books)
+              if (b.activationScope == 'chat' && b.activationTargetId == id)
+                b.copyWith(activationScope: 'global', activationTargetId: null)
+              else
+                b,
+          ],
+          charId: session.characterId,
+          charGroupId: character?.variantGroupId,
+          charWorld: character?.world,
+          chatId: id,
+          activations: current.copyWith(chat: chat),
+          personaId: persona,
+        ))
+          b.id,
     };
     // The list carries the inherited books too; only the rest are the chat's
     // own attachments. Books it already had stay, so writing the list back

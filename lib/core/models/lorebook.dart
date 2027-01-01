@@ -202,6 +202,10 @@ abstract class LorebookActivations with _$LorebookActivations {
   const factory LorebookActivations({
     @Default({}) Map<String, List<String>> character,
     @Default({}) Map<String, List<String>> chat,
+
+    /// Persona id to lorebook ids. Only kept here: unlike the other two, no
+    /// book names a persona in its `activationScope`.
+    @Default({}) Map<String, List<String>> persona,
   }) = _LorebookActivations;
 
   factory LorebookActivations.fromJson(Map<String, dynamic> json) =>

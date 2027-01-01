@@ -139,7 +139,7 @@ class MagicDrawerStatsService {
               .fold<int>(0, (sum, m) => sum + (m.content.length / 4).round())
         : 0;
 
-    // Enabled entries across every lorebook active for this character/chat —
+    // Enabled entries across every lorebook active for this character/chat/persona —
     // the same activation rules generation uses. The card used to show
     // `triggeredLorebooks` of the last message instead, which is the number of
     // *books* that fired on one message, not the entries available to the chat.
@@ -150,6 +150,7 @@ class MagicDrawerStatsService {
       charWorld: character?.world,
       chatId: sessionId,
       activations: activations,
+      personaId: activePersona?.id,
     );
 
     return MagicDrawerStats(

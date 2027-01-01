@@ -6,7 +6,7 @@ import 'header_title.dart';
 import 'menu_group.dart';
 import 'sheet_view.dart';
 
-/// One character or chat something is used by. Its name is looked up while the
+/// One character, chat or persona something is used by. Its name is looked up while the
 /// row is on screen.
 class UsedByItem {
   final String id;
@@ -21,7 +21,7 @@ class UsedByItem {
 }
 
 /// Where a preset, persona or lorebook is used: in every chat, with some
-/// characters, or in some chats.
+/// characters, in some chats, or while playing as some personas.
 class UsedBySheet extends StatelessWidget {
   final String name;
 
@@ -36,6 +36,10 @@ class UsedBySheet extends StatelessWidget {
   final VoidCallback onAddCharacter;
   final List<UsedByItem> chats;
   final VoidCallback onAddChat;
+  final List<UsedByItem> personas;
+
+  /// Null hides the personas: only lorebooks are linked to them.
+  final VoidCallback? onAddPersona;
 
   const UsedBySheet({
     super.key,
@@ -47,6 +51,8 @@ class UsedBySheet extends StatelessWidget {
     required this.onAddCharacter,
     required this.chats,
     required this.onAddChat,
+    this.personas = const [],
+    this.onAddPersona,
   });
 
   @override
@@ -99,6 +105,15 @@ class UsedBySheet extends StatelessWidget {
               addKey: const Key('used_by_add_chat'),
               onAdd: onAddChat,
             ),
+            if (onAddPersona case final onAdd?)
+              _group(
+                title: 'menu_personas'.tr(),
+                description: 'used_by_personas_desc'.tr(),
+                items: personas,
+                add: 'lbc_add_persona'.tr(),
+                addKey: const Key('used_by_add_persona'),
+                onAdd: onAdd,
+              ),
           ],
         ),
       ),

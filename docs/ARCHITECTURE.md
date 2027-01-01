@@ -686,6 +686,7 @@ INV-C5.
 - `lorebook_merger.dart` — merges keyword + vector results, deduplicates by entry ID
 - `lorebook_coverage.dart` — diagnostic full coverage report
 - `lorebook_provider.dart` — CRUD + activations + settings (SharedPreferences)
+- `lorebook_activation.dart` — which books a chat uses (`activeLorebooksFor`): the global ones, and those linked to its character, the chat itself or the persona it is played as. The links are the `lorebookActivations` map; a book's own `activationScope` mirrors one character or chat link, never a persona
 
 ### Recursive Scan Bounds
 - Max passes: 10 when `recursiveScan == true`, else 1; entries matched on one pass feed the next
@@ -1689,7 +1690,8 @@ chat bridge is published and registers a `PluginHookRunner` in
   (diffed from settled `ChatState`) — notifications. `chat:updated` follows
   the open chat's name, persona, preset and lorebooks. A chat's `lorebooks`
   are every book that applies to it (`activeLorebooksFor`: the chat's own,
-  the character's, a card's embedded book among them, and the global ones),
+  the character's, a card's embedded book among them, its persona's, and the
+  global ones),
   as Tavo lists a card's lorebook there; `chats.update` attaches only the
   books in the list that do not already apply.
 - Composer actions appear in the desktop sidebar's Actions tab, tools actions

@@ -50,6 +50,7 @@ final class LorebookContextResolver {
     required LorebookActivations activations,
     required List<LorebookEntry> vectorEntries,
     required MacroContext macroContext,
+    String? personaId,
     List<ScannedEntry>? preScannedEntries,
     LorebookTimedState? timedState,
   }) {
@@ -100,6 +101,7 @@ final class LorebookContextResolver {
             lorebooks: lorebooks,
             globalSettings: settings,
             activations: activations,
+            personaId: personaId,
             timedState: timedState,
             rolls: const RandomLorebookScanRolls(),
             vectorHits: {

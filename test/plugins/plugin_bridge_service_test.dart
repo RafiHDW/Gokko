@@ -7,6 +7,9 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:glaze_flutter/features/personas/persona_list_provider.dart';
+import 'package:glaze_flutter/core/state/active_selection_provider.dart';
+import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/llm_request_capture_repo.dart';
@@ -1536,6 +1539,50 @@ void main() {
     ]);
     expect(container.read(lorebookActivationsProvider).chat, isEmpty);
     expect(await listed(), unorderedEquals(['card', 'world']));
+  });
+
+  test('a persona book is listed and never becomes the chat\'s own', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(db).putAll(const [
+      Lorebook(id: 'navy', name: 'Navy', enabled: false),
+      Lorebook(id: 'mine', name: 'Chat book', enabled: false),
+    ]);
+    final personas = container.read(personaRepoProvider);
+    await personas.put(const Persona(id: 'juno', name: 'Juno'));
+    await personas.put(const Persona(id: 'ilya', name: 'Ilya'));
+    await container.read(personaListProvider.future);
+    container.read(activePersonaIdProvider.notifier).state = 'juno';
+    await container.read(lorebooksProvider.future);
+    await container
+        .read(lorebooksProvider.notifier)
+        .linkToPersona('navy', 'juno');
+    final s = service(const ['messages']);
+
+    Future<List<Object?>> listed() async {
+      final chat = await call(s, 'chats.get', ['s1']);
+      expect(chat['ok'], isTrue, reason: '$chat');
+      return [
+        for (final b in (chat['result'] as Map)['lorebooks'] as List)
+          (b as Map)['id'],
+      ];
+    }
+
+    expect(await listed(), ['navy']);
+    // Written back together with another persona.
+    final update = await call(s, 'chats.update', [
+      {
+        'id': 's1',
+        'persona': 'ilya',
+        'lorebooks': [
+          {'id': 'navy'},
+          {'id': 'mine'},
+        ],
+      },
+    ]);
+    expect(update['ok'], isTrue, reason: '$update');
+    expect(container.read(lorebookActivationsProvider).chat['s1'], ['mine']);
+    expect(await listed(), ['mine']);
   });
 
   test('a chat lists its lorebooks before the books were loaded', () async {

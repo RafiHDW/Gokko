@@ -6,14 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/character.dart';
 import '../../../core/models/lorebook.dart';
+import '../../../core/models/persona.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/chat_session_ops_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
+import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/used_by_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 import '../character_list/widgets/character_picker_sheet.dart';
 import '../chat_history/chat_picker_sheet.dart';
 import '../chat_history/used_by_chat_label.dart';
+import '../personas/persona_list_controls.dart';
+import '../personas/persona_list_provider.dart';
+import '../personas/widgets/persona_choices.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 
 class LorebookConnectionsSheet extends ConsumerStatefulWidget {
@@ -54,6 +59,9 @@ class _LorebookConnectionsSheetState
         .map((e) => e.key)
         .toList();
 
+    final books = ref.read(lorebooksProvider.notifier);
+    final personas = ref.watch(personaListProvider).value ?? const <Persona>[];
+
     return UsedBySheet(
       name: lb.name,
       oneAtATime: false,
@@ -78,6 +86,17 @@ class _LorebookConnectionsSheetState
           ),
       ],
       onAddChat: () => _addChatConnection(lb),
+      personas: [
+        for (final persona in personas)
+          if (activations.persona[persona.id]?.contains(lb.id) ?? false)
+            UsedByItem(
+              id: persona.id,
+              label: Future.value(personaListName(persona)),
+              onRemove: () =>
+                  unawaited(books.unlinkFromPersona(lb.id, persona.id)),
+            ),
+      ],
+      onAddPersona: () => _addPersonaConnection(lb),
     );
   }
 
@@ -227,6 +246,32 @@ class _LorebookConnectionsSheetState
     if (selected != null) {
       _toggleActivation(lb.id, 'chat', selected.sessionId);
     }
+  }
+
+  void _addPersonaConnection(Lorebook lb) async {
+    final personas = await ref.read(personaListProvider.future);
+    final sort = await ref.read(personaSortProvider.future);
+    if (!mounted) return;
+    final links = ref.read(lorebookActivationsProvider).persona;
+    final free = [
+      for (final persona in sortPersonas(personas, sort))
+        if (!(links[persona.id]?.contains(lb.id) ?? false)) persona,
+    ];
+    if (free.isEmpty) {
+      GlazeToast.show(
+        context,
+        (personas.isEmpty ? 'lorebook_no_personas' : 'lorebook_all_personas')
+            .tr(),
+      );
+      return;
+    }
+    final picked = await GlazeBottomSheet.show<Persona>(
+      context,
+      title: 'lbc_add_persona'.tr(),
+      child: PersonaChoices(personas: free),
+    );
+    if (picked == null || !mounted) return;
+    await ref.read(lorebooksProvider.notifier).linkToPersona(lb.id, picked.id);
   }
 }
 
