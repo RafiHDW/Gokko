@@ -89,9 +89,11 @@ import 'widgets/chat_page_header.dart';
 import 'widgets/chat_quick_switchers.dart';
 import 'widgets/chat_webview_widget.dart';
 import 'widgets/context_coverage_card.dart';
+import 'widgets/floating_portraits.dart';
 import 'widgets/triggered_items_sheet.dart';
 import 'widgets/webview_callbacks.dart';
 import '../../core/models/chat_message.dart';
+import '../../core/models/persona.dart';
 import '../../core/state/db_provider.dart';
 import 'widgets/setup_checklist_card.dart';
 import 'widgets/session_lifecycle_tracker.dart';
@@ -866,6 +868,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   final GlobalKey _webViewBoxKey = GlobalKey();
 
   final _selectionCtrl = ChatMessageSelectionController();
+  final _portraits = FloatingPortraitsController();
 
   /// Leaves selection mode if it is on. Returns whether there was a selection
   /// to drop, so the back gesture knows it was consumed.
@@ -902,6 +905,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         oldWidget.state.session?.id != widget.state.session?.id) {
       _selectionCtrl.clearSelection();
       _publishOpenChat();
+    }
+    // Another character's chat: its pictures were not asked for.
+    if (oldWidget.charId != widget.charId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _portraits.closeAll();
+      });
     }
     if (oldWidget.keyboardHeight != widget.keyboardHeight) {
       _keyboardRising = widget.keyboardHeight > oldWidget.keyboardHeight;
@@ -1179,7 +1188,44 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     setState(() => _showScrollToTop = false);
   }
 
+  Persona? _chatPersona() => ref.read(
+    effectivePersonaForChatProvider((
+      charId: widget.charId,
+      sessionId: widget.state.session?.id,
+    )),
+  );
+
+  /// The full-screen view of a picture that floats over the chat.
+  void _viewPortrait(PortraitOwner owner) {
+    final character = owner == PortraitOwner.character
+        ? ref.read(characterByIdProvider(widget.charId))
+        : null;
+    final path = owner == PortraitOwner.character
+        ? character?.avatarPath
+        : _chatPersona()?.avatarPath;
+    final image = path == null ? null : imageProviderForSrc(path);
+    if (image == null) return;
+    _showImageViewerWithOptionalBannerCrop(
+      context,
+      ref,
+      imageProvider: image,
+      character: character,
+      cropImagePath: character == null ? null : resolveGlazeFilePath(path),
+    );
+  }
+
+  /// A tap on a picture in the messages. The two avatars open in windows of
+  /// their own over the chat, every other picture full screen.
   void _showImageViewer(BuildContext context, String imageUrl) {
+    final owner = portraitOwnerOf(
+      imageUrl,
+      characterPath: ref.read(characterByIdProvider(widget.charId))?.avatarPath,
+      personaPath: _chatPersona()?.avatarPath,
+    );
+    if (owner != null) {
+      _portraits.toggle(owner);
+      return;
+    }
     final provider = imageProviderForSrc(imageUrl);
     if (provider == null) {
       GlazeToast.show(
@@ -1189,25 +1235,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       );
       return;
     }
-    final character = ref.read(characterByIdProvider(widget.charId));
-    final charAvatarResolved = resolveGlazeFilePath(character?.avatarPath);
-    final tappedPath =
-        glazeFilePathFromLoopbackUrl(imageUrl) ??
-        resolveGlazeFilePath(imageUrl);
-    final isCharAvatar =
-        character != null &&
-        charAvatarResolved != null &&
-        charAvatarResolved.isNotEmpty &&
-        tappedPath != null &&
-        File(tappedPath).absolute.path.toLowerCase() ==
-            File(charAvatarResolved).absolute.path.toLowerCase();
-    _showImageViewerWithOptionalBannerCrop(
-      context,
-      ref,
-      imageProvider: provider,
-      character: isCharAvatar ? character : null,
-      cropImagePath: isCharAvatar ? charAvatarResolved : null,
-    );
+    ImageViewer.show(context, imageProvider: provider);
   }
 
   /// Saves a generated image to the public Glaze downloads folder
@@ -1525,6 +1553,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _blurRegistry.dispose();
+    _portraits.dispose();
     _keyboardSettleTimer?.cancel();
     widget.chrome.coverageHeight.removeListener(_onChromeLayout);
     _removeScrollIntents?.call();
@@ -2310,6 +2339,20 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                       },
                     ),
                   ),
+                Positioned(
+                  left: sidePadding.left + 8,
+                  right: sidePadding.right + 8,
+                  top: messageListTop + 8,
+                  bottom: insets.overlayBottom + _inputBarHeight + 8,
+                  child: FloatingPortraits(
+                    controller: _portraits,
+                    characterName: character?.name,
+                    characterPath: character?.avatarPath,
+                    personaName: effectivePersona?.name,
+                    personaPath: effectivePersona?.avatarPath,
+                    onView: _viewPortrait,
+                  ),
+                ),
                 Positioned(
                   left: composerSides.left,
                   right: composerSides.right,
