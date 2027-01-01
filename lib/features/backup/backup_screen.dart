@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -92,8 +93,18 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     super.initState();
     if (widget.restorePath case final path?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _restoreFrom(path);
+        if (mounted) unawaited(_restoreAndDiscard(path));
       });
+    }
+  }
+
+  /// A copy made for this restore goes afterwards. The user's own file stays:
+  /// only what lies in the app's temp folders is deleted.
+  Future<void> _restoreAndDiscard(String path) async {
+    try {
+      await _restoreFrom(path);
+    } finally {
+      await BackupTempFiles.discardPicked(path);
     }
   }
 
@@ -259,13 +270,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       return;
     }
     final path = result?.files.firstOrNull?.path;
-    if (path == null) return;
-
-    try {
-      await _restoreFrom(path);
-    } finally {
-      await BackupTempFiles.discardPicked(path);
-    }
+    if (path != null) await _restoreAndDiscard(path);
   }
 
   Future<void> _restoreFrom(String path) async {
