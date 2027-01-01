@@ -2,9 +2,10 @@ import '../transport/llm_protocol.dart';
 
 /// A token counting scheme a connection can count with.
 ///
-/// Every downloadable kind is a HuggingFace `tokenizer.json`, published on npm
-/// by the `@lenml/tokenizer-*` packages and fetched from a CDN on first use —
-/// nothing ships inside the app. [approx] needs no download at all.
+/// Every downloadable kind is a HuggingFace `tokenizer.json` fetched on first
+/// use — from a CDN copy of the `@lenml/tokenizer-*` npm packages, or from the
+/// model's own repository where npm has none ([glm]). Nothing ships inside the
+/// app. [approx] needs no download at all.
 enum TokenizerKind {
   o200k(
     id: 'o200k',
@@ -44,6 +45,14 @@ enum TokenizerKind {
     models: 'DeepSeek V3, R1, V4',
     package: 'deepseek_v3',
   ),
+  // GLM 4.5–4.7 ship an older file. It lacks some rare tokens of this one, but
+  // counted the same on English, Russian, Chinese and code.
+  glm(
+    id: 'glm',
+    label: 'GLM',
+    models: 'GLM 4.5, 4.6, 4.7, 5, 5.4',
+    package: null,
+  ),
   mistral(
     id: 'mistral',
     label: 'Mistral (Tekken)',
@@ -73,10 +82,10 @@ enum TokenizerKind {
   /// product names only, so it needs no translation.
   final String models;
 
-  /// `@lenml/tokenizer-<package>` on npm, or null when nothing is downloaded.
+  /// `@lenml/tokenizer-<package>` on npm, or null when npm does not have it.
   final String? package;
 
-  bool get needsDownload => package != null;
+  bool get needsDownload => this != approx;
 
   static TokenizerKind? fromId(String? id) {
     for (final kind in values) {
@@ -92,8 +101,18 @@ const String kTokenizerAuto = 'auto';
 /// Pinned so a republished package can never change counts under a user.
 const String _packageVersion = '3.7.2';
 
+/// The same file in Z.ai's two official repositories, pinned to a commit. The
+/// second one is for networks that cannot reach Hugging Face.
+const List<String> _glmSourceUrls = [
+  'https://huggingface.co/zai-org/GLM-5.4/resolve/'
+      '76230bee7e48092fc83695c3eace8090793b94c8/tokenizer.json',
+  'https://modelscope.cn/models/ZhipuAI/GLM-5.4/resolve/'
+      '023a7617811e6c1a2bd12e4abf157e08efb36963/tokenizer.json',
+];
+
 /// Where a kind's `tokenizer.json` is fetched from, in order of preference.
 List<String> tokenizerSourceUrls(TokenizerKind kind) {
+  if (kind == TokenizerKind.glm) return _glmSourceUrls;
   final package = kind.package;
   if (package == null) return const [];
   final path =
@@ -130,6 +149,8 @@ TokenizerKind? tokenizerForModel(String model) {
   }
   if (has('deepseek')) return TokenizerKind.deepseek;
   if (has('qwen') || has('qwq')) return TokenizerKind.qwen;
+  // ChatGLM is an older family with a vocabulary of its own.
+  if (has('glm') && !has('chatglm')) return TokenizerKind.glm;
   if (has('command-r') || has('command-a') || has('cohere') || has('aya-')) {
     return TokenizerKind.commandR;
   }

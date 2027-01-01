@@ -589,7 +589,7 @@
   "warning_preset_exceeds_context": "Your Context size value is too low, your preset won't fit into the context window. Either decrease the Max Output Tokens value, or increase the Context Size value.",
   "preset_exceeds_context_title": "Preset doesn't fit the context",
   "warning_preset_exceeds_context_see": "See",
-  "desc_tokenizer": "Counts prompt tokens. Downloaded once on first use (1–5 MB).",
+  "desc_tokenizer": "Counts prompt tokens. Downloaded once on first use (1–5 MB, GLM 20 MB).",
   "tokenizer_auto": "Auto",
   "tokenizer_auto_value": "Auto ({})",
   "tokenizer_auto_hint": "Picked from the model name — now {}",
