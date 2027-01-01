@@ -11,6 +11,7 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/services/credentials/secret_prefs.dart';
 import 'package:glaze_flutter/features/cloud_sync/cloud_versions.dart';
 import 'package:glaze_flutter/features/cloud_sync/services/sync_publication.dart';
@@ -744,5 +745,79 @@ void main() {
     cloud.uploadFailures.clear();
     await a.sync(changes: false);
     expect(cloud.singletonIds('lorebooks'), ['L1', 'L2']);
+  });
+
+  // What a device reads from its own database holds objects, where the same
+  // thing out of the cloud is plain JSON.
+  group('settings of a lorebook and parts of a preset', () {
+    Lorebook book(String name, int at) => Lorebook(
+      id: 'L',
+      name: name,
+      entries: const [LorebookEntry(id: 'e', content: 'The sea is cold.')],
+      settings: const LorebookSettings(scanDepth: 7),
+      updatedAt: at,
+    );
+    // Without a time of its own, the one on the device that asks last stays.
+    Preset preset(String name) => Preset(
+      id: 'P',
+      name: name,
+      blocks: const [
+        PresetBlock(id: 'main', name: 'Main', role: 'system', content: 'Hi'),
+      ],
+    );
+
+    test('are fine when both devices have the same already', () async {
+      for (final device in [a, b]) {
+        device.d.lorebooks.data['L'] = book('Sea', 1);
+        device.d.presets.data['P'] = preset('Short');
+      }
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      expect(cloud.singletonIds('lorebooks'), ['L']);
+      for (final device in [a, b]) {
+        expect(device.d.lorebooks.data, {'L': book('Sea', 1)});
+        expect(device.d.presets.data, {'P': preset('Short')});
+      }
+    });
+
+    for (final (title, here, there) in [('older', 2, 3), ('newer', 3, 2)]) {
+      test('survive a conflict when the one here is $title', () async {
+        a.d.lorebooks.data['L'] = book('start', 1);
+        a.d.presets.data['P'] = preset('start');
+        await a.sync();
+        await b.sync();
+        a.d.lorebooks.data['L'] = book('here', here);
+        a.d.presets.data['P'] = preset('here');
+        b.d.lorebooks.data['L'] = book('there', there);
+        b.d.presets.data['P'] = preset('there');
+        await b.sync();
+        await a.sync();
+        await b.sync();
+        final (kept, copied) = here > there
+            ? ('here', 'there')
+            : ('there', 'here');
+        for (final device in [a, b]) {
+          final books = device.d.lorebooks.data;
+          expect(books['L']!.name, kept);
+          expect(
+            {for (final l in books.values) l.name},
+            {kept, '$copied (other version)'},
+          );
+          for (final l in books.values) {
+            expect(l.settings, const LorebookSettings(scanDepth: 7));
+            expect(l.entries.single.content, 'The sea is cold.');
+          }
+          final presets = device.d.presets.data;
+          expect(
+            {for (final p in presets.values) p.name},
+            {'here', 'there (other version)'},
+          );
+          for (final p in presets.values) {
+            expect(p.blocks.single.content, 'Hi');
+          }
+        }
+      });
+    }
   });
 }

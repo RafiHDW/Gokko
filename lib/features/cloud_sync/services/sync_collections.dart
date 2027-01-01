@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../sync_models.dart';
 import '../sync_repo_interfaces.dart';
 import 'sync_conflict.dart';
@@ -121,7 +119,7 @@ class SyncCollections {
         // Found equal without a transfer: the local copy is the cloud's.
         final local = await _readLocal(type);
         if (local == null || _hashOf(type, local) != version) continue;
-        final items = await _describe(type, local);
+        final items = await _describe(type, SyncSerialization.plain(local));
         _bases[type] = _Bases(
           version,
           _basesOf(items, items, _comparesKeys(type)),
@@ -141,7 +139,7 @@ class SyncCollections {
     SyncManifestEntry entry,
     Map<String, dynamic> payload,
   ) async {
-    final items = await _describe(entry.type, _plain(payload));
+    final items = await _describe(entry.type, SyncSerialization.plain(payload));
     _agreed[entry.type] = _Bases(
       entry.contentKey,
       _basesOf(items, items, _comparesKeys(entry.type)),
@@ -184,9 +182,6 @@ class SyncCollections {
               ? cloud.any((item) => item.holdsKeys)
               : !entry.keyless!);
 
-  static Map<String, dynamic> _plain(Map<String, dynamic> payload) =>
-      jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
-
   Future<Map<String, SyncItem>> _describe(
     String type,
     Map<String, dynamic> payload,
@@ -203,7 +198,7 @@ class SyncCollections {
     final payload = await _readLocal(type);
     // Not the same as empty: every item would look deleted here.
     if (payload == null) throw StateError('$type could not be read here');
-    return _describe(type, _plain(payload));
+    return _describe(type, SyncSerialization.plain(payload));
   }
 
   // ── Merge ──
