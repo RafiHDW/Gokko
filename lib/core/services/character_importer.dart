@@ -7,11 +7,19 @@ import 'package:path/path.dart' as p;
 
 import '../import/st_lorebook_values.dart';
 import '../models/character.dart';
+import '../platform/clipboard_images.dart' show sniffImageMimeType;
 import '../utils/cast_helpers.dart';
 import '../utils/id_generator.dart';
 import '../utils/time_helpers.dart';
 import 'image_storage_service.dart';
 import 'png_text_extractor.dart';
+
+/// A picture that carries no character card: a photo, a screenshot, or a card
+/// that was saved again by an app that drops the card.
+class NoCharacterCardException extends FormatException {
+  const NoCharacterCardException()
+    : super('No character data found in the picture');
+}
 
 class CharacterImportResult {
   final Character character;
@@ -87,13 +95,14 @@ class CharacterImporter {
   ) async {
     final ext = p.extension(fileName).toLowerCase();
 
-    if (ext == '.png') {
-      return _parsePng(bytes);
-    } else if (ext == '.charx' || ext == '.zip') {
-      return _parseCharX(bytes);
-    } else {
-      return _parseJson(bytes);
+    if (ext == '.charx' || ext == '.zip') return _parseCharX(bytes);
+    // A gallery may hand a picture over under any name.
+    final picture = sniffImageMimeType(bytes);
+    if (ext == '.png' || picture == 'image/png') return _parsePng(bytes);
+    if (picture != null || _isHeif(bytes)) {
+      throw const NoCharacterCardException();
     }
+    return _parseJson(bytes);
   }
 
   /// Reads the `data` map of a V2 card. A catalog hands its cards over this way,
@@ -135,7 +144,7 @@ class CharacterImporter {
     }
     final rawData = extractCharacterDataFromPng(pngBytes);
     if (rawData == null) {
-      throw FormatException('No character data found in PNG tEXt chunks');
+      throw const NoCharacterCardException();
     }
 
     final data = _normalizeCharacterData(rawData);
@@ -291,6 +300,14 @@ class CharacterImporter {
     }
     return bytes;
   }
+
+  /// HEIC and AVIF, the formats phone cameras save in.
+  bool _isHeif(Uint8List bytes) =>
+      bytes.length >= 8 &&
+      bytes[4] == 0x66 && // ftyp
+      bytes[5] == 0x74 &&
+      bytes[6] == 0x79 &&
+      bytes[7] == 0x70;
 
   bool _hasZipSignature(Uint8List bytes, int offset) =>
       offset + 4 <= bytes.length &&

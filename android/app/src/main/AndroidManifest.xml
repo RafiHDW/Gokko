@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <!-- Android 14+: "select photos" instead of all of them. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
     <!-- In-app updates hand the verified release APK to the system installer
          (ApkInstaller.kt). Android still asks the reader to allow it. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>

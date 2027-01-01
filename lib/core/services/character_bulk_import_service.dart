@@ -63,13 +63,17 @@ class CharacterBulkImportReport {
   final int imported;
   final int failed;
 
+  /// How many of [failed] were pictures without a character card.
+  final int noCard;
+
   /// Cards left out because `accept` turned them down.
   final int skipped;
 
   /// The last character that was added: *the* character of an import of one.
   final String? lastImportedId;
 
-  /// Last failure, already prefixed with the file it came from.
+  /// Last failure other than [noCard], already prefixed with the file it came
+  /// from.
   final String? lastError;
 
   /// True when the caller cancelled before every source was processed.
@@ -78,6 +82,7 @@ class CharacterBulkImportReport {
   const CharacterBulkImportReport({
     required this.imported,
     required this.failed,
+    this.noCard = 0,
     this.skipped = 0,
     this.lastImportedId,
     this.lastError,
@@ -120,6 +125,7 @@ class CharacterBulkImportService {
   }) async {
     var imported = 0;
     var failed = 0;
+    var noCard = 0;
     var skipped = 0;
     var cancelled = false;
     String? lastImportedId;
@@ -157,6 +163,9 @@ class CharacterBulkImportService {
         }
         imported++;
         lastImportedId = result.character.id;
+      } on NoCharacterCardException {
+        failed++;
+        noCard++;
       } catch (error) {
         failed++;
         lastError = 'Failed to import ${source.name}: $error';
@@ -183,6 +192,7 @@ class CharacterBulkImportService {
     return CharacterBulkImportReport(
       imported: imported,
       failed: failed,
+      noCard: noCard,
       skipped: skipped,
       lastImportedId: lastImportedId,
       lastError: lastError,

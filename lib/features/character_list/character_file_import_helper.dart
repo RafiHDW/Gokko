@@ -155,6 +155,9 @@ Future<int> runCharacterBulkImport(
     if (report.lastImportedId case final id?) await choice.imported(ref, id);
     if (!context.mounted) return report.imported;
   }
+  final noCard = report.noCard == 0
+      ? null
+      : 'import_no_card'.plural(report.noCard);
   if (report.imported > 0) {
     final summary = StringBuffer(
       '${'import_success'.tr()}: ${report.imported} '
@@ -168,17 +171,22 @@ Future<int> runCharacterBulkImport(
       summary.write('\n${'import_known_n'.plural(alreadyHere)}');
     }
     if (report.cancelled) summary.write(' (${'import_cancelled'.tr()})');
+    if (noCard != null) summary.write('\n$noCard');
     final only = report.imported == 1 ? report.lastImportedId : null;
     GlazeToast.show(
       context,
       summary.toString(),
-      duration: only == null ? 2500 : 5000,
+      duration: only == null && noCard == null ? 2500 : 5000,
       action: only == null ? null : startChatAction(context, only),
     );
   } else if (report.cancelled) {
     GlazeToast.show(context, 'import_cancelled'.tr());
-  } else if (report.lastError != null) {
-    GlazeToast.show(context, report.lastError!);
+  } else if (report.failed > 0) {
+    GlazeToast.show(
+      context,
+      [?report.lastError, ?noCard].join('\n'),
+      duration: 5000,
+    );
   }
   return report.imported;
 }

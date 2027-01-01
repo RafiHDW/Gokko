@@ -19,6 +19,7 @@ class OnboardingCharacterStep extends ConsumerStatefulWidget {
   const OnboardingCharacterStep({
     super.key,
     required this.onImportFile,
+    required this.onImportGallery,
     required this.onImportLink,
     required this.onBrowse,
     required this.onStartChat,
@@ -27,6 +28,9 @@ class OnboardingCharacterStep extends ConsumerStatefulWidget {
   });
 
   final VoidCallback onImportFile;
+
+  /// Null where there is no photo gallery to pick from.
+  final VoidCallback? onImportGallery;
   final VoidCallback onImportLink;
   final VoidCallback onBrowse;
   final ValueChanged<String> onStartChat;
@@ -89,6 +93,14 @@ class _OnboardingCharacterStepState
                   trailing: chevron,
                   onTap: widget.onImportFile,
                 ),
+                if (widget.onImportGallery case final onImportGallery?)
+                  MenuItem(
+                    icon: Icons.photo_library_outlined,
+                    label: 'import_from_gallery'.tr(),
+                    subtitle: 'onboarding_character_gallery_sub'.tr(),
+                    trailing: chevron,
+                    onTap: onImportGallery,
+                  ),
                 MenuItem(
                   icon: Icons.link_rounded,
                   label: 'onboarding_character_link'.tr(),
