@@ -32,6 +32,7 @@ abstract final class LorebookCodec {
   static Map<String, dynamic> encodeBook(Lorebook book) => {
     ...book.toJson(),
     'entries': encodeEntries(book.entries, book.unreadableEntries),
+    'settings': book.settings?.toJson(),
   };
 
   /// Whether the stored entries of [book] were not even a JSON list, so there

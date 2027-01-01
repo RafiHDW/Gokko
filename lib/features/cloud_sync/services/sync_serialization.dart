@@ -98,6 +98,11 @@ class SyncSerialization {
     });
   }
 
+  /// [payload] as the cloud gives it back. `toJson` of the models leaves what
+  /// is nested in them as objects, which `fromJson` does not take.
+  static Map<String, dynamic> plain(Map<String, dynamic> payload) =>
+      jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
+
   static String computeSyncHash(dynamic data) {
     final json = jsonEncode(data);
     return sha256.convert(utf8.encode(json)).toString();

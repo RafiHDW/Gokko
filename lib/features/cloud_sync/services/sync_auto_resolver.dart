@@ -391,7 +391,12 @@ class SyncAutoResolver {
     if (c.type == 'api_presets' || SyncItemGroup.isFolders(c.type)) {
       return false;
     }
-    final local = await _itemIn(c, item, await _readLocal(c.type, c.type));
+    final here = await _readLocal(c.type, c.type);
+    final local = await _itemIn(
+      c,
+      item,
+      here == null ? null : SyncSerialization.plain(here),
+    );
     final cloud = await _itemIn(c, item, await _cloudOf(c));
     if (cloud == null) return false;
     if (local == null) return true;
