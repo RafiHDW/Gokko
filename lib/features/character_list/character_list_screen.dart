@@ -21,10 +21,8 @@ import '../duplicates/duplicates_note.dart';
 import 'character_actions.dart';
 import 'character_add_sheet.dart';
 import 'character_detail_launcher.dart';
-import 'character_file_import_helper.dart';
 import 'character_selection_provider.dart';
 import 'character_sort.dart';
-import 'dropped_files_provider.dart';
 import 'filtered_characters_provider.dart';
 import 'hide_foldered_provider.dart';
 import 'library_folder_actions.dart';
@@ -418,20 +416,6 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     });
   }
 
-  void _importPendingCharacterFiles() {
-    if (!mounted) return;
-    final location = GoRouter.of(
-      context,
-    ).routerDelegate.currentConfiguration.uri;
-    if (location.path != '/characters') return;
-
-    final pending = ref.read(droppedCharacterFilesProvider.notifier);
-    final paths = pending.state;
-    if (paths.isEmpty) return;
-    pending.state = const [];
-    unawaited(importDroppedCharacterFiles(context, ref, paths));
-  }
-
   // ── Build ──
 
   @override
@@ -452,14 +436,6 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
     ref.listen(shellHeaderHiddenProvider(headerBranchIndex), (_, hidden) {
       if (!hidden && _headerScrollHider.hidden) _headerScrollHider.reset();
     });
-    // A drop can be queued before this screen mounts. Check the current queue
-    // after layout so the importer can present its progress dialog safely.
-    if (ref.watch(droppedCharacterFilesProvider).isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _importPendingCharacterFiles();
-      });
-    }
-
     return PopScope(
       canPop:
           !selecting &&

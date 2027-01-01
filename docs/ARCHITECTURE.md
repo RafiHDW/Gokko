@@ -212,6 +212,8 @@ lib/
 │   │   └── onboarding_service.dart   # Completion check + showOnboarding (UI in features/onboarding/)
 │   ├── import/
 │   │   ├── silly_tavern_preset_parser.dart  # ST preset JSON → Glaze Preset (pure)
+│   │   ├── file_recognition.dart            # What a file holds (card, persona, lorebook, preset, backup…), by its contents
+│   │   ├── regex_file.dart                  # Regex scripts from a JSON file or a zip of them
 │   │   ├── persona_file.dart                # Persona files, both ways: Tavo persona, SillyTavern persona backup (pure)
 │   │   └── st_lorebook_importer.dart        # ST lorebook JSON → Glaze Lorebook (pure)
 │   ├── utils/
@@ -310,6 +312,7 @@ lib/
 │   ├── presets/                      # Preset UI screens + widgets
 │   ├── personas/                     # Persona UI screens + provider
 │   ├── backup/                       # Backup UI screen + provider
+│   ├── file_import/                  # Sends picked, dropped and shared files to the list they belong in
 │   ├── catalog/                      # Character discovery: UI + provider + API services
 │   │   ├── services/datacat/         # DataCat Client API (v1): discovery, cards, creators, community, account
 │   │   │                             # Contract vendored at docs/external/DATACAT_CLIENT_API{.md,.openapi.json}

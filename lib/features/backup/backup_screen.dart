@@ -26,12 +26,17 @@ import 'backup_views.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   final bool fromOnboarding;
+
+  /// A backup to start with. It is shown and asked about like one picked here;
+  /// nothing is restored before the answer.
+  final String? restorePath;
   @visibleForTesting
   final bool initialImportComplete;
 
   const BackupScreen({
     super.key,
     this.fromOnboarding = false,
+    this.restorePath,
     this.initialImportComplete = false,
   });
 
@@ -81,6 +86,16 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _isExporting || _isInspecting || (_isImporting && !_importComplete);
 
   bool get _canCancel => _isImporting && !_hasReplaced;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.restorePath case final path?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _restoreFrom(path);
+      });
+    }
+  }
 
   void _blockClose() {
     GlazeToast.show(

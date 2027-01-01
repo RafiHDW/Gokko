@@ -15,7 +15,6 @@ import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
@@ -28,6 +27,8 @@ import '../../shared/widgets/sheet_view.dart';
 import '../character_list/widgets/library_message.dart';
 import 'persona_connections_sheet.dart';
 import 'persona_editor.dart';
+import '../../core/import/file_recognition.dart';
+import '../file_import/file_import.dart';
 import 'persona_file_actions.dart';
 import 'persona_list_controls.dart';
 import 'persona_list_provider.dart';
@@ -531,16 +532,12 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
   }
 
   Future<void> _import() async {
-    try {
-      await pickAndImportPersonas(context, ref, folderId: _currentFolderId);
-    } catch (e) {
-      if (!mounted) return;
-      GlazeErrorDialog.show(
-        context,
-        e,
-        prefix: 'error_import_failed_prefix'.tr(),
-      );
-    }
+    await pickAndImport(
+      context,
+      ref,
+      home: ImportHome(FileKind.persona, folderId: _currentFolderId),
+      extensions: const ['json'],
+    );
   }
 
   void _showPersonaMenu(BuildContext context, Persona persona) {

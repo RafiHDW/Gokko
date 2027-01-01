@@ -1,10 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -12,6 +8,8 @@ import 'package:easy_localization/easy_localization.dart';
 import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/workspace/close_page.dart';
+import '../../core/import/file_recognition.dart';
+import '../../core/import/import_file.dart';
 import '../../core/models/folder.dart';
 import '../../core/models/item_edits.dart';
 import '../../core/models/preset.dart';
@@ -23,7 +21,10 @@ import '../../core/state/global_regex_provider.dart';
 import '../../core/state/studio_regex_provider.dart';
 import '../../core/utils/edit_session.dart';
 import '../../core/utils/id_generator.dart';
+import '../file_import/file_import.dart';
+import '../file_import/import_result.dart';
 import '../presets/preset_list_provider.dart';
+import 'regex_file_import.dart';
 import 'regex_list_controls.dart';
 import 'regex_script_form.dart';
 import '../../shared/theme/app_colors.dart';
@@ -603,141 +604,101 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   Future<void> _importRegex(
     BuildContext context, {
     required _RegexScope scope,
+  }) => pickAndImport(
+    context,
+    ref,
+    home: ImportHome(
+      FileKind.regex,
+      save: (files) => _saveRegexFiles(context, files, scope: scope),
+    ),
+    extensions: const ['json', 'zip'],
+  );
+
+  /// Adds the scripts in [files] to [scope]. Null when nothing came of it.
+  Future<ImportResult?> _saveRegexFiles(
+    BuildContext context,
+    List<ImportFile> files, {
+    required _RegexScope scope,
   }) async {
-    FilePickerResult? result;
-    try {
-      result = await FilePicker.pickFiles(
-        type: Platform.isIOS ? FileType.any : FileType.custom,
-        allowedExtensions: Platform.isIOS ? null : ['json', 'zip'],
-        allowMultiple: true,
-        withData: true,
-      );
-    } catch (_) {}
-    if (result == null || result.files.isEmpty) return;
+    final (scripts: normalized, :unreadable) = await readRegexFiles(files);
+    if (normalized.isEmpty) return ImportResult(unreadable: unreadable);
 
-    try {
-      final List<dynamic> combinedRaw = [];
-      for (final picked in result.files) {
-        late Uint8List bytes;
-        if (picked.bytes != null && picked.bytes!.isNotEmpty) {
-          bytes = picked.bytes!;
-        } else if (picked.path != null && picked.path!.isNotEmpty) {
-          bytes = await File(picked.path!).readAsBytes();
-        } else {
-          continue;
-        }
-        if (picked.name.toLowerCase().endsWith('.zip')) {
-          final archive = ZipDecoder().decodeBytes(bytes);
-          for (final entry in archive) {
-            if (!entry.isFile || !entry.name.toLowerCase().endsWith('.json')) {
-              continue;
-            }
-            _appendFromJson(
-              utf8.decode(entry.content as List<int>),
-              combinedRaw,
-            );
-          }
-        } else {
-          _appendFromJson(utf8.decode(bytes), combinedRaw);
-        }
-      }
-
-      if (combinedRaw.isEmpty) {
-        if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
-        return;
-      }
-
-      final normalized = _normalizeRawRegexList(combinedRaw);
-      if (normalized.isEmpty) {
-        if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
-        return;
-      }
-
-      if (scope == _RegexScope.preset) {
-        final pid = _effectivePresetId;
-        if (pid == null) {
-          if (context.mounted) {
-            GlazeToast.show(context, 'label_active_preset'.tr());
-          }
-          return;
-        }
-        if (_effectivePreset() == null) {
-          if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
-          return;
-        }
-      }
-
-      final existing = _scriptsForTarget(scope);
-      var mode = _ImportMode.append;
-      if (existing.isNotEmpty) {
-        if (!context.mounted) return;
-        final chosen = await _pickImportMode(
-          context,
-          existingCount: existing.length,
-          incomingCount: normalized.length,
-        );
-        if (chosen == null) return;
-        mode = chosen;
-      }
-
-      if (scope == _RegexScope.global) {
-        final gone = mode == _ImportMode.replace
-            ? {for (final r in _scriptsForTarget(_RegexScope.global)) r.id}
-            : const <String>{};
-        await _replaceGlobalScripts(
-          gone,
-          incoming: normalized,
-          folderId: _openGlobalFolder,
-        );
-        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
-      } else if (scope == _RegexScope.agent) {
-        // An imported file carries no Studio stages — an ST script has no such
-        // notion. Land them on the Main Writer, the stage a new agent script
-        // already defaults to, and let the user re-aim them from the editor.
-        final replace = mode == _ImportMode.replace;
-        final scripts = withUniqueRegexIds(
-          normalized,
-          taken: replace ? const [] : existing.map((r) => r.id),
-        );
-        final imported = [
-          for (final script in scripts)
-            StudioRegex(script: script, stages: const {'final'}),
-        ];
-        if (replace) {
-          await ref.read(studioRegexProvider.notifier).replaceAll(imported);
-        } else {
-          await ref.read(studioRegexProvider.notifier).addRegexes(imported);
-        }
-        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
-      } else {
-        if (_effectivePreset() == null) {
-          if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
-          return;
-        }
-        if (mode == _ImportMode.replace) {
-          await _updatePreset(
-            (p) => replacePresetScriptsIn(p, _openPresetFolder, normalized),
-          );
-        } else {
-          // A file's own folder ids mean nothing to this preset: the scripts
-          // land in the folder on screen, or at the top.
-          await _updatePreset(
-            (p) => appendPresetScripts(p, _openPresetFolder, normalized),
-          );
-        }
+    if (scope == _RegexScope.preset) {
+      final pid = _effectivePresetId;
+      if (pid == null) {
         if (context.mounted) {
-          GlazeToast.show(context, 'import_success'.tr());
+          GlazeToast.show(context, 'label_active_preset'.tr());
         }
+        return null;
       }
-    } catch (e) {
-      if (context.mounted) {
-        GlazeErrorDialog.show(
-          context,
-          e,
-          prefix: '${'settings_err_failed'.tr()} ',
+      if (_effectivePreset() == null) {
+        if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
+        return null;
+      }
+    }
+
+    final existing = _scriptsForTarget(scope);
+    var mode = _ImportMode.append;
+    if (existing.isNotEmpty) {
+      if (!context.mounted) return null;
+      final chosen = await _pickImportMode(
+        context,
+        existingCount: existing.length,
+        incomingCount: normalized.length,
+      );
+      if (chosen == null) return null;
+      mode = chosen;
+    }
+
+    if (scope == _RegexScope.global) {
+      final gone = mode == _ImportMode.replace
+          ? {for (final r in _scriptsForTarget(_RegexScope.global)) r.id}
+          : const <String>{};
+      await _replaceGlobalScripts(
+        gone,
+        incoming: normalized,
+        folderId: _openGlobalFolder,
+      );
+    } else if (scope == _RegexScope.agent) {
+      // An imported file carries no Studio stages — an ST script has no such
+      // notion. Land them on the Main Writer, the stage a new agent script
+      // already defaults to, and let the user re-aim them from the editor.
+      final replace = mode == _ImportMode.replace;
+      final scripts = withUniqueRegexIds(
+        normalized,
+        taken: replace ? const [] : existing.map((r) => r.id),
+      );
+      final imported = [
+        for (final script in scripts)
+          StudioRegex(script: script, stages: const {'final'}),
+      ];
+      if (replace) {
+        await ref.read(studioRegexProvider.notifier).replaceAll(imported);
+      } else {
+        await ref.read(studioRegexProvider.notifier).addRegexes(imported);
+      }
+    } else {
+      if (_effectivePreset() == null) {
+        if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
+        return null;
+      }
+      if (mode == _ImportMode.replace) {
+        await _updatePreset(
+          (p) => replacePresetScriptsIn(p, _openPresetFolder, normalized),
+        );
+      } else {
+        // A file's own folder ids mean nothing to this preset: the scripts
+        // land in the folder on screen, or at the top.
+        await _updatePreset(
+          (p) => appendPresetScripts(p, _openPresetFolder, normalized),
         );
       }
     }
+    return ImportResult(
+      added: normalized.length,
+      unreadable: unreadable,
+      lines: ['regex_imported_count'.plural(normalized.length)],
+    );
   }
 
   Future<_ImportMode?> _pickImportMode(
@@ -784,30 +745,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         ),
       ],
     );
-  }
-
-  void _appendFromJson(String jsonStr, List<dynamic> out) {
-    try {
-      final decoded = jsonDecode(jsonStr);
-      if (decoded is List) {
-        out.addAll(decoded);
-      } else if (decoded is Map<String, dynamic>) {
-        out.add(decoded);
-      }
-    } catch (_) {}
-  }
-
-  List<PresetRegex> _normalizeRawRegexList(List<dynamic> rawList) {
-    final result = <PresetRegex>[];
-    for (final r in rawList) {
-      if (r is! Map<String, dynamic>) continue;
-      final m = normalizeJsGlobalRegex(Map<String, dynamic>.from(r));
-      if (r['isEnabled'] is bool) m['disabled'] = !(r['isEnabled'] as bool);
-      try {
-        result.add(PresetRegex.fromJson(m));
-      } catch (_) {}
-    }
-    return result;
   }
 
   // ── Transition ───────────────────────────────────────────────────────────────

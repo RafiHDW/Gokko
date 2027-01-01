@@ -47,6 +47,9 @@ const _cardFields = {
   'char_persona',
 };
 
+bool hasCardFields(Map<dynamic, dynamic> json) =>
+    _cardFields.any(json.containsKey);
+
 /// Whether [json] says outright that it holds personas: a Tavo persona, or the
 /// persona backup SillyTavern writes.
 bool isPersonaFile(Object? json) =>
@@ -62,7 +65,7 @@ bool mayBePersona(Object? json) =>
     json['data'] == null &&
     _text(json['name']) != null &&
     _text(json['description']) != null &&
-    !_cardFields.any(json.containsKey);
+    !hasCardFields(json);
 
 /// The personas in [json]. Throws a [FormatException] when it holds none.
 /// [fallbackName] names a persona the file leaves without a name.

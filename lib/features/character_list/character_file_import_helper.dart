@@ -1,85 +1,78 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as path;
 
+import '../../core/import/file_recognition.dart';
+import '../../core/import/import_file.dart';
 import '../../core/models/character.dart';
 import '../../core/services/character_bulk_import_service.dart';
 import '../../core/services/library_duplicates.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/state/library_picture_cleanup_provider.dart';
-import '../../shared/widgets/glaze_toast.dart';
 import '../catalog/widgets/catalog_imported_toast.dart';
 import '../duplicates/known_card_sheet.dart';
+import '../file_import/file_import.dart';
+import '../file_import/import_result.dart';
 import 'character_import_persistence_provider.dart';
 import 'widgets/import_progress_dialog.dart';
 
 /// Opens the system file picker for character cards (`.png`, `.json`, `.charx`,
-/// `.zip`) and imports the chosen files. Returns the number of characters
-/// imported (0 if cancelled or none succeeded).
-Future<int> pickAndImportCharacterFiles(
+/// `.zip`) and imports the chosen files. Any that are something else go where
+/// they belong.
+Future<void> pickAndImportCharacterFiles(BuildContext context, WidgetRef ref) =>
+    pickAndImport(
+      context,
+      ref,
+      home: const ImportHome(FileKind.character),
+      extensions: const ['png', 'json', 'charx', 'zip'],
+    );
+
+Future<ImportResult> saveCharacterFiles(
   BuildContext context,
   WidgetRef ref,
-) async {
-  final result = await FilePicker.pickFiles(
-    type: Platform.isIOS ? FileType.any : FileType.custom,
-    allowedExtensions: Platform.isIOS
-        ? null
-        : const ['png', 'json', 'charx', 'zip'],
-    allowMultiple: true,
-    // Deliberately NOT `withData: true`: the picker would load every selected
-    // file into memory before returning, and a few hundred cards blow the heap
-    // before a single one is parsed. The runner reads them one at a time from
-    // disk instead (bytes remain the fallback for a pathless pick).
-    withData: false,
-  );
-  if (!context.mounted) return 0;
-  if (result == null || result.files.isEmpty) return 0;
-
-  final sources = <CharacterImportSource>[];
-  for (final file in result.files) {
-    final path = file.path;
-    final bytes = file.bytes;
-    if (path != null && path.isNotEmpty) {
-      sources.add(CharacterImportSource(name: file.name, path: path));
-    } else if (bytes != null) {
-      sources.add(
-        CharacterImportSource(name: file.name, openBytes: () async => bytes),
-      );
-    }
-  }
-  if (sources.isEmpty) return 0;
-
-  return runCharacterBulkImport(context, ref, sources);
-}
-
-/// Imports files delivered by the desktop drop target.
-Future<int> importDroppedCharacterFiles(
-  BuildContext context,
-  WidgetRef ref,
-  List<String> paths,
-) => runCharacterBulkImport(context, ref, [
-  for (final filePath in paths)
-    CharacterImportSource(name: path.basename(filePath), path: filePath),
+  List<ImportFile> files,
+) => saveCharacters(context, ref, [
+  for (final file in files)
+    CharacterImportSource(
+      name: file.name,
+      path: file.path,
+      openBytes: file.read,
+    ),
 ]);
 
-/// Runs a mass character import serially behind a progress dialog.
-///
-/// One card that is in the library already is asked about first. Several are
-/// not stopped for each: the message at the end says how many were there.
+/// Imports cards and says how it went.
 Future<int> runCharacterBulkImport(
   BuildContext context,
   WidgetRef ref,
   List<CharacterImportSource> sources,
 ) async {
-  if (sources.isEmpty) return 0;
+  final result = await saveCharacters(context, ref, sources);
+  if (context.mounted) {
+    showImportMessage(
+      context,
+      result.lines,
+      added: result.added,
+      action: result.action,
+    );
+  }
+  return result.added;
+}
+
+/// Runs a mass character import serially behind a progress dialog.
+///
+/// One card that is in the library already is asked about first. Several are
+/// not stopped for each: the message at the end says how many were there.
+Future<ImportResult> saveCharacters(
+  BuildContext context,
+  WidgetRef ref,
+  List<CharacterImportSource> sources,
+) async {
+  if (sources.isEmpty) return const ImportResult();
 
   final service = await ref.read(characterBulkImportServiceFactoryProvider)();
-  if (!context.mounted) return 0;
+  if (!context.mounted) return const ImportResult();
 
   final progress = ValueNotifier<CharacterBulkImportProgress>(
     CharacterBulkImportProgress(
@@ -146,14 +139,14 @@ Future<int> runCharacterBulkImport(
     );
   }
 
-  if (!context.mounted) return report.imported;
+  if (!context.mounted) return ImportResult(added: report.imported);
   if (choice case final choice?) {
     if (!choice.import) {
       choice.open(context);
-      return 0;
+      return const ImportResult();
     }
     if (report.lastImportedId case final id?) await choice.imported(ref, id);
-    if (!context.mounted) return report.imported;
+    if (!context.mounted) return ImportResult(added: report.imported);
   }
   final noCard = report.noCard == 0
       ? null
@@ -167,28 +160,25 @@ Future<int> runCharacterBulkImport(
       final failed = 'import_failed_count'.tr(args: ['${report.failed}']);
       summary.write(' — $failed');
     }
-    if (alreadyHere > 0) {
-      summary.write('\n${'import_known_n'.plural(alreadyHere)}');
-    }
     if (report.cancelled) summary.write(' (${'import_cancelled'.tr()})');
-    if (noCard != null) summary.write('\n$noCard');
     final only = report.imported == 1 ? report.lastImportedId : null;
-    GlazeToast.show(
-      context,
-      summary.toString(),
-      duration: only == null && noCard == null ? 2500 : 5000,
+    return ImportResult(
+      added: report.imported,
+      lines: [
+        summary.toString(),
+        if (alreadyHere > 0) 'import_known_n'.plural(alreadyHere),
+        ?noCard,
+      ],
       action: only == null ? null : startChatAction(context, only),
     );
-  } else if (report.cancelled) {
-    GlazeToast.show(context, 'import_cancelled'.tr());
-  } else if (report.failed > 0) {
-    GlazeToast.show(
-      context,
-      [?report.lastError, ?noCard].join('\n'),
-      duration: 5000,
-    );
   }
-  return report.imported;
+  return ImportResult(
+    lines: [
+      if (report.cancelled)
+        'import_cancelled'.tr()
+      else if (report.failed > 0) ...[?report.lastError, ?noCard],
+    ],
+  );
 }
 
 /// Deletes the picture of a card that was read but not imported.

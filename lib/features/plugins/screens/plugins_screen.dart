@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/import/import_file.dart';
 import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/theme/app_colors.dart';
@@ -423,23 +424,34 @@ Future<void> importPluginFromFile(BuildContext context, WidgetRef ref) async {
     withData: true,
   );
   final picked = result?.files.singleOrNull;
-  if (picked == null) return;
+  final file = picked == null ? null : ImportFile.picked(picked);
+  if (file == null || !context.mounted) return;
+  await installPluginFile(context, ref, file);
+}
+
+/// Installs the package in [file] the way [installPluginPackage] does, and
+/// says so itself when that fails. Returns whether it was installed.
+Future<bool> installPluginFile(
+  BuildContext context,
+  WidgetRef ref,
+  ImportFile file,
+) async {
   final InstalledPlugin? installed;
   try {
-    final bytes = picked.bytes ?? await File(picked.path!).readAsBytes();
-    if (!context.mounted) return;
+    final bytes = await file.read();
+    if (!context.mounted) return false;
     installed = await installPluginPackage(
       context,
       ref,
       readPluginPackage(bytes),
     );
   } catch (e) {
-    if (!context.mounted) return;
-    _installFailed(context, e);
-    return;
+    if (context.mounted) _installFailed(context, e);
+    return false;
   }
-  if (installed == null || !context.mounted) return;
-  await offerHubUpdates(context, ref, installed);
+  if (installed == null) return false;
+  if (context.mounted) await offerHubUpdates(context, ref, installed);
+  return true;
 }
 
 /// Installs [package] the way every source does: a package that relies on

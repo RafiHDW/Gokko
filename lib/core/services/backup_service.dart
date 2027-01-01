@@ -261,21 +261,26 @@ class BackupService {
     final input = InputFileStream(filePath);
     try {
       final archive = ZipDecoder().decodeStream(input);
-      // Before the others: a Gokko backup carries plugin files under names
-      // the user does not choose, which can look like another app's.
-      if (_hasGlazeManifest(archive)) return BackupFormat.flutterZip;
-      if (tavoImportEnabled && TavoBackupData.findDatabase(archive) != null) {
-        return BackupFormat.tavoZip;
-      }
-      if (StBackupImporter.rootOf(archive) != null) {
-        return BackupFormat.sillyTavernZip;
-      }
-      throw const FormatException(
-        'ZIP is neither a SillyTavern nor a Gokko or Glaze backup',
-      );
+      return formatOfArchive(archive) ??
+          (throw const FormatException(
+            'ZIP is neither a SillyTavern nor a Gokko or Glaze backup',
+          ));
     } finally {
       await input.close();
     }
+  }
+
+  /// Which app's backup [archive] is, or null when it is none.
+  static BackupFormat? formatOfArchive(Archive archive) {
+    // Before the others: a Gokko backup carries plugin files under names
+    // the user does not choose, which can look like another app's.
+    if (_hasGlazeManifest(archive)) return BackupFormat.flutterZip;
+    if (tavoImportEnabled && TavoBackupData.findDatabase(archive) != null) {
+      return BackupFormat.tavoZip;
+    }
+    return StBackupImporter.rootOf(archive) == null
+        ? null
+        : BackupFormat.sillyTavernZip;
   }
 
   Future<List<String>> _importLegacyJsonGlaze(
