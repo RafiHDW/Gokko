@@ -27,6 +27,9 @@ void main() {
       'deepseek-chat': TokenizerKind.deepseek,
       'deepseek/deepseek-r1': TokenizerKind.deepseek,
       'qwen/qwen3-235b-a22b': TokenizerKind.qwen,
+      'glm-4.6': TokenizerKind.glm,
+      'z-ai/glm-5.4': TokenizerKind.glm,
+      'zai-org/GLM-4.5-Air-FP8': TokenizerKind.glm,
       'meta-llama/llama-3.1-70b-instruct': TokenizerKind.llama3,
       'llama-4-maverick': TokenizerKind.llama3,
       'Llama-2-13b-chat': TokenizerKind.llama2,
@@ -46,6 +49,7 @@ void main() {
     );
     expect(auto('x-ai/grok-4'), TokenizerKind.o200k);
     expect(auto('moonshotai/kimi-k2'), TokenizerKind.o200k);
+    expect(auto('chatglm3-6b'), TokenizerKind.o200k);
   });
 
   test('an explicit choice wins over the model name', () {
@@ -81,7 +85,11 @@ void main() {
       final urls = tokenizerSourceUrls(kind);
       expect(urls.isEmpty, !kind.needsDownload, reason: kind.id);
       for (final url in urls) {
-        expect(url, contains('@3.7.2/'), reason: url);
+        expect(
+          url,
+          matches(RegExp(r'@3\.7\.2/|/resolve/[0-9a-f]{40}/')),
+          reason: url,
+        );
       }
       expect(TokenizerKind.fromId(kind.id), kind);
     }

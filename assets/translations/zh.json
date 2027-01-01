@@ -640,7 +640,7 @@
   "warning_preset_exceeds_context": "上下文长度过小，你的预设放不进上下文窗口。请减小最大输出 token 数，或增大上下文长度。",
   "preset_exceeds_context_title": "预设超出上下文",
   "warning_preset_exceeds_context_see": "查看",
-  "desc_tokenizer": "用于计算提示词的 token 数。首次使用时下载一次（1–5 MB）。",
+  "desc_tokenizer": "用于计算提示词的 token 数。首次使用时下载一次（1–5 MB，GLM 为 20 MB）。",
   "tokenizer_auto": "自动",
   "tokenizer_auto_value": "自动（{}）",
   "tokenizer_auto_hint": "根据模型名称选择，目前为 {}",
