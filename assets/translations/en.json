@@ -36,8 +36,45 @@
   "persona_already_here": "“{name}” is in your personas already",
   "personas_already_here": {"one": "{} was in your personas already", "other": "{} were in your personas already"},
   "persona_picture_missing": {"one": "Its picture isn't in the file. You can add one when you edit it.", "other": "Some pictures aren't in the file. You can add them when you edit a persona."},
-  "persona_files_unreadable": {"one": "{} file has no persona in it", "other": "{} files have no persona in them"},
-  "persona_import_none": {"one": "“{name}” has no persona in it. Gokko reads persona files from Tavo and SillyTavern.", "other": "None of these files has a persona in it. Gokko reads persona files from Tavo and SillyTavern."},
+  "import_persona_or_character": {
+    "one": "Persona or character?",
+    "other": "Personas or characters?"
+  },
+  "import_persona_or_character_one": "“{name}” could be either one.",
+  "import_persona_or_character_many": "These files could be either one. Your answer counts for all of them.",
+  "import_as_persona_hint": "Who you play as",
+  "import_as_character_hint": "Who you chat with",
+  "import_file_unknown": {
+    "one": "Gokko can’t read “{name}”. Nothing was saved from it.",
+    "other": "Gokko can’t read {} of the files. Nothing was saved from them."
+  },
+  "import_file_workflow": "“{name}” is a ComfyUI workflow. Add it under Pictures, in the advanced settings of a ComfyUI connection.",
+  "import_file_plugin_data": "“{name}” is data a plugin saved. Import it from that plugin’s menu under Plugins.",
+  "import_file_backups": "Only one backup can be restored at a time. Import just the one you want.",
+  "import_chat_character": "Character for “{name}”",
+  "import_chat_no_character": "Import the character first, then its chat.",
+  "import_chat_done": "Imported a chat with {name}",
+  "import_chats_done": {
+    "one": "Imported {} chat",
+    "other": "Imported {} chats"
+  },
+  "lorebooks_imported_count": {
+    "one": "Imported {} lorebook",
+    "other": "Imported {} lorebooks"
+  },
+  "themes_imported_count": {
+    "one": "Imported {} theme",
+    "other": "Imported {} themes"
+  },
+  "regex_imported_count": {
+    "one": "Imported {} text rule",
+    "other": "Imported {} text rules"
+  },
+  "regex_import_where_title": {
+    "one": "Where should this text rule run?",
+    "other": "Where should these {} text rules run?"
+  },
+  "regex_import_where_preset": "Only with the current preset",
   "persona_edit_title": "Edit persona",
   "persona_new_title": "New persona",
   "persona_about_label": "About you",

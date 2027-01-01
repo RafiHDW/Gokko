@@ -36,8 +36,45 @@
   "persona_already_here": "“{name}”已在你的用户人设中",
   "personas_already_here": {"one": "{} 个已在你的用户人设中", "other": "{} 个已在你的用户人设中"},
   "persona_picture_missing": {"one": "文件中没有图片。你可以在编辑时添加。", "other": "部分图片不在文件中。你可以在编辑时添加。"},
-  "persona_files_unreadable": {"one": "{} 个文件中没有用户人设", "other": "{} 个文件中没有用户人设"},
-  "persona_import_none": {"one": "“{name}”中没有用户人设。Gokko 可读取 Tavo 和 SillyTavern 的用户人设文件。", "other": "这些文件中都没有用户人设。Gokko 可读取 Tavo 和 SillyTavern 的用户人设文件。"},
+  "import_persona_or_character": {
+    "one": "用户人设还是角色？",
+    "other": "用户人设还是角色？"
+  },
+  "import_persona_or_character_one": "“{name}”两者都有可能。",
+  "import_persona_or_character_many": "这些文件两者都有可能。你的选择将用于所有文件。",
+  "import_as_persona_hint": "你扮演的人",
+  "import_as_character_hint": "与你聊天的人",
+  "import_file_unknown": {
+    "one": "Gokko 无法读取“{name}”，未保存其中任何内容。",
+    "other": "Gokko 无法读取其中 {} 个文件，未保存其中任何内容。"
+  },
+  "import_file_workflow": "“{name}”是 ComfyUI 工作流。请在“图片”中 ComfyUI 连接的高级设置里添加。",
+  "import_file_plugin_data": "“{name}”是插件保存的数据。请在“插件”中从该插件的菜单导入。",
+  "import_file_backups": "一次只能恢复一个备份。请只导入你需要的那个。",
+  "import_chat_character": "选择角色：{name}",
+  "import_chat_no_character": "请先导入角色，再导入其聊天。",
+  "import_chat_done": "已导入与 {name} 的聊天",
+  "import_chats_done": {
+    "one": "已导入 {} 个聊天",
+    "other": "已导入 {} 个聊天"
+  },
+  "lorebooks_imported_count": {
+    "one": "已导入 {} 本世界书",
+    "other": "已导入 {} 本世界书"
+  },
+  "themes_imported_count": {
+    "one": "已导入 {} 个主题",
+    "other": "已导入 {} 个主题"
+  },
+  "regex_imported_count": {
+    "one": "已导入 {} 条文本规则",
+    "other": "已导入 {} 条文本规则"
+  },
+  "regex_import_where_title": {
+    "one": "这条文本规则在哪里生效？",
+    "other": "这 {} 条文本规则在哪里生效？"
+  },
+  "regex_import_where_preset": "仅用于当前预设",
   "persona_edit_title": "编辑用户人设",
   "persona_new_title": "新建用户人设",
   "persona_about_label": "关于你",

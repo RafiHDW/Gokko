@@ -17,12 +17,19 @@ import 'package:glaze_flutter/features/character_list/character_list_screen.dart
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_screen.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
+import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_file_drop.dart';
 
+import 'helpers/import_fixtures.dart';
+import 'helpers/live_chat_fixture.dart' show loadGoldenFonts;
 import 'helpers/pump_glaze_app.dart';
 
 void main() {
-  setUpAll(initLocalizationOnce);
+  setUpAll(() async {
+    await initLocalizationOnce();
+    // The stand-in font is twice as wide, too wide for a page beside a chat.
+    await loadGoldenFonts();
+  });
 
   testWidgets(
     'desktop drops import on first try and leave an open chat in place',
@@ -71,22 +78,35 @@ void main() {
         }
       });
 
+      final dir = Directory.systemTemp.createTempSync('gokko_drop_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
       void drop(String fileName) {
+        final file = File('${dir.path}${Platform.pathSeparator}$fileName')
+          ..writeAsBytesSync(
+            fileName.endsWith('.png')
+                ? const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]
+                : textBytes(
+                    fileName.startsWith('persona') ? personaJson : cardJson,
+                  ),
+          );
         dropTarget().onDragDone!(
           DropDoneDetails(
-            files: [
-              DropItemFile(
-                '${Directory.systemTemp.path}${Platform.pathSeparator}$fileName',
-              ),
-            ],
+            files: [DropItemFile(file.path)],
             localPosition: position,
             globalPosition: position,
           ),
         );
       }
 
+      // Files are read before anything happens, which takes real time.
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 100 && !done(); i++) {
+          await pumpNavigation(tester);
+        }
+      }
+
       drop('from-library.json');
-      await pumpNavigation(tester);
+      await until(() => find.byType(CharacterListScreen).evaluate().isNotEmpty);
       expect(find.byType(CharacterListScreen), findsOneWidget);
       expect(importer.importedNames, ['from-library.json']);
 
@@ -104,7 +124,7 @@ void main() {
       final firstImport = Completer<void>();
       importer.onRun = firstImport.future;
       drop('from-chat.json');
-      await pumpNavigation(tester);
+      await until(() => importer.importedNames.length == 2);
       expect(router.routerDelegate.currentConfiguration.uri.path, '/chat/c1');
       expect(tester.getRect(chat), chatBounds);
       expect(importer.importedNames, ['from-library.json', 'from-chat.json']);
@@ -114,13 +134,24 @@ void main() {
       expect(importer.importedNames, ['from-library.json', 'from-chat.json']);
       importer.onRun = null;
       firstImport.complete();
-      await pumpNavigation(tester);
+      await until(() => importer.importedNames.length == 3);
       expect(tester.getRect(chat), chatBounds);
       expect(importer.importedNames, [
         'from-library.json',
         'from-chat.json',
         'next-from-chat.png',
       ]);
+
+      // Its list opens beside the chat, and only when asked for.
+      drop('persona.json');
+      final done = find.textContaining('Imported “Juno”');
+      await until(() => done.evaluate().isNotEmpty);
+      expect(done, findsOneWidget);
+      expect(find.byType(PersonaListScreen), findsNothing);
+      await tester.tap(find.text('Open'));
+      await pumpNavigation(tester);
+      expect(find.byType(PersonaListScreen), findsOneWidget);
+      expect(router.routerDelegate.currentConfiguration.uri.path, '/chat/c1');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 400));
@@ -149,6 +180,6 @@ class _RecordingImporter extends Fake implements CharacterBulkImportService {
   }) async {
     importedNames.addAll(sources.map((source) => source.name));
     await onRun;
-    return const CharacterBulkImportReport(imported: 0, failed: 0);
+    return CharacterBulkImportReport(imported: sources.length, failed: 0);
   }
 }

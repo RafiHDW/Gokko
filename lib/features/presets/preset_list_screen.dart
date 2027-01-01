@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,7 +8,7 @@ import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/widgets/menu_group.dart';
-import '../../core/import/silly_tavern_preset_parser.dart';
+import '../../core/import/file_recognition.dart';
 import '../../core/models/preset.dart';
 import '../../core/models/preset_folder.dart';
 import '../../core/state/active_selection_provider.dart';
@@ -27,9 +24,9 @@ import '../../shared/widgets/glaze_fab.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
-import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../character_list/widgets/library_message.dart';
+import '../file_import/file_import.dart';
 import '../settings/widgets/settings_content.dart';
 import 'preset_connections_sheet.dart';
 import 'preset_cover_service.dart';
@@ -864,76 +861,12 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     );
   }
 
-  Future<void> _importPreset() async {
-    final ctx = context;
-    FilePickerResult? result;
-    try {
-      result = await FilePicker.pickFiles(
-        type: Platform.isIOS ? FileType.any : FileType.custom,
-        allowedExtensions: Platform.isIOS ? null : ['json'],
-        allowMultiple: true,
-        withData: true,
-      );
-    } catch (_) {}
-    if (!mounted) return;
-    if (result == null || result.files.isEmpty) return;
-
-    final notifier = ref.read(presetListProvider.notifier);
-    final imported = <String>[];
-    Object? lastError;
-    var unreadable = 0;
-
-    for (final picked in result.files) {
-      try {
-        String jsonString;
-        if (picked.bytes != null && picked.bytes!.isNotEmpty) {
-          jsonString = utf8.decode(picked.bytes!);
-        } else if (picked.path != null && picked.path!.isNotEmpty) {
-          jsonString = await File(picked.path!).readAsString();
-        } else {
-          unreadable++;
-          continue;
-        }
-
-        final json = jsonDecode(jsonString) as Map<String, dynamic>;
-        final preset = parseSillyTavernPreset(json, picked.name);
-        final cover = await storeImportedPresetCover(
-          () => ref.read(imageStorageProvider.future),
-          preset.id,
-          json['cover_image'],
-        );
-        await notifier.add(
-          cover == null ? preset : preset.copyWith(imagePath: cover),
-        );
-        imported.add(preset.name);
-      } catch (e) {
-        lastError = e;
-      }
-    }
-
-    if (!ctx.mounted) return;
-
-    if (imported.isEmpty) {
-      if (lastError != null) {
-        GlazeErrorDialog.show(
-          ctx,
-          lastError,
-          prefix: 'error_import_failed_prefix'.tr(),
-        );
-      } else if (unreadable > 0) {
-        GlazeToast.show(ctx, 'error_cannot_read_file'.tr());
-      }
-      return;
-    }
-
-    final name = imported.first;
-    GlazeToast.show(
-      ctx,
-      imported.length == 1
-          ? 'preset_imported_named'.tr(namedArgs: {'name': name})
-          : 'presets_imported_count'.plural(imported.length),
-    );
-  }
+  Future<void> _importPreset() => pickAndImport(
+    context,
+    ref,
+    home: const ImportHome(FileKind.preset),
+    extensions: const ['json'],
+  );
 
   // ─── multi-select bulk actions ─────────────────────────────────────────
 

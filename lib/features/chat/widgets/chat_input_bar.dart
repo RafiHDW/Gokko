@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/import/import_file.dart';
 import '../../../core/models/chat_message.dart' show maxMessageAttachments;
+import '../../file_import/incoming_files.dart';
 import '../../../core/platform/clipboard_images.dart';
 import '../../../core/platform/haptics.dart';
 import '../../../core/plugins/plugin_hooks.dart';
@@ -372,6 +374,11 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
     final images = details.files
         .where((file) => _isImageName(file.name))
         .toList();
+    // A message takes pictures only; the rest is for the library.
+    ref.read(incomingFilesProvider.notifier).add([
+      for (final file in details.files)
+        if (!_isImageName(file.name)) ImportFile.path(file.path),
+    ]);
     if (images.isEmpty || _atAttachmentLimit()) return;
     final slots = _remainingAttachmentSlots;
     final attachments = <ClipboardImage>[];

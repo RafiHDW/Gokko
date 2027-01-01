@@ -160,9 +160,13 @@ String _bookDescription(Map<String, dynamic> json) {
 /// A Character Card V2/V3 envelope keeps the book under `data.character_book`;
 /// a bare book object carries it at `character_book`. Either way the entries
 /// live *inside* that book, not at the file's top level, so the plain World Info
-/// reader below would import the card as an empty book.
+/// reader below would import the card as an empty book. So does the standalone
+/// book of the V3 card format (`lorebook_v3`), under `data` itself.
 Map<String, dynamic>? _embeddedCharacterBook(Map<String, dynamic> json) {
   final data = json['data'];
+  if (json['spec'] == 'lorebook_v3' && data is Map) {
+    return Map<String, dynamic>.from(data);
+  }
   final nested = data is Map ? data['character_book'] : null;
   final book = nested ?? json['character_book'];
   return book is Map ? Map<String, dynamic>.from(book) : null;

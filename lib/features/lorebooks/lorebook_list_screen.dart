@@ -2,13 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/shell/desktop/workspace/close_page.dart';
 import '../../shared/shell/nav_retap_provider.dart';
-import '../../core/import/st_lorebook_importer.dart';
+import '../../core/import/file_recognition.dart';
 import '../../core/models/folder.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/services/file_export_service.dart';
@@ -27,13 +26,13 @@ import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
-import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/sheet_view.dart';
+import '../file_import/file_import.dart';
 import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
-import 'lorebook_import_use.dart';
+import 'lorebook_file_import.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
 import 'widgets/lorebook_global_settings_view.dart';
@@ -585,7 +584,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
           icon: Icons.upload_file,
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
-            _importSTLorebook(context);
+            _importLorebooks(context);
           },
         ),
         BottomSheetItem(
@@ -624,119 +623,21 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     );
   }
 
-  Future<void> _importSTLorebook(BuildContext context) async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-      dialogTitle: 'lorebook_import_st_dialog_title'.tr(),
-      allowMultiple: true,
-      // Not `withData: true`: that loads every picked file into memory before
-      // the picker returns, which a large multi-select does not survive. Each
-      // book is read from disk when its turn comes instead.
-      withData: false,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final notifier = ref.read(lorebooksProvider.notifier);
-    // Books are written in chunks (one transaction and one list refresh per
-    // chunk) instead of one `addLorebook` — and therefore one full reload of
-    // the lorebook list — per file.
-    const chunkSize = 20;
-    final pending = <Lorebook>[];
-    STLorebookImportResult? firstImported;
-    final importedIds = <String>[];
-    var skippedEntries = 0;
-    Object? lastError;
-
-    Future<void> flush() async {
-      if (pending.isEmpty) return;
-      await notifier.putAll(List<Lorebook>.of(pending));
-      importedIds.addAll([for (final book in pending) book.id]);
-      pending.clear();
-    }
-
-    for (final file in result.files) {
-      try {
-        final STLorebookImportResult importResult;
-        final filePath = file.path;
-        final bytes = file.bytes;
-        if (filePath != null && filePath.isNotEmpty) {
-          importResult = await importSTLorebookFromFile(
-            filePath,
-            nameOverride: file.name,
-          );
-        } else if (bytes != null && bytes.isNotEmpty) {
-          importResult = importSTLorebook(
-            jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
-            nameOverride: file.name,
-          );
-        } else {
-          continue;
-        }
-        pending.add(importResult.lorebook);
-        firstImported ??= importResult;
-        skippedEntries += importResult.skippedCount;
-        if (pending.length >= chunkSize) await flush();
-      } catch (e) {
-        lastError = e;
-      }
-      // Hand the frame back between files so the list keeps painting.
-      await Future<void>.delayed(Duration.zero);
-    }
-
-    try {
-      await flush();
-    } catch (e) {
-      lastError = e;
-    }
-
-    if (!context.mounted) return;
-
-    final importedCount = importedIds.length;
-    if (importedCount <= 0 || firstImported == null) {
-      if (lastError != null) {
-        GlazeErrorDialog.show(
-          context,
-          lastError,
-          prefix: 'error_import_failed_prefix'.tr(),
-        );
-      }
-      return;
-    }
-
-    // A single picked file keeps the original flow: toast + open the editor.
-    if (result.files.length == 1) {
-      final single = firstImported;
-      final message = 'lorebook_imported'.tr(
-        args: [single.lorebook.name, single.entryCount.toString()],
-      );
-      GlazeToast.show(
-        context,
-        skippedEntries > 0
-            ? '$message — ${'lorebook_entries_skipped'.plural(skippedEntries)}'
-            : message,
-      );
-      _openEditor(single.lorebook.id);
-      await askWhereToUseLorebooks(context, ref, importedIds);
-      return;
-    }
-
-    final failed = result.files.length - importedCount;
-    final summary = StringBuffer(
-      '${'import_success'.tr()}: $importedCount '
-      '${'count_lorebooks'.plural(importedCount)}',
-    );
-    if (failed > 0) {
-      summary.write(
-        ' — ${'import_failed_count'.tr(args: [failed.toString()])}',
-      );
-    }
-    if (skippedEntries > 0) {
-      summary.write(' — ${'lorebook_entries_skipped'.plural(skippedEntries)}');
-    }
-    GlazeToast.show(context, summary.toString());
-    await askWhereToUseLorebooks(context, ref, importedIds);
-  }
+  Future<void> _importLorebooks(BuildContext context) => pickAndImport(
+    context,
+    ref,
+    home: ImportHome(
+      FileKind.lorebook,
+      save: (files) => saveLorebookFiles(
+        ref,
+        files,
+        onSingle: (id) {
+          if (mounted) _openEditor(id);
+        },
+      ),
+    ),
+    extensions: const ['json'],
+  );
 
   void _lorebookMenu(BuildContext context, Lorebook lb) {
     GlazeBottomSheet.show<void>(

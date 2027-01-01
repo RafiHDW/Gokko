@@ -58,6 +58,7 @@ import 'shared/shell/desktop/app_title_bar.dart';
 import 'shared/shell/desktop/desktop_layout_provider.dart';
 import 'shared/shell/desktop/workspace/docked_pages_provider.dart'
     show openDocked;
+import 'features/file_import/incoming_files.dart';
 import 'shared/widgets/build_watermark.dart';
 import 'shared/widgets/glaze_toast.dart' show toastOverlayKey;
 import 'shared/widgets/root_overlay.dart';
@@ -116,6 +117,10 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   late bool _startupPromptsDone;
   AutomaticUpdateCheckController? _updateChecks;
   final _stuckKeyboard = StuckKeyboardGuard();
+  late final _incomingFiles = IncomingFilesImporter(
+    ref,
+    () => ref.read(routerProvider).routerDelegate.navigatorKey.currentContext,
+  );
 
   @override
   void initState() {
@@ -153,7 +158,10 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
     if (!widget.skipStartup) {
       _warmInitialListProviders();
     }
-    if (_startupReady) return;
+    if (_startupReady) {
+      _incomingFiles.start();
+      return;
+    }
     unawaited(_initializeStartup());
   }
 
@@ -363,6 +371,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       }
     });
     _startupPromptsDone = true;
+    if (mounted) _incomingFiles.start();
     if (!mounted || !hasUpdateFeed) return;
     _updateChecks = AutomaticUpdateCheckController(
       check: (presentedUpdateIds) =>

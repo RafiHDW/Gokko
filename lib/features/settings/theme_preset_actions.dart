@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +17,8 @@ import '../../shared/widgets/folder_section.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../../core/import/file_recognition.dart';
+import '../file_import/file_import.dart';
 import 'theme_library.dart';
 import 'widgets/theme_color_picker.dart';
 
@@ -282,64 +282,12 @@ mixin ThemePresetActions on ConsumerState<ThemeLibrary> {
     }
   }
 
-  Future<void> _importTheme() async {
-    try {
-      final result = await FilePicker.pickFiles(
-        type: Platform.isIOS ? FileType.any : FileType.custom,
-        allowedExtensions: Platform.isIOS
-            ? null
-            : ['json', 'thm', 'zip', 'gtheme'],
-        dialogTitle: 'theme_import_theme'.tr(),
-        withData: false,
-      );
-      if (!mounted || result == null || result.files.isEmpty) return;
-
-      final file = result.files.first;
-      if (file.path == null) return;
-      final path = file.path!;
-      final lowerPath = path.toLowerCase();
-      final isSupported = const [
-        '.json',
-        '.thm',
-        '.zip',
-        '.gtheme',
-      ].any(lowerPath.endsWith);
-      if (!isSupported) {
-        if (mounted) {
-          GlazeErrorDialog.show(context, 'theme_unsupported_file_type'.tr());
-        }
-        return;
-      }
-
-      final preset = await ref
-          .read(themeProvider.notifier)
-          .importPresetFromFile(path, apply: false);
-      if (preset == null) return;
-      await _fileInCurrentFolder(preset.id);
-
-      if (mounted) {
-        GlazeToast.show(
-          context,
-          'theme_imported_message'.tr(namedArgs: {'name': preset.name}),
-        );
-      }
-    } on FormatException catch (e) {
-      if (mounted) {
-        GlazeErrorDialog.show(
-          context,
-          'theme_invalid_theme_file'.tr(namedArgs: {'message': e.message}),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        GlazeErrorDialog.show(
-          context,
-          e,
-          prefix: 'error_import_failed_prefix'.tr(),
-        );
-      }
-    }
-  }
+  Future<void> _importTheme() => pickAndImport(
+    context,
+    ref,
+    home: ImportHome(FileKind.theme, folderId: currentThemeFolderId),
+    extensions: const ['json', 'thm', 'zip', 'gtheme'],
+  );
 
   Future<void> selectThemePreset(ThemePreset preset) async {
     await ref.read(themeProvider.notifier).applyPreset(preset);

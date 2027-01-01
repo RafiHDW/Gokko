@@ -3,13 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/import/import_file.dart';
 import '../../core/import/persona_file.dart';
 import '../../core/models/persona.dart';
+import '../../core/services/character_importer.dart';
 import '../../core/services/file_export_service.dart';
 import '../../core/services/persona_import_service.dart';
 import '../../core/state/db_provider.dart';
@@ -17,36 +18,16 @@ import '../../core/state/folder_provider.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../file_import/import_result.dart';
 import 'persona_list_provider.dart';
 
-/// Asks for persona files and saves what is in them, in [folderId] when that
-/// folder is the one on screen.
-Future<void> pickAndImportPersonas(
-  BuildContext context,
+/// Saves the personas in [files], and [cards] of characters as personas, in
+/// [folderId] when that folder is the one on screen. The persona in use stays
+/// in use.
+Future<ImportResult> savePersonaFiles(
   WidgetRef ref, {
-  String? folderId,
-}) async {
-  final result = await FilePicker.pickFiles(
-    type: Platform.isIOS ? FileType.any : FileType.custom,
-    allowedExtensions: Platform.isIOS ? null : const ['json'],
-    allowMultiple: true,
-  );
-  if (result == null || result.files.isEmpty || !context.mounted) return;
-  await importPersonaFiles(context, ref, [
-    for (final file in result.files)
-      (
-        name: file.name,
-        read: () async => file.bytes ?? await File(file.path!).readAsBytes(),
-      ),
-  ], folderId: folderId);
-}
-
-typedef PersonaFileSource = ({String name, Future<Uint8List> Function() read});
-
-Future<void> importPersonaFiles(
-  BuildContext context,
-  WidgetRef ref,
-  List<PersonaFileSource> files, {
+  List<ImportFile> files = const [],
+  List<ImportFile> cards = const [],
   String? folderId,
 }) async {
   final personas = <FilePersona>[];
@@ -63,55 +44,51 @@ Future<void> importPersonaFiles(
       unreadable.add(file.name);
     }
   }
-  if (!context.mounted) return;
-  if (personas.isEmpty) {
-    GlazeToast.show(
-      context,
-      'persona_import_none'.plural(
-        unreadable.length,
-        namedArgs: {'name': unreadable.first},
-      ),
-      isError: true,
-      duration: 6000,
+  if (cards.isNotEmpty) {
+    final importer = CharacterImporter(
+      await ref.read(imageStorageProvider.future),
     );
-    return;
-  }
-
-  try {
-    final report = await PersonaImportService(
-      ref.read(personaRepoProvider),
-      () => ref.read(imageStorageProvider.future),
-    ).save(personas);
-    if (!context.mounted) return;
-    if (folderId != null) {
-      final folders = ref.read(folderRepoProvider);
-      for (final persona in report.added) {
-        await folders.addMember(folderId, persona.id);
+    for (final file in cards) {
+      try {
+        final card = await importer.parseFromBytes(
+          await file.read(),
+          file.name,
+        );
+        personas.add(
+          FilePersona(
+            name: card.character.name,
+            displayName: card.character.displayName,
+            prompt: card.character.description,
+            picture: card.avatarBytes,
+          ),
+        );
+      } catch (_) {
+        unreadable.add(file.name);
       }
-      if (!context.mounted) return;
     }
-    ref.invalidate(personaListProvider);
-    final lines = personaImportLines(report, unreadable: unreadable.length);
-    GlazeToast.show(
-      context,
-      lines.join('\n'),
-      duration: lines.length > 1 ? 6000 : 2500,
-    );
-  } catch (e) {
-    if (!context.mounted) return;
-    GlazeErrorDialog.show(
-      context,
-      e,
-      prefix: 'error_import_failed_prefix'.tr(),
-    );
   }
+  if (personas.isEmpty) return ImportResult(unreadable: unreadable);
+
+  final report = await PersonaImportService(
+    ref.read(personaRepoProvider),
+    () => ref.read(imageStorageProvider.future),
+  ).save(personas);
+  if (folderId != null) {
+    final folders = ref.read(folderRepoProvider);
+    for (final persona in report.added) {
+      await folders.addMember(folderId, persona.id);
+    }
+  }
+  ref.invalidate(personaListProvider);
+  return ImportResult(
+    added: report.added.length,
+    unreadable: unreadable,
+    lines: _importLines(report),
+  );
 }
 
 /// What an import came to, one line for each thing worth knowing.
-List<String> personaImportLines(
-  PersonaImportReport report, {
-  int unreadable = 0,
-}) => [
+List<String> _importLines(PersonaImportReport report) => [
   if (report.added.length == 1)
     'persona_imported_named'.tr(namedArgs: {'name': report.added.first.name})
   else if (report.added.isNotEmpty)
@@ -122,7 +99,6 @@ List<String> personaImportLines(
     'personas_already_here'.plural(report.alreadyHere.length),
   if (report.pictureMissing)
     'persona_picture_missing'.plural(report.added.length),
-  if (unreadable > 0) 'persona_files_unreadable'.plural(unreadable),
 ];
 
 /// Saves [personas] to one file: a persona on its own in Tavo's layout, several

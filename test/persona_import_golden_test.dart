@@ -1,18 +1,18 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/core/import/file_recognition.dart';
+import 'package:glaze_flutter/core/import/import_file.dart';
 import 'package:glaze_flutter/core/models/folder.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/folder_provider.dart';
-import 'package:glaze_flutter/features/personas/persona_file_actions.dart';
+import 'package:glaze_flutter/features/file_import/file_import.dart';
 import 'package:glaze_flutter/features/personas/persona_list_screen.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
@@ -20,17 +20,13 @@ import 'package:glaze_flutter/shared/widgets/glaze_fab.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_list_item.dart';
 
 import 'helpers/character_library_fixture.dart';
+import 'helpers/import_fixtures.dart';
 import 'helpers/live_chat_fixture.dart' show loadGoldenFonts;
 import 'helpers/pump_glaze_app.dart';
 
 /// Importing and exporting on the Personas list. With GLAZE_GOLDENS=1 and
 /// --update-goldens it also writes the pictures for design review.
 final bool _runGoldens = Platform.environment['GLAZE_GOLDENS'] == '1';
-
-PersonaFileSource _file(String name, Object? json) => (
-  name: name,
-  read: () async => Uint8List.fromList(utf8.encode(jsonEncode(json))),
-);
 
 void main() {
   setUpAll(() async {
@@ -77,17 +73,17 @@ void main() {
       }
 
       Future<void> import(
-        List<PersonaFileSource> files,
+        List<ImportFile> files,
         String message, {
         String? folderId,
       }) async {
         final element = tester.element(find.byType(PersonaListScreen));
         await tester.runAsync(
-          () => importPersonaFiles(
+          () => importFiles(
             element,
             element as WidgetRef,
             files,
-            folderId: folderId,
+            home: ImportHome(FileKind.persona, folderId: folderId),
           ),
         );
         await app.settle();
@@ -104,7 +100,7 @@ void main() {
       await shoot('menu');
       await app.back();
 
-      final juno = _file('juno.persona.json', {
+      final juno = importFile('juno.persona.json', {
         'spec': 'tavo_persona_v1',
         'name': 'Juno',
         'description': 'A sailor who left the navy.',
@@ -117,16 +113,16 @@ void main() {
 
       await import([juno], 'in your personas already');
       await import([
-        _file('theme.json', {'name': 'Dusk', 'accentColor': '#fff'}),
-      ], '“theme.json” has no persona');
+        importFile('notes.json', 'Dear diary'),
+      ], 'Gokko can’t read “notes.json”');
       await shoot('none');
 
       await import(
         [
-          _file('ilya.json', {'name': 'Ilya', 'description': 'A tailor.'}),
-          _file('broken.json', 'text'),
+          importFile('ilya.json', {'name': 'Ilya', 'description': 'A tailor.'}),
+          importFile('broken.json', 'text'),
         ],
-        '1 file has no persona',
+        'Gokko can’t read “broken.json”',
         folderId: folderId,
       );
       // It went into the folder, so the top of the list does not show it.
