@@ -31,7 +31,7 @@ class HistoryAssembler {
       final macroResult = replaceMacros(
         withoutImagePaths,
         macroCtx,
-        random: stableMacroRandom('${msg.id}_${msg.swipeId}'),
+        random: messageMacroRandom(msg.id, msg.swipeId),
       );
       final normalized = _normalizeUnderscoreEmphasis(macroResult.text);
       messages.add(
