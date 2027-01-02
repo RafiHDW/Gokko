@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -242,6 +240,11 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
             onPressed: _connections.create,
           ),
       ],
+      // Setup has these two in its own tabs, and a page beside its list is one
+      // of them.
+      headerBottom: widget.inSetup || beside || active == null
+          ? null
+          : _buildTabs(),
       body: !_revealed
           ? const Center(child: GlazeSpinner())
           : configs.when(
@@ -256,12 +259,8 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     );
   }
 
-  /// Height of the band the Connection / Agents pill sits in: the pill strip's own
-  /// height (it grows with the text scale) plus its vertical margins.
-  static double _tabBandHeight(BuildContext context) =>
-      math.max(44.0, MediaQuery.textScalerOf(context).scale(14) + 28) + 16;
-
   Widget _buildTabs() => GlazeTabBar(
+    style: GlazeTabBarStyle.underline,
     tabs: [
       GlazeTabItem(label: 'tab_api'.tr(), icon: Icons.cloud_outlined),
       GlazeTabItem(label: 'studio_agents'.tr(), icon: Icons.smart_toy_outlined),
@@ -315,7 +314,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       probe: _probe,
       onSwitch: _connections.show,
     );
-    final tabs = SwipeTabSwitcher(
+    return SwipeTabSwitcher(
       index: _tab,
       length: 2,
       onChanged: _setTab,
@@ -328,66 +327,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
                 memoryBookSlotKey: _memoryBookSlotKey,
               ),
       ),
-    );
-    // Setup has these two in its own tabs.
-    if (widget.inSetup) return tabs;
-    // The Connection / Agents pill heads the content and scrolls away with it: the
-    // bodies get extra top padding for it, and it slides up by however far
-    // the active body has scrolled, clipped to its own band so it never
-    // drifts over the header.
-    return Builder(
-      builder: (context) {
-        final media = MediaQuery.of(context);
-        final top = media.padding.top;
-        final band = _tabBandHeight(context);
-        final scroll = _tab == 0 ? _llmScroll : _agentsScroll;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: MediaQuery(
-                data: media.copyWith(
-                  padding: media.padding.copyWith(top: top + band),
-                ),
-                child: tabs,
-              ),
-            ),
-            Positioned(
-              top: top,
-              left: 0,
-              right: 0,
-              height: band,
-              child: ClipRect(
-                child: ListenableBuilder(
-                  listenable: scroll,
-                  builder: (context, child) {
-                    // During the tab slide an outgoing and an incoming list
-                    // can share the controller; follow the newest one.
-                    final offset = scroll.hasClients
-                        ? scroll.positions.last.pixels.clamp(0.0, band)
-                        : 0.0;
-                    return Transform.translate(
-                      offset: Offset(0, -offset),
-                      child: IgnorePointer(
-                        ignoring: offset >= band,
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 900),
-                        child: _buildTabs(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 

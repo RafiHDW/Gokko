@@ -8,7 +8,16 @@ import 'help_tip.dart';
 class HeaderTitleSize extends InheritedWidget {
   final double size;
 
-  const HeaderTitleSize({super.key, required this.size, required super.child});
+  /// A header in a narrow column: the title stands without its help button and
+  /// the main action shrinks to its icon, so the name still fits.
+  final bool tight;
+
+  const HeaderTitleSize({
+    super.key,
+    required this.size,
+    this.tight = false,
+    required super.child,
+  });
 
   static const double page = 22;
   static const double sheet = 18;
@@ -17,8 +26,13 @@ class HeaderTitleSize extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<HeaderTitleSize>()?.size ??
       sheet;
 
+  static bool tightOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeaderTitleSize>()?.tight ??
+      false;
+
   @override
-  bool updateShouldNotify(HeaderTitleSize oldWidget) => size != oldWidget.size;
+  bool updateShouldNotify(HeaderTitleSize oldWidget) =>
+      size != oldWidget.size || tight != oldWidget.tight;
 }
 
 /// A header's title with its glossary [help] beside it, for `titleWidget`.
@@ -47,7 +61,8 @@ class HeaderTitle extends StatelessWidget {
           ),
         ),
       ),
-      if (help case final term?) HelpTip(term: term),
+      if (help case final term? when !HeaderTitleSize.tightOf(context))
+        HelpTip(term: term),
     ],
   );
 }

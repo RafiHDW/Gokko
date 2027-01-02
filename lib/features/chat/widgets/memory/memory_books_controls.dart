@@ -10,11 +10,11 @@ import '../../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../../shared/widgets/menu_group.dart';
 import '../../../../shared/widgets/sheet_view.dart';
 
-/// What the Summary and Memory Books tabs draw their lists from: one flat row
-/// with a rule under it, one line that says its state, labelled actions.
+/// What the Summary and Memory Books tabs draw their lists from: one flat row,
+/// one line that says its state, labelled actions.
 
 /// One entry, draft or summary block in a list. Inside [QuietMenuGroups] it is
-/// a row of the group's block, without a rule of its own.
+/// a row of the group's block.
 ///
 /// A row, not a card: the page already frames the list, and a card per row
 /// put a border around everything. In selection the leading check says the
@@ -41,7 +41,6 @@ class MemoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final picked = selected;
-    // In a quiet block the fill groups the rows; a rule would do it twice.
     final quiet = QuietMenuGroups.of(context);
     return Semantics(
       selected: picked,
@@ -57,41 +56,32 @@ class MemoryRow extends StatelessWidget {
                   onTap!();
                 },
           onLongPress: onLongPress,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: quiet
-                  ? null
-                  : Border(
-                      bottom: BorderSide(color: context.cs.outlineVariant),
-                    ),
-            ),
-            child: Padding(
-              padding: quiet
-                  ? EdgeInsets.fromLTRB(
-                      16,
-                      padding.top - 2,
-                      padding.right == 20 ? 16 : padding.right,
-                      padding.bottom - 2,
-                    )
-                  : padding,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (picked != null) ...[
-                    Icon(
-                      picked
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      size: 22,
-                      color: picked
-                          ? context.cs.primary
-                          : context.cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 14),
-                  ],
-                  Expanded(child: child),
+          child: Padding(
+            padding: quiet
+                ? EdgeInsets.fromLTRB(
+                    16,
+                    padding.top - 2,
+                    padding.right == 20 ? 16 : padding.right,
+                    padding.bottom - 2,
+                  )
+                : padding,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (picked != null) ...[
+                  Icon(
+                    picked
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 22,
+                    color: picked
+                        ? context.cs.primary
+                        : context.cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 14),
                 ],
-              ),
+                Expanded(child: child),
+              ],
             ),
           ),
         ),
@@ -254,9 +244,9 @@ class MemoryListHeading extends StatelessWidget {
               Text(
                 title,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 15,
                   fontWeight: FontWeight.w500,
-                  color: context.cs.onSurface,
+                  color: context.cs.primary,
                 ),
               ),
               if (hint case final hint?)

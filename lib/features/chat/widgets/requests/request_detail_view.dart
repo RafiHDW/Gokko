@@ -123,6 +123,7 @@ class _RequestDetailViewState extends ConsumerState<RequestDetailView> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: GlazeTabBar(
+            style: GlazeTabBarStyle.underline,
             tabs: [
               GlazeTabItem(
                 label: 'tab_request'.tr(),

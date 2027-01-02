@@ -452,7 +452,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
               : null,
           onLongPress: selecting ? null : () => _startSelection(lb.id),
           onMore: () => _lorebookMenu(context, lb),
-          onConnections: () => showLorebookConnections(context, lb.id),
         );
       },
     );
@@ -645,6 +644,30 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       title: lb.name,
       items: [
         BottomSheetItem(
+          label: 'action_edit'.tr(),
+          icon: Icons.edit_outlined,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _openEditor(lb.id);
+          },
+        ),
+        BottomSheetItem(
+          label: 'header_connections'.tr(),
+          icon: Icons.link_rounded,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            showLorebookConnections(context, lb.id);
+          },
+        ),
+        BottomSheetItem(
+          label: 'action_select'.tr(),
+          icon: Icons.check_circle_outline_rounded,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _startSelection(lb.id);
+          },
+        ),
+        BottomSheetItem(
           label: 'action_add_to_folder'.tr(),
           icon: Icons.create_new_folder_outlined,
           onTap: () {
@@ -802,7 +825,6 @@ class _LorebookRow extends StatelessWidget {
   /// Draws the row's drag handle for this place in the list.
   final int? dragIndex;
   final VoidCallback onMore;
-  final VoidCallback onConnections;
 
   const _LorebookRow({
     required this.lorebook,
@@ -813,7 +835,6 @@ class _LorebookRow extends StatelessWidget {
     required this.onLongPress,
     this.dragIndex,
     required this.onMore,
-    required this.onConnections,
   });
 
   @override
@@ -837,23 +858,8 @@ class _LorebookRow extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       leading: dragIndex == null ? null : GlazeDragHandle(index: dragIndex!),
-      trailing: selecting
-          ? GlazeSelectionCheck(selected: selected)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.link,
-                    size: 18,
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                  tooltip: 'header_connections'.tr(),
-                  onPressed: onConnections,
-                ),
-                GlazeListMenuButton(onTap: onMore),
-              ],
-            ),
+      trailing: selecting ? GlazeSelectionCheck(selected: selected) : null,
+      onMenu: selecting ? null : onMore,
     );
   }
 }

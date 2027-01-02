@@ -132,8 +132,10 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 **Lists**
 
 - Rows run edge to edge. Drag handle at the start, only in manual order.
-- Tap a row to open it. Long press selects. ⋮ holds the rest. It is always in view, also on
-  the rows inside an opened group.
+- Tap a row to open it. Long press selects. ⋮ holds the rest: it is the row's
+  only icon button, on phones and desktop alike, with Edit and "Where it's used"
+  first in it. It is always in view, also on the rows inside an opened group.
+- A small mark beside the name shows that something uses the item.
 - The active item has the tinted row and a check. One marker, not several.
 - Search, filter and sort live in the header on phones.
 - Settings that belong to the whole list go under ⋮ or a header icon, never
@@ -181,7 +183,9 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 - Confirm in a sheet, never in an alert dialog. Name the thing being deleted.
 - Do not open a sheet from a sheet from a sheet: two levels at most.
 - In a menu sheet: common actions first, destructive last, at most seven rows.
-  Put the rest behind "More".
+  Put the rest behind "More actions" (`moreActionsItem`).
+- On desktop a menu opens at the button that was pressed, and at the pointer
+  after a right click. Arrows or Tab, Enter and Escape work in it.
 
 ## 11. Empty, loading and error states
 
@@ -241,12 +245,16 @@ nothing is left over at the end and no line gets too long.
 | 2560 and up | 336 | 482 | 549 | 112 % |
 
 - Between those sizes the widths grow evenly (`WorkspaceSizes`).
+- In a column under 380 wide the header's "+ Add" pill keeps only its icon.
 - The sidebar folds to an 80 rail of icons, on its own below 1100.
 - The chat gets everything between its list and its tools, up to about 120
   characters a line. Its right edge can be dragged in.
 - Where the chat would get less than 520, its list folds to pictures.
 - A settings page or a form puts its groups in two columns from 960 wide
   (`GroupColumns`): first groups on the left, the rest on the right.
+- A character's page has two columns from 960 wide too: picture, name, buttons
+  and description on the left, images and chats on the right. Resume is the
+  filled button in its header.
 - A list that is empty has the whole page, with its one button.
 - Character editor: 960. Characters and Browse fill the width with cards.
 

@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/state/shared_prefs_provider.dart';
+import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/theme/theme_preset.dart';
 import '../../../shared/theme/ui_scale.dart';
-import '../../../shared/widgets/glass_surface.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../../shared/widgets/menu_group.dart';
+import '../../../shared/widgets/glaze_tab_bar.dart';
+import '../../../shared/widgets/glaze_text_field.dart';
 
 const _customColorHistoryKey = 'themeEditorCustomColorHistory';
 const _customColorHistoryLimit = 8;
@@ -42,7 +43,8 @@ String colorToHex(Color c) {
 typedef ThemeColorOff = ({String label, bool selected, VoidCallback onSelect});
 
 /// Opens the theme color picker overlay with an optional live chat preview
-/// stacked above it. Constrained to [_kPickerMaxWidth] on wide/desktop screens.
+/// stacked above it. At the bottom of a phone, in the middle of a desktop
+/// window, and never wider than [_kPickerMaxWidth].
 Future<void> showThemeColorPicker(
   BuildContext context, {
   required String label,
@@ -57,6 +59,7 @@ Future<void> showThemeColorPicker(
   String? gradient,
   ValueChanged<String?>? onGradientChanged,
 }) {
+  final centered = isDesktopLayout(context);
   // The branch navigator sits underneath the persistent navigation dock.
   return Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
@@ -67,6 +70,7 @@ Future<void> showThemeColorPicker(
       reverseTransitionDuration: const Duration(milliseconds: 200),
       pageBuilder: (context, animation, secondaryAnimation) {
         return ThemeColorPickerOverlay(
+          centered: centered,
           label: label,
           showPreviewOverlay: showPreviewOverlay,
           current: current,
@@ -88,6 +92,8 @@ Future<void> showThemeColorPicker(
 }
 
 class ThemeColorPickerOverlay extends StatefulWidget {
+  /// A dialog in the middle of the window instead of a sheet at its bottom.
+  final bool centered;
   final String label;
   final bool showPreviewOverlay;
   final String? current;
@@ -102,6 +108,7 @@ class ThemeColorPickerOverlay extends StatefulWidget {
 
   const ThemeColorPickerOverlay({
     super.key,
+    this.centered = false,
     required this.label,
     required this.showPreviewOverlay,
     required this.current,
@@ -134,7 +141,9 @@ class _ThemeColorPickerOverlayState extends State<ThemeColorPickerOverlay> {
       _dragOffset = 0;
     });
     await _sheetKey.currentState?.persistCustomHistoryIfEdited();
-    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (!widget.centered) {
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+    }
     if (!mounted) return;
     final nav = Navigator.of(context);
     if (nav.canPop()) nav.pop();
@@ -164,67 +173,74 @@ class _ThemeColorPickerOverlayState extends State<ThemeColorPickerOverlay> {
         }
       },
       child: SafeArea(
-      bottom: false,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isWide = constraints.maxWidth > _kWideBreakpoint;
-          final maxW = isWide ? _kPickerMaxWidth : constraints.maxWidth;
-          final horizontalPad = isWide ? 16.0 : 10.0;
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth > _kWideBreakpoint;
+            final maxW = isWide ? _kPickerMaxWidth : constraints.maxWidth;
+            final horizontalPad = isWide ? 16.0 : 10.0;
+            final centered = widget.centered;
 
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _close,
-                ),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPad,
-                    8,
-                    horizontalPad,
-                    isWide ? 12 : 0,
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _close,
                   ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxW),
-                    child: AnimatedSlide(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      offset: _closing
-                          ? const Offset(0, 1.05)
-                          : Offset(0, _dragOffset / 400),
-                      child: Transform.translate(
-                        offset: Offset(0, _dragOffset),
-                        child: ThemeColorPickerSheet(
-                          key: _sheetKey,
-                          label: widget.label,
-                          current: widget.current,
-                          palette: widget.palette,
-                          allowNull: widget.allowNull,
-                          nullLabel: widget.nullLabel,
-                          onChanged: widget.onChanged,
-                          off: widget.off,
-                          onClose: _close,
-                          allowGradient: widget.allowGradient,
-                          gradient: widget.gradient,
-                          onGradientChanged: widget.onGradientChanged,
-                          roundedAllCorners: isWide,
-                          onHeaderDragUpdate: _onHandleDragUpdate,
-                          onHeaderDragEnd: _onHandleDragEnd,
+                ),
+                Align(
+                  alignment: centered
+                      ? Alignment.center
+                      : Alignment.bottomCenter,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad,
+                      8,
+                      horizontalPad,
+                      isWide ? 12 : 0,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxW),
+                      child: AnimatedSlide(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        // A dialog fades where it stands; a sheet leaves the way
+                        // it came.
+                        offset: _closing && !centered
+                            ? const Offset(0, 1.05)
+                            : Offset(0, _dragOffset / 400),
+                        child: Transform.translate(
+                          offset: Offset(0, _dragOffset),
+                          child: ThemeColorPickerSheet(
+                            key: _sheetKey,
+                            label: widget.label,
+                            current: widget.current,
+                            palette: widget.palette,
+                            allowNull: widget.allowNull,
+                            nullLabel: widget.nullLabel,
+                            onChanged: widget.onChanged,
+                            off: widget.off,
+                            onClose: _close,
+                            allowGradient: widget.allowGradient,
+                            gradient: widget.gradient,
+                            onGradientChanged: widget.onGradientChanged,
+                            roundedAllCorners: isWide,
+                            onHeaderDragUpdate: centered
+                                ? null
+                                : _onHandleDragUpdate,
+                            onHeaderDragEnd: centered ? null : _onHandleDragEnd,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
-    ),
     );
   }
 }
@@ -301,10 +317,9 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
   void initState() {
     super.initState();
     final initialRaw = widget.current?.trim();
-    final parsedInitial =
-        initialRaw != null && initialRaw.isNotEmpty
-            ? tryParseHexColor(initialRaw)
-            : null;
+    final parsedInitial = initialRaw != null && initialRaw.isNotEmpty
+        ? tryParseHexColor(initialRaw)
+        : null;
     final seedColor =
         parsedInitial ??
         (widget.palette.isNotEmpty
@@ -341,9 +356,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
   static Color _defaultSecondStop(Color base) {
     final hsl = HSLColor.fromColor(base);
     final shift = hsl.lightness > 0.5 ? -0.22 : 0.22;
-    return hsl
-        .withLightness((hsl.lightness + shift).clamp(0.0, 1.0))
-        .toColor();
+    return hsl.withLightness((hsl.lightness + shift).clamp(0.0, 1.0)).toColor();
   }
 
   void _loadChannelsFromColor(Color c) {
@@ -543,7 +556,8 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
     final parsed = tryParseHexColor(h);
     if (parsed == null) {
       setState(
-        () => _error = clean.length >= 6 ? 'theme_invalid_hex_label'.tr() : null,
+        () =>
+            _error = clean.length >= 6 ? 'theme_invalid_hex_label'.tr() : null,
       );
       return;
     }
@@ -612,8 +626,6 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
     final cs = Theme.of(context).colorScheme;
     final currentColor = _activeColor;
     final paletteSwatches = widget.palette.take(8).toList();
-    final onPreview =
-        currentColor.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
 
     final body = Padding(
       padding: EdgeInsets.only(
@@ -639,100 +651,68 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Row(
                   children: [
-                    _PickerIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      onTap: widget.onClose,
-                      iconColor: cs.primary,
-                      borderColor: cs.outlineVariant,
-                      tintColor: cs.surface,
-                      size: 42,
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 22),
+                      tooltip: 'btn_close'.tr(),
+                      color: cs.onSurface,
+                      onPressed: widget.onClose,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 4),
                     Expanded(
-                      child: Container(
-                        height: 42,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: _gradientMode || _isAuto
-                              ? cs.surfaceContainerHighest.withValues(alpha: 0.45)
-                              : currentColor,
-                          gradient: _gradientMode
-                              ? _linearGradientFor(_gAngle, _gColor1, _gColor2)
-                              : null,
-                          borderRadius: context.glazeBorderRadius(21),
-                          border: Border.all(
-                            color: _isAuto
-                                ? cs.outlineVariant
-                                : cs.onSurfaceVariant.withValues(alpha: 0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: _isAuto
-                                      ? cs.onSurface
-                                      : (_gradientMode ? Colors.white : onPreview),
-                                  shadows: _gradientMode
-                                      ? const [
-                                          Shadow(
-                                            color: Colors.black54,
-                                            blurRadius: 4,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _gradientMode
-                                  ? '${_gAngle.round()}°'
-                                  : !_isAuto
-                                  ? _committedHex
-                                  : _isOff
-                                  ? widget.off!.label
-                                  : widget.nullLabel,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                                color: _isAuto
-                                    ? cs.onSurfaceVariant
-                                    : (_gradientMode
-                                        ? Colors.white
-                                        : onPreview.withValues(alpha: 0.85)),
-                                shadows: _gradientMode
-                                    ? const [
-                                        Shadow(
-                                          color: Colors.black54,
-                                          blurRadius: 4,
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          ],
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurface,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Text(
+                      _gradientMode
+                          ? '${_gAngle.round()}°'
+                          : !_isAuto
+                          ? _committedHex
+                          : _isOff
+                          ? widget.off!.label
+                          : widget.nullLabel,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_gradientMode || !_isAuto) ...[
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _gradientMode ? null : currentColor,
+                          gradient: _gradientMode
+                              ? _linearGradientFor(_gAngle, _gColor1, _gColor2)
+                              : null,
+                          border: Border.all(color: cs.outline),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
 
             if (widget.allowGradient) ...[
-              _ModeToggle(
-                isGradient: _gradientMode,
-                onSolid: () => _setGradientMode(false),
-                onGradient: () => _setGradientMode(true),
+              GlazeTabBar(
+                tabs: [
+                  GlazeTabItem(label: 'theme_mode_solid'.tr()),
+                  GlazeTabItem(label: 'theme_mode_gradient'.tr()),
+                ],
+                activeIndex: _gradientMode ? 1 : 0,
+                onChanged: (index) => _setGradientMode(index == 1),
               ),
               const SizedBox(height: 12),
             ],
@@ -807,7 +787,8 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                   for (final hex in _recentCustomHexes)
                     _ColorSwatchCircle(
                       color: parseHexColor(hex),
-                      selected: !_isAuto &&
+                      selected:
+                          !_isAuto &&
                           _committedHex.toUpperCase() == hex.toUpperCase(),
                       size: 30,
                       onTap: () => _commitColor(
@@ -842,7 +823,12 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           value: _hsvH,
                           min: 0,
                           max: 360,
-                          thumbColor: HSVColor.fromAHSV(1, _hsvH, 1, 1).toColor(),
+                          thumbColor: HSVColor.fromAHSV(
+                            1,
+                            _hsvH,
+                            1,
+                            1,
+                          ).toColor(),
                           gradient: const LinearGradient(
                             colors: [
                               Color(0xFFFF0000),
@@ -857,9 +843,14 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           onChanged: _onHueBarChanged,
                         ),
                         const SizedBox(height: 12),
-                        _ChannelModeToggle(
-                          isHsl: _isHslMode,
-                          onChanged: (hsl) => setState(() => _isHslMode = hsl),
+                        GlazeTabBar(
+                          tabs: const [
+                            GlazeTabItem(label: 'HSL'),
+                            GlazeTabItem(label: 'RGB'),
+                          ],
+                          activeIndex: _isHslMode ? 0 : 1,
+                          onChanged: (index) =>
+                              setState(() => _isHslMode = index == 0),
                         ),
                         const SizedBox(height: 10),
                         if (_isHslMode) ...[
@@ -945,14 +936,28 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                           ),
                         ],
                         const SizedBox(height: 12),
-                        MenuFieldItem(
-                          label: 'theme_hex_color'.tr(),
+                        Text(
+                          'theme_hex_color'.tr(),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        GlazeTextField(
                           controller: _hexCtrl,
-                          placeholder: '#C42A4A',
-                          helper: _error,
-                          helperIsError: true,
+                          hint: '#C42A4A',
                           onChanged: _onHexChanged,
                         ),
+                        if (_error case final error?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              error,
+                              style: TextStyle(fontSize: 12, color: cs.error),
+                            ),
+                          ),
                       ],
                     )
                   : const SizedBox.shrink(),
@@ -1182,7 +1187,10 @@ class _GradientTrackSlider extends StatelessWidget {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             const thumbRadius = 9.0;
-            final usable = (width - thumbRadius * 2).clamp(1.0, double.infinity);
+            final usable = (width - thumbRadius * 2).clamp(
+              1.0,
+              double.infinity,
+            );
             final thumbX = thumbRadius + t * usable;
 
             return MouseRegion(
@@ -1244,6 +1252,22 @@ class _GradientTrackSlider extends StatelessWidget {
 
 // ─── Swatch & toggle controls ─────────────────────────────────────────────────
 
+/// Makes a round swatch a button for the mouse and the keyboard.
+class _SwatchTap extends StatelessWidget {
+  final VoidCallback onTap;
+  final Widget child;
+
+  const _SwatchTap({required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) => InkResponse(
+    mouseCursor: SystemMouseCursors.click,
+    radius: 22,
+    onTap: onTap,
+    child: child,
+  );
+}
+
 class _ColorSwatchCircle extends StatelessWidget {
   final Color color;
   final bool selected;
@@ -1260,29 +1284,27 @@ class _ColorSwatchCircle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final checkColor =
-        color.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected
-                  ? cs.primary
-                  : cs.onSurfaceVariant.withValues(alpha: 0.25),
-              width: selected ? 2.2 : 1,
-            ),
+    final checkColor = color.computeLuminance() > 0.5
+        ? Colors.black87
+        : Colors.white;
+    return _SwatchTap(
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected
+                ? cs.primary
+                : cs.onSurfaceVariant.withValues(alpha: 0.25),
+            width: selected ? 2.2 : 1,
           ),
-          child: selected
-              ? Icon(Icons.check_rounded, size: size * 0.48, color: checkColor)
-              : null,
         ),
+        child: selected
+            ? Icon(Icons.check_rounded, size: size * 0.48, color: checkColor)
+            : null,
       ),
     );
   }
@@ -1306,28 +1328,25 @@ class _IconSwatchButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Tooltip(
       message: tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: selected
-                  ? cs.primary.withValues(alpha: 0.16)
-                  : cs.surfaceContainerHighest.withValues(alpha: 0.35),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: selected ? cs.primary : cs.outlineVariant,
-                width: selected ? 2 : 1,
-              ),
+      child: _SwatchTap(
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: selected
+                ? cs.primary.withValues(alpha: 0.16)
+                : cs.surfaceContainerHighest.withValues(alpha: 0.35),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? cs.primary : cs.outlineVariant,
+              width: selected ? 2 : 1,
             ),
-            child: Icon(
-              icon,
-              size: 16,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
-            ),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: selected ? cs.primary : cs.onSurfaceVariant,
           ),
         ),
       ),
@@ -1352,195 +1371,32 @@ class _CustomEditToggleButton extends StatelessWidget {
     final fill = open && activeColor != null
         ? activeColor!
         : (open
-            ? cs.primary.withValues(alpha: 0.16)
-            : cs.surfaceContainerHighest.withValues(alpha: 0.35));
+              ? cs.primary.withValues(alpha: 0.16)
+              : cs.surfaceContainerHighest.withValues(alpha: 0.35));
     final fg = open && activeColor != null
-        ? (activeColor!.computeLuminance() > 0.5 ? Colors.black87 : Colors.white)
+        ? (activeColor!.computeLuminance() > 0.5
+              ? Colors.black87
+              : Colors.white)
         : (open ? cs.primary : cs.onSurfaceVariant);
 
     return Tooltip(
       message: 'color_custom'.tr(),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: fill,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: open ? cs.primary : cs.outlineVariant,
-                width: open ? 2 : 1,
-              ),
+      child: _SwatchTap(
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: fill,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: open ? cs.primary : cs.outlineVariant,
+              width: open ? 2 : 1,
             ),
-            child: Icon(Icons.tune_rounded, size: 17, color: fg),
           ),
+          child: Icon(Icons.tune_rounded, size: 17, color: fg),
         ),
       ),
-    );
-  }
-}
-
-class _ChannelModeToggle extends StatelessWidget {
-  final bool isHsl;
-  final ValueChanged<bool> onChanged;
-
-  const _ChannelModeToggle({required this.isHsl, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () => onChanged(true),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                decoration: BoxDecoration(
-                  color: isHsl
-                      ? cs.primary.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(8),
-                  ),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: Text(
-                  'HSL',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isHsl ? cs.primary : cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () => onChanged(false),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                decoration: BoxDecoration(
-                  color: !isHsl
-                      ? cs.primary.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(8),
-                  ),
-                  border: Border(
-                    top: BorderSide(color: cs.outlineVariant),
-                    right: BorderSide(color: cs.outlineVariant),
-                    bottom: BorderSide(color: cs.outlineVariant),
-                  ),
-                ),
-                child: Text(
-                  'RGB',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: !isHsl ? cs.primary : cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Segmented Solid | Gradient toggle shown atop the bubble color picker.
-class _ModeToggle extends StatelessWidget {
-  final bool isGradient;
-  final VoidCallback onSolid;
-  final VoidCallback onGradient;
-
-  const _ModeToggle({
-    required this.isGradient,
-    required this.onSolid,
-    required this.onGradient,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onSolid,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: !isGradient
-                      ? cs.primary.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(8),
-                  ),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: Text(
-                  'theme_mode_solid'.tr(),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: !isGradient ? cs.primary : cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: onGradient,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isGradient
-                      ? cs.primary.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(8),
-                  ),
-                  border: Border(
-                    top: BorderSide(color: cs.outlineVariant),
-                    right: BorderSide(color: cs.outlineVariant),
-                    bottom: BorderSide(color: cs.outlineVariant),
-                  ),
-                ),
-                child: Text(
-                  'theme_mode_gradient'.tr(),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isGradient ? cs.primary : cs.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1768,80 +1624,6 @@ class _GradientStopToggle extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PickerIconButton extends StatefulWidget {
-  final IconData icon;
-  final VoidCallback? onTap;
-  final Color iconColor;
-  final Color borderColor;
-  final Color tintColor;
-  final double size;
-
-  const _PickerIconButton({
-    required this.icon,
-    required this.onTap,
-    required this.iconColor,
-    required this.borderColor,
-    required this.tintColor,
-    this.size = 40,
-  });
-
-  @override
-  State<_PickerIconButton> createState() => _PickerIconButtonState();
-}
-
-class _PickerIconButtonState extends State<_PickerIconButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _press;
-  late final Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-    _press = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 80),
-      reverseDuration: const Duration(milliseconds: 140),
-    );
-    _scale = Tween<double>(begin: 1.0, end: 0.9).animate(
-      CurvedAnimation(parent: _press, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _press.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        onTapDown: widget.onTap != null ? (_) => _press.forward() : null,
-        onTapUp: widget.onTap != null ? (_) => _press.reverse() : null,
-        onTapCancel: widget.onTap != null ? () => _press.reverse() : null,
-        child: ScaleTransition(
-          scale: _scale,
-          child: SizedBox(
-            width: widget.size,
-            height: widget.size,
-            child: GlassSurface(
-              borderRadius: BorderRadius.circular(widget.size / 2),
-              tint: widget.tintColor,
-              border: Border.all(color: widget.borderColor),
-              child: Center(
-                child: Icon(widget.icon, color: widget.iconColor, size: 19),
-              ),
-            ),
           ),
         ),
       ),

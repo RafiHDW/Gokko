@@ -447,17 +447,16 @@ class GlazeFolderRow extends StatelessWidget implements GlazeFullBleed {
       title: name,
       subtitle: subtitle,
       onTap: onTap,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (onMenu != null) GlazeListMenuButton(onTap: onMenu!),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 20,
-            color: context.cs.onSurfaceVariant,
-          ),
-        ],
-      ),
+      // The menu ends the row, as on every other; a folder's count and glyph
+      // already say it opens.
+      trailing: onMenu != null
+          ? null
+          : Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: context.cs.onSurfaceVariant,
+            ),
+      onMenu: onMenu,
     );
   }
 }

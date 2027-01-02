@@ -84,6 +84,15 @@ class ThemePresetScreen extends ConsumerWidget {
                     value: activePreset.isBuiltIn ? null : activePreset.name,
                     onTap: () => openThemeLibrary(context),
                   ),
+                  if (activePreset.hasChatFont || activePreset.hasCustomFont)
+                    MenuSwitchItem(
+                      label: 'theme_custom_font'.tr(),
+                      description: 'theme_custom_font_subtitle'.tr(),
+                      value: !theme.ignoreCustomFont,
+                      onChanged: (v) => ref
+                          .read(themeProvider.notifier)
+                          .setIgnoreCustomFont(!v),
+                    ),
                 ],
               ),
               MenuGroup(

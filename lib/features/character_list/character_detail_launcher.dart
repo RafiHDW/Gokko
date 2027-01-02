@@ -14,6 +14,7 @@ Future<String?> showCharacterDetailSheet(BuildContext context, String charId) =>
       isScrollControlled: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
+      windowFills: true,
       builder: (_) => CharacterColors(
         charId: charId,
         child: CharacterDetailScreen(charId: charId),

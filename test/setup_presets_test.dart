@@ -63,7 +63,7 @@ void main() {
     final question = find.textContaining('Delete "Harbour nights"?');
 
     Future<void> askInRow() async {
-      await app.tap(find.byIcon(Icons.more_vert).first);
+      await app.tap(find.byIcon(Icons.more_vert_rounded).first);
       await app.tap(find.text('Delete'));
       expect(question, findsOneWidget);
     }
@@ -87,7 +87,8 @@ void main() {
     expect(find.byType(GlazeFab), findsNothing);
     // In the middle of the page, not under the tabs.
     final middle = tester.getCenter(find.text('No presets')).dy;
-    final height = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final height =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
     expect(middle, inInclusiveRange(height * 0.35, height * 0.65));
     await app.tap(find.text('Add / Import'));
     await app.tap(find.text('Create new preset'));

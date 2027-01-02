@@ -21,6 +21,10 @@ const double kWorkspaceHeaderHeight = kTitleBarHiddenHeaderHeight;
 /// sitting at the far end, a whole screen away from it.
 bool _wide(String path) => path == '/characters' || path == '/browse';
 
+/// A header narrower than this (a page beside the chat in a small window) makes
+/// room for its title, see [HeaderTitleSize.tight].
+const double _tightHeaderWidth = 380;
+
 /// A search field in place of the title stops here.
 const double _nearTitleMaxWidth = 480;
 
@@ -161,37 +165,47 @@ class WorkspaceHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight = !near && box.maxWidth < _tightHeaderWidth;
+        return HeaderTitleSize(
+          size: tight ? HeaderTitleSize.sheet : HeaderTitleSize.page,
+          tight: tight,
+          child: Builder(builder: _row),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context) {
     final title = config.title;
     final titleBox =
         config.titleWidget ??
         (title == null ? const SizedBox.shrink() : _title(context, title));
-    return HeaderTitleSize(
-      size: HeaderTitleSize.page,
-      child: Row(
-        children: [
-          if (onBack != null)
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              color: context.cs.onSurface,
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back_rounded),
-            )
-          else
-            ?config.leading,
-          if (near) ...[
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _nearTitleMaxWidth),
-                child: titleBox,
-              ),
+    return Row(
+      children: [
+        if (onBack != null)
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            color: context.cs.onSurface,
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back_rounded),
+          )
+        else
+          ?config.leading,
+        if (near) ...[
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _nearTitleMaxWidth),
+              child: titleBox,
             ),
-            const SizedBox(width: 12),
-          ] else
-            Expanded(child: titleBox),
-          ...?config.actions,
-          ?trailing,
-        ],
-      ),
+          ),
+          const SizedBox(width: 12),
+        ] else
+          Expanded(child: titleBox),
+        ...?config.actions,
+        ?trailing,
+      ],
     );
   }
 
@@ -202,7 +216,7 @@ class WorkspaceHeaderRow extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: context.cs.onSurface,
-        fontSize: HeaderTitleSize.page,
+        fontSize: HeaderTitleSize.of(context),
         fontWeight: FontWeight.w500,
       ),
     );

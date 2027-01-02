@@ -993,13 +993,8 @@ class _EntryRow extends StatelessWidget {
       subtitle: keysPreview,
       trailing: selecting
           ? GlazeSelectionCheck(selected: selected)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GlazeSwitch(value: entry.enabled, onChanged: (_) => onToggle()),
-                GlazeListMenuButton(onTap: onMore),
-              ],
-            ),
+          : GlazeSwitch(value: entry.enabled, onChanged: (_) => onToggle()),
+      onMenu: selecting ? null : onMore,
     );
     return entry.enabled ? row : Opacity(opacity: 0.6, child: row);
   }

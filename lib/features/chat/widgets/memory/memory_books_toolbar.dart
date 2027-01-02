@@ -7,8 +7,40 @@ import '../../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../../shared/widgets/glaze_fab.dart';
 import 'memory_books_controls.dart';
 
-/// Adds memories: from the chat, or written by hand. Everything else a memory
-/// book can do is on its rows, in a selection or in the settings.
+/// Asks how to add memories: from the chat, or written by hand.
+void showAddMemories(
+  BuildContext context, {
+  required VoidCallback onScanChat,
+  required VoidCallback onAddEntry,
+}) {
+  Haptics.selectionClick();
+  GlazeBottomSheet.show<void>(
+    context,
+    title: 'memory_add'.tr(),
+    items: [
+      BottomSheetItem(
+        icon: Icons.manage_search_rounded,
+        label: 'memory_books_btn_scan_chat'.tr(),
+        hint: 'memory_books_scan_chat_hint'.tr(),
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          onScanChat();
+        },
+      ),
+      BottomSheetItem(
+        icon: Icons.edit_note_rounded,
+        label: 'memory_books_add_manual'.tr(),
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          onAddEntry();
+        },
+      ),
+    ],
+  );
+}
+
+/// Adds memories on a phone; on desktop the header does. Everything else a
+/// memory book can do is on its rows, in a selection or in the settings.
 class MemoryBooksActionsFab extends StatelessWidget {
   final VoidCallback onScanChat;
   final VoidCallback onAddEntry;
@@ -23,32 +55,11 @@ class MemoryBooksActionsFab extends StatelessWidget {
   Widget build(BuildContext context) => GlazeFab(
     label: 'memory_add'.tr(),
     tooltip: 'memory_add'.tr(),
-    onTap: () {
-      Haptics.selectionClick();
-      GlazeBottomSheet.show<void>(
-        context,
-        title: 'memory_add'.tr(),
-        items: [
-          BottomSheetItem(
-            icon: Icons.manage_search_rounded,
-            label: 'memory_books_btn_scan_chat'.tr(),
-            hint: 'memory_books_scan_chat_hint'.tr(),
-            onTap: () {
-              Navigator.of(context, rootNavigator: true).pop();
-              onScanChat();
-            },
-          ),
-          BottomSheetItem(
-            icon: Icons.edit_note_rounded,
-            label: 'memory_books_add_manual'.tr(),
-            onTap: () {
-              Navigator.of(context, rootNavigator: true).pop();
-              onAddEntry();
-            },
-          ),
-        ],
-      );
-    },
+    onTap: () => showAddMemories(
+      context,
+      onScanChat: onScanChat,
+      onAddEntry: onAddEntry,
+    ),
   );
 }
 

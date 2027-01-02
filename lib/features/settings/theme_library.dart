@@ -10,25 +10,20 @@ import '../../core/models/folder.dart';
 import '../../core/state/folder_provider.dart';
 import '../../shared/state/preset_sort.dart';
 import '../../shared/shell/desktop/workspace/docked_pages_provider.dart';
-import '../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
-import '../../shared/theme/ui_scale.dart';
 import '../../shared/widgets/folder_section.dart';
-import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../shared/widgets/glaze_fab.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
-import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/glaze_sheet.dart';
-import '../../shared/widgets/menu_group.dart';
-import '../../shared/widgets/selection_bar.dart';
+import '../../shared/widgets/header_title.dart';
+import '../../shared/widgets/list_controls.dart';
+import '../../shared/widgets/sheet_view.dart';
 import 'theme_list_controls.dart';
 import 'theme_preset_actions.dart';
 import 'theme_preset_sort.dart';
-import 'widgets/theme_preset_tile.dart';
+import 'widgets/theme_preset_row.dart';
 
 Future<void> openThemeLibrary(BuildContext context) async {
   if (openDocked(context, 'theme-library')) return;
@@ -221,246 +216,141 @@ class _ThemeLibraryState extends ConsumerState<ThemeLibrary>
   @override
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
-    final desktop = isDesktopLayout(context);
-    final navHeight = MediaQuery.paddingOf(context).bottom;
-    final bottomPad = navHeight + 16;
-    final listTop = DetachedShellHost.drawsChrome(context)
-        ? 8.0
-        : MediaQuery.paddingOf(context).top + 76;
     final folderId = _currentFolderId;
-    final selecting = _selected.isNotEmpty;
-    final title = folderId != null
-        ? _folderName(folderId) ?? 'theme_presets'.tr()
-        : 'theme_presets'.tr();
-
-    return PopScope(
-      canPop: !_hasInnerLevel,
-      // GlazeScaffold already routes blocked pops through _handleBack.
-      child: GlazeScaffold(
-        title: _searchExpanded ? null : title,
-        titleWidget: _searchExpanded ? _buildSearchField() : null,
-        showBackground: false,
-
-        extendBodyBehindHeader: true,
-        onBack: _handleBack,
-        actions: [
-          SizedBox(
-            width: 44,
-            height: 44,
-            child: IconButton(
-              icon: Icon(
-                _searchExpanded ? Icons.close_rounded : Icons.search_rounded,
-                size: 22,
-              ),
-              tooltip: (_searchExpanded ? 'btn_close' : 'theme_search_tooltip')
-                  .tr(),
-              color: context.cs.primary,
-              onPressed: _searchExpanded ? _closeSearch : _openSearch,
-            ),
-          ),
-          if (desktop && !selecting)
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: IconButton(
-                icon: const Icon(Icons.add_rounded, size: 22),
-                tooltip: 'action_add'.tr(),
-                color: context.cs.primary,
-                onPressed: () => showAddThemeSheet(context),
-              ),
-            ),
-        ],
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  padding: EdgeInsets.only(top: listTop, bottom: navHeight),
-                ),
-                child: _buildMyThemesList(context, theme, desktop: desktop),
-              ),
-            ),
-            if (!selecting && !desktop)
-              Positioned(
-                right: 16,
-                bottom: bottomPad,
-                child: GlazeFab(
-                  label: 'action_add'.tr(),
-                  tooltip: 'action_add'.tr(),
-                  onTap: () => showAddThemeSheet(context),
-                ),
-              ),
-            if (selecting && !desktop)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: navHeight + 16,
-                child: _buildSelectionBar(context, theme),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSelectionBar(
-    BuildContext context,
-    ThemeSettings theme, {
-    bool compact = false,
-  }) {
+    final sort =
+        ref.watch(themePresetSortProvider).value ?? const PresetSortState();
     final memberships =
         ref.watch(folderMembershipsProvider(FolderDomain.theme)).value ??
         FolderMemberships.empty;
-    final sort =
-        ref.watch(themePresetSortProvider).value ?? const PresetSortState();
     final visible = _visibleThemes(theme.presets, memberships, sort);
     final allSelected =
         visible.isNotEmpty && visible.every((p) => _selected.contains(p.id));
-    return GlazeSelectionBar(
-      count: _selected.length,
-      onCancel: () => setState(_selected.clear),
-      onMore: () => _showSelectionActions(context),
-      allSelected: allSelected,
-      onSelectAll: () => setState(() {
-        if (allSelected) {
-          _selected.clear();
-        } else {
-          _selected.addAll(visible.map((p) => p.id));
-        }
-      }),
-      onDelete: _canDelete ? _deleteSelected : null,
-      compact: compact,
+
+    return GlazeListScreen(
+      startExpanded: true,
+      titleWidget: _searchExpanded
+          ? _buildSearchField()
+          : HeaderTitle(
+              folderId != null
+                  ? _folderName(folderId) ?? 'theme_presets'.tr()
+                  : 'theme_presets'.tr(),
+            ),
+      canPop: !_hasInnerLevel,
+      onBack: _handleBack,
+      addLabel: 'action_add'.tr(),
+      onAdd: () => showAddThemeSheet(context),
+      actions: [
+        SheetViewAction(
+          icon: Icon(
+            _searchExpanded ? Icons.close_rounded : Icons.search,
+            size: 20,
+          ),
+          tooltip: (_searchExpanded ? 'btn_close' : 'theme_search_tooltip')
+              .tr(),
+          onPressed: _searchExpanded ? _closeSearch : _openSearch,
+        ),
+        SheetViewAction(
+          icon: const Icon(Icons.filter_alt_outlined, size: 20),
+          color: _filters.isActive ? context.cs.primary : null,
+          tooltip: 'catalog_filters'.tr(),
+          onPressed: () => _showFilterSheet(context),
+        ),
+        SheetViewAction(
+          icon: const Icon(kGlazeSortIcon, size: 20),
+          tooltip: sort.mode.label,
+          onPressed: () => showPresetSortPicker(
+            context,
+            current: sort.mode,
+            dragHandle: true,
+            onSelect: (mode) => unawaited(
+              ref.read(themePresetSortProvider.notifier).setMode(mode),
+            ),
+          ),
+        ),
+      ],
+      selection: _selected.isEmpty
+          ? null
+          : GlazeListSelection(
+              count: _selected.length,
+              allSelected: allSelected,
+              onCancel: () => setState(_selected.clear),
+              onSelectAll: () => setState(() {
+                if (allSelected) {
+                  _selected.clear();
+                } else {
+                  _selected.addAll(visible.map((p) => p.id));
+                }
+              }),
+              onDelete: _canDelete ? _deleteSelected : null,
+              onMore: () => _showSelectionActions(context),
+            ),
+      body: Builder(
+        builder: (context) =>
+            _buildList(context, theme, visible, memberships, sort),
+      ),
     );
   }
 
-  /// The themes' heading — its label on the left, filter and sort on the
-  /// right, over the folders and rows they act on.
-  Widget _buildControls(PresetSortState sort) => GlazeListControls(
-    leading: Text(
-      'theme_all_themes'.tr(),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.2,
-        color: context.cs.onSurfaceVariant,
-      ),
-    ),
-    filterCount: _filters.activeCount,
-    onFilter: () => _showFilterSheet(context),
-    sort: GlazeListSort(
-      mode: sort.mode,
-      onSelect: (mode) =>
-          unawaited(ref.read(themePresetSortProvider.notifier).setMode(mode)),
-    ),
-  );
-
-  Widget _buildMyThemesList(
+  Widget _buildList(
     BuildContext context,
-    ThemeSettings theme, {
-    required bool desktop,
-  }) {
+    ThemeSettings theme,
+    List<ThemePreset> presets,
+    FolderMemberships memberships,
+    PresetSortState sort,
+  ) {
     final activeId = theme.activePreset.id;
-    final sort =
-        ref.watch(themePresetSortProvider).value ?? const PresetSortState();
-    final memberships =
-        ref.watch(folderMembershipsProvider(FolderDomain.theme)).value ??
-        FolderMemberships.empty;
     final folders =
         ref.watch(foldersProvider(FolderDomain.theme)).value ?? const [];
     final folderId = _currentFolderId;
     final searching = _searchQuery.trim().isNotEmpty;
-    final root = folderId == null && !searching;
-    final presets = _visibleThemes(theme.presets, memberships, sort);
-
-    final reordering = sort.mode == PresetSortMode.manual;
+    final reordering = !searching && sort.mode == PresetSortMode.manual;
     final selecting = _selected.isNotEmpty;
-
-    final header = <Widget>[
-      if (root) _buildFontToggle(context),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: desktop && selecting
-            ? _buildSelectionBar(context, theme, compact: true)
-            : _buildControls(sort),
-      ),
-      if (root) ...[
-        for (final folder in folders)
-          GlazeFolderRow(
-            key: ValueKey('folder:${folder.id}'),
-            name: folder.name,
-            subtitle: '${memberships.countFor(folder.id)}',
-            onTap: selecting ? null : () => _openFolder(folder.id),
-            onMenu: () => showFolderActions(context, ref, folder),
-          ),
-      ],
-      if (presets.isEmpty)
-        if (searching || _filters.isActive)
-          GlazeListEmptyNote(label: 'search_no_results'.tr())
-        else if (folderId != null)
-          const FolderEmptyState(),
-    ];
 
     return GlazeListBody(
       levelKey: 'themes_${folderId ?? '#root'}_$searching',
-      header: header,
+      header: [
+        if (folderId == null && !searching)
+          for (final folder in folders)
+            GlazeFolderRow(
+              key: ValueKey('folder:${folder.id}'),
+              name: folder.name,
+              subtitle: '${memberships.countFor(folder.id)}',
+              onTap: selecting ? null : () => _openFolder(folder.id),
+              onMenu: () => showFolderActions(context, ref, folder),
+            ),
+        if (presets.isEmpty)
+          if (searching || _filters.isActive)
+            GlazeListEmptyNote(label: 'search_no_results'.tr())
+          else if (folderId != null)
+            const FolderEmptyState(),
+      ],
       itemCount: presets.length,
       itemKey: (i) => presets[i].id,
       onReorder: reordering
           ? (oldIndex, newIndex) =>
                 _onManualReorder(presets, theme.presets, oldIndex, newIndex)
           : null,
-      dragByLongPress: true,
-      dragEnabled: !selecting,
-      onHold: (i) => _startSelection(presets[i].id),
       itemBuilder: (context, i) {
         final p = presets[i];
         final isActive = p.id == activeId;
-        return ThemePresetTile(
+        bool inSlot(Brightness mode) =>
+            theme.followSystem && p.id == theme.slotPreset(mode).id;
+        return ThemePresetRow(
           preset: p,
-          activePreset: theme.activePreset,
           isActive: isActive,
           bgBytes: _decodeBgImage(p),
-          inLightSlot:
-              theme.followSystem &&
-              p.id == theme.slotPreset(Brightness.light).id,
-          inDarkSlot:
-              theme.followSystem &&
-              p.id == theme.slotPreset(Brightness.dark).id,
+          inLightSlot: inSlot(Brightness.light),
+          inDarkSlot: inSlot(Brightness.dark),
           selecting: selecting,
           selected: _selected.contains(p.id),
+          dragIndex: reordering && !selecting && presets.length > 1 ? i : null,
           onTap: selecting
               ? () => _toggleSelected(p.id)
               : (isActive ? null : () => unawaited(selectThemePreset(p))),
-          // A list in its own order reads the long press itself.
-          onLongPress: reordering || selecting
-              ? null
-              : () => _startSelection(p.id),
+          onLongPress: selecting ? null : () => _startSelection(p.id),
           onMenu: p.isBuiltIn ? null : () => showThemeActions(context, p),
         );
       },
-    );
-  }
-
-  Widget _buildFontToggle(BuildContext context) {
-    final ignoreCustomFont = ref.watch(themeProvider).ignoreCustomFont;
-    final hasFont =
-        ref.watch(themeProvider).activePreset.hasChatFont ||
-        ref.watch(themeProvider).activePreset.hasCustomFont;
-    if (!hasFont) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassSurface(
-        borderRadius: context.glazeBorderRadius(16),
-        child: MenuSwitchItem(
-          label: 'theme_custom_font'.tr(),
-          description: 'theme_custom_font_subtitle'.tr(),
-          value: !ignoreCustomFont,
-          onChanged: (v) =>
-              ref.read(themeProvider.notifier).setIgnoreCustomFont(!v),
-        ),
-      ),
     );
   }
 

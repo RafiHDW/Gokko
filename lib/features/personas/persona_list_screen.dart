@@ -289,7 +289,7 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           !_searchExpanded &&
           folderId == null,
       onBack: _handleBack,
-      addLabel: 'new_persona'.tr(),
+      addLabel: 'action_add'.tr(),
       // Without a persona the empty state carries the only add button.
       onAdd: hasRows ? () => _showAddMenu(context) : null,
       actions: [
@@ -395,7 +395,6 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           selected: false,
           onTap: () => selectPersonaFor(ref, chatKey, null),
           onLongPress: null,
-          onEdit: () => _openEditor(activePersona),
           onMore: () => _showPersonaMenu(context, activePersona),
         ),
       if (folderId == null && !searching)
@@ -453,7 +452,6 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
                 ),
           dragIndex: reordering && !selecting && list.length > 1 ? i : null,
           onLongPress: selecting ? null : () => _startSelection(persona.id),
-          onEdit: () => _openEditor(persona),
           onMore: () => _showPersonaMenu(context, persona),
         );
       },
@@ -546,6 +544,14 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
       title: personaListName(persona),
       items: [
         BottomSheetItem(
+          label: 'action_edit'.tr(),
+          icon: Icons.edit_outlined,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _openEditor(persona);
+          },
+        ),
+        BottomSheetItem(
           label: 'header_connections'.tr(),
           icon: Icons.link_rounded,
           onTap: () {
@@ -574,30 +580,36 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           },
         ),
         BottomSheetItem(
-          label: 'action_clone_persona'.tr(),
-          icon: Icons.copy_outlined,
-          onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
-            await ref.read(personaListProvider.notifier).clone(persona);
-          },
-        ),
-        BottomSheetItem(
-          label: 'action_convert_to_character'.tr(),
-          icon: Icons.person_outline,
-          onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
-            await convertPersonaToCharacter(ref, persona);
-            if (!context.mounted) return;
-            GlazeToast.show(context, 'convert_to_character_done'.tr());
-          },
-        ),
-        BottomSheetItem(
           label: 'action_export'.tr(),
           icon: Icons.share_rounded,
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
             unawaited(exportPersonas(this.context, [persona]));
           },
+        ),
+        moreActionsItem(
+          context,
+          title: personaListName(persona),
+          items: [
+            BottomSheetItem(
+              label: 'action_clone_persona'.tr(),
+              icon: Icons.copy_outlined,
+              onTap: () async {
+                Navigator.of(context, rootNavigator: true).pop();
+                await ref.read(personaListProvider.notifier).clone(persona);
+              },
+            ),
+            BottomSheetItem(
+              label: 'action_convert_to_character'.tr(),
+              icon: Icons.person_outline,
+              onTap: () async {
+                Navigator.of(context, rootNavigator: true).pop();
+                await convertPersonaToCharacter(ref, persona);
+                if (!context.mounted) return;
+                GlazeToast.show(context, 'convert_to_character_done'.tr());
+              },
+            ),
+          ],
         ),
         BottomSheetItem(
           label: 'action_delete'.tr(),
@@ -730,7 +742,6 @@ class _PersonaRow extends StatelessWidget {
 
   /// Draws the row's drag handle for this place in the list.
   final int? dragIndex;
-  final VoidCallback onEdit;
   final VoidCallback onMore;
 
   const _PersonaRow({
@@ -742,7 +753,6 @@ class _PersonaRow extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.dragIndex,
-    required this.onEdit,
     required this.onMore,
   });
 
@@ -768,37 +778,12 @@ class _PersonaRow extends StatelessWidget {
               ],
             ),
       title: displayName,
-      badge: bound
-          ? Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: Icon(
-                Icons.link_rounded,
-                size: 16,
-                color: context.cs.onSurfaceVariant,
-                semanticLabel: 'header_connections'.tr(),
-              ),
-            )
-          : null,
+      badge: bound ? const GlazeListBoundMark() : null,
       subtitle: prompt != null && prompt.isNotEmpty
           ? prompt.replaceAll('\n', ' ')
           : 'no_prompt'.tr(),
-      trailing: selecting
-          ? GlazeSelectionCheck(selected: selected)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.edit_outlined,
-                    size: 18,
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                  tooltip: 'action_edit'.tr(),
-                  onPressed: onEdit,
-                ),
-                GlazeListMenuButton(onTap: onMore),
-              ],
-            ),
+      trailing: selecting ? GlazeSelectionCheck(selected: selected) : null,
+      onMenu: selecting ? null : onMore,
     );
   }
 }

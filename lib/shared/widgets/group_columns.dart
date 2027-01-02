@@ -17,9 +17,13 @@ const double kTwoColumnWidth = 960;
 /// and leaves every other group where it is. The groups keep their state when
 /// the number of columns changes.
 class GroupColumns extends StatelessWidget {
-  const GroupColumns({super.key, required this.children});
+  const GroupColumns({super.key, this.firstColumn, required this.children});
 
   final List<Widget> children;
+
+  /// How many of [children] stand in the first of two columns. Null leaves it
+  /// to their heights.
+  final int? firstColumn;
 
   /// [children] for a lazy list: as they are on a phone, as one
   /// [GroupColumns] on the desktop layout.
@@ -30,16 +34,24 @@ class GroupColumns extends StatelessWidget {
   Widget build(BuildContext context) => FocusTraversalGroup(
     // Down one column, then down the other.
     policy: WidgetOrderTraversalPolicy(),
-    child: _GroupColumns(children: children),
+    child: _GroupColumns(firstColumn: firstColumn, children: children),
   );
 }
 
 class _GroupColumns extends MultiChildRenderObjectWidget {
-  const _GroupColumns({required super.children});
+  const _GroupColumns({required this.firstColumn, required super.children});
+
+  final int? firstColumn;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderGroupColumns();
+      _RenderGroupColumns(firstColumn);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGroupColumns renderObject,
+  ) => renderObject.firstColumn = firstColumn;
 }
 
 class _GroupParentData extends ContainerBoxParentData<RenderBox> {}
@@ -48,6 +60,15 @@ class _RenderGroupColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _GroupParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _GroupParentData> {
+  _RenderGroupColumns(this._firstColumn);
+
+  int? _firstColumn;
+  set firstColumn(int? value) {
+    if (value == _firstColumn) return;
+    _firstColumn = value;
+    markNeedsLayout();
+  }
+
   /// How many groups the first column holds; null in one column.
   int? _split;
   int _splitOf = 0;
@@ -73,6 +94,8 @@ class _RenderGroupColumns extends RenderBox
     }
     if (!two) {
       _split = null;
+    } else if (_firstColumn case final first?) {
+      _split = first;
     } else if (_split == null || _splitOf != children.length) {
       _split = _evenSplit([for (final child in children) child.size.height]);
       _splitOf = children.length;

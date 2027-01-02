@@ -21,6 +21,7 @@ import '../../shared/widgets/folder_name_dialog.dart';
 import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_fab.dart';
+import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
 import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
@@ -467,8 +468,6 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
             onLongPress: selection.active
                 ? null
                 : () => _startSelection(item.id, item.kind),
-            onConnections: () => showPresetConnections(context, item.preset.id),
-            onEdit: () => _openEditor(item.preset),
             onMenu: () => _showItemMenu(item),
           ),
         ),
@@ -720,10 +719,8 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
       context,
       hasImage: preset.imagePath != null && preset.imagePath!.isNotEmpty,
       canDelete: true,
-      onEdit: _besideEditor ? () => _openEditor(preset) : null,
-      onConnections: _besideEditor
-          ? () => showPresetConnections(context, preset.id)
-          : null,
+      onEdit: () => _openEditor(preset),
+      onConnections: () => showPresetConnections(context, preset.id),
       onSelect: () => _startSelection(preset.id, PresetKind.normal),
       onRename: () => showPresetRename(
         context,
@@ -1090,8 +1087,6 @@ class _PsCard extends ConsumerWidget {
   /// Draws the row's drag handle for this place in the list.
   final int? dragIndex;
   final VoidCallback onMenu;
-  final VoidCallback? onConnections;
-  final VoidCallback? onEdit;
 
   const _PsCard({
     required this.item,
@@ -1103,8 +1098,6 @@ class _PsCard extends ConsumerWidget {
     required this.onMenu,
     this.onLongPress,
     this.dragIndex,
-    this.onConnections,
-    this.onEdit,
   });
 
   /// Height of a card that shows a cover image. Plain cards keep their
@@ -1128,7 +1121,7 @@ class _PsCard extends ConsumerWidget {
     // While selecting, the highlight tracks the checkbox rather than which
     // preset is in effect.
     final highlighted = selectionMode ? isSelected : isActive;
-    final rowPadding = EdgeInsets.fromLTRB(16, 10, compact ? 4 : 16, 10);
+    final rowPadding = EdgeInsets.fromLTRB(16, 10, selectionMode ? 16 : 4, 10);
 
     final Widget content;
     if (cover == null) {
@@ -1264,15 +1257,28 @@ class _PsCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                preset.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: primaryText,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      preset.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: primaryText,
+                      ),
+                    ),
+                  ),
+                  if (hasChatBinding || hasCharBinding)
+                    GlazeListBoundMark(
+                      icon: hasChatBinding
+                          ? Icons.chat_bubble_outline_rounded
+                          : Icons.person_outline_rounded,
+                      color: secondaryText,
+                    ),
+                ],
               ),
               const SizedBox(height: 4),
               Row(
@@ -1301,81 +1307,14 @@ class _PsCard extends ConsumerWidget {
         const SizedBox(width: 8),
         if (selectionMode)
           _SelectionCheck(selected: isSelected, onCover: onCover)
-        else ...[
-          // Connection badge — tappable, colour shows binding type
-          if (!compact || hasChatBinding || hasCharBinding) ...[
-            _ConnBadge(
-              isActive: isActive,
-              hasChatBinding: hasChatBinding,
-              hasCharBinding: hasCharBinding,
-              onTap: onConnections ?? () {},
-            ),
-            const SizedBox(width: 4),
-          ],
-          if (!compact)
-            _RowIconButton(
-              icon: Icons.edit_outlined,
-              tooltip: 'action_edit'.tr(),
-              color: secondaryText,
-              onTap: onEdit,
-            ),
-          _RowIconButton(
-            icon: Icons.more_vert,
-            tooltip: 'selection_more'.tr(),
-            color: secondaryText,
-            onTap: onMenu,
-          ),
-        ],
+        else
+          GlazeListMenuButton(onTap: onMenu, color: secondaryText),
       ],
     );
   }
 }
 
 // ─── shared small widgets ─────────────────────────────────────────────────────
-
-class _RowIconButton extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final Color color;
-  final VoidCallback? onTap;
-
-  const _RowIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        excludeFromSemantics: true,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              mouseCursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(8),
-              child: Center(child: Icon(icon, size: 18, color: color)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Check mark that replaces a row's action buttons while multi-selecting.
 class _SelectionCheck extends StatelessWidget {
@@ -1397,75 +1336,6 @@ class _SelectionCheck extends StatelessWidget {
             : Icons.radio_button_unchecked_rounded,
         size: 22,
         color: selected ? context.cs.primary : idle,
-      ),
-    );
-  }
-}
-
-/// Tappable link badge that shows the preset's binding scope visually.
-
-class _ConnBadge extends StatelessWidget {
-  final bool isActive;
-  final bool hasChatBinding;
-  final bool hasCharBinding;
-  final VoidCallback onTap;
-
-  const _ConnBadge({
-    required this.isActive,
-    required this.hasChatBinding,
-    required this.hasCharBinding,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Scope reads from the icon, not only the colour: a chat binding, a
-    // character binding and the global connection each have their own glyph.
-    final bound = hasChatBinding || hasCharBinding || isActive;
-    final color = bound
-        ? context.cs.primary
-        : context.cs.onSurfaceVariant.withValues(alpha: 0.5);
-    final IconData glyph;
-    if (hasChatBinding) {
-      glyph = Icons.chat_bubble_outline_rounded;
-    } else if (hasCharBinding) {
-      glyph = Icons.person_outline_rounded;
-    } else {
-      glyph = Icons.link;
-    }
-
-    final label = 'header_connections'.tr();
-    return Semantics(
-      button: true,
-      label: label,
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            mouseCursor: SystemMouseCursors.click,
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Center(
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: bound
-                        ? color.withValues(alpha: 0.12)
-                        : context.cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(glyph, size: 16, color: color),
-                ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

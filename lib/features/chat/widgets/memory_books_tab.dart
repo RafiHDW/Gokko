@@ -39,6 +39,13 @@ enum _Filter { all, waiting, remembered, problems }
 class MemoryBooksActions {
   final VoidCallback scanChat;
   final VoidCallback addEntry;
+  final VoidCallback openSearch;
+
+  /// The search bar is open, and has its own way out.
+  final bool searching;
+
+  /// Nothing is remembered yet: the list itself offers to add.
+  final bool empty;
 
   /// Rows are being picked: the selection bar has the bottom of the list.
   final bool selecting;
@@ -46,6 +53,9 @@ class MemoryBooksActions {
   const MemoryBooksActions({
     required this.scanChat,
     required this.addEntry,
+    required this.openSearch,
+    required this.searching,
+    required this.empty,
     required this.selecting,
   });
 
@@ -53,14 +63,17 @@ class MemoryBooksActions {
   /// behaviour of the tab's state, so only the values the chrome reads can
   /// differ — publishing a new set that matches the old one changes nothing on
   /// screen.
-  bool sameChrome(MemoryBooksActions other) => selecting == other.selecting;
+  bool sameChrome(MemoryBooksActions other) =>
+      selecting == other.selecting &&
+      searching == other.searching &&
+      empty == other.empty;
 }
 
 /// What this chat remembers, as one list: suggestions waiting for a decision
 /// first, then the memories, newest first.
 ///
-/// The filters are pinned above the list with the search button at their
-/// right; searching swaps them for a search bar. Expects a bounded height from
+/// The filters are pinned above the list; searching, which the host's header
+/// starts, swaps them for a search bar. Expects a bounded height from
 /// its host.
 class MemoryBooksTab extends ConsumerStatefulWidget {
   final String sessionId;
@@ -217,12 +230,15 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
   // ─── Build ───────────────────────────────────────────────────────
 
   /// Published after the frame, never during build: the host rebuilds on it.
-  void _publishActions() {
+  void _publishActions({required bool empty}) {
     final publish = widget.onActions;
     if (publish == null) return;
     final actions = MemoryBooksActions(
       scanChat: _scanChat,
       addEntry: _addEntry,
+      openSearch: _openSearch,
+      searching: _searching,
+      empty: empty,
       selecting: _selected != null,
     );
     final published = _publishedActions;
@@ -263,22 +279,24 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
     final isGenerating = ref
         .watch(memoryDraftJobsProvider)
         .isBusy(widget.sessionId);
-    _publishActions();
+    final empty = curatedEntries.isEmpty && scanDrafts.isEmpty;
+    _publishActions(empty: empty);
 
     final selected = _selected;
     final list = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // The host sheet reports its header height as MediaQuery top padding;
         // the pinned controls start below it so they do not sit under the
         // blurred strip the sheet paints over the top of its body.
         SizedBox(height: MediaQuery.paddingOf(context).top + 8),
-        Padding(
-          // The filter bar brings its own inset at the start.
-          padding: EdgeInsets.fromLTRB(_searching ? 16 : 1, 0, 16, 0),
-          child: _searching
-              ? _buildSearchBar()
-              : _buildFilters(curatedEntries, scanDrafts),
-        ),
+        if (_searching)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _buildSearchBar(),
+          )
+        else if (!empty)
+          _buildFilters(curatedEntries, scanDrafts),
         Expanded(
           child: _buildList(
             entries: curatedEntries,
@@ -547,38 +565,22 @@ class _MemoryBooksTabState extends ConsumerState<MemoryBooksTab> {
         '${'memory_filter_remembered'.tr()} ${entries.length}',
       _Filter.problems => '${'memory_filter_problems'.tr()} $problems',
     };
-    return Row(
-      children: [
-        Expanded(
-          child: GlazeFilterChipBar<_Filter>(
-            current: _filter,
-            options: [
-              for (final filter in _Filter.values)
-                if (filter != _Filter.problems ||
-                    problems > 0 ||
-                    _filter == filter)
-                  filter,
-            ],
-            labelBuilder: label,
-            onSelected: (filter) => setState(() {
-              _filter = filter;
-              _selected = null;
-            }),
-          ),
-        ),
-        const SizedBox(width: 8),
-        GlazeActionButton.iconOnly(
-          icon: Icons.search_rounded,
-          label: 'memory_books_search_open'.tr(),
-          onTap: _openSearch,
-        ),
+    return GlazeFilterChipBar<_Filter>(
+      current: _filter,
+      options: [
+        for (final filter in _Filter.values)
+          if (filter != _Filter.problems || problems > 0 || _filter == filter)
+            filter,
       ],
+      labelBuilder: label,
+      onSelected: (filter) => setState(() {
+        _filter = filter;
+        _selected = null;
+      }),
     );
   }
 
-  /// The search bar that replaces the filters. The cross sits where the search
-  /// button was, so the control the reader just pressed is the control that
-  /// undoes it.
+  /// The search bar that replaces the filters.
   Widget _buildSearchBar() {
     return Row(
       children: [

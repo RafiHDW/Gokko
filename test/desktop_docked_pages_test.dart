@@ -158,7 +158,7 @@ void main() {
     final page = find.byType(ApiSettingsScreen);
     expect(page, findsOneWidget);
     expect(t.getRect(page).left, greaterThanOrEqualTo(t.getRect(list).right));
-    expect(find.text('Test Connection'), findsOneWidget);
+    expect(find.text('Test connection'), findsOneWidget);
 
     await app.tap(row('Home computer'));
     expect(app.container.read(activeApiConfigProvider)?.id, 'api2');

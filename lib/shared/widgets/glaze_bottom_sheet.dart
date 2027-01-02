@@ -68,6 +68,21 @@ class BottomSheetItem {
   });
 }
 
+/// The row of a menu that opens its rarely used actions, so the menu itself
+/// keeps to seven rows.
+BottomSheetItem moreActionsItem(
+  BuildContext context, {
+  required String title,
+  required List<BottomSheetItem> items,
+}) => BottomSheetItem(
+  icon: Icons.more_horiz_rounded,
+  label: 'selection_more'.tr(),
+  onTap: () {
+    Navigator.of(context, rootNavigator: true).pop();
+    GlazeBottomSheet.show<void>(context, title: title, items: items);
+  },
+);
+
 class BottomSheetSessionItem {
   final String title;
   final int count;
@@ -1589,7 +1604,7 @@ class GlazeSessionRow extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(
-                    Icons.more_vert,
+                    Icons.more_vert_rounded,
                     size: 20,
                     color: context.cs.onSurfaceVariant,
                   ),

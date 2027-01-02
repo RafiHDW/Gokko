@@ -17,8 +17,9 @@ class GlazeFilterChipBar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -30,16 +31,17 @@ class GlazeFilterChipBar<T> extends StatelessWidget {
                 label: Text(labelBuilder(option)),
                 selected: selected,
                 onSelected: (_) => onSelected(option),
+                showCheckmark: false,
                 labelStyle: TextStyle(
-                  fontSize: 12,
-                  color: selected ? context.cs.primary : context.cs.onSurfaceVariant,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: selected ? cs.primary : cs.onSurface,
                 ),
-                selectedColor: context.cs.primary.withValues(alpha: 0.15),
-                side: BorderSide(
-                  color: selected
-                      ? context.cs.primary
-                      : context.cs.outlineVariant,
-                ),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                backgroundColor: cs.surfaceContainerHighest,
+                selectedColor: cs.primary.withValues(alpha: 0.16),
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
               ),
             );
           }).toList(),

@@ -348,12 +348,12 @@ void main() {
   ) async {
     final app = await open(tester);
     transport.error = StateError('refused');
-    await app.tap(find.text('Test Connection'));
+    await app.tap(find.text('Test connection'));
     expect(find.text('Failed'), findsOneWidget);
     expect(find.byType(GlazeErrorBlock), findsOneWidget);
 
     transport.error = null;
-    await app.tap(find.text('Test Connection'));
+    await app.tap(find.text('Test connection'));
     expect(find.text('Connected'), findsOneWidget);
     expect(find.byType(GlazeErrorBlock), findsNothing);
     expect(transport.endpoints, everyElement(startsWith('https://harbour.')));

@@ -269,6 +269,7 @@ class _CatalogGridState extends ConsumerState<CatalogGrid> {
       isScrollControlled: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
+      windowFills: true,
       builder: (_) => CatalogDetailLauncher(item: item, provider: provider),
     );
     if (!mounted || importedCharId == null || importedCharId.isEmpty) return;

@@ -1801,7 +1801,7 @@
   "target_content": "Entry Content",
   "target_comment_and_content": "Comment + Content",
   "label_top_k": "Max Vector Results",
-  "btn_test_connection": "Test Connection",
+  "btn_test_connection": "Test connection",
   "embedding_connected": "Connected",
   "embedding_failed": "Connection failed",
   "label_lorebook_reserve_mode": "Lorebook reserve mode",

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
+import 'package:glaze_flutter/shared/widgets/desktop_popup.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,9 +44,7 @@ void main() {
   }
 
   testWidgets('the sheet is solid, not glass', (tester) async {
-    await tester.pumpWidget(
-      testApp(() {}),
-    );
+    await tester.pumpWidget(testApp(() {}));
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -383,6 +383,49 @@ void main() {
     },
   );
 
+  testWidgets('a desktop menu works with the keyboard alone', (tester) async {
+    final picked = <String>[];
+    BottomSheetItem item(BuildContext context, String label) => BottomSheetItem(
+      label: label,
+      onTap: () {
+        Navigator.of(context, rootNavigator: true).pop();
+        picked.add(label);
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: DesktopScope(
+            isDesktop: true,
+            child: PointerPositionTracker(
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    autofocus: true,
+                    onPressed: () => GlazeBottomSheet.show<void>(
+                      context,
+                      items: [item(context, 'Edit'), item(context, 'Delete')],
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(picked, ['Delete']);
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Open'), findsOneWidget);
+  });
+
   testWidgets('desktop popup forwards BottomSheetAction labels and callbacks', (
     tester,
   ) async {
@@ -487,7 +530,10 @@ void main() {
       isFalse,
     );
 
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -120));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -120),
+    );
     await tester.pump();
 
     expect(
@@ -530,10 +576,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final boundary = tester.widget<RepaintBoundary>(
-      find.ancestor(
-        of: find.byKey(marker),
-        matching: find.byType(RepaintBoundary),
-      ).first,
+      find
+          .ancestor(
+            of: find.byKey(marker),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
     );
     expect(boundary.child, isA<SizedBox>());
   });
