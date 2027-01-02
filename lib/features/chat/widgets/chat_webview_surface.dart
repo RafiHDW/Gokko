@@ -13,7 +13,6 @@ import '../../../core/diagnostics/app_log.dart';
 import '../../../core/navigation/popup_routes.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../bridge/chat_bridge_controller.dart';
-import '../bridge/chat_bridge_registry.dart';
 import '../bridge/chat_webview_blur_mode.dart';
 import '../bridge/chat_webview_environment.dart';
 import '../bridge/chat_webview_keep_alive.dart';
@@ -53,6 +52,7 @@ class ChatWebViewSurface extends ConsumerStatefulWidget {
     required this.chatBgColor,
     required this.chatBgFilePath,
     required this.bottomInset,
+    required this.bridge,
     required this.onBridgeReady,
     required this.onInitWebView,
     required this.onPageProcessGone,
@@ -90,6 +90,10 @@ class ChatWebViewSurface extends ConsumerStatefulWidget {
   final Color? chatBgColor;
   final String? chatBgFilePath;
   final double bottomInset;
+
+  /// The page in this surface, null before there is one. The surface asks for
+  /// it here and not by character: the page stays when the chat changes.
+  final ChatBridgeController? Function() bridge;
 
   /// Called after the surface has safely wired the JavaScript bridge.
   final void Function(ChatBridgeController bridge) onBridgeReady;
@@ -340,9 +344,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     clearChatWebViewThemeCache();
     debugPrint('[perf] chat view: page loaded');
     PerfDebug.chatWebViewLoadStopped();
-    await ref
-        .read(chatBridgeRegistryProvider(widget.charId))
-        ?.evalJs(_contentPolicyJs());
+    await widget.bridge()?.evalJs(_contentPolicyJs());
     if (_callbackIsActive(epoch)) {
       await widget.onInitWebView();
     }
@@ -354,16 +356,16 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
       final oldValue = previous?.value?.allowMessageScripts ?? false;
       final newValue = next.value?.allowMessageScripts ?? false;
       if (oldValue != newValue) {
-        ref
-            .read(chatBridgeRegistryProvider(widget.charId))
-            ?.evalJs('window.bridge?.setAllowMessageScripts($newValue)');
+        widget.bridge()?.evalJs(
+          'window.bridge?.setAllowMessageScripts($newValue)',
+        );
       }
       final oldMedia = previous?.value?.allowExternalMedia ?? true;
       final newMedia = next.value?.allowExternalMedia ?? true;
       if (oldMedia != newMedia) {
-        ref
-            .read(chatBridgeRegistryProvider(widget.charId))
-            ?.evalJs('window.bridge?.setAllowExternalMedia($newMedia)');
+        widget.bridge()?.evalJs(
+          'window.bridge?.setAllowExternalMedia($newMedia)',
+        );
       }
     });
     final covered = widget.sessionSwitching || !widget.ready;
@@ -386,7 +388,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
               // interaction during a switch.
               child: _mountNativeView
                   ? ChatWebViewScrollRelay(
-                      charId: widget.charId,
+                      bridge: widget.bridge,
                       child: InAppWebView(
                         key: ValueKey<int>(widget.rebuildGeneration),
                         webViewEnvironment: chatWebViewEnvironment,

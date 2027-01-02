@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bridge/chat_bridge_controller.dart';
-import '../bridge/chat_bridge_registry.dart';
 
 /// Sums the scroll deltas of one event batch and flushes them together.
 ///
@@ -144,14 +142,17 @@ Offset cssPixelsForWheel(Offset scrollDelta, double devicePixelRatio) =>
 /// On every other platform the child is returned untouched: Android/iOS scroll
 /// by touch, and macOS hosts a real native WKWebView that handles its own
 /// trackpad and wheel input.
-class ChatWebViewScrollRelay extends ConsumerStatefulWidget {
+class ChatWebViewScrollRelay extends StatefulWidget {
   const ChatWebViewScrollRelay({
     super.key,
-    required this.charId,
+    required this.bridge,
     required this.child,
   });
 
-  final String charId;
+  /// The page in [child], null before there is one. Handed in rather than
+  /// looked up by character: the page drops the native wheel for good, so an
+  /// answer of null for one that is up leaves the chat unscrollable.
+  final ChatBridgeController? Function() bridge;
   final Widget child;
 
   /// Whether the relay is needed on the current platform.
@@ -159,12 +160,10 @@ class ChatWebViewScrollRelay extends ConsumerStatefulWidget {
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
-  ConsumerState<ChatWebViewScrollRelay> createState() =>
-      _ChatWebViewScrollRelayState();
+  State<ChatWebViewScrollRelay> createState() => _ChatWebViewScrollRelayState();
 }
 
-class _ChatWebViewScrollRelayState
-    extends ConsumerState<ChatWebViewScrollRelay> {
+class _ChatWebViewScrollRelayState extends State<ChatWebViewScrollRelay> {
   late final ScrollRelaySink _pans = ScrollRelaySink(
     _sendPan,
     onEnd: _sendPanEnd,
@@ -172,8 +171,7 @@ class _ChatWebViewScrollRelayState
   late final ScrollRelaySink _notches = ScrollRelaySink(_sendWheel);
   double _devicePixelRatio = 1;
 
-  ChatBridgeController? get _bridge =>
-      mounted ? ref.read(chatBridgeRegistryProvider(widget.charId)) : null;
+  ChatBridgeController? get _bridge => mounted ? widget.bridge() : null;
 
   /// Local logical pixels map 1:1 to the page's CSS pixels because WebView2 is
   /// sized to the widget's logical box, so the position needs no conversion.

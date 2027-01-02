@@ -1563,6 +1563,24 @@ finally makes an ordinary markdown link inside a message open.
 `test/webview_assets_test.dart` pins both halves in the group named
 "`:target` cards in message HTML".
 
+### INV-JS9: A chat page is held, or on record for the chat it shows ✅ ENFORCED
+
+One chat WebView serves chat after chat: on the desktop layout, opening a
+character whose chat is loaded hands the page that is up to that chat, and no
+page initialization runs. Whatever is tied to the character the page was made
+for is stale from then on.
+
+* The chat WebView's own widgets (`ChatWebViewSurface`,
+  `ChatWebViewScrollRelay`) are handed their page. They never look it up by
+  `charId`. On Windows the page drops the native wheel, so a relay that finds
+  no page leaves the chat unscrollable until the page is replaced.
+* `chatBridgeRegistryProvider` is for everything else. Only
+  `ChatBridgeRegistration` writes it: the entry moves with the page when the
+  chat changes, and a widget takes back only the entry it made, so one that is
+  still fading out cannot clear the next one's.
+
+Tests: `test/chat_page_link_test.dart`, `test/chat_bridge_registration_test.dart`.
+
 ---
 
 ## 10. Cloud Sync Invariants

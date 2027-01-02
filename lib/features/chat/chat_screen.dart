@@ -908,6 +908,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     }
     // Another character's chat: its pictures were not asked for.
     if (oldWidget.charId != widget.charId) {
+      _placePluginHoles();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _portraits.closeAll();
       });
@@ -932,12 +933,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _blurRegistry.addListener(_scheduleBlurMeasure);
-    // Plugins report where they draw in the WebView's own coordinates. In
-    // the plugin layer, that is the layer's (see [PluginLayer]).
-    if (!pluginLayerSupported()) {
-      ref.read(pluginHolesProvider(widget.charId)).page = () =>
-          _webViewStateKey.currentContext;
-    }
+    _placePluginHoles();
     widget.chrome.coverageHeight.addListener(_onChromeLayout);
     _removeScrollIntents = widget.chrome.onAll({
       'scrollDown': (_) => unawaited(_scrollToBottom()),
@@ -945,6 +941,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     });
     _publishOpenChat();
     _scheduleTargetScroll();
+  }
+
+  /// Plugins report where they draw in the WebView's own coordinates. In the
+  /// plugin layer, that is the layer's (see [PluginLayer]).
+  void _placePluginHoles() {
+    if (pluginLayerSupported()) return;
+    ref.read(pluginHolesProvider(widget.charId)).page = () =>
+        _webViewStateKey.currentContext;
   }
 
   void _scheduleTargetScroll() {
