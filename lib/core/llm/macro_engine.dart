@@ -251,9 +251,11 @@ class MacroResult {
   });
 }
 
-/// Dice for the macros of one stored text: the same [key] always throws the
-/// same numbers, on every turn and after a restart.
-Random stableMacroRandom(String key) => Random(_simpleHash(key));
+/// Dice for the macros in one version of a chat message: always the same
+/// numbers, on every turn and after a restart. The chat and the prompt both
+/// throw these, so the reader sees what the model gets.
+Random messageMacroRandom(String messageId, int swipeId) =>
+    Random(_simpleHash('${messageId}_$swipeId'));
 
 /// [random] is what `{{random}}` and `{{roll}}` throw; new dice when null.
 MacroResult replaceMacros(String text, MacroContext ctx, {Random? random}) {

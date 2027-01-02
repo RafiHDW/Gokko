@@ -86,6 +86,7 @@ class ChatMessageMapper {
         sessionId: '',
         macroName: character.macroName,
       ),
+      random: messageMacroRandom(m.id, m.swipeId),
     ).text;
   }
 
