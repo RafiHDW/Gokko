@@ -71,9 +71,14 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
 class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   final List<MagicDrawerItemDef> _allItems = buildMagicDrawerItems();
 
-  /// Cards the desktop chat drops. Glossary has its own entry in Settings, one
-  /// click away in the sidebar.
-  static const Set<String> _desktopHiddenIds = {'glossary'};
+  /// Cards the desktop chat drops, each a click away elsewhere: Glossary in
+  /// Settings, the chats in the list beside this one, the character behind the
+  /// name in the chat's header.
+  static const Set<String> _desktopHiddenIds = {
+    'glossary',
+    'sessions',
+    'char-card',
+  };
 
   /// Cards the phone drops: its header has them, also while the drawer is up.
   static const Set<String> _phoneHiddenIds = {'customize', 'new-chat'};

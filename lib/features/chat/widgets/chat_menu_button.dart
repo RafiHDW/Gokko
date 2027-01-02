@@ -21,6 +21,7 @@ enum ChatMenuAction {
   preset(Icons.description_outlined, 'chat_menu_preset'),
   lorebooks(Icons.library_books_outlined, 'label_lorebooks'),
   personas(Icons.manage_accounts_outlined, 'menu_personas'),
+  pictures(Icons.brush_outlined, 'images_title'),
   customize(Icons.palette_outlined, 'chat_customize_title');
 
   const ChatMenuAction(this.icon, this.labelKey);
@@ -29,13 +30,13 @@ enum ChatMenuAction {
   final String labelKey;
 }
 
-/// Another chat, then what answers and as whom, what it knows, and how to look
-/// at it.
+/// Another chat, then what answers and as whom, what it knows, and how it looks
+/// and what was sent.
 const _groups = [
   [ChatMenuAction.newChat],
   [ChatMenuAction.api, ChatMenuAction.preset, ChatMenuAction.personas],
   [ChatMenuAction.lorebooks, ChatMenuAction.memory],
-  [ChatMenuAction.customize, ChatMenuAction.inspector],
+  [ChatMenuAction.pictures, ChatMenuAction.customize, ChatMenuAction.inspector],
 ];
 
 typedef _PluginItem = ({PluginActionKind kind, PluginActionEntry entry});
@@ -139,6 +140,7 @@ class ChatMenuButton extends ConsumerWidget {
       ),
       ChatMenuAction.lorebooks => tool('lorebooks'),
       ChatMenuAction.personas => tool('personas'),
+      ChatMenuAction.pictures => tool('images'),
       ChatMenuAction.customize => openChatCustomize(context),
     };
   }
