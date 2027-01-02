@@ -290,10 +290,10 @@
   .lore .bubble { top: 2%; max-width: 215px; }
   .lore .said { left: 3%; top: 22%; }
 
-  /* The chat list, the chat and the edge of the tools; the menu is cut off. */
+  /* The chat list and the chat; the menu on the left is cut off. */
   .desk { min-height: 500px; }
   .desk .caption { max-width: calc(100% - 28px); }
-  .desk .screen { left: auto; right: -118px; top: 20px; width: 640px; }
+  .desk .screen { left: min(-93px, -18.4%); top: 20px; width: max(600px, 119%); }
 
   .plugins { height: 530px; }
   .plugins .figure { bottom: 70px; width: 96%; }
