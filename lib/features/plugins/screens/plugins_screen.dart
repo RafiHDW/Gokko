@@ -6,14 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/import/import_file.dart';
+import '../../../shared/shell/desktop/desktop_layout_provider.dart';
+import '../../../shared/shell/desktop/workspace/close_page.dart';
 import '../../../shared/shell/desktop/workspace/docked_pages_provider.dart';
-import '../../../shared/shell/shell_header_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_error_block.dart';
-import '../../../shared/widgets/glaze_scaffold.dart';
-import '../../../shared/widgets/content_width.dart';
+import '../../../shared/widgets/glaze_fab.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -46,56 +46,42 @@ Future<void> openPluginsScreen(BuildContext context) async {
   ).push(MaterialPageRoute<void>(builder: (_) => const PluginsScreen()));
 }
 
-/// Installed plugins: import a package, switch each on or off,
-/// open its details and settings.
+/// Installed plugins: import a package, switch each on or off, open its details
+/// and settings. A page of its own, or a sheet from the chat's Tools drawer.
 class PluginsScreen extends ConsumerWidget {
-  const PluginsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final topPad = DetachedShellHost.of(context)
-        ? 0.0
-        : MediaQuery.of(context).padding.top + 74.0;
-    final bottomPad = MediaQuery.of(context).padding.bottom + 20.0;
-    return GlazeScaffold(
-      title: 'plugins_title'.tr(),
-      extendBodyBehindHeader: true,
-      maxBodyWidth: kContentMaxWidth,
-      onBack: () => Navigator.of(context).pop(),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.add_rounded),
-          tooltip: 'plugins_add'.tr(),
-          onPressed: () => showAddPluginSheet(context, ref),
-        ),
-      ],
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(0, topPad + 8, 0, bottomPad),
-        children: pluginListGroups(context, ref),
-      ),
-    );
-  }
-}
-
-/// The plugin list as a sheet, opened from the chat's Tools drawer.
-class PluginsSheet extends ConsumerWidget {
-  const PluginsSheet({super.key, this.startExpanded = false});
+  const PluginsScreen({super.key, this.startExpanded = true});
 
   final bool startExpanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final desktop = isDesktopLayout(context);
+    // Without any plugin the page itself is how to get one.
+    final add = ref.watch(
+      pluginLibraryProvider.select((x) => x.value?.isNotEmpty ?? false),
+    );
     return SheetView(
       title: 'plugins_title'.tr(),
       startExpanded: startExpanded,
-      showRouteBackground: false,
+      // A sheet is dragged down or tapped away.
+      showBack: startExpanded,
+      onBack: () => closeSheet(context),
       actions: [
-        SheetViewAction(
-          icon: const Icon(Icons.add_rounded),
-          tooltip: 'plugins_add'.tr(),
-          onPressed: () => showAddPluginSheet(context, ref),
-        ),
+        if (add && desktop)
+          SheetViewAction(
+            icon: const Icon(Icons.add_rounded),
+            label: 'btn_add'.tr(),
+            tooltip: 'plugins_add'.tr(),
+            onPressed: () => showAddPluginSheet(context, ref),
+          ),
       ],
+      floatingActionButton: add && !desktop
+          ? GlazeFab(
+              label: 'btn_add'.tr(),
+              tooltip: 'plugins_add'.tr(),
+              onTap: () => showAddPluginSheet(context, ref),
+            )
+          : null,
       // The header inset SheetView reports lives inside its own subtree, so
       // the padding is read from a context below it.
       body: Builder(
@@ -104,7 +90,7 @@ class PluginsSheet extends ConsumerWidget {
             0,
             MediaQuery.paddingOf(context).top + 12,
             0,
-            MediaQuery.paddingOf(context).bottom + 24,
+            MediaQuery.paddingOf(context).bottom + (desktop ? 24 : 96),
           ),
           children: pluginListGroups(context, ref),
         ),

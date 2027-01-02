@@ -131,7 +131,7 @@ class ChatHeaderSearch extends ConsumerWidget {
 
     // The cross is part of the field's box, at its right edge — where the
     // search icon was.
-    return DecoratedBox(
+    final box = DecoratedBox(
       decoration: BoxDecoration(
         color: context.cs.onSurface.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(8),
@@ -151,6 +151,8 @@ class ChatHeaderSearch extends ConsumerWidget {
         ],
       ),
     );
+    // The desktop header is taller than a field should be.
+    return inTitleBar ? Center(child: SizedBox(height: 40, child: box)) : box;
   }
 }
 

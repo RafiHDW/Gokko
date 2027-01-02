@@ -740,7 +740,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
 
     final fab = isEntries && !selecting && !desktop
         ? GlazeFab(
-            label: 'lorebook_new_entry'.tr(),
+            label: 'btn_add'.tr(),
             tooltip: 'lorebook_new_entry'.tr(),
             onTap: _addEntryMenu,
           )

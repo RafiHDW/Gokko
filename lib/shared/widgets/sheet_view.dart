@@ -21,7 +21,7 @@ import 'glass_surface.dart';
 import 'glaze_background.dart';
 import 'glaze_scaffold.dart';
 import 'glaze_sheet.dart';
-import 'header_title.dart';
+import 'header_action_pill.dart';
 import 'top_edge_blur.dart';
 
 /// Corner radius of a modal sheet's top edge, kept constant at every height so
@@ -1650,7 +1650,14 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (label case final label?) return _buildLabelled(context, label);
+    if (label case final label?) {
+      return HeaderActionPill(
+        icon: child,
+        label: label,
+        tooltip: tooltip,
+        onTap: onPressed,
+      );
+    }
     final fg = foregroundColor ?? context.cs.onSurface;
     final minSize = DesktopScope.isDesktopOf(context) ? 40.0 : 44.0;
     final button = Material(
@@ -1692,67 +1699,6 @@ class _HeaderIconButton extends StatelessWidget {
         child: button,
       ),
     );
-  }
-
-  Widget _buildLabelled(BuildContext context, String label) {
-    final fg = context.surfaces.ctaPrimaryFg;
-    final iconOnly = HeaderTitleSize.tightOf(context);
-    // A finger needs more than the pill is tall.
-    final reach = DesktopScope.isDesktopOf(context) ? 0.0 : 5.0;
-    final button = Semantics(
-      button: true,
-      label: iconOnly ? label : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: onPressed,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 4, vertical: reach),
-          child: GlassSurface(
-            borderRadius: BorderRadius.circular(kGlazePillRadius),
-            style: GlassSurfaceStyle.primaryPill,
-            onTap: onPressed,
-            child: SizedBox(
-              height: 34,
-              child: Padding(
-                padding: iconOnly
-                    ? const EdgeInsets.symmetric(horizontal: 8)
-                    : const EdgeInsetsDirectional.only(start: 10, end: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconTheme(
-                      data: IconThemeData(color: fg, size: 18),
-                      child: child,
-                    ),
-                    if (!iconOnly) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: fg,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    final tooltip = this.tooltip ?? label;
-    return tooltip == label && !iconOnly
-        ? button
-        : Tooltip(
-            message: tooltip,
-            excludeFromSemantics: iconOnly,
-            child: button,
-          );
   }
 }
 

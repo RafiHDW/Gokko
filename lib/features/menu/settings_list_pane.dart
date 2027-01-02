@@ -40,8 +40,9 @@ class SettingsListPane extends ConsumerWidget {
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 12,
-                  color: context.cs.onSurfaceVariant,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: context.cs.primary,
                 ),
               ),
             ),

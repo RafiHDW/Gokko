@@ -127,11 +127,14 @@ class SessionPickerPanel extends ConsumerWidget {
       title: 'history_title'.tr(),
       showRouteBackground: false,
       actions: [
-        SheetViewAction(
-          icon: const Icon(Icons.add, size: 20),
-          tooltip: 'action_new_session'.tr(),
-          onPressed: () => _showCreateMenu(context, onPicked: pick),
-        ),
+        // An empty list has its own button in the middle.
+        if (ref.watch(characterSessionInfosProvider(charId)).isNotEmpty)
+          SheetViewAction(
+            icon: const Icon(Icons.add_rounded),
+            label: 'btn_add'.tr(),
+            tooltip: 'action_new_session'.tr(),
+            onPressed: () => _showCreateMenu(context, onPicked: pick),
+          ),
       ],
       body: ListView(
         children: [SessionPickerList(charId: charId, onPicked: pick)],

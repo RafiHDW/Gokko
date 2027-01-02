@@ -14,7 +14,7 @@ import '../../shared/shell/phone_landscape.dart';
 import '../../shared/shell/scroll_to_top.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/theme/app_colors.dart';
-import '../../shared/widgets/glaze_action_button.dart';
+import '../../shared/widgets/header_action_pill.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../catalog/third_party_providers_provider.dart';
 import '../duplicates/duplicates_note.dart';
@@ -245,14 +245,10 @@ class _CharacterListScreenState extends ConsumerState<CharacterListScreen>
           icon: const Icon(Icons.more_vert_rounded),
         ),
         if (isDesktopLayout(context))
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8),
-            child: GlazeActionButton(
-              icon: Icons.add_rounded,
-              label: 'btn_add'.tr(),
-              tone: GlazeActionTone.primary,
-              onTap: _addCharacter,
-            ),
+          HeaderActionPill(
+            icon: const Icon(Icons.add_rounded),
+            label: 'btn_add'.tr(),
+            onTap: _addCharacter,
           ),
       ],
     );

@@ -494,66 +494,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
     _keyboard.handleKeyboardFrame(keyboardHeight);
 
-    // Built before the scaffold, not inside its argument list: the data branch
-    // below is what sets `_everBuiltBody`, and `showBackground` reads it. Read
-    // in argument order, the flag was a build late — the first build after the
-    // body appeared still asked for the background wrapper and the next one
-    // dropped it, so every chat open restructured the scaffold under the chat
-    // body while the WebView was still wiring itself up.
-    final presetName = ref.watch(
-      effectivePresetForChatProvider((
-        charId: charId,
-        sessionId: session?.id,
-      )).select((value) => value?.name),
-    );
-    final activeApi = ref.watch(
-      activeApiConfigProvider.select(
-        (api) => (name: api?.name, model: api?.model),
-      ),
-    );
-    final activePresetName = presetName?.isNotEmpty == true
-        ? presetName!
-        : 'tab_presets'.tr();
-    final activeModelName = activeApi.model?.isNotEmpty == true
-        ? activeApi.model!
-        : activeApi.name?.isNotEmpty == true
-        ? activeApi.name!
-        : 'chat_menu_api'.tr();
-
     final flatChrome = preset.usesSolidSurfaces;
     final flatHeader = !externalHeader && flatChrome;
     final menu = ChatMenuButton(
       charId: charId,
       sessionId: session?.id,
-      flat: flatHeader,
+      flat: flatHeader || externalHeader,
     );
-    final icons = [
-      if (externalHeader) ...[
-        ChatHeaderIconButton(
-          icon: Icons.description_outlined,
-          tooltip: '${'tab_presets'.tr()}: $activePresetName',
-          onTap: () => unawaited(
-            showChatPresetSwitcher(
-              context,
-              ref,
-              charId: charId,
-              sessionId: session?.id,
-            ),
-          ),
-        ),
-        ChatHeaderIconButton(
-          icon: Icons.cloud_outlined,
-          tooltip: '${'chat_menu_api'.tr()}: $activeModelName',
-          onTap: () =>
-              unawaited(showChatModelPicker(context, ref, charId: charId)),
-        ),
-      ],
-      menu,
-    ];
     // The tools beside the chat hold all of this.
-    final actions = externalHeader && desktop
-        ? [ChatHeaderTools(children: icons)]
-        : icons;
+    final actions = [
+      externalHeader && desktop ? ChatHeaderTools(child: menu) : menu,
+    ];
     final headerTitle = character == null
         ? Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)
         : ChatHeaderSearch(
@@ -561,12 +512,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             charId: charId,
             mobile: !desktop,
             inTitleBar: externalHeader,
-            flat: flatHeader,
+            flat: flatHeader || externalHeader,
             headerBuilder: (toggle) => ChatHeader(
               character: character,
               sessionName: sessionName,
               compact: externalHeader,
-              expand: flatHeader,
+              expand: flatHeader || externalHeader,
               trailing: toggle,
               onTapInfo: () => unawaited(_showCharacterCard(charId)),
               onTapAvatar: avatarPath != null && avatarPath.isNotEmpty
@@ -594,6 +545,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ],
     );
 
+    // Built before the scaffold, not inside its argument list: the data branch
+    // below is what sets `_everBuiltBody`, and `showBackground` reads it. Read
+    // in argument order, the flag was a build late — the first build after the
+    // body appeared still asked for the background wrapper and the next one
+    // dropped it, so every chat open restructured the scaffold under the chat
+    // body while the WebView was still wiring itself up.
     final body = chatStateAsync.when(
       loading: () =>
           withoutMessages(const Center(child: DelayedGlazeSpinner())),
