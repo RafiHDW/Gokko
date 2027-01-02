@@ -164,6 +164,7 @@ class _CatalogCreatorScreenState extends ConsumerState<CatalogCreatorScreen> {
       isScrollControlled: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
+      windowFills: true,
       builder: (_) =>
           CatalogDetailLauncher(item: item, provider: widget.feed.provider),
     );

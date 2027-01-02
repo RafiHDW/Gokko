@@ -54,9 +54,17 @@ void main() {
       final backdropEnd = source.indexOf('child:', backdropStart);
       final backdrop = source.substring(backdropStart, backdropEnd);
 
+      // Where the color depends on the place it has a helper of its own.
+      final scrim = backdrop.contains('_headerScrimColor(context)')
+          ? source.substring(
+              source.indexOf('Color _headerScrimColor('),
+              source.indexOf('static Widget _headerBackdrop('),
+            )
+          : backdrop;
+
       expect(backdropStart, isNonNegative);
-      expect(backdrop, contains('alpha: 0.88'));
-      expect(backdrop, isNot(contains('alpha: 0.4')));
+      expect(scrim, contains('alpha: 0.88'));
+      expect(scrim, isNot(contains('alpha: 0.4')));
     }
   });
 

@@ -11,10 +11,15 @@ import 'package:flutter/material.dart';
 /// is laid out once and scales in solid as one picture. Picking a row removes
 /// it immediately so it never overlaps the destination route; cancelling plays
 /// a short fade-out.
+///
+/// The menu ends where the anchor ends, under it, or above it when there is no
+/// room below. With [fromStart] it starts where the anchor starts: a menu at
+/// the pointer, whose anchor is a point.
 Future<T?> showGlazePopupMenu<T>({
   required BuildContext context,
   required Rect anchor,
   required List<PopupMenuEntry<T>> items,
+  bool fromStart = false,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final route = _GlazePopupMenuRoute<T>(
@@ -23,8 +28,24 @@ Future<T?> showGlazePopupMenu<T>({
     barrierLabel: MaterialLocalizations.of(context).menuDismissLabel,
     themes: InheritedTheme.capture(from: context, to: navigator.context),
     animate: !MediaQuery.disableAnimationsOf(context),
+    fromStart: fromStart,
   );
   return navigator.push(route);
+}
+
+/// Runs [action] for a row of an open menu, then closes the menu if it is
+/// still there.
+///
+/// The items of a `GlazeBottomSheet` close their sheet themselves, often with a
+/// result. This menu stands in for that sheet on the same navigator, so such an
+/// item closes the menu and its result reaches the caller. Closing it first
+/// would leave the item's own pop to close whatever is underneath.
+void runFromGlazePopupMenu(BuildContext context, VoidCallback action) {
+  final route = ModalRoute.of(context);
+  final navigator = Navigator.of(context);
+  if (route is _GlazePopupMenuRoute) route._dropAtOnce();
+  action();
+  if (route != null && route.isActive) navigator.removeRoute(route);
 }
 
 class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
@@ -34,13 +55,22 @@ class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
     required this.barrierLabel,
     required this.themes,
     required this.animate,
+    required this.fromStart,
   });
 
   final Rect anchor;
   final List<PopupMenuEntry<T>> items;
   final CapturedThemes themes;
   final bool animate;
+  final bool fromStart;
   bool _picked = false;
+
+  /// An action was picked: the menu must not linger or clip under the page or
+  /// sheet that comes in.
+  void _dropAtOnce() {
+    _picked = true;
+    controller?.reverseDuration = Duration.zero;
+  }
 
   @override
   final String barrierLabel;
@@ -62,12 +92,9 @@ class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
   @override
   bool didPop(T? result) {
     if (result != null) {
-      // Drop the menu immediately when an action is picked so it cannot
-      // linger or clip under the incoming page or sheet.
-      _picked = true;
-      controller?.reverseDuration = Duration.zero;
-      controller?.value = 0;
+      _dropAtOnce();
     }
+    if (_picked) controller?.value = 0;
     return super.didPop(result);
   }
 
@@ -78,17 +105,34 @@ class _GlazePopupMenuRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     return CustomSingleChildLayout(
-      delegate: _MenuPosition(anchor, MediaQuery.paddingOf(context)),
-      child: themes.wrap(_Menu<T>(animation: animation, items: items)),
+      delegate: _MenuPosition(
+        anchor,
+        MediaQuery.paddingOf(context),
+        fromStart: fromStart,
+      ),
+      child: themes.wrap(
+        _Menu<T>(
+          animation: animation,
+          items: items,
+          origin: fromStart ? Alignment.topLeft : Alignment.topRight,
+        ),
+      ),
     );
   }
 }
 
 class _Menu<T> extends StatefulWidget {
-  const _Menu({required this.animation, required this.items});
+  const _Menu({
+    required this.animation,
+    required this.items,
+    required this.origin,
+  });
 
   final Animation<double> animation;
   final List<PopupMenuEntry<T>> items;
+
+  /// The corner the menu grows from.
+  final Alignment origin;
 
   @override
   State<_Menu<T>> createState() => _MenuState<T>();
@@ -132,7 +176,7 @@ class _MenuState<T> extends State<_Menu<T>> {
       opacity: _isClosing ? _motion : kAlwaysCompleteAnimation,
       child: ScaleTransition(
         scale: _scale,
-        alignment: Alignment.topRight,
+        alignment: widget.origin,
         child: RepaintBoundary(
           child: Semantics(
             scopesRoute: true,
@@ -167,12 +211,14 @@ class _MenuState<T> extends State<_Menu<T>> {
   }
 }
 
-/// Under the anchor, right edges together, and inside the screen.
+/// Under the anchor, or above it where that has more room, right edges together
+/// (left ones with [fromStart]), and inside the screen.
 class _MenuPosition extends SingleChildLayoutDelegate {
-  const _MenuPosition(this.anchor, this.padding);
+  const _MenuPosition(this.anchor, this.padding, {required this.fromStart});
 
   final Rect anchor;
   final EdgeInsets padding;
+  final bool fromStart;
 
   static const _margin = 8.0;
   static const _gap = 4.0;
@@ -199,19 +245,27 @@ class _MenuPosition extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size child) {
     final left = padding.left + _margin;
     final top = padding.top + _margin;
+    final end = size.width - padding.right - _margin - child.width;
+    final lowest = size.height - padding.bottom - _margin - child.height;
+    final above = anchor.top - _gap - child.height;
+    final below = anchor.bottom + _gap;
+    // At the pointer, past the edge, the menu opens to the other side of it.
+    final x = !fromStart
+        ? anchor.right - child.width
+        : anchor.left > end
+        ? anchor.left - child.width
+        : anchor.left;
     return Offset(
-      (anchor.right - child.width).clamp(
-        left,
-        math.max(left, size.width - padding.right - _margin - child.width),
-      ),
-      (anchor.bottom + _gap).clamp(
-        top,
-        math.max(top, size.height - padding.bottom - _margin - child.height),
-      ),
+      x.clamp(left, math.max(left, end)),
+      below > lowest && above >= top
+          ? above
+          : below.clamp(top, math.max(top, lowest)),
     );
   }
 
   @override
   bool shouldRelayout(_MenuPosition old) =>
-      old.anchor != anchor || old.padding != padding;
+      old.anchor != anchor ||
+      old.padding != padding ||
+      old.fromStart != fromStart;
 }

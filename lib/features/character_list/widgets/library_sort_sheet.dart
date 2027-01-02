@@ -21,12 +21,14 @@ void showLibrarySortSheet(
   GlazeBottomSheet.show<void>(
     context,
     title: 'library_sort_filter'.tr(),
-    child: _LibrarySortSheet(
-      initial: view,
-      onChanged: onChanged,
-      showFavoritesFilter: showFavoritesFilter,
-      hideFoldered: hideFoldered,
-      onHideFolderedChanged: onHideFolderedChanged,
+    child: QuietMenuGroups(
+      child: _LibrarySortSheet(
+        initial: view,
+        onChanged: onChanged,
+        showFavoritesFilter: showFavoritesFilter,
+        hideFoldered: hideFoldered,
+        onHideFolderedChanged: onHideFolderedChanged,
+      ),
     ),
   );
 }

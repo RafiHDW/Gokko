@@ -36,6 +36,35 @@ void showPresetOptions(
     action();
   }
 
+  final rare = [
+    BottomSheetItem(
+      icon: Icons.drive_file_rename_outline,
+      label: 'action_rename'.tr(),
+      onTap: () => run(onRename),
+    ),
+    BottomSheetItem(
+      icon: Icons.person_outline,
+      label: 'action_set_author'.tr(),
+      onTap: () => run(onSetAuthor),
+    ),
+    BottomSheetItem(
+      icon: Icons.image_outlined,
+      label: 'change_image'.tr(),
+      onTap: () => run(onPickImage),
+    ),
+    if (hasImage)
+      BottomSheetItem(
+        icon: Icons.hide_image_outlined,
+        label: 'action_remove_image'.tr(),
+        onTap: () => run(onRemoveImage),
+      ),
+    BottomSheetItem(
+      icon: Icons.copy_outlined,
+      label: 'action_clone_block'.tr(),
+      onTap: () => run(onClone),
+    ),
+  ];
+
   GlazeBottomSheet.show<void>(
     context,
     title: 'preset_options'.tr(),
@@ -58,32 +87,8 @@ void showPresetOptions(
           label: 'action_select'.tr(),
           onTap: () => run(onSelect),
         ),
-      BottomSheetItem(
-        icon: Icons.drive_file_rename_outline,
-        label: 'action_rename'.tr(),
-        onTap: () => run(onRename),
-      ),
-      BottomSheetItem(
-        icon: Icons.person_outline,
-        label: 'action_set_author'.tr(),
-        onTap: () => run(onSetAuthor),
-      ),
-      BottomSheetItem(
-        icon: Icons.image_outlined,
-        label: 'change_image'.tr(),
-        onTap: () => run(onPickImage),
-      ),
-      if (hasImage)
-        BottomSheetItem(
-          icon: Icons.hide_image_outlined,
-          label: 'action_remove_image'.tr(),
-          onTap: () => run(onRemoveImage),
-        ),
-      BottomSheetItem(
-        icon: Icons.copy_outlined,
-        label: 'action_clone_block'.tr(),
-        onTap: () => run(onClone),
-      ),
+      // A list's row has more actions than a menu should show at once.
+      if (onEdit == null) ...rare,
       if (onAddToFolder != null)
         BottomSheetItem(
           icon: Icons.create_new_folder_outlined,
@@ -95,6 +100,8 @@ void showPresetOptions(
         label: 'action_export_st'.tr(),
         onTap: () => run(onExport),
       ),
+      if (onEdit != null)
+        moreActionsItem(context, title: 'preset_options'.tr(), items: rare),
       if (canDelete)
         BottomSheetItem(
           icon: Icons.delete_outlined,

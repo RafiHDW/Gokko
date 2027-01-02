@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../chat_provider.dart';
@@ -116,6 +117,9 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
   Widget build(BuildContext context) {
     final session = ref.watch(chatProvider(widget.charId)).value?.session;
     final tab = _tab;
+    final desktop = isDesktopLayout(context);
+    final books = tab == MemoryTab.books ? _booksActions : null;
+    final canAdd = books != null && !books.selecting && !books.empty;
 
     return SheetView(
       title: 'memory_sheet_title'.tr(),
@@ -127,6 +131,12 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
         onChanged: _select,
       ),
       actions: [
+        if (books != null && !books.searching && !books.empty)
+          SheetViewAction(
+            icon: const Icon(Icons.search_rounded),
+            tooltip: 'memory_books_search_open'.tr(),
+            onPressed: books.openSearch,
+          ),
         if (tab != null && session != null)
           SheetViewAction(
             icon: const Icon(Icons.tune_rounded),
@@ -140,12 +150,21 @@ class _MemorySheetState extends ConsumerState<MemorySheet> {
               ),
             ),
           ),
+        if (canAdd && desktop)
+          SheetViewAction(
+            icon: const Icon(Icons.add_rounded),
+            label: 'memory_add'.tr(),
+            onPressed: () => showAddMemories(
+              context,
+              onScanChat: books.scanChat,
+              onAddEntry: books.addEntry,
+            ),
+          ),
       ],
-      floatingActionButton:
-          tab == MemoryTab.books && _booksActions?.selecting == false
+      floatingActionButton: canAdd && !desktop
           ? MemoryBooksActionsFab(
-              onScanChat: _booksActions!.scanChat,
-              onAddEntry: _booksActions!.addEntry,
+              onScanChat: books.scanChat,
+              onAddEntry: books.addEntry,
             )
           : null,
       body: session == null || tab == null || !_routeSettled

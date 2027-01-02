@@ -21,6 +21,7 @@ import 'glass_surface.dart';
 import 'glaze_background.dart';
 import 'glaze_scaffold.dart';
 import 'glaze_sheet.dart';
+import 'header_title.dart';
 import 'top_edge_blur.dart';
 
 /// Corner radius of a modal sheet's top edge, kept constant at every height so
@@ -37,12 +38,17 @@ class SheetViewAction {
   /// a desktop header, the counterpart of a phone's floating button.
   final String? label;
 
+  /// For a page in an accent of its own: the header is drawn outside that page,
+  /// and a labelled action takes its colours from here.
+  final ThemeData? theme;
+
   const SheetViewAction({
     required this.icon,
     required this.onPressed,
     this.tooltip,
     this.color,
     this.label,
+    this.theme,
   });
 }
 
@@ -629,6 +635,7 @@ class _SheetViewState extends ConsumerState<SheetView>
       final icon = action.icon;
       buffer.write(
         '|${action.tooltip}|${action.label}|${action.color?.toARGB32()}'
+        '|${identityHashCode(action.theme)}'
         '|${icon is Icon ? icon.icon?.codePoint : icon.runtimeType}',
       );
     }
@@ -795,10 +802,13 @@ class _SheetViewState extends ConsumerState<SheetView>
           widget.actions.isNotEmpty);
 
   /// Colour of the scrim the body fades under the pinned header. In a window
-  /// it is the glass's own, so the strip reads as part of the window rather
-  /// than as a band of the app surface across it.
-  Color _headerScrimColor(BuildContext context) =>
-      _inWindow ? context.cs.surfaceContainerHighest : glazeSheetFill(context);
+  /// it is the window's own, and on a desktop page the page's, so the strip
+  /// never reads as a band across it.
+  Color _headerScrimColor(BuildContext context) {
+    if (!_inWindow) return glazeSheetFill(context).withValues(alpha: 0.88);
+    if (PaneContent.hosts(context)) return context.surfaces.canvas;
+    return context.cs.surfaceContainerHighest.withValues(alpha: 0.88);
+  }
 
   static Widget _headerBackdrop(
     BuildContext context, {
@@ -920,7 +930,7 @@ class _SheetViewState extends ConsumerState<SheetView>
                     // title row in its own title bar, leaving this sheet with no
                     // header to back — so it must not paint the scrim band.
                     tintColor: _hasHeader && !opaqueHeader
-                        ? _headerScrimColor(context).withValues(alpha: 0.88)
+                        ? _headerScrimColor(context)
                         : null,
                     child: MediaQuery(
                       data: mediaQuery.copyWith(padding: newPadding),
@@ -1331,7 +1341,7 @@ class _SheetViewState extends ConsumerState<SheetView>
       height: _hasHeader ? _headerH + 8 : 0,
       sigma: 24,
       tintColor: widget.enableHeaderBlur && _hasHeader
-          ? _headerScrimColor(context).withValues(alpha: 0.88)
+          ? _headerScrimColor(context)
           : null,
       child: _buildScrollConfig(context, bottomInset, isKeyboardOpen),
     );
@@ -1608,7 +1618,7 @@ class _ChromeHeaderAction extends StatelessWidget {
     final actions = owner.widget.actions;
     if (index >= actions.length) return const SizedBox.shrink();
     final action = actions[index];
-    return _HeaderIconButton(
+    final button = _HeaderIconButton(
       tooltip: action.tooltip,
       label: action.label,
       onPressed: () {
@@ -1618,6 +1628,8 @@ class _ChromeHeaderAction extends StatelessWidget {
       foregroundColor: action.color,
       child: action.icon,
     );
+    final theme = action.theme;
+    return theme == null ? button : Theme(data: theme, child: button);
   }
 }
 
@@ -1684,8 +1696,10 @@ class _HeaderIconButton extends StatelessWidget {
 
   Widget _buildLabelled(BuildContext context, String label) {
     final fg = context.surfaces.ctaPrimaryFg;
+    final iconOnly = HeaderTitleSize.tightOf(context);
     final button = Semantics(
       button: true,
+      label: iconOnly ? label : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: GlassSurface(
@@ -1695,7 +1709,9 @@ class _HeaderIconButton extends StatelessWidget {
           child: SizedBox(
             height: 34,
             child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 10, end: 14),
+              padding: iconOnly
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : const EdgeInsetsDirectional.only(start: 10, end: 14),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1703,16 +1719,18 @@ class _HeaderIconButton extends StatelessWidget {
                     data: IconThemeData(color: fg, size: 18),
                     child: child,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                  if (!iconOnly) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1720,10 +1738,14 @@ class _HeaderIconButton extends StatelessWidget {
         ),
       ),
     );
-    final tooltip = this.tooltip;
-    return tooltip == null || tooltip == label
+    final tooltip = this.tooltip ?? label;
+    return tooltip == label && !iconOnly
         ? button
-        : Tooltip(message: tooltip, child: button);
+        : Tooltip(
+            message: tooltip,
+            excludeFromSemantics: iconOnly,
+            child: button,
+          );
   }
 }
 

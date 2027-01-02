@@ -97,7 +97,7 @@ class PresetFolderCard extends StatelessWidget {
                 onTap: onMenu,
                 borderRadius: BorderRadius.circular(8),
                 child: Icon(
-                  Icons.more_vert,
+                  Icons.more_vert_rounded,
                   size: 18,
                   color: context.cs.onSurfaceVariant,
                 ),

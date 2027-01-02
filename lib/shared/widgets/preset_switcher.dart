@@ -246,13 +246,9 @@ class PresetSwitcherList extends ConsumerWidget {
         // One overflow button, never a row of loose icons: a preset's
         // actions are all one tap away and none of them is a mis-tap's
         // reach from selecting the preset.
-        trailing: entry.menu.isEmpty
+        onMenu: entry.menu.isEmpty
             ? null
-            : GlazeListMenuButton(
-                tooltip: entry.label,
-                onTap: () =>
-                    PresetSwitcher._showMenu(context, entry.label, entry.menu),
-              ),
+            : () => PresetSwitcher._showMenu(context, entry.label, entry.menu),
       );
     }
 

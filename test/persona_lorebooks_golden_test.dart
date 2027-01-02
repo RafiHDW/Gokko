@@ -112,7 +112,8 @@ void main() {
           );
         }
 
-        await library.tap(find.byTooltip('Edit').last);
+        await library.tap(find.byIcon(Icons.more_vert_rounded).last);
+        await library.tap(find.text('Edit'));
         final choose = find.byKey(const Key('persona_lorebooks_choose'));
         await tester.ensureVisible(choose);
         await shoot('editor');

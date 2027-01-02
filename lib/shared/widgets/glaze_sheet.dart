@@ -102,7 +102,8 @@ class GlazeSheetCloseGuard {
 /// The window's height is fixed unless [windowContentSized] is set, in which
 /// case it hugs its content up to the height cap. [windowSize] is the size it
 /// opens at, for content that wants more room than the default sheet width (a
-/// grid, say). Still capped by the screen.
+/// grid, say). Still capped by the screen. With [windowFills] the page takes
+/// all the room it has, for content with a wide layout of its own.
 Future<T?> showGlazeSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -122,6 +123,7 @@ Future<T?> showGlazeSheet<T>({
   Size? windowSize,
   bool windowDialog = false,
   bool windowWholeArea = false,
+  bool windowFills = false,
 }) {
   if (isDesktopLayout(context)) {
     final container = ProviderScope.containerOf(context, listen: false);
@@ -134,7 +136,9 @@ Future<T?> showGlazeSheet<T>({
         title: windowTitle,
         actions: windowActions,
         // Content that asks for a size of its own lays itself out.
-        maxWidth: windowSize == null ? kDockedPageMaxWidth : double.infinity,
+        maxWidth: windowSize == null && !windowFills
+            ? kDockedPageMaxWidth
+            : double.infinity,
         wholeArea: windowWholeArea,
         dismissible: isDismissible,
       );

@@ -11,11 +11,15 @@ import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/theme/surface_colors.dart';
+import '../../shared/theme/ui_scale.dart';
 import '../../shared/utils/external_link.dart';
 import '../../shared/utils/variant_label.dart';
+import '../../shared/widgets/content_width.dart';
 import '../../shared/widgets/glaze_fab.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
+import '../../shared/widgets/group_columns.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../catalog/catalog_models.dart';
 import '../catalog/services/janitor_public_lorebook.dart';
@@ -45,8 +49,10 @@ import 'widgets/library_message.dart';
 /// A character's profile: who they are, their images and their chats.
 ///
 /// Opened as a sheet (see `showCharacterDetailSheet`) that closes with the
-/// location to go to next, if any. The catalog shows the same profile for a
-/// character that is not in the library yet, through the `preview` fields.
+/// location to go to next, if any. In a wide desktop window it stands in two
+/// columns: who they are on the left, images and chats on the right. The
+/// catalog shows the same profile for a character that is not in the library
+/// yet, through the `preview` fields.
 class CharacterDetailScreen extends ConsumerStatefulWidget {
   final String charId;
 
@@ -286,6 +292,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
     final inWindow = GlazeSheetWindowScope.of(context);
 
     return SheetView(
+      maxBodyWidth: inWindow ? double.infinity : kContentMaxWidth,
       title: inWindow && character != null
           ? characterDisplayName(character)
           : null,
@@ -302,6 +309,9 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             tooltip: MaterialLocalizations.of(context).showMenuTooltip,
             onPressed: menu,
           ),
+        // On a phone it floats instead.
+        if (inWindow && character != null)
+          widget.isPreview ? _importAction() : _chatAction(),
       ],
       // The art runs to the top edge, under the handle.
       enableHeaderBlur: false,
@@ -323,7 +333,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             ),
         ],
       ),
-      floatingActionButton: character == null
+      floatingActionButton: character == null || inWindow
           ? null
           : widget.isPreview
           ? _ImportFab(
@@ -332,6 +342,31 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
               onTap: _import,
             )
           : _ChatFab(charId: widget.charId, onTap: _resumeChat),
+    );
+  }
+
+  SheetViewAction _chatAction() => SheetViewAction(
+    icon: const Icon(Icons.play_arrow_rounded),
+    label: _chatLabel(ref, widget.charId),
+    theme: Theme.of(context),
+    onPressed: _resumeChat,
+  );
+
+  SheetViewAction _importAction() {
+    final importing = widget.importing;
+    final step = importing ? janitorPhaseLabel(widget.importPhase) : '';
+    return SheetViewAction(
+      icon: importing
+          ? GlazeSpinner(
+              size: 16,
+              glow: false,
+              color: context.surfaces.ctaPrimaryFg,
+            )
+          : const Icon(Icons.download_rounded),
+      label: !importing
+          ? 'catalog_import'.tr()
+          : ['catalog_import_busy'.tr(), if (step.isNotEmpty) step].join(' · '),
+      onPressed: () => unawaited(_import()),
     );
   }
 
@@ -351,33 +386,51 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: SingleChildScrollView(
           controller: _scroll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeader(
-                character,
-                topInset: inWindow
-                    ? 8
-                    : MediaQuery.paddingOf(context).top + DetailTopBar.height,
-              ),
-              if (!widget.isPreview) _buildActions(character),
-              ..._buildAbout(character),
-              ...widget.isPreview
-                  ? _buildPreviewSections(character)
-                  : _buildLibrarySections(character),
-              // Clear of the button over the end of the list.
-              SizedBox(height: 96 + padding.bottom),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = inWindow && box.maxWidth >= kTwoColumnWidth;
+              final who = [
+                _buildHeader(
+                  character,
+                  wide: wide,
+                  topInset: inWindow
+                      ? 8
+                      : MediaQuery.paddingOf(context).top + DetailTopBar.height,
+                ),
+                if (!widget.isPreview) _buildActions(character),
+                ..._buildAbout(character, wide: wide),
+              ];
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GroupColumns(
+                    firstColumn: who.length,
+                    children: [
+                      ...who,
+                      ...widget.isPreview
+                          ? _buildPreviewSections(character)
+                          : _buildLibrarySections(character),
+                    ],
+                  ),
+                  // Clear of the button over the end of the list.
+                  SizedBox(height: (inWindow ? 24 : 96) + padding.bottom),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader(Character character, {required double topInset}) {
+  Widget _buildHeader(
+    Character character, {
+    required double topInset,
+    required bool wide,
+  }) {
     final authorUrl = widget.previewAuthorUrl;
     final stats = variantGroupStatsOf(ref, characterGroupId(character));
-    return DetailHeader(
+    final header = DetailHeader(
       character: character,
       topInset: topInset,
       avatarUrl: widget.previewAvatarUrl,
@@ -392,6 +445,19 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
       chatCount: widget.isPreview || !ref.watch(_historyReady)
           ? null
           : ref.watch(characterSessionInfosProvider(widget.charId)).length,
+    );
+    // Across the page the art fades into every edge but the top; in a column
+    // it needs a shape of its own.
+    return Padding(
+      padding: wide
+          ? const EdgeInsets.symmetric(horizontal: 16)
+          : EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: wide
+            ? context.glazeBorderRadius(kGlazeCardRadius)
+            : BorderRadius.zero,
+        child: header,
+      ),
     );
   }
 
@@ -434,13 +500,15 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
   }
 
   /// The description and the tags.
-  List<Widget> _buildAbout(Character character) {
+  List<Widget> _buildAbout(Character character, {required bool wide}) {
     final notes = character.creatorNotes?.trim() ?? '';
     return [
       if (notes.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: DetailDescription(
+            // Two columns leave the text room that would stay empty.
+            collapsedLines: wide ? 14 : 4,
             child: BioMarkdown(
               notes,
               // Rebuild the markdown when the blur is toggled so the image
@@ -500,7 +568,19 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
 /// Until the history has loaded, "no chats" would be a guess.
 final _historyReady = chatHistoryProvider.select((s) => s.hasValue);
 
-/// The way into chat: back to the last one, or into the first.
+/// What the way into chat is called: back to the last one, or into the first.
+String _chatLabel(WidgetRef ref, String charId) {
+  final hasChats = ref.watch(
+    characterSessionInfosProvider(charId).select((s) => s.isNotEmpty),
+  );
+  return !ref.watch(_historyReady)
+      ? 'btn_open_chat'.tr()
+      : hasChats
+      ? 'character_resume'.tr()
+      : 'character_start'.tr();
+}
+
+/// The way into chat on a phone.
 class _ChatFab extends ConsumerWidget {
   final String charId;
   final VoidCallback onTap;
@@ -509,14 +589,7 @@ class _ChatFab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasChats = ref.watch(
-      characterSessionInfosProvider(charId).select((s) => s.isNotEmpty),
-    );
-    final label = !ref.watch(_historyReady)
-        ? 'btn_open_chat'.tr()
-        : hasChats
-        ? 'character_resume'.tr()
-        : 'character_start'.tr();
+    final label = _chatLabel(ref, charId);
     return GlazeFab(
       icon: Icons.play_arrow_rounded,
       label: label,

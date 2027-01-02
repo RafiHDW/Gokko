@@ -269,7 +269,10 @@ void main() {
       final cs = lightTheme.colorScheme;
       final inactiveTabMaterial = tester.widget<Material>(
         find
-            .ancestor(of: find.text('Advanced'), matching: find.byType(Material))
+            .ancestor(
+              of: find.text('Advanced'),
+              matching: find.byType(Material),
+            )
             .first,
       );
       expect(inactiveTabMaterial.color, cs.surfaceContainerHighest);
@@ -280,64 +283,65 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     });
 
-    testWidgets('P1: GlazeErrorDialog uses outlineVariant and a cs.error icon in Light Mode', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(412, 840));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'P1: GlazeErrorDialog uses outlineVariant and a cs.error icon in Light Mode',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(412, 840));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final lightTheme = AppTheme.light(glazeLightPreset);
-      late BuildContext hostCtx;
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: _themeWithRoboto(lightTheme),
-            home: DesktopScope(
-              isDesktop: false,
-              child: Scaffold(
-                body: Builder(
-                  builder: (ctx) {
-                    hostCtx = ctx;
-                    return const SizedBox.expand();
-                  },
+        final lightTheme = AppTheme.light(glazeLightPreset);
+        late BuildContext hostCtx;
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: _themeWithRoboto(lightTheme),
+              home: DesktopScope(
+                isDesktop: false,
+                child: Scaffold(
+                  body: Builder(
+                    builder: (ctx) {
+                      hostCtx = ctx;
+                      return const SizedBox.expand();
+                    },
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      GlazeErrorDialog.show(
-        hostCtx,
-        'HTTP 502 Bad Gateway: Upstream provider timed out after 30s.',
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 200));
+        GlazeErrorDialog.show(
+          hostCtx,
+          'HTTP 502 Bad Gateway: Upstream provider timed out after 30s.',
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 200));
 
-      final cs = lightTheme.colorScheme;
-      final errorBody = tester.widget<SelectableText>(
-        find.byType(SelectableText),
-      );
-      expect(errorBody.style?.color, cs.onSurfaceVariant);
-      final icon = tester.widget<Icon>(
-        find.byIcon(Icons.error_outline_rounded),
-      );
-      expect(icon.color, cs.error);
+        final cs = lightTheme.colorScheme;
+        final errorBody = tester.widget<SelectableText>(
+          find.byType(SelectableText),
+        );
+        expect(errorBody.style?.color, cs.onSurfaceVariant);
+        final icon = tester.widget<Icon>(
+          find.byIcon(Icons.error_outline_rounded),
+        );
+        expect(icon.color, cs.error);
 
-      final dividers = tester.widgetList<Divider>(find.byType(Divider));
-      expect(dividers, hasLength(2));
-      for (final d in dividers) {
-        expect(d.color, cs.outlineVariant);
-      }
+        final dividers = tester.widgetList<Divider>(find.byType(Divider));
+        expect(dividers, hasLength(2));
+        for (final d in dividers) {
+          expect(d.color, cs.outlineVariant);
+        }
 
-      await _capturePreview('error-dialog-light-after');
+        await _capturePreview('error-dialog-light-after');
 
-      Navigator.of(hostCtx, rootNavigator: true).pop();
-      await tester.pump(const Duration(milliseconds: 300));
-    });
+        Navigator.of(hostCtx, rootNavigator: true).pop();
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
 
     testWidgets(
       'P1: Shared controls (MenuGroup, FilterChipBar, PickerSearchField, ListControls) use theme tokens',
@@ -398,7 +402,7 @@ void main() {
         final chips = tester
             .widgetList<ChoiceChip>(find.byType(ChoiceChip))
             .toList();
-        expect(chips[1].side?.color, cs.outlineVariant);
+        expect(chips[1].backgroundColor, cs.surfaceContainerHighest);
 
         final pickerField = tester.widget<TextField>(find.byType(TextField));
         expect(pickerField.decoration?.fillColor, cs.surfaceContainerHighest);
@@ -421,9 +425,7 @@ void main() {
               body: Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GlazeFilterIconButton(count: 3, onTap: () {}),
-                  ],
+                  children: [GlazeFilterIconButton(count: 3, onTap: () {})],
                 ),
               ),
             ),

@@ -101,11 +101,10 @@ class _PromptInspectorSheetState extends ConsumerState<PromptInspectorSheet> {
       // inspector; the Requests tab owns that level.
       canPop: !_detailOpen,
       onBack: _handleBack,
-      // Glaze's segmented control instead of SheetView's plain tab pills, so
-      // the inspector matches the tab strip used by the rest of the app.
       headerBottom: _detailOpen
           ? null
           : GlazeTabBar(
+              style: GlazeTabBarStyle.underline,
               tabs: [for (final id in _order) _tabItem(id)],
               activeIndex: activeIndex,
               onChanged: (i) => setState(() {

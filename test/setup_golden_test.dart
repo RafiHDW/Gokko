@@ -91,7 +91,9 @@ void main() {
     await tester.longPress(find.text('Harbour nights'));
     await _shoot(app, 'phone_presets_selecting');
     await app.back();
-    await app.tap(find.byIcon(Icons.edit_outlined).first);
+    // The folder's own menu comes first.
+    await app.tap(find.byIcon(Icons.more_vert_rounded).at(1));
+    await app.tap(find.text('Edit'));
     await _shoot(app, 'phone_preset_editor');
     await app.back();
 
@@ -101,7 +103,7 @@ void main() {
     await _shoot(app, 'phone_connections');
     await app.back();
     transport.error = StateError('The server refused the connection');
-    await app.tap(find.text('Test Connection'));
+    await app.tap(find.text('Test connection'));
     await _shoot(app, 'phone_api_failed');
     await app.tap(find.text('Agents'));
     await _shoot(app, 'phone_agents');

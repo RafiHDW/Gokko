@@ -810,7 +810,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
       ],
-      addLabel: 'action_add_script'.tr(),
+      addLabel: 'action_add'.tr(),
       onAdd: () => _showAddMenu(context),
       editing: isEdit,
       // The order hint and the filter button are pinned to the header, so
@@ -1180,29 +1180,20 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
       onLongPress: selecting ? null : () => _startSelection(key),
       trailing: selecting
           ? GlazeSelectionCheck(selected: picked)
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GlazeSwitch(
-                  value: !script.disabled,
-                  onChanged: (v) => _toggleScript(
-                    script,
-                    v,
-                    isPreset: isPreset,
-                    isStudio: isStudio,
-                    studioStages: stages,
-                  ),
-                ),
-                GlazeListMenuButton(
-                  onTap: () => _showScriptMenu(
-                    context,
-                    script,
-                    isPreset,
-                    isStudio: isStudio,
-                  ),
-                ),
-              ],
+          : GlazeSwitch(
+              value: !script.disabled,
+              onChanged: (v) => _toggleScript(
+                script,
+                v,
+                isPreset: isPreset,
+                isStudio: isStudio,
+                studioStages: stages,
+              ),
             ),
+      onMenu: selecting
+          ? null
+          : () =>
+                _showScriptMenu(context, script, isPreset, isStudio: isStudio),
     );
     return script.disabled ? Opacity(opacity: 0.6, child: row) : row;
   }

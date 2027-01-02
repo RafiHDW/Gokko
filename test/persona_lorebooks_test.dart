@@ -48,7 +48,8 @@ void main() {
       size: const Size(540, 1400),
       location: '/settings/personas',
     );
-    await library.tap(find.byTooltip('Edit').first);
+    await library.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await library.tap(find.text('Edit'));
     await library.tap(find.byKey(const Key('persona_lorebooks_choose')));
     await library.tap(find.byKey(const ValueKey('pick_lorebook_harbour')));
     await library.tap(find.byKey(const ValueKey('pick_lorebook_magic')));

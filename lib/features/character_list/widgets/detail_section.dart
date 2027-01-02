@@ -64,6 +64,7 @@ class DetailSectionHeader extends StatelessWidget {
                       TextSpan(
                         text: '  $count',
                         style: TextStyle(
+                          fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: context.cs.onSurfaceVariant,
                         ),
@@ -71,9 +72,9 @@ class DetailSectionHeader extends StatelessWidget {
                   ],
                 ),
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.w500,
-                  color: context.cs.onSurface,
+                  color: context.cs.primary,
                 ),
               ),
             ),
@@ -88,8 +89,8 @@ class DetailSectionHeader extends StatelessWidget {
                   expanded == null
                       ? Icons.arrow_forward_rounded
                       : Icons.keyboard_arrow_down_rounded,
-                  size: 22,
-                  color: context.cs.onSurface,
+                  size: 20,
+                  color: context.cs.onSurfaceVariant,
                 ),
               ),
           ],

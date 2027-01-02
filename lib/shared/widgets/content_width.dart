@@ -51,6 +51,10 @@ class PaneContent extends InheritedWidget {
   static double? widthOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PaneContent>()?.maxWidth;
 
+  /// On a desktop page, as against in a window over one.
+  static bool hosts(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaneContent>() != null;
+
   @override
   bool updateShouldNotify(PaneContent oldWidget) =>
       maxWidth != oldWidget.maxWidth;

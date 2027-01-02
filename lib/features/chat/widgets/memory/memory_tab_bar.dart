@@ -20,6 +20,7 @@ class MemoryTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlazeTabBar(
+    style: GlazeTabBarStyle.underline,
     tabs: [
       GlazeTabItem(label: 'magic_summary'.tr(), icon: Icons.subject_rounded),
       GlazeTabItem(

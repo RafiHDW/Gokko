@@ -9,14 +9,20 @@ import '../../../shared/theme/app_colors.dart';
 class DetailDescription extends StatefulWidget {
   final Widget child;
 
-  const DetailDescription({super.key, required this.child});
+  /// How much shows before it is opened.
+  final int collapsedLines;
+
+  const DetailDescription({
+    super.key,
+    this.collapsedLines = 4,
+    required this.child,
+  });
 
   @override
   State<DetailDescription> createState() => _DetailDescriptionState();
 }
 
 class _DetailDescriptionState extends State<DetailDescription> {
-  static const _collapsedLines = 4;
   static const _lineHeight = 21.0;
 
   bool _expanded = false;
@@ -62,7 +68,8 @@ class _DetailDescriptionState extends State<DetailDescription> {
 
   Widget _buildText(BuildContext context, {required bool collapsed}) {
     final limit =
-        MediaQuery.textScalerOf(context).scale(_lineHeight) * _collapsedLines;
+        MediaQuery.textScalerOf(context).scale(_lineHeight) *
+        widget.collapsedLines;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) => LinearGradient(

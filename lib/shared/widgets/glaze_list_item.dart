@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -32,8 +33,15 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   final String? subtitle;
   final int subtitleLines;
 
-  /// Trailing actions or a chevron.
+  /// A switch, a check or a chevron.
   final Widget? trailing;
+
+  /// The row's ⋮, always the last thing on it. It holds every action of the
+  /// row: no other icon buttons stand beside it.
+  final VoidCallback? onMenu;
+
+  /// What the ⋮ is announced as; "More actions" unless given.
+  final String? menuTooltip;
 
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -59,6 +67,8 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
     this.subtitle,
     this.subtitleLines = 2,
     this.trailing,
+    this.onMenu,
+    this.menuTooltip,
     this.onTap,
     this.onLongPress,
     this.isActive = false,
@@ -120,6 +130,8 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
         if (leading != null) ...[leading!, const SizedBox(width: 12)],
         Expanded(child: content),
         if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        if (onMenu case final onMenu?)
+          GlazeListMenuButton(onTap: onMenu, tooltip: menuTooltip),
       ],
     );
 
@@ -135,7 +147,8 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
           onLongPress: onLongPress,
           child: Padding(
             // Flat, the text lines up with every other row of the page.
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            // A menu button brings its own room at the end.
+            padding: EdgeInsets.fromLTRB(16, 10, onMenu != null ? 4 : 16, 10),
             child: row,
           ),
         ),
@@ -212,35 +225,75 @@ class GlazeListIcon extends StatelessWidget {
   }
 }
 
-/// The standard trailing "⋯" of a [GlazeListItem]. Runs [onTap] in place.
+/// The link a [GlazeListItem] shows beside its title (its `badge`) while the
+/// item is bound to a character or a chat. Changing it is a row of the ⋮ menu.
+class GlazeListBoundMark extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+
+  const GlazeListBoundMark({
+    super.key,
+    this.icon = Icons.link_rounded,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 6),
+    child: Tooltip(
+      message: 'header_connections'.tr(),
+      excludeFromSemantics: true,
+      child: Icon(
+        icon,
+        size: 16,
+        color: color ?? context.cs.onSurfaceVariant,
+        semanticLabel: 'header_connections'.tr(),
+      ),
+    ),
+  );
+}
+
+/// The standard trailing "⋮" of a [GlazeListItem]. Runs [onTap] in place.
 class GlazeListMenuButton extends StatelessWidget {
   final VoidCallback onTap;
-  final String tooltip;
+
+  /// "More actions" unless given.
+  final String? tooltip;
+
+  /// Muted unless given: over artwork it has to follow the text there.
+  final Color? color;
 
   const GlazeListMenuButton({
     super.key,
     required this.onTap,
-    this.tooltip = '',
+    this.tooltip,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: context.glazeBorderRadius(8),
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: onTap,
+    final label = tooltip ?? 'selection_more'.tr();
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: Colors.transparent,
           borderRadius: context.glazeBorderRadius(8),
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Icon(
-              Icons.more_vert_rounded,
-              size: 18,
-              color: context.cs.onSurfaceVariant,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            onTap: onTap,
+            borderRadius: context.glazeBorderRadius(8),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                Icons.more_vert_rounded,
+                size: 20,
+                color: color ?? context.cs.onSurfaceVariant,
+              ),
             ),
           ),
         ),
