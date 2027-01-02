@@ -17,9 +17,10 @@ final magicDrawerStatsCacheProvider =
       (ref, _) => null,
     );
 
-/// Last resolved card layout (order + deleted ids). Not per-character — the
-/// layout is a single app-wide preference.
+/// Last resolved card layout (order + deleted ids), for the desktop (true) and
+/// for the phone. Not per-character: each is one app-wide preference.
 final magicDrawerLayoutCacheProvider =
-    StateProvider<({List<String> itemIds, Set<String> deletedIds})?>(
-      (ref) => null,
-    );
+    StateProvider.family<
+      ({List<String> itemIds, Set<String> deletedIds})?,
+      bool
+    >((ref, _) => null);

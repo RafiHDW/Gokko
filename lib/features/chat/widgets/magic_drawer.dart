@@ -38,8 +38,8 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
   /// which only makes sense in edit mode, so the gesture switches into it.
   final VoidCallback? onEditingRequested;
 
-  /// Renders the cards as a full-width list instead of the three-column grid —
-  /// the desktop chat's tools. See [ChatDrawerPanel.listLayout].
+  /// Renders the cards as blocks of rows instead of the three-column grid: the
+  /// desktop chat's tools. See [ChatDrawerPanel.listLayout].
   final bool listLayout;
 
   /// Called when the drawer wants to dismiss itself: on a swipe-down of the
@@ -71,9 +71,14 @@ class MagicDrawerPanel extends ConsumerStatefulWidget {
 class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   final List<MagicDrawerItemDef> _allItems = buildMagicDrawerItems();
 
-  /// Cards the desktop chat drops. Glossary has its own entry in Settings, one
-  /// click away in the sidebar.
-  static const Set<String> _desktopHiddenIds = {'glossary'};
+  /// Cards the desktop chat drops, each a click away elsewhere: Glossary in
+  /// Settings, the chats in the list beside this one, the character behind the
+  /// name in the chat's header.
+  static const Set<String> _desktopHiddenIds = {
+    'glossary',
+    'sessions',
+    'char-card',
+  };
 
   /// Cards the phone drops: its header has them, also while the drawer is up.
   static const Set<String> _phoneHiddenIds = {'customize', 'new-chat'};
@@ -90,13 +95,16 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   final List<String> _itemIds = [];
   final Set<String> _deletedIds = {};
   bool _loading = true;
-  int? _draggingIndex;
-  int? _hoverIndex;
+  String? _hoverId;
   MagicDrawerStats _stats = const MagicDrawerStats();
   int _statsRequest = 0;
   Timer? _debounceTimer;
   final _scrollController = ScrollController();
   late final MagicDrawerStatsService _statsService;
+  late final _layoutService = MagicDrawerLayoutService(
+    ref,
+    desktop: widget.listLayout,
+  );
 
   MagicDrawerStatsCacheKey _statsCacheKey([String? sessionId]) => (
     charId: widget.charId,
@@ -112,7 +120,9 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
     // without a cache each open would sit behind the spinner until a full
     // layout read and stats recomputation finished. Paint the previous
     // snapshot right away instead; _loadDrawer() refreshes it underneath.
-    final cachedLayout = ref.read(magicDrawerLayoutCacheProvider);
+    final cachedLayout = ref.read(
+      magicDrawerLayoutCacheProvider(widget.listLayout),
+    );
     if (cachedLayout != null) {
       _itemIds.addAll(cachedLayout.itemIds);
       _deletedIds.addAll(cachedLayout.deletedIds);
@@ -149,7 +159,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   }
 
   Future<void> _loadLayout() async {
-    final layout = await MagicDrawerLayoutService(ref).loadLayout(_allItems);
+    final layout = await _layoutService.loadLayout(_allItems);
     _deletedIds
       ..clear()
       ..addAll(layout.deletedIds);
@@ -161,13 +171,15 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
 
   Future<void> _saveLayout() async {
     _cacheLayout();
-    await MagicDrawerLayoutService(ref).saveLayout(_itemIds, _deletedIds);
+    await _layoutService.saveLayout(_itemIds, _deletedIds);
   }
 
   /// Keeps the app-scoped layout cache in step with the local lists, so the
   /// next open starts from the order the user is looking at right now.
   void _cacheLayout() {
-    ref.read(magicDrawerLayoutCacheProvider.notifier).state = (
+    ref
+        .read(magicDrawerLayoutCacheProvider(widget.listLayout).notifier)
+        .state = (
       itemIds: List<String>.unmodifiable(_itemIds),
       deletedIds: Set<String>.unmodifiable(_deletedIds),
     );
@@ -274,7 +286,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
     if (from < 0 || to < 0 || from == to) return;
     setState(() {
       _itemIds.insert(to, _itemIds.removeAt(from));
-      _hoverIndex = null;
+      _hoverId = null;
     });
     await _saveLayout();
   }
@@ -380,7 +392,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final itemWidth = list
-                ? constraints.maxWidth
+                ? DrawerGroups.rowWidth(constraints.maxWidth)
                 : magicCardWidth(
                     constraints.maxWidth,
                     magicCardColumns(context),
@@ -393,12 +405,9 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
                 list ? 0 : 12,
                 16 + MediaQuery.of(context).padding.bottom,
               ),
-              child: _buildCardGrid(
-                items,
-                canAdd: canAdd,
-                list: list,
-                itemWidth: itemWidth,
-              ),
+              child: list
+                  ? _buildGroups(items, canAdd: canAdd, itemWidth: itemWidth)
+                  : _buildGrid(items, canAdd: canAdd, itemWidth: itemWidth),
             );
           },
         ),
@@ -410,107 +419,126 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
     return PanelLoadingOverlay(loading: _loading, child: scrollable);
   }
 
-  /// The cards, as the three-column grid or, with [list], the desktop
-  /// chat's list; [itemWidth] is one card's width in either.
-  Widget _buildCardGrid(
+  /// The phone's grid, in the user's own order.
+  Widget _buildGrid(
     List<MagicDrawerCardItem> items, {
     required bool canAdd,
-    required bool list,
     required double itemWidth,
-  }) {
-    return MagicCardGrid(
-      columns: list ? 1 : magicCardColumns(context),
-      runSpacing: list ? 0 : 8,
-      cells: [
-        ...List.generate(items.length, (index) {
-          final item = items[index];
-          final card = MagicCard(
-            item: item,
-            editing: widget.editing,
-            hovered: _hoverIndex == index && _draggingIndex != index,
-            onTap: () => _handleTap(item.def),
-            onDelete: () => _removeItem(item.def.id),
-            listRow: list,
-          );
-
-          return SizedBox(
-            width: itemWidth,
-            // The payload is a [ComposerPin] rather than a grid
-            // index so the same drag can end in the composer's row,
-            // which is how a card is pinned now that the grid has no
-            // badge for it. Drops that stay here are guarded to
-            // cards this grid is actually showing, so a button
-            // dragged down out of the row cannot reshuffle it.
-            child: DragTarget<ComposerPin>(
-              onWillAcceptWithDetails: (details) {
-                final incoming = details.data;
-                if (incoming.kind != ComposerPinKind.tool ||
-                    incoming.refId == item.def.id ||
-                    !items.any((i) => i.def.id == incoming.refId)) {
-                  return false;
-                }
-                setState(() => _hoverIndex = index);
-                return true;
-              },
-              onLeave: (_) {
-                if (_hoverIndex == index) {
-                  setState(() => _hoverIndex = null);
-                }
-              },
-              onAcceptWithDetails: (details) {
-                _moveItem(details.data.refId, item.def.id);
-              },
-              builder: (context, _, _) {
-                return LongPressDraggable<ComposerPin>(
-                  data: ComposerPin.tool(item.def.id),
-                  delay: const Duration(milliseconds: 300),
-                  onDragStarted: () {
-                    Haptics.mediumImpact();
-                    if (!widget.editing) {
-                      widget.onEditingRequested?.call();
-                    }
-                    setState(() => _draggingIndex = index);
-                  },
-                  onDragEnd: (_) {
-                    setState(() {
-                      _draggingIndex = null;
-                      _hoverIndex = null;
-                    });
-                  },
-                  feedback: MagicDragFeedback(
-                    width: itemWidth,
-                    listRow: list,
-                    child: card,
-                  ),
-                  childWhenDragging: Opacity(opacity: 0.25, child: card),
-                  child: card,
-                );
-              },
-            ),
-          );
-        }),
-        // Sidebar actions of enabled plugins.
-        ...pluginActionCards(
-          context,
-          ref,
-          charId: widget.charId,
-          kind: PluginActionKind.tools,
-          itemWidth: itemWidth,
-          listRow: list,
-          editing: widget.editing,
-          beforeRun: widget.onClose,
+  }) => MagicCardGrid(
+    columns: magicCardColumns(context),
+    cells: [
+      for (final item in items) _buildCell(item, items, itemWidth),
+      ..._pluginCells(itemWidth),
+      // The add tile is always the last cell rather than a header button
+      // revealed by edit mode: a "+" sitting in the grid is how a new user
+      // finds out the row is theirs to change. It has no place to reorder and
+      // must never be a drop target.
+      if (canAdd)
+        SizedBox(
+          width: itemWidth,
+          child: AddMagicCard(onTap: _showAddItemSheet),
         ),
-        // The add tile is always the last cell rather than a header
-        // button revealed by edit mode: a "+" sitting in the grid is
-        // how a new user finds out the row is theirs to change.
-        // It is outside the drag/drop wiring above — it has no index
-        // to reorder and must never be a drop target.
-        if (canAdd)
-          SizedBox(
+    ],
+  );
+
+  /// The desktop's blocks, in the order of the chat's menu. A card moves within
+  /// its block.
+  Widget _buildGroups(
+    List<MagicDrawerCardItem> items, {
+    required bool canAdd,
+    required double itemWidth,
+  }) => DrawerGroups(
+    groups: [
+      for (final category in MagicDrawerCategory.values)
+        (
+          title: category.labelKey.tr(),
+          rows: [
+            for (final item in items)
+              if (item.def.category == category)
+                _buildCell(item, [
+                  for (final other in items)
+                    if (other.def.category == category) other,
+                ], itemWidth),
+            if (category == MagicDrawerCategory.more)
+              ..._pluginCells(itemWidth),
+          ],
+        ),
+      (
+        title: null,
+        rows: [
+          if (canAdd) AddMagicCard(onTap: _showAddItemSheet, listRow: true),
+        ],
+      ),
+    ],
+  );
+
+  /// Sidebar actions of enabled plugins.
+  List<Widget> _pluginCells(double itemWidth) => pluginActionCards(
+    context,
+    ref,
+    charId: widget.charId,
+    kind: PluginActionKind.tools,
+    itemWidth: itemWidth,
+    listRow: widget.listLayout,
+    editing: widget.editing,
+    beforeRun: widget.onClose,
+  );
+
+  /// One card, which takes the place of any of [siblings] it is dropped on.
+  Widget _buildCell(
+    MagicDrawerCardItem item,
+    List<MagicDrawerCardItem> siblings,
+    double itemWidth,
+  ) {
+    final id = item.def.id;
+    final card = MagicCard(
+      item: item,
+      editing: widget.editing,
+      hovered: _hoverId == id,
+      onTap: () => _handleTap(item.def),
+      onDelete: () => _removeItem(id),
+      listRow: widget.listLayout,
+    );
+    return SizedBox(
+      key: ValueKey(id),
+      width: itemWidth,
+      // The payload is a [ComposerPin] rather than a grid index so the same
+      // drag can end in the composer's row, which is how a card is pinned now
+      // that the grid has no badge for it. Drops that stay here are guarded to
+      // the cards around this one, so a button dragged down out of the row
+      // cannot reshuffle them.
+      child: DragTarget<ComposerPin>(
+        onWillAcceptWithDetails: (details) {
+          final incoming = details.data;
+          if (incoming.kind != ComposerPinKind.tool ||
+              incoming.refId == id ||
+              !siblings.any((i) => i.def.id == incoming.refId)) {
+            return false;
+          }
+          setState(() => _hoverId = id);
+          return true;
+        },
+        onLeave: (_) {
+          if (_hoverId == id) setState(() => _hoverId = null);
+        },
+        onAcceptWithDetails: (details) => _moveItem(details.data.refId, id),
+        builder: (context, _, _) => LongPressDraggable<ComposerPin>(
+          data: ComposerPin.tool(id),
+          delay: const Duration(milliseconds: 300),
+          onDragStarted: () {
+            Haptics.mediumImpact();
+            if (!widget.editing) widget.onEditingRequested?.call();
+          },
+          onDragEnd: (_) => setState(() => _hoverId = null),
+          feedback: MagicDragFeedback(
             width: itemWidth,
-            child: AddMagicCard(onTap: _showAddItemSheet, listRow: list),
+            listRow: widget.listLayout,
+            child: card,
           ),
-      ],
+          childWhenDragging: Opacity(opacity: 0.25, child: card),
+          child: card,
+        ),
+      ),
     );
   }
 }

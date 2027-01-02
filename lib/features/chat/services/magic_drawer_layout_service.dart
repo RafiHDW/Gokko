@@ -4,13 +4,19 @@ import '../../../core/state/shared_prefs_provider.dart';
 import '../widgets/magic_drawer_models.dart';
 
 /// Persists magic drawer item order and deleted items in SharedPreferences.
+///
+/// The desktop's blocks and the phone's grid keep an order each, since a tool's
+/// place in one says nothing about the other. A removed tool is gone from both.
 class MagicDrawerLayoutService {
   static const itemsKey = 'magic_drawer_items';
+  static const desktopItemsKey = 'magic_drawer_desktop_items';
   static const deletedItemsKey = 'magic_drawer_deleted_items';
 
   final WidgetRef _ref;
+  final String _orderKey;
 
-  MagicDrawerLayoutService(this._ref);
+  MagicDrawerLayoutService(this._ref, {required bool desktop})
+    : _orderKey = desktop ? desktopItemsKey : itemsKey;
 
   /// Legacy item ids merged into the unified Prompt Inspector. Saved layouts
   /// from before the merge still reference these; map them to 'inspector'
@@ -48,7 +54,7 @@ class MagicDrawerLayoutService {
     List<MagicDrawerItemDef> allItems,
   ) async {
     final prefs = await _ref.read(sharedPreferencesProvider.future);
-    final savedOrder = prefs.getStringList(itemsKey);
+    final savedOrder = prefs.getStringList(_orderKey);
     final savedDeleted = prefs.getStringList(deletedItemsKey) ?? const [];
 
     // A merged card is treated as deleted only if every legacy id that fed
@@ -65,25 +71,25 @@ class MagicDrawerLayoutService {
       }
     }
 
-    final defaultIds = allItems.map((item) => item.id).toList();
+    final defaultIds = [
+      for (final item in allItems)
+        if (!deletedIds.contains(item.id)) item.id,
+    ];
     if (savedOrder == null || savedOrder.isEmpty) {
-      return (itemIds: List<String>.from(defaultIds), deletedIds: deletedIds);
+      return (itemIds: defaultIds, deletedIds: deletedIds);
     }
 
-    final migrated = _migrateIds(savedOrder);
-    final filteredSaved = migrated
-        .where((id) => allItems.any((item) => item.id == id))
-        .toList();
-    final missing = defaultIds
-        .where((id) => !filteredSaved.contains(id) && !deletedIds.contains(id))
-        .toList();
+    final filteredSaved = _migrateIds(
+      savedOrder,
+    ).where(defaultIds.contains).toList();
+    final missing = defaultIds.where((id) => !filteredSaved.contains(id));
 
     return (itemIds: [...filteredSaved, ...missing], deletedIds: deletedIds);
   }
 
   Future<void> saveLayout(List<String> itemIds, Set<String> deletedIds) async {
     final prefs = await _ref.read(sharedPreferencesProvider.future);
-    await prefs.setStringList(itemsKey, List<String>.from(itemIds));
+    await prefs.setStringList(_orderKey, List<String>.from(itemIds));
     await prefs.setStringList(deletedItemsKey, deletedIds.toList());
   }
 }

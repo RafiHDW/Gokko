@@ -14,9 +14,10 @@ String? magicDrawerStatusFor(
   return switch (id) {
     'inspector' =>
       stats.promptTokens > 0 && stats.contextSize > 0
-          ? '${stats.promptTokens}/${stats.contextSize} tokens'
+          ? '${_short(stats.promptTokens)} / ${_short(stats.contextSize)}'
           : stats.approximateHistoryTokens > 0 && stats.contextSize > 0
-          ? '~${stats.approximateHistoryTokens}/${stats.contextSize} tokens'
+          ? '~${_short(stats.approximateHistoryTokens)} / '
+                '${_short(stats.contextSize)}'
           : null,
     'memory' =>
       stats.summaryChars > 0
@@ -49,6 +50,13 @@ String? magicDrawerStatusFor(
     _ => null,
   };
 }
+
+/// A token count as it fits at the end of a row: 980, 62k, 1M.
+String _short(int tokens) => switch (tokens) {
+  < 1000 => '$tokens',
+  < 1000000 => '${(tokens / 1000).round()}k',
+  _ => '${(tokens / 1000000).toStringAsFixed(1).replaceFirst('.0', '')}M',
+};
 
 /// The Plugins card's line: how many installed plugins are on.
 String? pluginsDrawerStatus(List<({bool enabled})>? plugins) {

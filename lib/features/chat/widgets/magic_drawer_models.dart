@@ -6,9 +6,19 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/models/preset.dart';
 
-/// Logical grouping of drawer items. Used only for sectioning the
-/// "Add Tool" sheet - the grid itself stays freely orderable.
-enum MagicDrawerCategory { session, library, config, tools }
+/// What a tool is about, in the order of the chat's menu. Heads the blocks of
+/// the desktop tools and the sections of the "Add Tool" sheet; the phone's grid
+/// stays freely orderable.
+enum MagicDrawerCategory {
+  answers('drawer_group_answers'),
+  knowledge('drawer_group_knowledge'),
+  chat('drawer_group_chat'),
+  more('drawer_group_more');
+
+  const MagicDrawerCategory(this.labelKey);
+
+  final String labelKey;
+}
 
 class MagicDrawerItemDef {
   final String id;
@@ -38,6 +48,10 @@ class MagicDrawerCardItem {
   final MagicDrawerItemDef def;
   final String? status;
 
+  /// [status] is a sentence, which a list row puts under the label. Anything
+  /// shorter stands at the row's end.
+  final bool longStatus;
+
   /// Drawn before [status] — the puzzle piece that marks a plugin's card.
   final IconData? statusIcon;
   final bool isAddButton;
@@ -45,6 +59,7 @@ class MagicDrawerCardItem {
   const MagicDrawerCardItem({
     required this.def,
     this.status,
+    this.longStatus = false,
     this.statusIcon,
     this.isAddButton = false,
   });

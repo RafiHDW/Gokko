@@ -12,7 +12,6 @@ import '../../../../features/chat/widgets/chat_column_width.dart';
 import '../../../../features/chat_history/chat_history_screen.dart';
 import '../../../../features/presets/preset_list_provider.dart';
 import '../../../../features/settings/api_list_provider.dart';
-import '../../../theme/app_colors.dart';
 import '../../../theme/surface_colors.dart';
 import '../../../widgets/content_width.dart';
 import '../../../widgets/page_fade.dart';
@@ -515,7 +514,6 @@ class _WorkspaceMainState extends ConsumerState<WorkspaceMain>
         final ground = FadeTransition(
           opacity: _opacity,
           child: SidePaneSurface(
-            color: occupied ? context.cs.surface : null,
             child: usesCustomAppTitleBar
                 ? const Align(
                     alignment: Alignment.topCenter,

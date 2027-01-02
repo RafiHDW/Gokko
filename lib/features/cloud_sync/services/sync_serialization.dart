@@ -42,6 +42,7 @@ class SyncSerialization {
     ComposerEmptyActionNotifier.storageKey,
     QuickRepliesNotifier.storageKey,
     MagicDrawerLayoutService.itemsKey,
+    MagicDrawerLayoutService.desktopItemsKey,
     MagicDrawerLayoutService.deletedItemsKey,
   ];
 

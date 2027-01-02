@@ -49,6 +49,9 @@ class DrawerPanelScaffold extends StatelessWidget {
   /// sheet, so the bar would only pretend it could be swiped away.
   final bool showHandle;
 
+  /// The panel's fill; the raised colour of a sheet when null.
+  final Color? color;
+
   const DrawerPanelScaffold({
     super.key,
     required this.content,
@@ -57,13 +60,15 @@ class DrawerPanelScaffold extends StatelessWidget {
     this.onDismiss,
     this.showTopBorder = true,
     this.showHandle = true,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? context.surfaces.elevatedSurface;
     return Container(
       decoration: BoxDecoration(
-        color: context.surfaces.elevatedSurface,
+        color: color,
         border: showTopBorder
             ? Border(top: BorderSide(color: context.surfaces.hairlineBorder))
             : null,
@@ -75,9 +80,7 @@ class DrawerPanelScaffold extends StatelessWidget {
               enabled: !disableEffects,
               height: 68,
               sigma: 24,
-              tintColor: context.surfaces.elevatedSurface.withValues(
-                alpha: 0.88,
-              ),
+              tintColor: color.withValues(alpha: 0.88),
               child: content,
             ),
           ),
@@ -87,9 +90,7 @@ class DrawerPanelScaffold extends StatelessWidget {
               left: 0,
               right: 0,
               child: ColoredBox(
-                color: disableEffects
-                    ? context.surfaces.elevatedSurface
-                    : Colors.transparent,
+                color: disableEffects ? color : Colors.transparent,
                 child: header!,
               ),
             ),

@@ -40,8 +40,8 @@ class ChatDrawerPanel extends ConsumerStatefulWidget {
   /// See [DrawerPanelScaffold.showTopBorder].
   final bool showTopBorder;
 
-  /// Lays both tabs out as a full-width list instead of a three-column grid,
-  /// and drops the drag handle: beside the desktop chat, where the drawer is a
+  /// Lays both tabs out as the blocks of a settings page instead of a
+  /// three-column grid, and drops the drag handle: beside the desktop chat, where the drawer is a
   /// column that is always there rather than a sheet over the keyboard.
   final bool listLayout;
 
@@ -86,6 +86,7 @@ class _ChatDrawerPanelState extends ConsumerState<ChatDrawerPanel> {
       onDismiss: widget.onClose,
       showTopBorder: widget.showTopBorder,
       showHandle: !widget.listLayout,
+      color: widget.listLayout ? context.cs.surface : null,
       header: _ChatDrawerHeader(
         order: order,
         active: tab,

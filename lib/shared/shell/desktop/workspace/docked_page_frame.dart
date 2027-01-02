@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/platform/desktop_window.dart';
-import '../../../theme/app_colors.dart';
 import '../../../widgets/content_width.dart';
 import '../../../widgets/glaze_background.dart';
 import '../../shell_header_provider.dart';
@@ -124,11 +123,7 @@ class DockedPageFrame extends StatelessWidget {
       DockMode.cover => GlazeBackground(
         child: Material(type: MaterialType.transparency, child: page),
       ),
-      // On the page's own colour, which its blocks are drawn for.
-      DockMode.beside => SidePaneSurface(
-        color: context.cs.surface,
-        child: page,
-      ),
+      DockMode.beside => SidePaneSurface(child: page),
     };
   }
 }
