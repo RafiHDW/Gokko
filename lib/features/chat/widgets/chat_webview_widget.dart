@@ -287,7 +287,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
   int _rebuildGeneration = 0;
   bool _lifecycleActive = true;
   int _lifecycleEpoch = 0;
-  VoidCallback? _clearBridgeRegistry;
+  final ChatBridgeRegistration _registration = ChatBridgeRegistration();
   final ChatWebViewSyncState _syncState = ChatWebViewSyncState();
   late final ChatWebViewSyncDispatcher _syncDispatcher =
       ChatWebViewSyncDispatcher(state: _syncState);
@@ -299,7 +299,6 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
   void initState() {
     super.initState();
     PerfDebug.chatWebViewWidgetInitialized();
-    _bindBridgeRegistry(widget.charId);
     // Keep-alive re-attach safety net: when the chat body is rebuilt (e.g. a
     // full-screen spinner during an import-driven session switch destroys and
     // recreates this widget), the underlying native WebView is reused by the
@@ -311,16 +310,12 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     WidgetsBinding.instance.addPostFrameCallback((_) => _kickInitWhenReady());
   }
 
-  void _bindBridgeRegistry(String charId) {
-    final registry = ref.read(chatBridgeRegistryProvider(charId).notifier);
-    // dispose() runs synchronously inside BuildOwner.lockState (finalizeTree
-    // during drawFrame). Riverpod forbids mutating providers there and asserts
-    // on schedulerPhase == persistentCallbacks / midFrameMicrotasks. Defer the
-    // registry reset to the next event-loop task (schedulerPhase == idle) so it
-    // lands after the build phase. `Future.microtask` would still run during
-    // midFrameMicrotasks and assert, so the event queue is required here.
-    _clearBridgeRegistry = () => Future(() => registry.state = null);
-  }
+  /// Lets plugins and tools reach the page that shows this chat. Only once its
+  /// DOM holds the chat.
+  void _publishBridge(ChatBridgeController bridge) => _registration.publish(
+    ref.read(chatBridgeRegistryProvider(widget.charId).notifier),
+    bridge,
+  );
 
   /// Polls for the bridge (set by the surface's `onWebViewCreated`) and runs
   /// the idempotent init once it exists. Bounded so it can never spin forever.
@@ -403,8 +398,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     _lifecycleActive = false;
     ++_lifecycleEpoch;
     PerfDebug.chatWebViewWidgetDisposed();
-    // Unregister bridge so the service doesn't hold a stale reference.
-    _clearBridgeRegistry?.call();
+    _registration.withdraw();
     super.dispose();
   }
 
@@ -551,13 +545,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
           // The page is alive and painted: whatever it took to get here is no
           // longer evidence of a rebuild storm.
           _recovery.noteHealthy();
-          // Do not expose the controller to background services or the Windows
-          // trackpad sink until the page bridge and its DOM are initialized.
-          ref.read(chatBridgeRegistryProvider(widget.charId).notifier).state =
-              bridge;
+          _publishBridge(bridge);
           // Every page init, not once per controller: a reloaded page starts
-          // with its native wheel on again, and the same controller may be
-          // published to the registry already, so nothing else would notice.
+          // with its native wheel on again.
           if (ChatWebViewScrollRelay.isSupported) {
             unawaited(bridge.relayNativeWheel(true));
           }
@@ -646,7 +636,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     _initFuture = null;
     _resetAfterDomRework();
     _syncState.resetMutations();
-    _clearBridgeRegistry?.call();
+    _registration.withdraw();
     _bridge = null;
     if (!_recovery.requestRebuild()) {
       debugPrint('[ChatWebView] page died too often; not rebuilding again');
@@ -695,7 +685,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       _resetAfterDomRework();
       _syncState.resetMutations();
       _bridge = null;
-      _clearBridgeRegistry?.call();
+      _registration.withdraw();
       setState(() => _rebuildGeneration++);
       WidgetsBinding.instance.addPostFrameCallback((_) => _kickInitWhenReady());
       return;
@@ -1098,7 +1088,11 @@ dot.remove();
       if (!ownsSwitch()) return;
       await _bridgeOp(bridge.scrollToBottom(), label: 'scrollToBottom');
     } finally {
-      if (ownsSwitch()) _setSessionSwitching(false);
+      if (ownsSwitch()) {
+        _setSessionSwitching(false);
+        // Also after a step that failed: the page is up and this chat's.
+        if (_ready && identical(_bridge, bridge)) _publishBridge(bridge);
+      }
     }
   }
 
@@ -1316,10 +1310,8 @@ dot.remove();
   @override
   void didUpdateWidget(ChatWebViewWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.charId != oldWidget.charId) {
-      _clearBridgeRegistry?.call();
-      _bindBridgeRegistry(widget.charId);
-    }
+    // Back on record for the new chat once the page shows it.
+    if (widget.charId != oldWidget.charId) _registration.withdraw();
     final bridgeNow = _bridge;
     if (widget.chromeChannel != oldWidget.chromeChannel &&
         _ready &&
@@ -1566,6 +1558,7 @@ dot.remove();
           ? widget.bgImagePath
           : widget.charAvatarPath,
       bottomInset: widget.bottomInset,
+      bridge: () => _bridge,
       onBridgeReady: (ChatBridgeController b) => _bridge = b,
       onInitWebView: _initWebView,
       onPageProcessGone: _handlePageProcessGone,

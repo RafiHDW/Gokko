@@ -11,9 +11,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/features/chat/bridge/chat_bridge_controller.dart';
 import 'package:glaze_flutter/features/chat/widgets/chat_webview_scroll_relay.dart';
 
 String _bridgeAsset(String name) => File(
@@ -27,6 +27,8 @@ PointerPanZoomUpdateEvent _panUpdate(Offset panDelta, {Offset? position}) {
     panDelta: panDelta,
   );
 }
+
+ChatBridgeController? _noPage() => null;
 
 void main() {
   group('ScrollRelaySink', () {
@@ -224,13 +226,11 @@ void main() {
       (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         await tester.pumpWidget(
-          const ProviderScope(
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: ChatWebViewScrollRelay(
-                charId: 'char-1',
-                child: SizedBox(width: 100, height: 100),
-              ),
+          const Directionality(
+            textDirection: TextDirection.ltr,
+            child: ChatWebViewScrollRelay(
+              bridge: _noPage,
+              child: SizedBox(width: 100, height: 100),
             ),
           ),
         );
@@ -254,13 +254,11 @@ void main() {
     testWidgets('adds no wrapper off Windows', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await tester.pumpWidget(
-        const ProviderScope(
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: ChatWebViewScrollRelay(
-              charId: 'char-1',
-              child: SizedBox(width: 100, height: 100),
-            ),
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: ChatWebViewScrollRelay(
+            bridge: _noPage,
+            child: SizedBox(width: 100, height: 100),
           ),
         ),
       );
