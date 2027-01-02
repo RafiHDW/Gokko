@@ -8,7 +8,7 @@ import '../../../../features/chat/widgets/chat_drawer_panel.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/surface_colors.dart';
 
-/// The chat's tools as a list. A tool that is opened takes this list's place
+/// The chat's tools in blocks of rows. A tool that is opened takes this list's place
 /// (see `DockedPages`), and its back arrow leads here again.
 class ChatToolsPane extends ConsumerWidget {
   const ChatToolsPane({super.key, required this.charId});
@@ -34,12 +34,11 @@ class ChatToolsPane extends ConsumerWidget {
   );
 }
 
-/// What stands beside the chat, one shade up from it unless [color] says
-/// otherwise, with a hairline at its start.
+/// What stands beside the chat: on the page's own colour, which its blocks are
+/// drawn for, with a hairline at its start.
 class SidePaneSurface extends StatelessWidget {
-  const SidePaneSurface({super.key, this.color, required this.child});
+  const SidePaneSurface({super.key, required this.child});
 
-  final Color? color;
   final Widget child;
 
   @override
@@ -50,10 +49,7 @@ class SidePaneSurface extends StatelessWidget {
         start: BorderSide(color: context.surfaces.hairlineBorder),
       ),
     ),
-    child: Material(
-      color: color ?? context.surfaces.elevatedSurface,
-      child: child,
-    ),
+    child: Material(color: context.cs.surface, child: child),
   );
 }
 

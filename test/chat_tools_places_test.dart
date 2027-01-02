@@ -43,4 +43,70 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets(
+    'the desktop tools stand in the order of the chat menu',
+    (tester) async {
+      final f = await LiveChatFixture.create(tester);
+      await f.open(
+        size: const Size(1440, 1100),
+        desktop: true,
+        // The phone's own order, and a tool that was removed there.
+        prefs: const {
+          'magic_drawer_items': ['customize', 'memory', 'api', 'lorebooks'],
+          'magic_drawer_deleted_items': ['plugins'],
+        },
+      );
+      await f.library.settle();
+      final pane = find.byType(ChatToolsPane);
+      double top(String label) => tester
+          .getTopLeft(find.descendant(of: pane, matching: find.text(label)))
+          .dy;
+      final tops = [
+        for (final label in const [
+          'Who answers',
+          'Connection',
+          'Presets',
+          'Personas',
+          'What it knows',
+          'Lorebooks',
+          'Memory',
+          "Author's Notes",
+          'This chat',
+          'New chat',
+          'Pictures',
+          'Customize',
+          'Prompt Inspector',
+          'More tools',
+          'Text rules (regex)',
+          'Add',
+        ])
+          top(label),
+      ];
+      expect(tops, [...tops]..sort());
+      expect(
+        find.descendant(of: pane, matching: find.text('Plugins')),
+        findsNothing,
+      );
+
+      // A tool dropped on another of its block takes its place.
+      final drag = await tester.startGesture(
+        tester.getCenter(
+          find.descendant(of: pane, matching: find.text('Memory')),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await drag.moveTo(
+        tester.getCenter(
+          find.descendant(of: pane, matching: find.text('Lorebooks')),
+        ),
+      );
+      await tester.pump();
+      await drag.up();
+      await f.library.settle();
+      expect(top('Memory'), lessThan(top('Lorebooks')));
+      await f.library.finish();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }

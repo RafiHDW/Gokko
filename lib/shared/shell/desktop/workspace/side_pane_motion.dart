@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../../../theme/app_colors.dart';
 import 'chat_tools_pane.dart' show SidePaneSurface;
 
 /// What stands beside the chat, coming in: the pane slides, and what is on it
@@ -49,7 +48,6 @@ class LeavingSidePane extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
       child: SidePaneSurface(
-        color: context.cs.surface,
         child: OverflowBox(
           alignment: Alignment.topLeft,
           minWidth: 0,

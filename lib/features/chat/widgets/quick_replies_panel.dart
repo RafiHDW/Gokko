@@ -156,61 +156,128 @@ class _QuickRepliesPanelState extends ConsumerState<QuickRepliesPanel> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final itemWidth = list
-                ? constraints.maxWidth
+                ? DrawerGroups.rowWidth(constraints.maxWidth)
                 : magicCardWidth(
                     constraints.maxWidth,
                     magicCardColumns(context),
                   );
             var cellIndex = 0;
-            return SingleChildScrollView(
-              controller: _scrollController,
-              padding: EdgeInsets.fromLTRB(
-                list ? 0 : 12,
-                drawerContentTopInset(context),
-                list ? 0 : 12,
-                16 + MediaQuery.of(context).padding.bottom,
-              ),
-              child: MagicCardGrid(
-                columns: list ? 1 : magicCardColumns(context),
-                runSpacing: list ? 0 : 8,
-                cells: [
-                  for (final action in actions)
-                    SizedBox(
+            final actionCells = [
+              for (final action in actions)
+                SizedBox(
+                  width: itemWidth,
+                  child: Builder(
+                    builder: (context) {
+                      final card = MagicCard(
+                        key: ValueKey('action-${action.id}'),
+                        item: MagicDrawerCardItem(
+                          def: MagicDrawerItemDef(
+                            id: action.id,
+                            label: action.label,
+                            icon: action.icon,
+                            glyph: action.glyph,
+                            category: MagicDrawerCategory.chat,
+                          ),
+                        ),
+                        editing: widget.editing,
+                        hovered: false,
+                        onTap: () => _handleActionTap(action),
+                        onDelete: () {},
+                        deletable: false,
+                        onHide: action.isInsert
+                            ? () => _hideAction(action)
+                            : null,
+                        listRow: list,
+                      );
+                      // Draggable but not a drop target: this block has a
+                      // fixed home order, so the only move it accepts is
+                      // upwards, into the composer's row.
+                      return LongPressDraggable<ComposerPin>(
+                        data: ComposerPin.action(action),
+                        delay: const Duration(milliseconds: 300),
+                        onDragStarted: () {
+                          Haptics.mediumImpact();
+                          if (!widget.editing) {
+                            widget.onEditingRequested?.call();
+                          }
+                        },
+                        feedback: MagicDragFeedback(
+                          width: itemWidth,
+                          listRow: list,
+                          child: card,
+                        ),
+                        childWhenDragging: Opacity(opacity: 0.25, child: card),
+                        child: card,
+                      );
+                    },
+                  ),
+                ),
+            ];
+            final replyCells = [
+              for (final reply in replies)
+                Builder(
+                  builder: (context) {
+                    final index = cellIndex++;
+                    final card = MagicCard(
+                      item: MagicDrawerCardItem(
+                        def: MagicDrawerItemDef(
+                          id: reply.id,
+                          label: reply.label,
+                          icon: reply.icon,
+                          category: MagicDrawerCategory.chat,
+                        ),
+                        status: _previewText(reply),
+                        longStatus: true,
+                      ),
+                      editing: widget.editing,
+                      hovered: _hoverIndex == index && _draggingIndex != index,
+                      onTap: () => _handleTap(reply),
+                      onDelete: () => _remove(reply),
+                      deletable: !reply.isBuiltIn,
+                      listRow: list,
+                    );
+
+                    return SizedBox(
                       width: itemWidth,
-                      child: Builder(
-                        builder: (context) {
-                          final card = MagicCard(
-                            key: ValueKey('action-${action.id}'),
-                            item: MagicDrawerCardItem(
-                              def: MagicDrawerItemDef(
-                                id: action.id,
-                                label: action.label,
-                                icon: action.icon,
-                                glyph: action.glyph,
-                                category: MagicDrawerCategory.session,
-                              ),
-                            ),
-                            editing: widget.editing,
-                            hovered: false,
-                            onTap: () => _handleActionTap(action),
-                            onDelete: () {},
-                            deletable: false,
-                            onHide: action.isInsert
-                                ? () => _hideAction(action)
-                                : null,
-                            listRow: list,
-                          );
-                          // Draggable but not a drop target: this block has a
-                          // fixed home order, so the only move it accepts is
-                          // upwards, into the composer's row.
+                      // [ComposerPin] payload, shared with the send
+                      // button's drop target. Drops here are guarded to
+                      // replies this grid is showing, so a Tools card
+                      // cannot reshuffle it.
+                      child: DragTarget<ComposerPin>(
+                        onWillAcceptWithDetails: (details) {
+                          final incoming = details.data;
+                          if (incoming.kind != ComposerPinKind.reply ||
+                              incoming.refId == reply.id ||
+                              !replies.any((r) => r.id == incoming.refId)) {
+                            return false;
+                          }
+                          setState(() => _hoverIndex = index);
+                          return true;
+                        },
+                        onLeave: (_) {
+                          if (_hoverIndex == index) {
+                            setState(() => _hoverIndex = null);
+                          }
+                        },
+                        onAcceptWithDetails: (details) {
+                          _moveItem(replies, details.data.refId, reply.id);
+                        },
+                        builder: (context, _, _) {
                           return LongPressDraggable<ComposerPin>(
-                            data: ComposerPin.action(action),
+                            data: ComposerPin.reply(reply.id),
                             delay: const Duration(milliseconds: 300),
                             onDragStarted: () {
                               Haptics.mediumImpact();
                               if (!widget.editing) {
                                 widget.onEditingRequested?.call();
                               }
+                              setState(() => _draggingIndex = index);
+                            },
+                            onDragEnd: (_) {
+                              setState(() {
+                                _draggingIndex = null;
+                                _hoverIndex = null;
+                              });
                             },
                             feedback: MagicDragFeedback(
                               width: itemWidth,
@@ -225,110 +292,58 @@ class _QuickRepliesPanelState extends ConsumerState<QuickRepliesPanel> {
                           );
                         },
                       ),
-                    ),
-                  for (final reply in replies)
-                    Builder(
-                      builder: (context) {
-                        final index = cellIndex++;
-                        final card = MagicCard(
-                          item: MagicDrawerCardItem(
-                            def: MagicDrawerItemDef(
-                              id: reply.id,
-                              label: reply.label,
-                              icon: reply.icon,
-                              category: MagicDrawerCategory.session,
-                            ),
-                            status: _previewText(reply),
-                          ),
-                          editing: widget.editing,
-                          hovered:
-                              _hoverIndex == index && _draggingIndex != index,
-                          onTap: () => _handleTap(reply),
-                          onDelete: () => _remove(reply),
-                          deletable: !reply.isBuiltIn,
-                          listRow: list,
-                        );
-
-                        return SizedBox(
-                          width: itemWidth,
-                          // [ComposerPin] payload, shared with the send
-                          // button's drop target. Drops here are guarded to
-                          // replies this grid is showing, so a Tools card
-                          // cannot reshuffle it.
-                          child: DragTarget<ComposerPin>(
-                            onWillAcceptWithDetails: (details) {
-                              final incoming = details.data;
-                              if (incoming.kind != ComposerPinKind.reply ||
-                                  incoming.refId == reply.id ||
-                                  !replies.any((r) => r.id == incoming.refId)) {
-                                return false;
-                              }
-                              setState(() => _hoverIndex = index);
-                              return true;
-                            },
-                            onLeave: (_) {
-                              if (_hoverIndex == index) {
-                                setState(() => _hoverIndex = null);
-                              }
-                            },
-                            onAcceptWithDetails: (details) {
-                              _moveItem(replies, details.data.refId, reply.id);
-                            },
-                            builder: (context, _, _) {
-                              return LongPressDraggable<ComposerPin>(
-                                data: ComposerPin.reply(reply.id),
-                                delay: const Duration(milliseconds: 300),
-                                onDragStarted: () {
-                                  Haptics.mediumImpact();
-                                  if (!widget.editing) {
-                                    widget.onEditingRequested?.call();
-                                  }
-                                  setState(() => _draggingIndex = index);
-                                },
-                                onDragEnd: (_) {
-                                  setState(() {
-                                    _draggingIndex = null;
-                                    _hoverIndex = null;
-                                  });
-                                },
-                                feedback: MagicDragFeedback(
-                                  width: itemWidth,
-                                  listRow: list,
-                                  child: card,
-                                ),
-                                childWhenDragging: Opacity(
-                                  opacity: 0.25,
-                                  child: card,
-                                ),
-                                child: card,
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                  // Composer actions of enabled plugins.
-                  ...pluginActionCards(
-                    context,
-                    ref,
-                    charId: widget.charId,
-                    kind: PluginActionKind.composer,
-                    itemWidth: itemWidth,
-                    listRow: list,
-                    editing: widget.editing,
-                    beforeRun: widget.onClose,
-                  ),
-                  // Always last, never gated on edit mode: the "+" in the grid
-                  // is how a new user learns this tab is theirs to fill.
-                  SizedBox(
-                    width: itemWidth,
-                    child: AddMagicCard(
-                      onTap: () => _showAddSheet(),
-                      listRow: list,
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
+            ];
+            // Composer actions of enabled plugins.
+            final pluginCells = pluginActionCards(
+              context,
+              ref,
+              charId: widget.charId,
+              kind: PluginActionKind.composer,
+              itemWidth: itemWidth,
+              listRow: list,
+              editing: widget.editing,
+              beforeRun: widget.onClose,
+            );
+            // Always last, never gated on edit mode: the "+" in the grid
+            // is how a new user learns this tab is theirs to fill.
+            final add = SizedBox(
+              width: itemWidth,
+              child: AddMagicCard(onTap: () => _showAddSheet(), listRow: list),
+            );
+            return SingleChildScrollView(
+              controller: _scrollController,
+              padding: EdgeInsets.fromLTRB(
+                list ? 0 : 12,
+                drawerContentTopInset(context),
+                list ? 0 : 12,
+                16 + MediaQuery.of(context).padding.bottom,
               ),
+              child: list
+                  ? DrawerGroups(
+                      groups: [
+                        (
+                          title: 'drawer_group_composer'.tr(),
+                          rows: actionCells,
+                        ),
+                        (
+                          title: 'drawer_group_replies'.tr(),
+                          rows: [...replyCells, add],
+                        ),
+                        (title: 'plugins_title'.tr(), rows: pluginCells),
+                      ],
+                    )
+                  : MagicCardGrid(
+                      columns: magicCardColumns(context),
+                      cells: [
+                        ...actionCells,
+                        ...replyCells,
+                        ...pluginCells,
+                        add,
+                      ],
+                    ),
             );
           },
         ),

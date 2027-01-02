@@ -26,8 +26,8 @@ class MagicCard extends StatefulWidget {
   /// what it runs.
   final VoidCallback? onHide;
 
-  /// Draws the card as a full-width [MagicDrawerListRow] — the desktop
-  /// sidebar's list — instead of a grid tile.
+  /// Draws the card as a [MagicDrawerListRow] of a [DrawerGroups] block, for
+  /// the desktop chat's tools, instead of a grid tile.
   final bool listRow;
 
   const MagicCard({
@@ -50,25 +50,24 @@ class MagicCard extends StatefulWidget {
 class _MagicCardState extends State<MagicCard> {
   bool _pressed = false;
 
-  /// Edit mode's badge for this card, or null when it has none.
-  Widget? _editBadge({required double size}) {
+  /// What edit mode offers to do with this card, or null for nothing.
+  ({IconData icon, Color color, String tooltip, VoidCallback run})?
+  get _editAction {
     if (!widget.editing) return null;
     if (widget.onHide != null) {
-      return MagicCardBadge(
+      return (
         icon: Icons.visibility_off,
         color: context.cs.onSurfaceVariant,
         tooltip: 'composer_action_hide'.tr(),
-        onTap: widget.onHide!,
-        size: size,
+        run: widget.onHide!,
       );
     }
     if (!widget.deletable) return null;
-    return MagicCardBadge(
+    return (
       icon: Icons.close,
       color: context.cs.error,
       tooltip: 'btn_delete'.tr(),
-      onTap: widget.onDelete,
-      size: size,
+      run: widget.onDelete,
     );
   }
 
@@ -78,6 +77,7 @@ class _MagicCardState extends State<MagicCard> {
     final editing = widget.editing;
     final hovered = widget.hovered;
     final ink = magicDrawerInk(context);
+    final action = _editAction;
 
     if (widget.listRow) {
       return GestureDetector(
@@ -88,16 +88,26 @@ class _MagicCardState extends State<MagicCard> {
           iconFile: item.def.iconFile,
           label: item.def.label,
           status: item.status,
+          longStatus: item.longStatus,
           statusIcon: item.statusIcon,
-          editing: editing,
           hovered: hovered,
           onTap: widget.onTap,
-          trailing: _editBadge(size: 22),
+          trailing: action == null
+              ? null
+              : IconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  color: action.color,
+                  tooltip: action.tooltip,
+                  onPressed: action.run,
+                  icon: Icon(action.icon, size: 20),
+                ),
         ),
       );
     }
 
-    final badge = _editBadge(size: 24);
     return DrawerCardFocus(
       onActivate: widget.onTap,
       radius: 14,
@@ -190,8 +200,17 @@ class _MagicCardState extends State<MagicCard> {
                         ),
                       ],
                     ),
-                    if (badge != null)
-                      Positioned(top: -8, right: -8, child: badge),
+                    if (action != null)
+                      Positioned(
+                        top: -8,
+                        right: -8,
+                        child: MagicCardBadge(
+                          icon: action.icon,
+                          color: action.color,
+                          tooltip: action.tooltip,
+                          onTap: action.run,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -254,8 +273,7 @@ class MagicCardBadge extends StatelessWidget {
 }
 
 /// Sectioned list of available (hidden) drawer items for the
-/// "Add Action" sheet. Grouping lives only here - the grid itself
-/// stays freely orderable by the user.
+/// "Add Action" sheet.
 class MagicDrawerAddList extends StatelessWidget {
   final List<MagicDrawerItemDef> items;
   final ValueChanged<MagicDrawerItemDef> onSelect;
@@ -266,14 +284,6 @@ class MagicDrawerAddList extends StatelessWidget {
     required this.onSelect,
   });
 
-  static String _categoryLabel(MagicDrawerCategory category) =>
-      switch (category) {
-        MagicDrawerCategory.session => 'drawer_group_chat'.tr(),
-        MagicDrawerCategory.library => 'drawer_group_library'.tr(),
-        MagicDrawerCategory.config => 'drawer_group_setup'.tr(),
-        MagicDrawerCategory.tools => 'drawer_group_tools'.tr(),
-      };
-
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -281,7 +291,7 @@ class MagicDrawerAddList extends StatelessWidget {
     children: [
       for (final category in MagicDrawerCategory.values)
         if (items.any((item) => item.category == category)) ...[
-          MemoryListHeading(_categoryLabel(category)),
+          MemoryListHeading(category.labelKey.tr()),
           for (final item in items)
             if (item.category == category)
               MemoryRow(
@@ -317,8 +327,6 @@ double magicCardWidth(double width, int columns) =>
 /// Lays out fixed-width cells left-to-right in rows of [columns], like
 /// [Wrap], but stretches every cell in a row to match the tallest cell in
 /// that row so cards with a status line and cards without one stay level.
-///
-/// One column is a plain list — the desktop chat's — with nothing to level.
 class MagicCardGrid extends StatelessWidget {
   final List<Widget> cells;
   final int columns;
@@ -335,17 +343,6 @@ class MagicCardGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (columns == 1) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < cells.length; i++) ...[
-            if (i > 0 && runSpacing > 0) SizedBox(height: runSpacing),
-            cells[i],
-          ],
-        ],
-      );
-    }
     final rows = <Widget>[];
     for (var i = 0; i < cells.length; i += columns) {
       final rowCells = cells.skip(i).take(columns).toList();

@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/features/chat/widgets/magic_drawer_list_row.dart';
 import 'package:glaze_flutter/features/chat/widgets/magic_drawer_models.dart';
 import 'package:glaze_flutter/features/chat/widgets/magic_drawer_widgets.dart';
 
-/// The desktop right sidebar lays the chat drawer out as a list (Vue's
-/// `.magic-drawer-sidebar`) rather than the mobile three-column grid.
+/// Beside the desktop chat the drawer's cards are rows of quiet blocks rather
+/// than the phone's three-column grid.
 void main() {
   const item = MagicDrawerCardItem(
     def: MagicDrawerItemDef(
       id: 'memory',
       label: 'Memory',
       icon: Icons.notes,
-      category: MagicDrawerCategory.session,
+      category: MagicDrawerCategory.knowledge,
     ),
     status: '3 entries',
   );
@@ -45,8 +46,8 @@ void main() {
     expect(find.text('Memory'), findsOneWidget);
     expect(find.text('3 entries'), findsOneWidget);
     expect(tester.getSize(find.byType(MagicDrawerListRow)).width, 320);
-    // No edit badge outside edit mode.
-    expect(find.byType(MagicCardBadge), findsNothing);
+    // Nothing to delete with outside edit mode.
+    expect(find.byIcon(Icons.close), findsNothing);
 
     await tester.tap(find.text('Memory'));
     expect(taps, 1);
@@ -62,7 +63,7 @@ void main() {
         icon: Icons.widgets_outlined,
         // Missing on disk: the fallback icon stands in.
         iconFile: '/nowhere/dice.png',
-        category: MagicDrawerCategory.tools,
+        category: MagicDrawerCategory.more,
       ),
       status: 'Dice',
       statusIcon: Icons.extension_rounded,
@@ -116,7 +117,7 @@ void main() {
     expect(centers.first, centers.last);
   });
 
-  testWidgets('edit mode puts the delete badge inline at the row end', (
+  testWidgets('edit mode puts a full-size delete button at the row end', (
     tester,
   ) async {
     var deleted = 0;
@@ -133,13 +134,14 @@ void main() {
     );
 
     final row = tester.getRect(find.byType(MagicDrawerListRow));
-    final badge = tester.getRect(find.byType(MagicCardBadge));
-    // Inside the row, not hanging off its corner the way a grid tile's does.
-    expect(row.contains(badge.topLeft), isTrue);
-    expect(row.contains(badge.bottomRight), isTrue);
-    expect(badge.right, greaterThan(row.center.dx));
+    final button = tester.getRect(find.byType(IconButton));
+    expect(row.expandToInclude(button), row);
+    expect(button.left, greaterThan(row.center.dx));
+    expect(button.shortestSide, greaterThanOrEqualTo(44));
+    // It stands where the status was.
+    expect(find.text('3 entries'), findsNothing);
 
-    await tester.tap(find.byType(MagicCardBadge));
+    await tester.tap(find.byType(IconButton));
     expect(deleted, 1);
   });
 
@@ -153,22 +155,31 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('one column stacks the cells with no spacing', (tester) async {
+  testWidgets('a long status gives way to the label', (tester) async {
     await pump(
       tester,
-      const MagicCardGrid(
-        columns: 1,
-        runSpacing: 0,
-        cells: [
-          SizedBox(key: ValueKey('a'), width: 320, height: 52),
-          SizedBox(key: ValueKey('b'), width: 320, height: 52),
-        ],
+      const MagicCard(
+        item: MagicDrawerCardItem(
+          def: MagicDrawerItemDef(
+            id: 'presets',
+            label: 'Part',
+            icon: Icons.notes,
+            category: MagicDrawerCategory.answers,
+          ),
+          status: 'A preset name somebody typed without ever stopping',
+        ),
+        editing: false,
+        hovered: false,
+        onTap: _nothing,
+        onDelete: _nothing,
+        listRow: true,
       ),
     );
-
-    final a = tester.getRect(find.byKey(const ValueKey('a')));
-    final b = tester.getRect(find.byKey(const ValueKey('b')));
-    expect(b.top, a.bottom);
-    expect(b.left, a.left);
+    final label = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text('Part'), matching: find.byType(RichText)),
+    );
+    expect(label.didExceedMaxLines, isFalse);
   });
 }
+
+void _nothing() {}

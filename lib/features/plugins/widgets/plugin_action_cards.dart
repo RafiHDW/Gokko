@@ -109,7 +109,7 @@ List<Widget> pluginActionCards(
               label: entry.label,
               icon: Icons.widgets_outlined,
               iconFile: entry.iconFile,
-              category: MagicDrawerCategory.tools,
+              category: MagicDrawerCategory.more,
             ),
             status: entry.pluginName,
             statusIcon: Icons.extension_rounded,
