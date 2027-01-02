@@ -1124,7 +1124,8 @@ Within a single `MacroEngine.replaceMacros()` call, macros resolve in this order
 7. Global variable macros (`setglobalvar`/`getglobalvar`)
 8. Custom named macros
 9. `{{random::}}` / `{{pick::}}` — in a chat message `{{random}}` and `{{roll}}` keep
-   one result for good (`stableMacroRandom`, keyed on message and swipe)
+   one result for good, the same on screen and in the prompt
+   (`messageMacroRandom`, keyed on message and swipe)
 10. Dice `{{roll::}}`
 11. Date/Time
 12. Escape handling

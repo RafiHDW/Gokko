@@ -8,6 +8,7 @@ import 'package:glaze_flutter/core/db/repositories/persona_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/preset_repo.dart';
 import 'package:glaze_flutter/core/llm/history_assembler.dart';
 import 'package:glaze_flutter/core/llm/macro_engine.dart';
+import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
@@ -15,6 +16,7 @@ import 'package:glaze_flutter/core/state/active_regex_provider.dart';
 import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/persona_resolution.dart';
+import 'package:glaze_flutter/features/chat/bridge/chat_message_mapper.dart';
 import 'package:glaze_flutter/features/chat/services/last_request_cache.dart';
 
 import 'helpers/live_chat.dart';
@@ -74,6 +76,13 @@ void main() {
       expect(rolls[0], isNot(rolls[1]));
       expect(sent(message('n')), isNot(sent(message('m'))));
       expect(sent(message('m', swipe: 1)), isNot(sent(message('m'))));
+    });
+
+    test('show the reader what the model gets', () {
+      const mirelle = Character(id: 'c', name: 'Mirelle');
+      for (final m in [message('m'), message('m', swipe: 1), message('n')]) {
+        expect(ChatMessageMapper.displaySource(m, character: mirelle), sent(m));
+      }
     });
   });
 
