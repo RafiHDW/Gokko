@@ -70,7 +70,7 @@ class _ApiConnectionsPaneState extends ConsumerState<ApiConnectionsPane> {
           ),
           SheetViewAction(
             icon: const Icon(Icons.add_rounded),
-            color: colour,
+            label: 'btn_add'.tr(),
             tooltip: 'settings_new_config_tooltip'.tr(),
             onPressed: _connections.create,
           ),

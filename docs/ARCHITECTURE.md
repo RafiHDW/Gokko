@@ -1340,7 +1340,7 @@ Code lives in `lib/features/plugins/` and `assets/chat_webview/plugins/`.
 header's dropdown, `chat_menu_button.dart`), each `{id, label, icon}` with `icon` a package
 image (an SVG is tinted like the app's icons); the card's status line is always
 a puzzle piece and the plugin's name. The Tools tab also opens the plugin list
-itself as a sheet (`PluginsSheet`).
+itself as a sheet (`PluginsScreen`).
 
 **Plugin screen.** `PluginDetailScreen` is split into tabs, picked from a
 dropdown chip pinned under the header, with a fade-through between tabs:

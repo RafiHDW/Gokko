@@ -39,7 +39,7 @@ void openImportedList(BuildContext context, FileKind kind) {
     case FileKind.regex:
       open('regex', const RegexSheet());
     case FileKind.plugin:
-      open('plugins', const PluginsSheet());
+      open('plugins', const PluginsScreen(startExpanded: false));
     case FileKind.theme:
       openThemeLibrary(context);
     case FileKind.preset when isInChat(context):

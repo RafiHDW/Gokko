@@ -360,6 +360,16 @@ void main() {
     await app.finish();
   });
 
+  testWidgets('sorting and the sources are in the menu', (tester) async {
+    final app = await open(tester);
+    await app.tap(find.byTooltip('Show menu'));
+    expect(find.text('Browse sources'), findsOneWidget);
+    await app.tap(find.text('Sort by'));
+    await app.tap(find.text('Latest'));
+    expect(state(app).filters.sort, 'latest');
+    await app.finish();
+  });
+
   testWidgets('a hidden catalog leaves Browse out and fetches nothing', (
     tester,
   ) async {

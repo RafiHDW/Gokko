@@ -120,7 +120,7 @@ class DrawerItemLauncher {
       case 'plugins':
         await showGlazePage<void>(
           context: context,
-          builder: (_) => const PluginsSheet(),
+          builder: (_) => const PluginsScreen(startExpanded: false),
         );
       case 'images':
         await openImageGenScreen(context);
@@ -202,7 +202,7 @@ Widget? chatToolScreen(String id, {String? charId, String? presetId}) =>
       'personas' => const PersonaListScreen(startExpanded: true, forChat: true),
       'authors-note' when charId != null => AuthorsNoteSheet(charId: charId),
       'glossary' => const GlossarySheet(startExpanded: true),
-      'plugins' => const PluginsSheet(startExpanded: true),
+      'plugins' => const PluginsScreen(),
       _ => null,
     };
 

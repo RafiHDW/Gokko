@@ -17,16 +17,9 @@ import '../app_title_bar.dart' show kAppCaptionButtonsWidth;
 /// The strip pages already keep clear for their title row.
 const double kWorkspaceHeaderHeight = kTitleBarHiddenHeaderHeight;
 
-/// Pages whose cards fill the window. Their actions follow the title instead of
-/// sitting at the far end, a whole screen away from it.
-bool _wide(String path) => path == '/characters' || path == '/browse';
-
 /// A header narrower than this (a page beside the chat in a small window) makes
 /// room for its title, see [HeaderTitleSize.tight].
 const double _tightHeaderWidth = 380;
-
-/// A search field in place of the title stops here.
-const double _nearTitleMaxWidth = 480;
 
 /// The one header of the desktop layout: arrow, title and actions of whichever
 /// page is open. Pages publish theirs (see [TitleBarHeaderScope]) and draw
@@ -116,7 +109,6 @@ class WorkspaceHeader extends ConsumerWidget {
                               key: ObjectKey(entry!.key),
                               child: WorkspaceHeaderRow(
                                 config: config,
-                                near: _wide(path),
                                 trailing: trailing,
                                 onBack: back
                                     ? () => _goBack(context, config)
@@ -152,22 +144,19 @@ class WorkspaceHeaderRow extends StatelessWidget {
     super.key,
     required this.config,
     required this.onBack,
-    this.near = false,
     this.trailing,
   });
 
   final ShellHeaderConfig config;
   final VoidCallback? onBack;
 
-  /// Whether the actions follow the title rather than end the row.
-  final bool near;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final tight = !near && box.maxWidth < _tightHeaderWidth;
+        final tight = box.maxWidth < _tightHeaderWidth;
         return HeaderTitleSize(
           size: tight ? HeaderTitleSize.sheet : HeaderTitleSize.page,
           tight: tight,
@@ -193,16 +182,7 @@ class WorkspaceHeaderRow extends StatelessWidget {
           )
         else
           ?config.leading,
-        if (near) ...[
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _nearTitleMaxWidth),
-              child: titleBox,
-            ),
-          ),
-          const SizedBox(width: 12),
-        ] else
-          Expanded(child: titleBox),
+        Expanded(child: titleBox),
         ...?config.actions,
         ?trailing,
       ],

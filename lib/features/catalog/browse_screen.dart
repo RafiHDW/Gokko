@@ -11,6 +11,7 @@ import '../../shared/shell/scroll_to_top.dart';
 import '../../shared/shell/shell_header_provider.dart';
 import '../../shared/shell/title_bar_header.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_tab_bar.dart';
 import '../../shared/widgets/list_controls.dart';
@@ -162,20 +163,41 @@ class _BrowseCatalogState extends ConsumerState<_BrowseCatalog>
           icon: const Icon(Icons.filter_alt_outlined),
         ),
         IconButton(
-          tooltip: '${'sort_by'.tr()}: ${catalogSortLabel(state)}',
-          onPressed: () => showCatalogSortSheet(
-            context,
-            state: ref.read(catalogProvider),
-            notifier: notifier,
-          ),
-          icon: const Icon(kGlazeSortIcon),
+          tooltip: labels.showMenuTooltip,
+          onPressed: _showMenu,
+          icon: const Icon(Icons.more_vert_rounded),
         ),
-        if (!_searching)
-          IconButton(
-            tooltip: 'third_party_providers_title'.tr(),
-            onPressed: () => openThirdPartyProvidersScreen(context),
-            icon: const Icon(Icons.settings_outlined),
+      ],
+    );
+  }
+
+  void _showMenu() {
+    final state = ref.read(catalogProvider);
+    void run(VoidCallback action) {
+      Navigator.of(context, rootNavigator: true).pop();
+      action();
+    }
+
+    GlazeBottomSheet.show<void>(
+      context,
+      items: [
+        BottomSheetItem(
+          icon: kGlazeSortIcon,
+          label: 'sort_by'.tr(),
+          hint: catalogSortLabel(state),
+          onTap: () => run(
+            () => showCatalogSortSheet(
+              context,
+              state: state,
+              notifier: ref.read(catalogProvider.notifier),
+            ),
           ),
+        ),
+        BottomSheetItem(
+          icon: Icons.settings_outlined,
+          label: 'third_party_providers_title'.tr(),
+          onTap: () => run(() => openThirdPartyProvidersScreen(context)),
+        ),
       ],
     );
   }

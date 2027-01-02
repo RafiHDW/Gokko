@@ -104,6 +104,8 @@ One header for every page and sheet: the **flat header**.
 - 56 tall, page background, no card, outline or blur.
 - Plain arrow in the normal text colour, then the title aligned left.
 - Up to three actions at the end, each 44 × 44. Anything more goes under ⋮.
+  The order is search, filter, sort, ⋮, and on desktop "+ Add" after them. They
+  end the row on every page, also where the cards fill the window.
 - Content never shows through behind the title while scrolling.
 - **Arrow** = go back one level. **X** = close a dialog or a login
   page. Never both, never two back buttons.
@@ -165,7 +167,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
 - Height 48, pill, label 13, icon 16, via `GlazeActionButton`.
 - Neutral = soft fill. Destructive = red text or fill, always the last one.
 - Phones: a floating button for "add" on lists. Desktop: a filled "+ Add" pill
-  in the header (`SheetViewAction.label`), the only filled action there.
+  in the header (`SheetViewAction.label`, `HeaderActionPill`), the only filled
+  action there. Both say "Add".
 - An icon on its own needs a tooltip, and only for well-known icons (search,
   filter, add, edit, delete, more). Anything else gets a text label.
 - Label the action: "Import card", not "OK".
@@ -233,7 +236,7 @@ is held sideways; phones, and tablets held upright, have the phone layout.
 | Add to a list | Floating button | "+ Add" pill in the header |
 | Selecting | Bar floats at the bottom | Bar under the header |
 | Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |
-| The chat's own icons | In its header | In its header while its tools are closed |
+| The chat's own icons | Search and ⋮ | Search, ⋮ while its tools are closed, and the button for the tools |
 | Other pages opened from a page | Full page or sheet | Take that page's place until left |
 | Content width | Full, minus gutters | See below |
 

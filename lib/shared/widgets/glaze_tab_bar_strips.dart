@@ -257,7 +257,8 @@ class UnderlineTabStrip extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final gap = width < 380 ? 12.0 : _gap;
+          final tight = width < 380 && tabs.any((tab) => tab.icon != null);
+          final gap = tight ? 12.0 : _gap;
           final share = (width - gap * (tabs.length - 1)) / tabs.length;
           // Too narrow for a readable label: the icons stand alone, each with
           // its label as a tooltip.
@@ -306,7 +307,6 @@ class _UnderlineTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.cs.primary;
     final idle = context.cs.onSurfaceVariant;
-    final live = context.cs.onSurface;
 
     // One driver for the label, the icon and the rule, so the whole tab settles
     // as a single object. The rule fades in place rather than sliding between
@@ -353,7 +353,7 @@ class _UnderlineTab extends StatelessWidget {
                         border: Border(
                           bottom: BorderSide(
                             color: accent.withValues(alpha: t),
-                            width: 2,
+                            width: 3,
                           ),
                         ),
                       ),
@@ -381,9 +381,9 @@ class _UnderlineTab extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.w500,
-                                      color: Color.lerp(idle, live, t),
+                                      color: Color.lerp(idle, accent, t),
                                     ),
                                   ),
                                 ),
@@ -558,7 +558,7 @@ class _ScrollingUnderlineTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.cs.primary;
     final icon = this.icon;
-    final foreground = active ? accent : context.cs.onSurface;
+    final foreground = active ? accent : context.cs.onSurfaceVariant;
     final content = icon == null
         ? Text(
             label,

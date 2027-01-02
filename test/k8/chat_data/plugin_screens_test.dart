@@ -10,6 +10,7 @@ import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider
 import 'package:glaze_flutter/features/plugins/screens/plugin_access_review.dart';
 import 'package:glaze_flutter/features/plugins/screens/plugin_detail_screen.dart';
 import 'package:glaze_flutter/features/plugins/screens/plugins_screen.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_fab.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_switch.dart';
 
 import 'plugin_fixture.dart';
@@ -269,6 +270,9 @@ void main() {
       overrides: [...fx.overrides, ...overrides],
     );
     expect(find.text('Плагинов пока нет'), findsOneWidget);
+    // The page itself is how to get the first one.
+    expect(find.byType(GlazeFab), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
     await preview('plugins-empty-ru-light');
     expect(tester.takeException(), isNull);
   });

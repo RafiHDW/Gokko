@@ -26,7 +26,7 @@ class ChatHeader extends ConsumerWidget {
   /// the bar free to drag the window by.
   final bool compact;
 
-  /// Sits right after the name / session text (the desktop search toggle).
+  /// Sits right after the name / session text (the search toggle).
   final Widget? trailing;
 
   /// Gives the name all the room there is and puts [trailing] at the far end,
@@ -152,6 +152,7 @@ class ChatHeader extends ConsumerWidget {
           wrapAvatar(avatar),
           const SizedBox(width: 8),
           Flexible(
+            fit: expand ? FlexFit.tight : FlexFit.loose,
             child: wrapInfo(
               Text.rich(
                 TextSpan(
