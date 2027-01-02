@@ -11,43 +11,10 @@ import 'sync_icons.dart';
 
 /// Text drawn small under what it explains.
 TextStyle syncNoteStyle(BuildContext context) =>
-    TextStyle(fontSize: 13.5, height: 1.4, color: context.cs.onSurfaceVariant);
+    TextStyle(fontSize: 12, height: 1.4, color: context.cs.onSurfaceVariant);
 
 String syncProviderName(SyncProvider provider) =>
     provider == SyncProvider.dropbox ? 'Dropbox' : 'Google Drive';
-
-/// Title of a [MenuGroup] here, lined up with the rows in the block under it.
-class SyncHeading extends StatelessWidget {
-  final String title;
-  final String? hint;
-
-  const SyncHeading({super.key, required this.title, this.hint});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(32, 16, 32, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: context.cs.primary,
-            ),
-          ),
-        ),
-        if (hint != null) ...[
-          const SizedBox(height: 4),
-          Text(hint!, style: syncNoteStyle(context)),
-        ],
-      ],
-    ),
-  );
-}
 
 class SyncProviderMark extends StatelessWidget {
   final SyncProvider provider;
@@ -83,43 +50,39 @@ class SyncConnectView extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Text(
-          'sync_intro'.tr(),
-          style: TextStyle(
-            fontSize: 15,
-            height: 1.45,
-            color: context.cs.onSurface,
-          ),
-        ),
+      MenuGroup(
+        items: [
+          _text(context, 'sync_intro'.tr()),
+          _text(context, 'sync_intro_private'.tr(), muted: true),
+          // Rows that can never be tapped would only look broken.
+          if (!SyncProvider.values.any(available))
+            _text(context, 'sync_no_providers_configured'.tr()),
+        ],
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Text('sync_intro_private'.tr(), style: syncNoteStyle(context)),
-      ),
-      if (SyncProvider.values.any(available)) ...[
-        SyncHeading(title: 'sync_connect_provider'.tr()),
+      if (SyncProvider.values.any(available))
         MenuGroup(
+          header: 'sync_connect_provider'.tr(),
           items: [
             for (final provider in SyncProvider.values) _row(context, provider),
           ],
         ),
-      ] else
-        // Rows that can never be tapped would only look broken.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: Text(
-            'sync_no_providers_configured'.tr(),
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.45,
-              color: context.cs.onSurface,
-            ),
-          ),
-        ),
     ],
   );
+
+  Widget _text(BuildContext context, String text, {bool muted = false}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(
+          text,
+          style: muted
+              ? syncNoteStyle(context)
+              : TextStyle(
+                  fontSize: 14,
+                  height: 1.45,
+                  color: context.cs.onSurface,
+                ),
+        ),
+      );
 
   Widget _row(BuildContext context, SyncProvider provider) {
     final offered = available(provider);
@@ -146,7 +109,7 @@ class SyncConnectView extends StatelessWidget {
                       Text(
                         syncProviderName(provider),
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w500,
                           color: context.cs.onSurface,
                         ),
@@ -195,7 +158,7 @@ class SyncAccountHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -211,7 +174,7 @@ class SyncAccountHeader extends StatelessWidget {
               Text(
                 syncProviderName(provider),
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 15,
                   fontWeight: FontWeight.w500,
                   color: context.cs.onSurface,
                 ),

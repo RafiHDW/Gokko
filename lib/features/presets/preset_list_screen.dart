@@ -717,6 +717,7 @@ class _PresetListScreenState extends ConsumerState<PresetListScreen> {
     final notifier = ref.read(presetListProvider.notifier);
     showPresetOptions(
       context,
+      name: preset.name,
       hasImage: preset.imagePath != null && preset.imagePath!.isNotEmpty,
       canDelete: true,
       onEdit: () => _openEditor(preset),

@@ -145,11 +145,16 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SyncAccountHeader(
-          provider: provider,
-          email: email is String ? email : null,
-          status: _statusText(status, service, conflicts.length, waiting),
-          problem: !busy && (status == SyncStatus.error || lastError != null),
+        MenuGroup(
+          items: [
+            SyncAccountHeader(
+              provider: provider,
+              email: email is String ? email : null,
+              status: _statusText(status, service, conflicts.length, waiting),
+              problem:
+                  !busy && (status == SyncStatus.error || lastError != null),
+            ),
+          ],
         ),
         if (busy) SyncProgressBar(progress: progress),
         if (lastError != null && !busy) _errorBlock(lastError),
@@ -162,7 +167,6 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
           ),
         if (copies.isNotEmpty) SyncCopiesNote(names: copies),
         const DuplicatesNote(padding: EdgeInsets.only(top: 16)),
-        const SizedBox(height: 20),
         MenuGroup(
           items: [
             MenuSwitchItem(
@@ -196,8 +200,9 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
             ],
           ],
         ),
-        SyncHeading(title: 'sync_what_title'.tr(), hint: 'sync_what_hint'.tr()),
         MenuGroup(
+          header: 'sync_what_title'.tr(),
+          description: 'sync_what_hint'.tr(),
           items: [
             MenuSwitchItem(
               label: 'label_sync_include_keys'.tr(),
@@ -209,8 +214,8 @@ class _SyncSheetState extends ConsumerState<SyncSheet> {
             ),
           ],
         ),
-        SyncHeading(title: 'sync_account_title'.tr()),
         MenuGroup(
+          header: 'sync_account_title'.tr(),
           items: [
             if (provider == SyncProvider.gdrive && _ctrl.gdriveFolderId != null)
               MenuItem(

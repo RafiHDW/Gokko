@@ -18,7 +18,7 @@ class GalleryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return GlazeScaffold(
-      title: 'menu_image_viewer'.tr(),
+      title: 'section_images'.tr(),
       onBack: () {
         if (context.canPop()) {
           context.pop();

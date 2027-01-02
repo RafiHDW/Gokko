@@ -65,31 +65,31 @@
                 },
                 {
                     "id": "context-size",
-                    "name": "Context Size",
+                    "name": "Context size",
                     "alt": "Context Limit",
                     "desc": "A local Gokko setting — it is not sent to the provider. It caps how many [[token]]s the whole prompt may use. Gokko trims the chat, dropping the oldest messages, so the assembled prompt fits within this size before it is sent. Set it to match your model's [[context|context window]]; raising it above the model's real limit does not give the model more memory. When trimming chat history, Gokko takes the Context Size, subtracts [[max-tokens|Max Output Tokens]] from it (a provider requirement), and fits as many whole history messages as it can into the number that remains."
                 },
                 {
                     "id": "history-trim",
-                    "name": "History Trimming",
+                    "name": "History trimming",
                     "alt": "In blocks, Continuous, History trim mode",
                     "desc": "How Gokko cuts the chat history once it no longer fits the [[context|context window]]. **Continuous** drops exactly what does not fit on every turn — always the most history, but the prompt starts at a different message each turn, so a provider's prompt cache rarely hits. **In blocks** holds the start of the history still and drops a whole block only when the whole prompt — as the prompt inspector counts it — gets past the trim trigger, a share of the context window. Between jumps the request begins with the same bytes, so a provider's prompt cache can hit: one big miss instead of one per turn. This is the default for a new connection, and it works alongside [[summary-auto|auto compaction]]: compaction starts first, so with it on the trim is only a safety net. A turn whose lorebooks swell can cut the history deep; once they shrink back the start moves back to where a jump would have left it. **Pin cache anchor** in a message's menu (stepped trim mode only) starts the history at that message instead, until it no longer fits. The mode lives on the connection because it trades tokens for cache behaviour. See [[step-size]] and the trim group in the connection's Context section."
                 },
                 {
                     "id": "step-size",
-                    "name": "Step Size",
+                    "name": "Step size",
                     "alt": "History freed per step",
                     "desc": "An **In blocks** setting: how much of the context window one jump frees when the prompt gets past the trim trigger. With a trigger of 85% and a step of 30%, a jump cuts the prompt back to 55% of the window, so the next turns have 30% of the window to grow into — and the prompt keeps the same start for as many turns as it takes to spend it. Bigger steps mean rarer jumps and longer runs where the prompt cache holds, at the cost of showing less history. A step larger than the room the history has above the preset, lorebooks and memory frees half of that room instead. Works together with the trim trigger (how full the prompt may get before a jump), both shares of the context window as the prompt inspector shows it."
                 },
                 {
                     "id": "max-tokens",
-                    "name": "Max Output Tokens",
+                    "name": "Max output tokens",
                     "alt": "Max Tokens, Response Limit",
                     "desc": "A limit sent to the provider on how many [[token]]s the model may produce in a single reply. Generation stops the moment this limit is reached — even mid-sentence. The model does not see this value and does not plan its answer around it. It caps only the length of the reply; it does not reserve or affect the [[context|context window]]."
                 },
                 {
                     "id": "first-chunk-timeout",
-                    "name": "First-chunk Timeout",
+                    "name": "First-chunk timeout",
                     "desc": "How long Gokko waits (in seconds) for the first piece of the reply to arrive after a request is sent. If nothing comes back within this time, the request is aborted instead of hanging on a stalled connection. Raise it for slow providers or very large prompts; lower it to fail faster."
                 },
                 {
@@ -100,7 +100,7 @@
                 },
                 {
                     "id": "apikey",
-                    "name": "API Key",
+                    "name": "API key",
                     "desc": "A secret code that proves you have permission to use an AI service. Never share it — anyone who has it can use the service as if they were you."
                 },
                 {
@@ -125,7 +125,7 @@
                 },
                 {
                     "id": "chatcompletion",
-                    "name": "Chat Completion",
+                    "name": "Chat completion",
                     "desc": "The message format Gokko uses to talk to the AI: a list of messages, each labeled as 'system' (hidden instructions), 'user' (your messages), or 'assistant' (AI replies). Gokko assembles this list automatically from your [[preset]] blocks."
                 }
             ]
@@ -147,7 +147,7 @@
                 },
                 {
                     "id": "chat-session",
-                    "name": "Chat Session",
+                    "name": "Chat session",
                     "alt": "Session",
                     "desc": "A separate conversation branch with a character. Each session has its own full message history, [[authornote]], and [[summary]]. You can create as many sessions as you like with the same character — for example, to explore different story paths without overwriting your existing chat."
                 },
@@ -159,7 +159,7 @@
                 },
                 {
                     "id": "character-hiding",
-                    "name": "Character & Chats Hiding",
+                    "name": "Character & chats hiding",
                     "alt": "Hidden Characters",
                     "desc": "Hiding a [[character]] removes it — and all of its [[chat-session]]s — from your Characters list, chat history, search, and filters. Nothing is deleted; the character is simply tucked away out of sight. To reveal hidden characters again, quickly tap the Characters tab 10 times in a row; tap it 10 more times to hide them again. The reveal is session-only and resets when you restart the app. The first time you hide a character, a one-time explainer describes how this works."
                 }
@@ -176,7 +176,7 @@
                 },
                 {
                     "id": "guided-swipe",
-                    "name": "Guided Generation",
+                    "name": "Guided generation",
                     "desc": "A [[swipes]] variant where you add a one-time instruction before regenerating. For example: 'make the scene more tense' or 'have the character mention the forest'. The instruction steers just this one generation. It is saved in the chat history for convenience, but is not sent to the AI in subsequent requests."
                 },
                 {
@@ -186,17 +186,17 @@
                 },
                 {
                     "id": "selection-mode",
-                    "name": "Selection Mode",
+                    "name": "Selection mode",
                     "desc": "Lets you select multiple messages at once for bulk deletion or hiding. Activate by long-pressing a message, then tap checkboxes on each message you want to include."
                 },
                 {
                     "id": "hidden-message",
-                    "name": "Hidden Message",
+                    "name": "Hidden message",
                     "desc": "A message that is excluded from what gets sent to the AI but still visible in your chat. Useful for pruning old or unwanted messages to save space without permanently deleting them. Hidden messages appear faded with a small indicator. To hide a message, select it using [[selection-mode]]."
                 },
                 {
                     "id": "chat-session",
-                    "name": "Chat Session",
+                    "name": "Chat session",
                     "alt": "Session",
                     "desc": "A separate conversation branch with a character. Each session has its own full message history, [[authornote]], and [[summary]]. You can create as many sessions as you like with the same character — for example, to explore different story paths without overwriting your existing chat."
                 },
@@ -208,7 +208,7 @@
                 },
                 {
                     "id": "magic-drawer",
-                    "name": "Quick Access",
+                    "name": "Quick access",
                     "desc": "A side panel that slides in during a chat. All necessary chat settings are located here: [[character]] info, active [[lorebook]] entries, Author's Note, summary, sessions, preset, and persona settings. Open it with the wand button in the chat input area."
                 },
                 {
@@ -219,12 +219,12 @@
                 },
                 {
                     "id": "request-preview",
-                    "name": "Request Preview",
+                    "name": "Request preview",
                     "desc": "A very handy tool to debug your prompt. It shows the exact [[chatcompletion|JSON Chat Completion]] payload Gokko is sending to the [[api|API provider]]. It's useful for debugging prompt issues, seeing how [[macro]]s are expanded, and checking which [[lorebook]] entries and [[regex]] scripts are being injected. You can view the request both in a formatted view and as raw JSON."
                 },
                 {
                     "id": "image-gen",
-                    "name": "Image Generation",
+                    "name": "Image generation",
                     "alt": "AI Images",
                     "desc": "A background service that monitors messages for image generation tags (like `[IMG:GEN]`). When a tag is detected, it handles the API request to OpenAI, Google, or Naistera to generate an inline image directly in the chat. It can also send visual references — such as character avatars or your own custom images — to help the AI maintain consistency in the generated art."
                 }
@@ -247,12 +247,12 @@
                 },
                 {
                     "id": "authornote",
-                    "name": "Author's Note",
+                    "name": "Author's note",
                     "desc": "A short note you can write separately for each [[chat-session]]. It's placed near the very end of the conversation in the AI's view, giving it strong influence over the next reply. Great for current plot reminders, style directions, or anything the AI should keep in mind right now."
                 },
                 {
                     "id": "guided",
-                    "name": "Guided Generation",
+                    "name": "Guided generation",
                     "desc": "Sends a one-time instruction alongside the next message to steer the AI's reply — for example, directing the plot, tone, or writing style. Also refers to the sampling settings that shape how the AI picks words: [[temperature]], [[top-p]], and similar parameters."
                 },
                 {
@@ -273,28 +273,28 @@
                 },
                 {
                     "id": "frequency-penalty",
-                    "name": "Frequency Penalty",
+                    "name": "Frequency penalty",
                     "desc": "Reduces repetition by penalizing words the more often they have already appeared. Positive values (up to 2.0) push the AI away from reusing the same words and phrasings; negative values encourage repetition. 0 is neutral. Only supported by some providers (OpenAI-style)."
                 },
                 {
                     "id": "presence-penalty",
-                    "name": "Presence Penalty",
+                    "name": "Presence penalty",
                     "desc": "Discourages the AI from reusing any word that has already appeared at all, regardless of how many times. Positive values (up to 2.0) push toward new topics and fresh vocabulary; negative values keep it on the same subjects. 0 is neutral. Only supported by some providers (OpenAI-style)."
                 },
                 {
                     "id": "preset-role",
-                    "name": "Message Role",
+                    "name": "Message role",
                     "desc": "Each message in the conversation has a label that affects how the AI perceives it. 'system' — an instruction from the system, the AI treats it almost as a given. 'user' — triggers the model's user-interaction behavior patterns. 'assistant' — the model thinks it wrote this itself (prefill), and tends to repeat the style."
                 },
                 {
                     "id": "preset-injection",
-                    "name": "Injection Point",
+                    "name": "Injection point",
                     "alt": "Depth",
                     "desc": "Controls where a part appears in the list of messages sent to the AI. 'In its place in the list' (SillyTavern calls it Relative) keeps it in its natural order among the parts. 'Inside the chat' (Depth) inserts it a fixed number of messages before the end — for example, depth 2 places it just before the last 2 chat messages, giving it strong immediate influence. The Summary block has a third mode, 'In place of the messages': each run of summary blocks goes into the history where the messages it retells were, oldest first."
                 },
                 {
                     "id": "prompt-post-processing",
-                    "name": "Prompt Post-Processing",
+                    "name": "Prompt post-processing",
                     "desc": "Reshapes the finished prompt right before it goes out, for endpoints that are picky about message structure. 'Merge consecutive roles' glues neighbouring messages that share a role into one — fewer, longer messages, which some models handle better. 'Semi-strict' additionally turns every system message after the first into a user message, so the conversation alternates. 'Strict' does the same and guarantees the prompt opens on a user message, inserting a filler turn if needed — this is what APIs like Anthropic's require. 'Single user message' folds the entire conversation into one message. Offered for custom endpoints only: every built-in protocol already normalizes whatever its wire format requires. Leave it on 'None' unless the endpoint complains."
                 },
                 {
@@ -305,7 +305,7 @@
                 },
                 {
                     "id": "preset-stopstring",
-                    "name": "Stop String",
+                    "name": "Stop string",
                     "desc": "A word or phrase that tells the AI to stop generating immediately when it writes that text. In NoAssistant mode, this prevents the AI from writing your character's lines — for example, adding 'User:' as a stop string makes the AI stop before it tries to reply on your behalf. Macros work here: '{{user}}:' becomes your persona's name followed by a colon."
                 },
                 {
@@ -316,18 +316,18 @@
                 },
                 {
                     "id": "preset-reasoning-inline",
-                    "name": "Move Thinking out of the Reply",
+                    "name": "Move thinking out of the reply",
                     "alt": "Parse Inline Reasoning",
                     "desc": "Automatically extracts thinking/reasoning from the model's main message body and moves it to a separate UI block. This is especially useful for models like DeepSeek V3 that use tags like `<think>...</think>` instead of a dedicated reasoning field, and for presets designed to bypass native reasoning features by forcing the model to 'think out loud' directly in its response text."
                 },
                 {
                     "id": "reasoning-native",
-                    "name": "Show Native Reasoning",
+                    "name": "Show native reasoning",
                     "desc": "Enables display of the model's native [[preset-reasoning|reasoning]]. When turned off, Gokko does not store the model's reasoning. A local setting — it does not affect how the model works, only whether its thinking is kept and shown to you."
                 },
                 {
                     "id": "reasoning-effort",
-                    "name": "Reasoning Effort",
+                    "name": "Reasoning effort",
                     "desc": "How much effort a reasoning-capable model puts into thinking before it answers. Higher levels (high, max) mean deeper, longer [[preset-reasoning|reasoning]] — usually better on hard tasks, but slower and more expensive. Lower levels (min, low) reply faster and cheaper. 'auto' lets the provider decide. Only affects models that support native reasoning."
                 }
             ]
@@ -385,7 +385,7 @@
                 },
                 {
                     "id": "memorybook",
-                    "name": "Memory Books",
+                    "name": "Memory books",
                     "alt": "MemoryBook, Memories",
                     "desc": "The chat's book of memories: a set of separate entries, each describing one episode — what happened in a given stretch of the conversation. Every chat has its own book.\n\nAn entry is a title, a text, keywords and the numbers of its source messages. It can also carry an importance and a “locked” mark.\n\nWhere entries come from. The model writes them from stretches of the conversation and saves them by itself. If you switch “Automatic” off in the memory settings, they wait as drafts until you approve them. You can also write an entry by hand. More in [[memorybook-drafts|Memory drafts]].\n\nHow they get into the prompt. Before every reply Gokko looks for entries that fit the current scene — by keywords and, with embeddings set up, by meaning. The best of them, as many as fit the budget, go into the prompt. More in [[memorybook-retrieval|Memory retrieval]], [[memorybook-budget|Budget and packing]] and [[memorybook-injection|Where memory goes]].\n\nHow it differs from the [[summary|summary]]: the summary is always sent and retells everything in order, briefly. Book entries sit in the library and come out only when relevant, but in more detail. They work well together: the summary keeps the story's thread, the book recalls the details.\n\nWhat made it into the last request is shown in the context coverage card above the chat and in the [[request-preview|prompt inspector]]."
                 },
@@ -535,31 +535,31 @@
             "terms": [
                 {
                     "id": "janitor-extraction",
-                    "name": "JanitorAI Extraction",
+                    "name": "JanitorAI extraction",
                     "alt": "Hidden card, Capture",
                     "desc": "Janitor AI sits behind Cloudflare and never hands out a closed character card through its public API. Gokko works around this the way a browser would: it drives a hidden WebView carrying your signed-in Janitor.AI session, so every request passes Cloudflare exactly as it would in a real tab.\n\nTo recover a card, Gokko creates a throwaway proxy preset, opens a fresh chat with the character, sends a message and intercepts the generateAlpha response — the assembled prompt, which contains the character card wrapped in tags. The chat, the persona and the preset are removed again afterwards, and the account's generation settings are restored.\n\nIt needs “Extraction method for JanitorAI cards” set to Local in Settings, and a signed-in account. A character whose creator forbade proxies can never be captured: Janitor AI refuses to assemble its prompt at all, and only the public part of such a card can be imported. The same capture is what recovers closed lorebooks — see [[janitor-closed-lorebook]]."
                 },
                 {
                     "id": "janitor-closed-lorebook",
-                    "name": "Closed Lorebook Extraction",
+                    "name": "Closed lorebook extraction",
                     "alt": "Private lorebook, Hidden lorebook",
                     "desc": "Closed lorebooks are processed on the Janitor AI server, so pulling them out in their original form is impossible. As a workaround Gokko sends the character card, the catalog description and whatever else you picked into the chat. That text reaches the Janitor AI server, where it triggers lorebook entries; the server injects those entries into the prompt, Gokko intercepts the generateAlpha response and isolates the entries, discarding everything else.\n\nAfter that you can do two things:\n•  download the extracted content as a plain .txt file (no keys or rules);\n•  send the entries to your active model — together with the card and the description as context — and have it build a proper [[lorebook]] for you.\n\nIf the character uses a generic lorebook (a universe lorebook, a sex-positions lorebook…), this method may not trigger every entry automatically. The only way to pull those is to type the keys yourself during entry collection; that same text is then also passed to the model during the build for extra context.\n\nSeveral closed lorebooks are merged into a single one — the capture assembles the whole prompt at once, so their entries arrive mixed together with no way to tell which book each came from. See [[janitor-extract-context]] and [[lorebook-key-context]]."
                 },
                 {
                     "id": "lorebook-build-prompt",
-                    "name": "Lorebook Build Prompt",
+                    "name": "Lorebook build prompt",
                     "alt": "Build prompt, Extraction prompt",
                     "desc": "The system prompt your own model receives when it turns captured lorebook text into keyed World Info entries. It tells the model how to split the text into entries, what to write into content, key, keysecondary, comment and order, and to answer with JSON and nothing else.\n\nThere are two of them: one for text recovered from an assembled prompt (see [[janitor-closed-lorebook]]) and one for a scripted “advanced” lorebook, whose entries have to be recovered from JavaScript source instead. Both can be edited in the extraction settings (the gear in the Lorebooks sheet header); clearing a field restores the built-in prompt.\n\nEdit it when your model needs firmer instructions — stricter JSON, a different language for the keys, fewer or larger entries. Keep the JSON contract intact: Gokko parses the answer as an entries array, so a prompt that stops asking for JSON produces a build that fails to parse. “Preview prompt” in the build stage shows exactly what will be sent, edits included."
                 },
                 {
                     "id": "janitor-extract-context",
-                    "name": "Extraction Context",
+                    "name": "Extraction context",
                     "alt": "Trigger context",
                     "desc": "What Gokko stuffs into the message it sends into the Janitor AI chat to make the closed lorebook fire. Everything you select is concatenated into one latest user turn, so every keyword stays inside Janitor's scan depth. More text means more entries triggered — and a larger prompt.\n\nThe character card is the strongest trigger: it names the people, places and items the entries are keyed on. The catalog description and the scenario add public context, the first message(s) add the opening scene, and lorebook descriptions add the book's own summary. Custom text is where you type keys the character never says on its own — the only way to reach entries of a generic or universe lorebook. Tap a source to see the exact text it sends and its token count.\n\nThis is a different choice from [[lorebook-key-context]], which is about what the model reads afterwards. See [[janitor-closed-lorebook]]."
                 },
                 {
                     "id": "lorebook-key-context",
-                    "name": "Context for Key Inference",
+                    "name": "Context for key inference",
                     "alt": "Build context",
                     "desc": "Extraction returns the lorebook's text, not its trigger keys — those stay on the Janitor AI server and are never sent. The build model has to infer them, and this is the context it gets to do it with: the character card, the catalog description, the scenario, the first message(s), the descriptions of the attached lorebooks and any notes of your own.\n\nIt is only read, never written back: nothing selected here becomes an entry. It only shapes the [[lorebook-keys]] the model assigns to the entries that were recovered, so sources naming the same people and places as the entries give noticeably better keys. The selection you made for [[janitor-extract-context]] is carried over here after the extraction, and you can change it before building."
                 }

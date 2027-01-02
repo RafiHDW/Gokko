@@ -124,7 +124,7 @@ class CharacterGalleryView extends ConsumerWidget {
                 const SizedBox(height: 24),
                 GlazeActionButton(
                   icon: Icons.add_photo_alternate,
-                  label: 'action_import'.tr(),
+                  label: 'gallery_add'.tr(),
                   tone: GlazeActionTone.primary,
                   onTap: () => addGalleryImage(context, ref, charId),
                 ),
@@ -162,8 +162,8 @@ class CharacterGalleryView extends ConsumerWidget {
             if (canImport)
               GlazeActionChip(
                 icon: Icons.add_photo_alternate,
-                label: 'action_import'.tr(),
-                tooltip: 'action_import'.tr(),
+                label: 'gallery_add'.tr(),
+                tooltip: 'gallery_add'.tr(),
                 onTap: () => addGalleryImage(context, ref, charId),
               ),
           ],

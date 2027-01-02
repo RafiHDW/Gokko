@@ -369,7 +369,7 @@ void _showPluginMenu(
       BottomSheetItem(
         label: 'plugins_export'.tr(),
         hint: 'plugins_export_hint_${pluginExportFormat(plugin)}'.tr(),
-        icon: Icons.ios_share_rounded,
+        icon: Icons.share_rounded,
         onTap: () {
           Navigator.of(context, rootNavigator: true).pop();
           exportPlugin(context, ref, plugin);

@@ -232,7 +232,7 @@ void main() {
     expect(find.textContaining('iscard'), findsWidgets);
     await tapText(tester, 'Cancel');
 
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.text('Save'));
     await settle(tester);
     expect(mine().text, '  *looks*\n\n ');
     await closeK8(tester);

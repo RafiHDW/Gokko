@@ -12,6 +12,7 @@ import '../theme/theme_provider.dart';
 import '../../features/settings/app_settings_provider.dart';
 import 'glass_surface.dart';
 import 'glaze_action_button.dart';
+import 'glaze_list_item.dart';
 import 'glaze_sheet.dart';
 import 'glaze_text_field.dart';
 import 'menu_group.dart';
@@ -1458,10 +1459,10 @@ class GlazeSessionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 8),
       child: _buildContent(context),
     );
-    // No card and no rule. The open session is marked by its dot and fill.
+    // No card and no rule. The open chat is marked by its check and fill.
     return FlatGroupSurface(
       color: item.isActive ? context.cs.primary.withValues(alpha: 0.08) : null,
       child: InkWell(
@@ -1587,30 +1588,10 @@ class GlazeSessionRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (item.isActive) ...[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: context.cs.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
+              Icon(Icons.check_rounded, size: 20, color: context.cs.primary),
+              const SizedBox(width: 4),
             ],
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: item.onMore,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.more_vert_rounded,
-                    size: 20,
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
+            GlazeListMenuButton(onTap: item.onMore),
           ],
         ),
       ],

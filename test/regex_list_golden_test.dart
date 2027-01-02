@@ -16,7 +16,6 @@ import 'package:glaze_flutter/core/state/active_selection_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/folder_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/workspace/docked_pages_provider.dart';
-import 'package:glaze_flutter/shared/widgets/list_controls.dart';
 
 import 'helpers/pump_glaze_app.dart';
 
@@ -186,7 +185,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.close_rounded).last);
     await _settle(tester);
 
-    await tester.tap(find.byType(GlazeFilterIconButton));
+    await tester.tap(find.byIcon(Icons.filter_alt_outlined));
     await _settle(tester);
     await _shoot(tester, 'phone_filter');
     await tester.binding.handlePopRoute();

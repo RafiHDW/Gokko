@@ -295,9 +295,9 @@ void main() {
     await app.tap(inList('Personas'));
     expect(arrow, findsNothing);
     final page = find.byType(PersonaListScreen);
-    await app.tap(find.text('New Persona'));
+    await app.tap(find.text('New persona'));
     // Its menu has the same name for it.
-    await app.tap(find.text('New Persona').last);
+    await app.tap(find.text('New persona').last);
     expect(arrow, findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.settle();
@@ -381,7 +381,7 @@ void main() {
       'Backups',
       'Browse sources',
       'Statistics',
-      'Cloud Sync',
+      'Cloud sync',
       'Glossary',
       'About Gokko',
     ]) {
@@ -420,7 +420,7 @@ void main() {
           )
           .last,
     );
-    await app.tap(find.text('Edit Theme'));
+    await app.tap(find.text('Edit theme'));
     expect(find.byType(ThemeLibrary), findsNothing);
     expect(find.byType(ThemePresetScreen), findsOneWidget);
     expect(app.container.read(dockedPagesProvider).single.stack, [

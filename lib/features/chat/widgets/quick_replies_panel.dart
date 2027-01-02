@@ -9,8 +9,8 @@ import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
-import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../../shared/widgets/menu_group.dart';
 import '../chat_provider.dart';
 import '../composer_pins_provider.dart';
 import '../hidden_composer_actions_provider.dart';
@@ -542,48 +542,56 @@ class _QuickReplyEditFormState extends State<_QuickReplyEditForm> {
       isDirty: () => _dirty,
       onSave: () => unawaited(_submit()),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+        QuietMenuGroups(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              GlazeTextField(
-                controller: _labelCtrl,
-                autofocus: widget.isNew,
-                textInputAction: TextInputAction.next,
-                label: 'label_block_name'.tr(),
-                hint: 'placeholder_block_name'.tr(),
-              ),
-              const SizedBox(height: 16),
-              if (widget.builtIn)
-                Text(
-                  'quick_reply_builtin_note'.tr(),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.4,
-                    color: context.cs.onSurfaceVariant,
+              MenuGroup(
+                items: [
+                  MenuFieldItem(
+                    controller: _labelCtrl,
+                    autofocus: widget.isNew,
+                    label: 'label_block_name'.tr(),
+                    placeholder: 'placeholder_block_name'.tr(),
                   ),
-                )
-              else
-                GlazeTextField(
-                  controller: _textCtrl,
-                  maxLines: 6,
-                  label: 'quick_reply_text'.tr(),
-                  hint: 'placeholder_prompt_text'.tr(),
-                ),
-              const SizedBox(height: 20),
-              _IconPicker(
-                selected: _iconId,
-                // Tapping the selected glyph clears it, so the built-in
-                // default is reachable without a "none" swatch that would
-                // have to explain itself.
-                onSelect: (id) =>
-                    setState(() => _iconId = _iconId == id ? null : id),
+                  if (widget.builtIn)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      child: Text(
+                        'quick_reply_builtin_note'.tr(),
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: context.cs.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    MenuFieldItem(
+                      controller: _textCtrl,
+                      minLines: 3,
+                      maxLines: 8,
+                      label: 'quick_reply_text'.tr(),
+                      placeholder: 'placeholder_prompt_text'.tr(),
+                    ),
+                ],
               ),
-              if (widget.onDelete != null) ...[
-                const SizedBox(height: 28),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
+              MenuGroup(
+                header: 'quick_reply_icon'.tr(),
+                items: [
+                  _IconPicker(
+                    selected: _iconId,
+                    // Tapping the selected glyph clears it, so the built-in
+                    // default is reachable without a "none" swatch that would
+                    // have to explain itself.
+                    onSelect: (id) =>
+                        setState(() => _iconId = _iconId == id ? null : id),
+                  ),
+                ],
+              ),
+              if (widget.onDelete != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: GlazeActionButton(
                     icon: Icons.delete_outline_rounded,
                     label: 'btn_delete'.tr(),
@@ -591,7 +599,6 @@ class _QuickReplyEditFormState extends State<_QuickReplyEditForm> {
                     onTap: () => unawaited(_delete()),
                   ),
                 ),
-              ],
             ],
           ),
         ),
@@ -611,48 +618,36 @@ class _IconPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'quick_reply_icon'.tr(),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: cs.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (final MapEntry(key: id, value: icon)
-                in kQuickReplyIcons.entries)
-              Semantics(
-                button: true,
-                selected: id == selected,
-                label: id.replaceAll('_', ' '),
-                child: Material(
-                  color: id == selected ? cs.primary : Colors.transparent,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final MapEntry(key: id, value: icon) in kQuickReplyIcons.entries)
+            Semantics(
+              button: true,
+              selected: id == selected,
+              label: id.replaceAll('_', ' '),
+              child: Material(
+                color: id == selected ? cs.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
                   borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => onSelect(id),
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: Icon(
-                        icon,
-                        size: 22,
-                        color: id == selected ? cs.onPrimary : cs.onSurface,
-                      ),
+                  onTap: () => onSelect(id),
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(
+                      icon,
+                      size: 22,
+                      color: id == selected ? cs.onPrimary : cs.onSurface,
                     ),
                   ),
                 ),
               ),
-          ],
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }

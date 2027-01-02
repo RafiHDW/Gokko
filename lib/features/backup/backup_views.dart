@@ -50,53 +50,59 @@ class BackupHomeView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showExport) ...[
-            _Heading(
-              title: 'backup_create_title'.tr(),
-              hint: 'backup_create_hint'.tr(),
+          if (showExport)
+            MenuGroup(
+              header: 'backup_create_title'.tr(),
+              description: 'backup_create_hint'.tr(),
+              items: [
+                _purpose(
+                  BackupPurpose.personal,
+                  icon: Icons.lock_outline_rounded,
+                  label: 'backup_for_me'.tr(),
+                  hint: 'backup_for_me_hint'.tr(),
+                ),
+                _purpose(
+                  BackupPurpose.share,
+                  icon: Icons.ios_share_rounded,
+                  label: 'backup_to_share'.tr(),
+                  hint: 'backup_to_share_hint'.tr(),
+                ),
+              ],
             ),
+          MenuGroup(
+            header: 'backup_restore_title'.tr(),
+            description: 'backup_restore_hint'.tr(),
+            items: [
+              if (showExport)
+                MenuItem(
+                  icon: Icons.folder_open_rounded,
+                  label: 'menu_import'.tr(),
+                  onTap: exporting != null ? null : onImport,
+                )
+              else
+                const SizedBox(height: 6),
+              for (final line in [
+                'backup_hint_import_glaze'.tr(),
+                'backup_hint_import_st'.tr(),
+                if (BackupService.tavoImportEnabled)
+                  'backup_hint_import_tavo'.tr(),
+              ])
+                _FormatLine(line),
+              const SizedBox(height: 4),
+            ],
+          ),
+          // On a first launch restoring is all there is to do here.
+          if (!showExport)
             Padding(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: MenuGroup(
-                items: [
-                  _purpose(
-                    BackupPurpose.personal,
-                    icon: Icons.lock_outline_rounded,
-                    label: 'backup_for_me'.tr(),
-                    hint: 'backup_for_me_hint'.tr(),
-                  ),
-                  _purpose(
-                    BackupPurpose.share,
-                    icon: Icons.ios_share_rounded,
-                    label: 'backup_to_share'.tr(),
-                    hint: 'backup_to_share_hint'.tr(),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: GlazeActionButton(
+                icon: Icons.folder_open_rounded,
+                label: 'menu_import'.tr(),
+                tone: GlazeActionTone.primary,
+                expand: true,
+                onTap: exporting != null ? null : onImport,
               ),
             ),
-          ],
-          _Heading(
-            title: 'backup_restore_title'.tr(),
-            hint: 'backup_restore_hint'.tr(),
-          ),
-          for (final line in [
-            'backup_hint_import_glaze'.tr(),
-            'backup_hint_import_st'.tr(),
-            if (BackupService.tavoImportEnabled) 'backup_hint_import_tavo'.tr(),
-          ])
-            _FormatLine(line),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: GlazeActionButton(
-              icon: Icons.folder_open_rounded,
-              label: 'menu_import'.tr(),
-              tone: showExport
-                  ? GlazeActionTone.neutral
-                  : GlazeActionTone.primary,
-              expand: true,
-              onTap: exporting != null ? null : onImport,
-            ),
-          ),
         ],
       ),
     ),
@@ -122,36 +128,6 @@ class BackupHomeView extends StatelessWidget {
       onTap: exporting == null ? () => onExport(purpose) : null,
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  final String title;
-  final String hint;
-
-  const _Heading({required this.title, required this.hint});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w500,
-              color: context.cs.onSurface,
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(hint, style: _noteStyle(context)),
-      ],
-    ),
-  );
 }
 
 TextStyle _noteStyle(BuildContext context) =>
@@ -186,7 +162,7 @@ class _FormatLine extends StatelessWidget {
             TextSpan(text: match?.group(2) ?? source),
           ],
         ),
-        style: _noteStyle(context),
+        style: _noteStyle(context).copyWith(fontSize: 12),
       ),
     );
   }

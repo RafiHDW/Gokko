@@ -86,7 +86,7 @@ void main() {
   ) async {
     final app = await open(tester);
     expect(find.text('No personas created yet!'), findsOneWidget);
-    expect(find.text('New Persona'), findsOneWidget);
+    expect(find.text('New persona'), findsOneWidget);
     expect(find.byType(GlazeFab), findsNothing);
     expect(find.text('No results found'), findsNothing);
     await shoot(app, 'empty');

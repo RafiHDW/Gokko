@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -161,16 +159,13 @@ class ApiConnectionsSheet {
           : null,
       isActive: selection.active ? isSelected : isActive,
       isSelected: isSelected,
-      // While selecting, the radio button gives way to a check mark: the row
+      // While selecting, the cloud gives way to a check mark: the row
       // now answers "is it picked", not "is it the connection in use".
       icon: selection.active
           ? (isSelected
                 ? Icons.check_circle_rounded
                 : Icons.radio_button_unchecked_rounded)
-          : column
-          ? (isActive ? Icons.check_rounded : Icons.cloud_outlined)
-          : null,
-      mark: selection.active || column ? null : _markFor(config),
+          : Icons.cloud_outlined,
       closeOnTap: !selection.active,
       onLongPress: () => picker.start(config.id),
       menu: [
@@ -198,19 +193,6 @@ class ApiConnectionsSheet {
         setActiveApiConfig(ref, config.id);
       },
     );
-  }
-
-  /// The first letter of the provider's own name: `api.deepseek.com` is a D.
-  /// Its icon would have to come from the internet, and whoever serves it would
-  /// learn which providers are in use. None for a server on this network.
-  String? _markFor(ApiConfig config) {
-    final host = Uri.tryParse(config.endpoint)?.host ?? '';
-    final labels = host.split('.');
-    if (labels.length < 2 || InternetAddress.tryParse(host) != null) {
-      return null;
-    }
-    final name = labels[labels.length - 2];
-    return name.isEmpty ? null : name[0].toUpperCase();
   }
 
   Widget _selectionActions(ApiPresetSelectionState selection) => Row(

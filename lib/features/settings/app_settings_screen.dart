@@ -145,7 +145,7 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
               _searchExpanded ? Icons.close_rounded : Icons.search_rounded,
               size: 22,
             ),
-            color: context.cs.primary,
+            color: context.cs.onSurface,
             tooltip: (_searchExpanded ? 'btn_close' : 'menu_search_hint').tr(),
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),

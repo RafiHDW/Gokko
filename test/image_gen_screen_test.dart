@@ -118,7 +118,7 @@ void main() {
     expect(settings(tester).backgrounds, isFalse);
     expect(find.text('Enter an API key first.'), findsOneWidget);
     GlazeToast.hide();
-    await tester.enterText(field('API Key'), 'sk-openai');
+    await tester.enterText(field('API key'), 'sk-openai');
     await settle(tester);
     await tester.tap(find.byType(Switch).first);
     await settle(tester);
@@ -133,7 +133,7 @@ void main() {
 
     await choose('SwarmUI');
     expect(find.text('Address'), findsOneWidget);
-    expect(find.text('API Key'), findsNothing);
+    expect(find.text('API key'), findsNothing);
     expect(find.text("Keep the character's look"), findsNothing);
 
     await choose('OpenAI');

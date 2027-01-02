@@ -24,6 +24,7 @@ import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_list_item.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
+import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/header_title.dart';
@@ -285,12 +286,18 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
                 .tr(),
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
-        if (!settings && !_searchExpanded && folderId == null)
-          SheetViewAction(
-            icon: const Icon(Icons.tune_rounded, size: 20),
-            tooltip: 'section_global_settings'.tr(),
-            onPressed: _openSettings,
+        if (!settings) ...[
+          glazeFilterAction(
+            context,
+            count: _filters.activeCount,
+            onTap: () => _showFilterSheet(context),
           ),
+          SheetViewAction(
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            tooltip: 'selection_more'.tr(),
+            onPressed: () => _showListMenu(context, sort),
+          ),
+        ],
       ],
       selection: _selected.isEmpty
           ? null
@@ -326,29 +333,42 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     );
   }
 
-  /// The lorebooks' heading — its label on the left, filter and sort on the
-  /// right, over the folders and rows they act on.
-  Widget _buildControls(PresetSortState sort) => GlazeListControls(
-    leading: Text(
-      'lorebook_section_books'.tr(),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.2,
-        color: context.cs.onSurfaceVariant,
-      ),
-    ),
-    filterCount: _filters.activeCount,
-    onFilter: () => _showFilterSheet(context),
-    sort: GlazeListSort(
-      mode: sort.mode,
-      dragHandle: true,
-      onSelect: (mode) =>
-          unawaited(ref.read(lorebookSortProvider.notifier).setMode(mode)),
-    ),
-  );
+  /// What belongs to the whole list and not to one lorebook.
+  void _showListMenu(BuildContext context, PresetSortState sort) {
+    void run(VoidCallback action) {
+      Navigator.of(context, rootNavigator: true).pop();
+      action();
+    }
+
+    GlazeBottomSheet.show<void>(
+      context,
+      title: 'menu_lorebooks'.tr(),
+      items: [
+        BottomSheetItem(
+          icon: kGlazeSortIcon,
+          label: 'sort_by'.tr(),
+          hint: sort.mode.label,
+          onTap: () => run(
+            () => pickGlazeListSort(
+              context,
+              GlazeListSort(
+                mode: sort.mode,
+                dragHandle: true,
+                onSelect: (mode) => unawaited(
+                  ref.read(lorebookSortProvider.notifier).setMode(mode),
+                ),
+              ),
+            ),
+          ),
+        ),
+        BottomSheetItem(
+          icon: Icons.tune_rounded,
+          label: 'section_global_settings'.tr(),
+          onTap: () => run(_openSettings),
+        ),
+      ],
+    );
+  }
 
   Widget _buildList(
     BuildContext context,
@@ -403,11 +423,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     // Whatever the filter says: there is nothing to filter yet.
     final blank = root && all.isEmpty && !hasFolders;
     final header = <Widget>[
-      if (all.isNotEmpty || (root && hasFolders))
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: _buildControls(sort),
-        ),
       if (root) ...[
         for (final folder in folders)
           GlazeFolderRow(
@@ -681,7 +696,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
         ),
         BottomSheetItem(
           label: 'action_export'.tr(),
-          icon: Icons.download_outlined,
+          icon: Icons.share_rounded,
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
             _exportLorebook(context, lb);

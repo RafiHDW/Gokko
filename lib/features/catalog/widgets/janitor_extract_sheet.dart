@@ -208,6 +208,9 @@ class _JanitorExtractSheetState extends ConsumerState<_JanitorExtractSheet> {
                     child: GlazeActionButton(
                       icon: Icons.play_arrow_rounded,
                       label: _result == null ? 'Run' : 'Re-run',
+                      tone: _result == null
+                          ? GlazeActionTone.primary
+                          : GlazeActionTone.neutral,
                       expand: true,
                       onTap: _busy ? null : _run,
                     ),

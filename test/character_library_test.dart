@@ -238,7 +238,7 @@ void main() {
       'Variations',
       'Update from file',
       'Export',
-      'Add to Favorites',
+      'Add to favorites',
       'Add to folder',
       'Remove from folder',
       'Delete',
@@ -253,7 +253,7 @@ void main() {
     for (final label in ['Edit', 'Variations', 'Update from file']) {
       expect(find.text(label), findsNothing, reason: label);
     }
-    await l.tap(find.text('Add to Favorites'));
+    await l.tap(find.text('Add to favorites'));
     expect(l.container.read(characterSelectionProvider).active, isFalse);
     expect(
       l.container

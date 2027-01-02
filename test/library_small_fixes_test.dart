@@ -130,9 +130,7 @@ void main() {
     expect(native, isTrue);
   });
 
-  testWidgets('the connection list shows letters and loads nothing', (
-    tester,
-  ) async {
+  testWidgets('the connection list loads no pictures', (tester) async {
     final app = LibraryFixture.create(tester);
     final repo = app.container.read(apiConfigRepoProvider);
     for (final (id, endpoint) in [
@@ -147,7 +145,6 @@ void main() {
     await app.tap(find.textContaining('Name ').first);
 
     expect(find.text('Name two'), findsWidgets);
-    expect(find.text('D'), findsOneWidget);
     expect(
       find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
       findsNothing,

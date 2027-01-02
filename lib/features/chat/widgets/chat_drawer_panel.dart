@@ -187,10 +187,7 @@ class _ChatDrawerHeader extends StatelessWidget {
 /// Icon-only edit toggle. The label it used to carry would have squeezed the
 /// tab strip; the tooltip keeps the affordance for anyone who long-presses.
 ///
-/// At rest it is a bare glyph — a permanent ring next to a container-less tab
-/// strip would be the only outlined thing in the header. The ring appears only
-/// while editing, so the state change is what draws it rather than decorating
-/// both states equally.
+/// At rest it is a bare glyph; the tinted circle appears only while editing.
 class _EditToggle extends StatelessWidget {
   final bool editing;
   final VoidCallback onTap;
@@ -214,18 +211,13 @@ class _EditToggle extends StatelessWidget {
             onTap: onTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: editing
                     ? context.cs.primary.withValues(alpha: 0.22)
                     : Colors.transparent,
-                border: Border.all(
-                  color: editing
-                      ? context.cs.primary.withValues(alpha: 0.38)
-                      : Colors.transparent,
-                ),
               ),
               child: Icon(
                 editing ? Icons.check : Icons.edit_outlined,

@@ -39,7 +39,6 @@ import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_switch.dart';
 import '../../shared/widgets/glaze_toast.dart';
-import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
 
 /// Where a newly added script lands. [agent] is the Studio list, which takes
@@ -375,7 +374,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
             },
           ),
         BottomSheetItem(
-          icon: Icons.download_outlined,
+          icon: Icons.share_rounded,
           label: 'action_export'.tr(),
           onTap: () async {
             Navigator.of(context, rootNavigator: true).pop();
@@ -809,13 +808,15 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
             tooltip: (_searchExpanded ? 'btn_close' : 'search_dialogs').tr(),
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
+        glazeFilterAction(
+          context,
+          count: _filters.activeCount,
+          onTap: () => _showFilterSheet(context),
+        ),
       ],
       addLabel: 'action_add'.tr(),
       onAdd: () => _showAddMenu(context),
       editing: isEdit,
-      // The order hint and the filter button are pinned to the header, so
-      // they stay in reach at any scroll offset.
-      controls: _buildControlsRow(),
       selection: selecting
           ? GlazeListSelection(
               count: _selected.length,
@@ -880,36 +881,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         return folders?.where((f) => f.id == folderId).firstOrNull?.name ??
             'regex_global_scripts'.tr();
     }
-  }
-
-  // ── Header row ───────────────────────────────────────────────────────────────
-
-  /// Says what the order of the list means — scripts run top to bottom — and
-  /// how to change it, beside the filter button.
-  Widget _buildControlsRow() {
-    return Row(
-      children: [
-        Icon(
-          Icons.drag_indicator_rounded,
-          size: 16,
-          color: context.cs.onSurfaceVariant,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'regex_order_hint'.tr(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(width: 8),
-        GlazeFilterIconButton(
-          count: _filters.activeCount,
-          onTap: () => _showFilterSheet(context),
-        ),
-      ],
-    );
   }
 
   void _showFilterSheet(BuildContext context) {
@@ -1081,9 +1052,12 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           ...folders,
           // Scripts follow the folders as rows of the same list; text after
           // them wants some air.
-          if (folders.isNotEmpty && (description != null || visible.isEmpty))
+          if (folders.isNotEmpty &&
+              (description != null || draggable || visible.isEmpty))
             const SizedBox(height: 8),
           if (description != null) _ListHint(text: description),
+          // What the order of the scripts means, where there is one to change.
+          if (draggable) _ListHint(text: 'regex_order_hint'.tr()),
           if (visible.isEmpty)
             GlazeListEmptyNote(
               label: scripts.isNotEmpty

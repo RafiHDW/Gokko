@@ -2,10 +2,19 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/theme/ui_scale.dart';
 import 'action_glyph.dart';
 import 'magic_drawer_list_row.dart';
 import 'magic_drawer_models.dart';
 import 'memory/memory_books_controls.dart';
+
+/// A quiet block on the drawer. The drawer is as light as a group's fill, so
+/// its tiles take more of the accent than a group does.
+Color _tileFill(BuildContext context, {bool strong = false}) =>
+    Color.alphaBlend(
+      context.cs.primary.withValues(alpha: strong ? 0.2 : 0.1),
+      context.cs.surfaceContainer,
+    );
 
 class MagicCard extends StatefulWidget {
   final MagicDrawerCardItem item;
@@ -76,7 +85,6 @@ class _MagicCardState extends State<MagicCard> {
     final item = widget.item;
     final editing = widget.editing;
     final hovered = widget.hovered;
-    final ink = magicDrawerInk(context);
     final action = _editAction;
 
     if (widget.listRow) {
@@ -108,9 +116,10 @@ class _MagicCardState extends State<MagicCard> {
       );
     }
 
+    final radius = context.glazeBorderRadius(kGlazeCardRadius);
     return DrawerCardFocus(
       onActivate: widget.onTap,
-      radius: 14,
+      radius: kGlazeCardRadius,
       child: GestureDetector(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
@@ -124,7 +133,7 @@ class _MagicCardState extends State<MagicCard> {
           child: Container(
             decoration: hovered
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: radius,
                     boxShadow: [
                       BoxShadow(
                         color: context.cs.primary.withValues(alpha: 0.35),
@@ -134,7 +143,7 @@ class _MagicCardState extends State<MagicCard> {
                   )
                 : null,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: radius,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(
@@ -142,15 +151,11 @@ class _MagicCardState extends State<MagicCard> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: ink.withValues(
-                    alpha: _pressed || hovered ? 0.08 : 0.04,
+                  color: _tileFill(
+                    context,
+                    strong: _pressed || hovered || editing,
                   ),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: editing
-                        ? context.cs.primary.withValues(alpha: 0.55)
-                        : ink.withValues(alpha: 0.06),
-                  ),
+                  borderRadius: radius,
                 ),
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -164,7 +169,7 @@ class _MagicCardState extends State<MagicCard> {
                           glyph: item.def.glyph,
                           file: item.def.iconFile,
                           size: 20,
-                          color: ink.withValues(alpha: 0.85),
+                          color: context.cs.primary,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -383,28 +388,23 @@ class AddMagicCard extends StatelessWidget {
         muted: true,
       );
     }
-    final ink = magicDrawerInk(context);
+    final radius = context.glazeBorderRadius(kGlazeCardRadius);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: radius,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             decoration: BoxDecoration(
-              color: ink.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: ink.withValues(alpha: 0.06)),
+              color: _tileFill(context),
+              borderRadius: radius,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.add,
-                  size: 20,
-                  color: context.cs.onSurface.withValues(alpha: 0.6),
-                ),
+                Icon(Icons.add, size: 20, color: context.cs.onSurfaceVariant),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
