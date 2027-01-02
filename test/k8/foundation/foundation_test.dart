@@ -97,7 +97,7 @@ void main() {
         'Plugins',
         'Glossary',
         'Backups',
-        'Cloud Sync',
+        'Cloud sync',
         'Logs & crashes',
       ]) {
         expect(
@@ -112,7 +112,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(MenuSearchResults),
-          matching: find.text('Battery Saver UI'),
+          matching: find.text('Battery saver UI'),
         ),
         findsOneWidget,
       );
@@ -140,7 +140,7 @@ void main() {
       );
       await pumpNavigation(tester);
       expect(c.read(themeProvider).activePreset.accentColor, '#F2B544');
-      final themes = find.text('My Themes');
+      final themes = find.text('My themes');
       for (var i = 0; i < 4 && themes.evaluate().isEmpty; i++) {
         await tester.drag(
           find.byType(PalettePreview).first,
@@ -150,7 +150,7 @@ void main() {
       }
       await tester.ensureVisible(themes.first);
       await pumpNavigation(tester);
-      await tester.tap(find.text('My Themes').first);
+      await tester.tap(find.text('My themes').first);
       await pumpNavigation(tester);
       await capture('themes-$tag');
       await tester.tap(find.byTooltip('Search themes'));
@@ -254,7 +254,7 @@ void main() {
                   children: editing
                       ? [
                           GlazeTextField(
-                            label: 'Entry name',
+                            hint: 'Entry name',
                             controller: draft,
                             onChanged: autosave
                                 ? (text) => existingName = text
@@ -322,13 +322,13 @@ void main() {
       expect(draft.text, 'South gate');
       expect(editing, isTrue);
       expect(saved, isFalse);
-      await tester.tap(find.byTooltip('Save').last);
+      await tester.tap(find.text('Save').last);
       await pumpNavigation(tester);
       expect(saved, isTrue);
       expect(find.byType(GlazeSelectionBar), findsOneWidget);
       await tester.tap(find.text('Clock tower'));
       await pumpNavigation(tester);
-      expect(find.byTooltip('Save'), findsNothing);
+      expect(find.text('Save'), findsNothing);
       await tester.enterText(
         find.descendant(
           of: find.byType(GlazeListScreen),

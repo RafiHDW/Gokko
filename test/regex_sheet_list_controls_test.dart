@@ -130,10 +130,9 @@ void main() {
       'filter; every script has a drag handle', (tester) async {
     await open(tester);
     expect(find.text('regex_order_hint'), findsOneWidget);
-    expect(find.byType(GlazeFilterIconButton), findsOneWidget);
+    expect(find.byIcon(Icons.filter_alt_outlined), findsOneWidget);
     // Sorting is gone: the list order is the run order.
-    expect(find.byType(GlazeSortIconChip), findsNothing);
-    expect(find.byType(GlazeDropdownChip), findsNothing);
+    expect(find.byIcon(kGlazeSortIcon), findsNothing);
     // The three loose scripts can be dragged; the filed one is in its folder.
     expect(find.byType(ReorderableDragStartListener), findsNWidgets(3));
     expect(find.text('Filed'), findsNothing);

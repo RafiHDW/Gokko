@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/models/preset_folder.dart';
 import '../../../shared/theme/app_colors.dart';
+import '../../../shared/widgets/glaze_list_item.dart';
 import '../../../shared/widgets/menu_group.dart';
 import 'preset_small_badge.dart';
 
@@ -40,7 +41,7 @@ class PresetFolderCard extends StatelessWidget {
 
   Widget _buildRow(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
       child: Row(
         children: [
           Container(
@@ -85,25 +86,7 @@ class PresetFolderCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 32,
-            height: 34,
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                onTap: onMenu,
-                borderRadius: BorderRadius.circular(8),
-                child: Icon(
-                  Icons.more_vert_rounded,
-                  size: 18,
-                  color: context.cs.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+          GlazeListMenuButton(onTap: onMenu),
         ],
       ),
     );

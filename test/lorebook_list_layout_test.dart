@@ -52,31 +52,34 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   }
 
-  testWidgets('top level lists folders and lorebooks, with the settings in the header', (
+  testWidgets(
+    'top level lists folders and lorebooks, with the settings in the header menu',
+    (tester) async {
+      await open(tester);
+
+      // One title, and no row of controls between it and the folders.
+      expect(find.text('Lorebooks'), findsOneWidget);
+      expect(find.byIcon(Icons.filter_alt_outlined), findsOneWidget);
+      double top(Finder f) => tester.getTopLeft(f).dy;
+      expect(
+        top(find.text('Worlds')),
+        lessThan(top(find.text('Eldoria world'))),
+      );
+      expect(find.text('Eldoria world'), findsOneWidget);
+      // The settings themselves are not laid out above the list.
+      expect(find.text('What gets added'), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('the header menu opens the settings in the list\'s place', (
     tester,
   ) async {
     await open(tester);
 
-    expect(find.byTooltip('Settings for all lorebooks'), findsOneWidget);
-    expect(find.text('Worlds'), findsOneWidget);
-    // The sort and filter sit over the folders and the lorebooks. The first
-    // match is the screen's title.
-    final heading = find.text('Lorebooks').last;
-    double top(Finder f) => tester.getTopLeft(f).dy;
-    expect(top(heading), lessThan(top(find.text('Worlds'))));
-    expect(top(find.text('Worlds')), lessThan(top(find.text('Eldoria world'))));
-    expect(find.text('Eldoria world'), findsOneWidget);
-    // The settings themselves are not laid out above the list.
-    expect(find.text('What gets added'), findsNothing);
-    await finish(tester);
-  });
-
-  testWidgets('the header icon opens the settings in the list\'s place', (
-    tester,
-  ) async {
-    await open(tester);
-
-    await tester.tap(find.byTooltip('Settings for all lorebooks'));
+    await tester.tap(find.byTooltip('More actions').last);
+    await pumpNavigation(tester);
+    await tester.tap(find.text('Settings for all lorebooks'));
     await pumpNavigation(tester);
     expect(find.text('What gets added'), findsOneWidget);
     expect(find.text('Eldoria world'), findsNothing);

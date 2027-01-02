@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 class GlazeTextField extends StatelessWidget {
-  final String? label;
   final String? hint;
   final TextEditingController? controller;
   final bool obscureText;
@@ -42,7 +41,6 @@ class GlazeTextField extends StatelessWidget {
 
   const GlazeTextField({
     super.key,
-    this.label,
     this.hint,
     this.controller,
     this.obscureText = false,
@@ -83,7 +81,6 @@ class GlazeTextField extends StatelessWidget {
       onTap: onTap,
       readOnly: readOnly,
       decoration: InputDecoration(
-        labelText: label,
         hintText: hint,
         isDense: isDense,
         prefixIcon: prefixIcon,

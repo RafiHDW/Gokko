@@ -154,7 +154,7 @@ class _SessionPickerAddButton extends ConsumerWidget {
     }
     return IconButton(
       tooltip: 'action_new_session'.tr(),
-      icon: Icon(Icons.add_rounded, color: context.cs.primary),
+      icon: Icon(Icons.add_rounded, color: context.cs.onSurface),
       onPressed: () => _showCreateMenu(context),
     );
   }

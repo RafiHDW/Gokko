@@ -142,7 +142,7 @@ void main() {
     expect(find.text('Discard changes?'), findsOneWidget);
     await tapText(tester, 'Cancel');
     expect(find.text('New text.  '), findsOneWidget);
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.text('Save'));
     await settle(tester);
     expect(
       (await real(

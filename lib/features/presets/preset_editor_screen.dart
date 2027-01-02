@@ -1602,6 +1602,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   void _showOptionsMenu() {
     showPresetOptions(
       context,
+      name: _nameCtrl.text,
       hasImage: _imagePath != null && _imagePath!.isNotEmpty,
       canDelete: widget.preset != null,
       onRename: _showRenameDialog,

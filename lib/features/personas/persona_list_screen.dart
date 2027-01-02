@@ -22,7 +22,6 @@ import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/header_title.dart';
 import '../../shared/widgets/hold_reorder_list.dart';
-import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../character_list/widgets/library_message.dart';
 import 'persona_connections_sheet.dart';
@@ -301,18 +300,15 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           tooltip: (_searchExpanded ? 'btn_close' : 'search_dialogs').tr(),
           onPressed: _searchExpanded ? _closeSearch : _openSearch,
         ),
-        SheetViewAction(
-          icon: const Icon(Icons.filter_alt_outlined, size: 20),
-          color: _filters.isActive ? context.cs.primary : null,
-          tooltip: 'catalog_filters'.tr(),
-          onPressed: () => _showFilterSheet(context),
+        glazeFilterAction(
+          context,
+          count: _filters.activeCount,
+          onTap: () => _showFilterSheet(context),
         ),
-        SheetViewAction(
-          icon: const Icon(kGlazeSortIcon, size: 20),
-          tooltip: sort.mode.label,
-          onPressed: () => showPresetSortPicker(
-            context,
-            current: sort.mode,
+        glazeSortAction(
+          context,
+          GlazeListSort(
+            mode: sort.mode,
             dragHandle: true,
             onSelect: (mode) =>
                 unawaited(ref.read(personaSortProvider.notifier).setMode(mode)),

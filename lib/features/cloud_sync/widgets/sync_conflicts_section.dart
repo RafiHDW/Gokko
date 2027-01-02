@@ -27,11 +27,9 @@ class SyncConflictsSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SyncHeading(
-        title: 'sync_conflicts_n'.plural(conflicts.length),
-        hint: 'sync_conflicts_explain'.tr(),
-      ),
       MenuGroup(
+        header: 'sync_conflicts_n'.plural(conflicts.length),
+        description: 'sync_conflicts_explain'.tr(),
         items: [
           for (final conflict in conflicts)
             SyncConflictRow(

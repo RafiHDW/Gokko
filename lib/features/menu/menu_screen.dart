@@ -141,7 +141,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
             final searchBar = _MoreSearchField(
               key: _searchKey,
               controller: _search,
-              gutter: _isListPane ? 12 : 24,
+              gutter: _isListPane ? 12 : 16,
               onChanged: () => setState(() {}),
               onClear: _clear,
             );
@@ -260,7 +260,7 @@ class _MoreSearchField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     required this.onClear,
-    this.gutter = 24,
+    required this.gutter,
   });
 
   final TextEditingController controller;
@@ -273,31 +273,20 @@ class _MoreSearchField extends StatelessWidget {
     padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 4),
     child: CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClear},
-      child: Row(
-        children: [
-          // As tall as the clear button, so the row keeps its height when that
-          // appears.
-          const SizedBox(
-            height: kMinInteractiveDimension,
-            child: Icon(Icons.search_rounded),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GlazeTextField(
-              controller: controller,
-              hint: 'more_search'.tr(),
-              textInputAction: TextInputAction.search,
-              isDense: true,
-              onChanged: (_) => onChanged(),
-            ),
-          ),
-          if (controller.text.isNotEmpty)
-            IconButton(
-              tooltip: 'btn_close'.tr(),
-              onPressed: onClear,
-              icon: const Icon(Icons.close_rounded),
-            ),
-        ],
+      child: GlazeTextField(
+        controller: controller,
+        hint: 'more_search'.tr(),
+        textInputAction: TextInputAction.search,
+        isDense: true,
+        onChanged: (_) => onChanged(),
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'btn_close'.tr(),
+                onPressed: onClear,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
       ),
     ),
   );

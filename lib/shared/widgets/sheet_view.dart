@@ -1697,41 +1697,48 @@ class _HeaderIconButton extends StatelessWidget {
   Widget _buildLabelled(BuildContext context, String label) {
     final fg = context.surfaces.ctaPrimaryFg;
     final iconOnly = HeaderTitleSize.tightOf(context);
+    // A finger needs more than the pill is tall.
+    final reach = DesktopScope.isDesktopOf(context) ? 0.0 : 5.0;
     final button = Semantics(
       button: true,
       label: iconOnly ? label : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: GlassSurface(
-          borderRadius: BorderRadius.circular(kGlazePillRadius),
-          style: GlassSurfaceStyle.primaryPill,
-          onTap: onPressed,
-          child: SizedBox(
-            height: 34,
-            child: Padding(
-              padding: iconOnly
-                  ? const EdgeInsets.symmetric(horizontal: 8)
-                  : const EdgeInsetsDirectional.only(start: 10, end: 14),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconTheme(
-                    data: IconThemeData(color: fg, size: 18),
-                    child: child,
-                  ),
-                  if (!iconOnly) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: fg,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: onPressed,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4, vertical: reach),
+          child: GlassSurface(
+            borderRadius: BorderRadius.circular(kGlazePillRadius),
+            style: GlassSurfaceStyle.primaryPill,
+            onTap: onPressed,
+            child: SizedBox(
+              height: 34,
+              child: Padding(
+                padding: iconOnly
+                    ? const EdgeInsets.symmetric(horizontal: 8)
+                    : const EdgeInsetsDirectional.only(start: 10, end: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(color: fg, size: 18),
+                      child: child,
                     ),
+                    if (!iconOnly) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

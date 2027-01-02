@@ -8,7 +8,7 @@ import 'sheet_view.dart';
 /// remain the editor's responsibility. Autosaving editors omit this action.
 SheetViewAction editorSaveAction(VoidCallback onSave) => SheetViewAction(
   icon: const Icon(Icons.check_rounded),
-  tooltip: 'btn_save'.tr(),
+  label: 'btn_save'.tr(),
   onPressed: onSave,
 );
 

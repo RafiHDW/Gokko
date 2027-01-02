@@ -22,7 +22,7 @@ BottomSheetItem exportChatItem({
   required VoidCallback onTap,
   ChatSessionInfo? chat,
 }) => BottomSheetItem(
-  icon: Icons.upload_file,
+  icon: Icons.share_rounded,
   label: 'action_export_chat'.tr(),
   hint: [
     if (chat != null) sessionTitle(chat),

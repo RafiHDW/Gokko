@@ -196,7 +196,7 @@ void main() {
     await preview('backup-progress-412');
     backups.import.complete(['Character a.png: broken']);
     await settle(tester);
-    expect(find.text('Restore Complete'), findsOneWidget);
+    expect(find.text('Restore complete'), findsOneWidget);
     expect(find.textContaining('1 item in the file'), findsOneWidget);
     await preview('backup-done-412');
     await tapText(tester, 'Show what was skipped');

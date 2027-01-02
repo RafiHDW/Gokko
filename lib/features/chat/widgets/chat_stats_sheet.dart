@@ -369,19 +369,15 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
     return SheetView(
       title: 'stats_title'.tr(),
       showHandle: true,
-      headerBottom: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        // Underlined, not the pill: the pill hides the third tab.
-        child: GlazeTabBar(
-          style: GlazeTabBarStyle.underline,
-          tabs: [
-            GlazeTabItem(label: 'stats_tab_general'.tr()),
-            GlazeTabItem(label: 'stats_tab_character'.tr()),
-            GlazeTabItem(label: 'stats_tab_chat'.tr()),
-          ],
-          activeIndex: _tab,
-          onChanged: select,
-        ),
+      headerBottom: GlazeTabBar(
+        style: GlazeTabBarStyle.underline,
+        tabs: [
+          GlazeTabItem(label: 'stats_tab_general'.tr()),
+          GlazeTabItem(label: 'stats_tab_character'.tr()),
+          GlazeTabItem(label: 'stats_tab_chat'.tr()),
+        ],
+        activeIndex: _tab,
+        onChanged: select,
       ),
       body: Builder(
         builder: (context) => QuietMenuGroups(

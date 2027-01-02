@@ -304,7 +304,7 @@ class _PluginDetailScreenState extends ConsumerState<PluginDetailScreen> {
       header: 'plugins_data_group_package'.tr(),
       items: [
         MenuItem(
-          icon: Icons.ios_share_rounded,
+          icon: Icons.share_rounded,
           label: 'plugins_export'.tr(),
           subtitle: 'plugins_export_hint_${pluginExportFormat(plugin)}'.tr(),
           onTap: () => exportPlugin(context, ref, plugin),

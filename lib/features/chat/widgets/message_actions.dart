@@ -244,6 +244,15 @@ void showMessageContextMenu({
         },
       )
     else ...[
+      if (canWrite)
+        BottomSheetItem(
+          icon: Icons.refresh,
+          label: 'action_regenerate'.tr(),
+          onTap: () {
+            close();
+            ref.read(chatProvider(charId).notifier).writeNewVersion(messageId);
+          },
+        ),
       if (canWrite && onRegenerateWithInstructions != null)
         BottomSheetItem(
           icon: Icons.auto_fix_high_outlined,
@@ -262,6 +271,15 @@ void showMessageContextMenu({
             if (await beforeContinue?.call() == false) return;
             if (!context.mounted || !stillLastAndIdle()) return;
             await ref.read(chatProvider(charId).notifier).continueMessage();
+          },
+        ),
+      if (!isGenerating)
+        BottomSheetItem(
+          icon: Icons.edit_outlined,
+          label: 'action_edit'.tr(),
+          onTap: () {
+            close();
+            startEditingMessage(ref, charId, messageId);
           },
         ),
       if (message != null && message.content.isNotEmpty)
@@ -320,38 +338,22 @@ void showMessageContextMenu({
                 .exportSessionUI(context, charId: charId, sessionId: sessionId);
           },
         ),
-      if (!isGenerating)
+      // A tuning tool most readers never need.
+      if (canPinAnchor && !isGenerating)
         BottomSheetItem(
-          icon: Icons.delete_outline_rounded,
-          label: 'action_delete'.tr(),
-          isDestructive: true,
-          onTap: () {
+          icon: Icons.anchor,
+          label: pinnedHere
+              ? 'action_unpin_cache_anchor'.tr()
+              : 'action_pin_cache_anchor'.tr(),
+          hint: 'action_pin_cache_anchor_hint'.tr(),
+          onTap: () async {
             close();
-            deleteMessageWithConfirmation(
-              context,
-              ref,
-              charId: charId,
-              sessionId: sessionId,
-              messageIndex: messageIndex,
-            );
-          },
-        ),
-      if (canWrite)
-        BottomSheetItem(
-          icon: Icons.refresh,
-          label: 'action_regenerate'.tr(),
-          onTap: () {
-            close();
-            ref.read(chatProvider(charId).notifier).writeNewVersion(messageId);
-          },
-        ),
-      if (!isGenerating)
-        BottomSheetItem(
-          icon: Icons.edit_outlined,
-          label: 'action_edit'.tr(),
-          onTap: () {
-            close();
-            startEditingMessage(ref, charId, messageId);
+            final notifier = ref.read(chatProvider(charId).notifier);
+            if (pinnedHere) {
+              await notifier.unpinHistoryAnchor();
+            } else {
+              await notifier.pinHistoryAnchor(messageIndex);
+            }
           },
         ),
       if (canDeleteSwipe && !isGenerating)
@@ -380,22 +382,20 @@ void showMessageContextMenu({
             delete: (notifier) => notifier.deleteActiveAgentSwipe(messageIndex),
           ),
         ),
-      // Last: a tuning tool, and the one entry most readers never need.
-      if (canPinAnchor && !isGenerating)
+      if (!isGenerating)
         BottomSheetItem(
-          icon: Icons.anchor,
-          label: pinnedHere
-              ? 'action_unpin_cache_anchor'.tr()
-              : 'action_pin_cache_anchor'.tr(),
-          hint: 'action_pin_cache_anchor_hint'.tr(),
-          onTap: () async {
+          icon: Icons.delete_outline_rounded,
+          label: 'action_delete'.tr(),
+          isDestructive: true,
+          onTap: () {
             close();
-            final notifier = ref.read(chatProvider(charId).notifier);
-            if (pinnedHere) {
-              await notifier.unpinHistoryAnchor();
-            } else {
-              await notifier.pinHistoryAnchor(messageIndex);
-            }
+            deleteMessageWithConfirmation(
+              context,
+              ref,
+              charId: charId,
+              sessionId: sessionId,
+              messageIndex: messageIndex,
+            );
           },
         ),
     ],

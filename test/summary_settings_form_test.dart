@@ -339,7 +339,7 @@ void main() {
       find.widgetWithText(TextField, 'Alice was greeted warmly at the gate.'),
       'Alice was let in.',
     );
-    await tester.tap(find.byTooltip('btn_save'.tr()));
+    await tester.tap(find.text('btn_save'.tr()));
     await _settle(tester);
 
     final stored = await _storedB1(tester, container);

@@ -380,14 +380,14 @@ void main() {
       ]);
       await f.library.settle();
       const keys = [
+        'action_regenerate',
         'action_regenerate_guided',
         'action_continue_reply',
+        'action_edit',
         'action_copy',
         'action_branch_here',
-        'action_delete',
-        'action_regenerate',
-        'action_edit',
         'action_delete_version',
+        'action_delete',
       ];
       final shown = [
         for (final key in keys)

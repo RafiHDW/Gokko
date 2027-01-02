@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -62,7 +63,6 @@ class GlazeListScreen extends ConsumerWidget {
 
   /// Header actions of the list, placed before the desktop add action.
   final List<SheetViewAction> actions;
-  final Widget? controls;
   final GlazeListSelection? selection;
 
   final String addLabel;
@@ -99,7 +99,6 @@ class GlazeListScreen extends ConsumerWidget {
     this.onBack,
     this.shellBranchIndex,
     this.actions = const [],
-    this.controls,
     this.selection,
     required this.addLabel,
     this.onAdd,
@@ -136,7 +135,7 @@ class GlazeListScreen extends ConsumerWidget {
         allSelected: selection.allSelected,
       );
     } else {
-      headerBottom = controls;
+      headerBottom = null;
     }
 
     Widget? floating;
@@ -224,44 +223,36 @@ class GlazeListSort {
   });
 }
 
-/// A list's heading row: [leading] on the left (a label, a hint), then the
-/// filter button, and the sort button when the list has a [sort].
-class GlazeListControls extends StatelessWidget {
-  final Widget? leading;
-  final int? filterCount;
-  final VoidCallback? onFilter;
-  final GlazeListSort? sort;
-
-  const GlazeListControls({
-    super.key,
-    this.leading,
-    this.filterCount,
-    this.onFilter,
-    this.sort,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sort = this.sort;
-    return Row(
-      children: [
-        if (leading != null) Expanded(child: leading!) else const Spacer(),
-        if (onFilter != null)
-          GlazeFilterIconButton(count: filterCount ?? 0, onTap: onFilter!),
-        if (sort != null)
-          GlazeSortIconChip(
-            tooltip: sort.mode.label,
-            onTap: () => showPresetSortPicker(
-              context,
-              current: sort.mode,
-              onSelect: sort.onSelect,
-              dragHandle: sort.dragHandle,
-            ),
-          ),
-      ],
-    );
-  }
+/// The filter button of a list's header, in the accent while a filter is on.
+SheetViewAction glazeFilterAction(
+  BuildContext context, {
+  required int count,
+  required VoidCallback onTap,
+}) {
+  final label = 'catalog_filters'.tr();
+  return SheetViewAction(
+    icon: const Icon(Icons.filter_alt_outlined, size: 20),
+    color: count > 0 ? context.cs.primary : null,
+    tooltip: count > 0 ? '$label ($count)' : label,
+    onPressed: onTap,
+  );
 }
+
+/// The sort button of a list's header.
+SheetViewAction glazeSortAction(BuildContext context, GlazeListSort sort) =>
+    SheetViewAction(
+      icon: const Icon(kGlazeSortIcon, size: 20),
+      tooltip: sort.mode.label,
+      onPressed: () => pickGlazeListSort(context, sort),
+    );
+
+void pickGlazeListSort(BuildContext context, GlazeListSort sort) =>
+    showPresetSortPicker(
+      context,
+      current: sort.mode,
+      onSelect: sort.onSelect,
+      dragHandle: sort.dragHandle,
+    );
 
 /// The scrolling body of a [GlazeListScreen]: [header] rows (a lead, folder
 /// rows, hints, an empty state) over the list's rows.

@@ -91,7 +91,7 @@ void main() {
         location: '/settings/lorebooks',
       );
       await library.tap(find.text('Add'));
-      expect(find.text('Import from File'), findsOneWidget);
+      expect(find.text('Import from file'), findsOneWidget);
       await library.finish();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

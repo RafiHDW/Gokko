@@ -59,6 +59,7 @@ Future<void> showChatPresetSwitcher(
               isChatBound: chatBound == preset.id,
               isCharBound: charBound == preset.id,
             ),
+            icon: Icons.description_outlined,
             isActive: effective?.id == preset.id,
             onSelect: () => _applyPresetSelection(
               sheetRef,

@@ -12,6 +12,7 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 /// state, the list writes straight through to the repository.
 void showPresetOptions(
   BuildContext context, {
+  required String name,
   required bool hasImage,
   required bool canDelete,
   required VoidCallback onRename,
@@ -67,7 +68,7 @@ void showPresetOptions(
 
   GlazeBottomSheet.show<void>(
     context,
-    title: 'preset_options'.tr(),
+    title: name,
     items: [
       if (onEdit != null)
         BottomSheetItem(
@@ -96,12 +97,11 @@ void showPresetOptions(
           onTap: () => run(onAddToFolder),
         ),
       BottomSheetItem(
-        icon: Icons.upload_file_outlined,
+        icon: Icons.share_rounded,
         label: 'action_export_st'.tr(),
         onTap: () => run(onExport),
       ),
-      if (onEdit != null)
-        moreActionsItem(context, title: 'preset_options'.tr(), items: rare),
+      if (onEdit != null) moreActionsItem(context, title: name, items: rare),
       if (canDelete)
         BottomSheetItem(
           icon: Icons.delete_outlined,

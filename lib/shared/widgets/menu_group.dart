@@ -833,6 +833,8 @@ class MenuFieldItem extends StatelessWidget {
   /// a caller (or a widget test) can address the editable widget directly.
   final Key? fieldKey;
 
+  final bool autofocus;
+
   const MenuFieldItem({
     super.key,
     required this.label,
@@ -853,6 +855,7 @@ class MenuFieldItem extends StatelessWidget {
     this.onReset,
     this.expands = false,
     this.fieldKey,
+    this.autofocus = false,
   });
 
   @override
@@ -877,6 +880,7 @@ class MenuFieldItem extends StatelessWidget {
           child: TextField(
             key: fieldKey,
             controller: controller,
+            autofocus: autofocus,
             obscureText: obscure,
             keyboardType: keyboardType,
             inputFormatters: inputFormatters,

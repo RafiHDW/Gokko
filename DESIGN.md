@@ -73,7 +73,8 @@ Platform font by default; the user's own font choice applies everywhere.
 | Value at the end of a row | 14 | 400 | Muted |
 | Description | 12 | 400 | Muted |
 
-- Sentence case for new text: "Import from link", not "Import From Link".
+- Sentence case: "Import from link", not "Import From Link". Names of products
+  and agents keep their capitals.
 - No all-caps headings.
 - Titles stay on one line and end with "…"; descriptions wrap.
 - Hierarchy comes from size and colour. Avoid heavy bold.
@@ -106,7 +107,8 @@ One header for every page and sheet: the **flat header**.
 - Content never shows through behind the title while scrolling.
 - **Arrow** = go back one level. **X** = close a dialog or a login
   page. Never both, never two back buttons.
-- No header check mark: changes save as you make them (section 8).
+- No header check mark: changes save as you make them (section 8). The few
+  editors that wait for a save have a filled **Save** pill there instead.
 
 Tabs go directly under the header as an underline strip. One tab strip per
 screen. If a tab needs its own tabs, make the second level a filter row or a
@@ -137,7 +139,8 @@ separate page. All tab labels must fit, or the strip visibly scrolls.
   first in it. It is always in view, also on the rows inside an opened group.
 - A small mark beside the name shows that something uses the item.
 - The active item has the tinted row and a check. One marker, not several.
-- Search, filter and sort live in the header on phones.
+- Search, filter and sort live in the header, never in a row of their own above
+  the list. Where that makes more than three, sort goes under ⋮.
 - Settings that belong to the whole list go under ⋮ or a header icon, never
   above the user's own items.
 
@@ -228,7 +231,7 @@ is held sideways; phones, and tablets held upright, have the phone layout.
 | Navigation | Bottom bar, five tabs | Sidebar on the left, full height |
 | Chats, Setup, More | A list, then its page | The list stays, the open item beside it |
 | Add to a list | Floating button | "+ Add" pill in the header |
-| Selecting | Bar floats at the bottom | Bar replaces the list controls |
+| Selecting | Bar floats at the bottom | Bar under the header |
 | Pages over a chat | Full page or sheet | Beside the chat, in place of its tools |
 | The chat's own icons | In its header | In its header while its tools are closed |
 | Other pages opened from a page | Full page or sheet | Take that page's place until left |

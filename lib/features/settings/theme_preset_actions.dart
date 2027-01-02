@@ -117,7 +117,7 @@ mixin ThemePresetActions on ConsumerState<ThemeLibrary> {
             },
           ),
         BottomSheetItem(
-          icon: Icons.upload_file,
+          icon: Icons.share_rounded,
           label: 'action_export'.tr(),
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();

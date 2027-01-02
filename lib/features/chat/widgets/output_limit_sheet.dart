@@ -7,7 +7,7 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../settings/api_settings_screen.dart';
 
 /// Explains the "Max output tokens reached" chip under a reply: the model was
-/// stopped by the output-token cap, not because it had finished. "Edit" opens
+/// stopped by the output-token cap, not because it had finished. The button opens
 /// the API settings on the form that holds Max Tokens.
 Future<void> showOutputLimitSheet(BuildContext context) {
   return GlazeBottomSheet.show<void>(
@@ -16,7 +16,7 @@ Future<void> showOutputLimitSheet(BuildContext context) {
     bigInfo: BottomSheetBigInfo(
       icon: Icons.warning_amber_rounded,
       description: 'output_limit_desc'.tr(),
-      buttonText: 'btn_edit'.tr(),
+      buttonText: 'output_limit_change'.tr(),
       buttonIcon: Icons.edit_outlined,
       onButtonTap: () {
         Navigator.of(context, rootNavigator: true).pop();

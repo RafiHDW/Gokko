@@ -244,7 +244,7 @@ void main() {
 
     // Nothing else starts while it runs.
     await tapText(tester, 'Download');
-    await tapText(tester, 'Wipe Cloud Data');
+    await tapText(tester, 'Wipe cloud data');
     await tapText(tester, 'Disconnect');
     expect(sync.log, hasLength(1));
 
@@ -409,18 +409,18 @@ void main() {
     final sync = _FakeSync();
     await pump(tester, sync);
 
-    await tapText(tester, 'Wipe Cloud Data');
+    await tapText(tester, 'Wipe cloud data');
     await tapText(tester, 'Cancel');
     expect(sync.log, isEmpty);
 
     Future<void> typeName(String text) async {
-      await tapText(tester, 'Wipe Cloud Data');
-      await tapText(tester, 'Wipe Cloud Data');
+      await tapText(tester, 'Wipe cloud data');
+      await tapText(tester, 'Wipe cloud data');
       expect(find.textContaining('type Google Drive'), findsOneWidget);
       await tester.enterText(find.byType(EditableText).last, text);
       await settle(tester);
       if (text == 'Dropbox') await preview('sync-wipe-412');
-      await tapText(tester, 'Wipe Cloud Data');
+      await tapText(tester, 'Wipe cloud data');
     }
 
     await typeName('Dropbox');

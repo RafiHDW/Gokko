@@ -59,9 +59,6 @@ class PresetSwitcherEntry {
   /// selecting, so a picked row shows a check mark).
   final IconData? icon;
 
-  /// A letter shown instead of [icon] when the row is not selecting.
-  final String? mark;
-
   /// What alphabetical sorting compares. Defaults to [label].
   final String? sortName;
 
@@ -88,7 +85,6 @@ class PresetSwitcherEntry {
     this.isActive = false,
     this.isSelected = false,
     this.icon,
-    this.mark,
     this.sortName,
     this.createdAt = 0,
     this.menu = const [],
@@ -292,8 +288,8 @@ class PresetSwitcherList extends ConsumerWidget {
   }
 }
 
-/// The 32 px leading tile of a switcher row: the entry's own glyph, a brand
-/// letter when it has one, or the radio/check mark of the active state.
+/// The 32 px leading tile of a switcher row: the entry's glyph, and a check on
+/// the one in use, as in the lists these are picked from.
 class _SwitcherLeading extends StatelessWidget {
   final PresetSwitcherEntry entry;
 
@@ -301,12 +297,6 @@ class _SwitcherLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon =
-        entry.icon ??
-        (entry.isActive
-            ? Icons.radio_button_checked_rounded
-            : Icons.radio_button_unchecked_rounded);
-    final mark = entry.mark;
     return Container(
       width: 32,
       height: 32,
@@ -315,19 +305,11 @@ class _SwitcherLeading extends StatelessWidget {
         borderRadius: context.glazeBorderRadius(8),
       ),
       alignment: Alignment.center,
-      child: mark != null && !entry.isActive
-          ? ExcludeSemantics(
-              child: Text(
-                mark,
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: context.cs.primary,
-                ),
-              ),
-            )
-          : Icon(icon, size: 18, color: context.cs.primary),
+      child: Icon(
+        entry.isActive && !entry.isSelected ? Icons.check_rounded : entry.icon,
+        size: 18,
+        color: context.cs.primary,
+      ),
     );
   }
 }
@@ -368,7 +350,7 @@ class _Header extends ConsumerWidget {
       if (addAction != null) _actionIcon(context, addAction!),
       if (menu.isNotEmpty)
         IconButton(
-          icon: Icon(Icons.more_vert_rounded, color: context.cs.primary),
+          icon: Icon(Icons.more_vert_rounded, color: context.cs.onSurface),
           tooltip: 'preset_switcher_menu'.tr(),
           onPressed: () => PresetSwitcher._showMenu(
             context,
@@ -383,7 +365,7 @@ class _Header extends ConsumerWidget {
 
   Widget _actionIcon(BuildContext context, PresetSwitcherAction action) {
     return IconButton(
-      icon: Icon(action.icon, color: context.cs.primary),
+      icon: Icon(action.icon, color: context.cs.onSurface),
       tooltip: action.label,
       onPressed: () {
         if (action.closesSwitcher) {

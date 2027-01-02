@@ -18,7 +18,6 @@ import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/header_title.dart';
-import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'theme_list_controls.dart';
 import 'theme_preset_actions.dart';
@@ -249,18 +248,15 @@ class _ThemeLibraryState extends ConsumerState<ThemeLibrary>
               .tr(),
           onPressed: _searchExpanded ? _closeSearch : _openSearch,
         ),
-        SheetViewAction(
-          icon: const Icon(Icons.filter_alt_outlined, size: 20),
-          color: _filters.isActive ? context.cs.primary : null,
-          tooltip: 'catalog_filters'.tr(),
-          onPressed: () => _showFilterSheet(context),
+        glazeFilterAction(
+          context,
+          count: _filters.activeCount,
+          onTap: () => _showFilterSheet(context),
         ),
-        SheetViewAction(
-          icon: const Icon(kGlazeSortIcon, size: 20),
-          tooltip: sort.mode.label,
-          onPressed: () => showPresetSortPicker(
-            context,
-            current: sort.mode,
+        glazeSortAction(
+          context,
+          GlazeListSort(
+            mode: sort.mode,
             dragHandle: true,
             onSelect: (mode) => unawaited(
               ref.read(themePresetSortProvider.notifier).setMode(mode),
